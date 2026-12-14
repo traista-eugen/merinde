@@ -50,6 +50,7 @@ final class FakeHouseholdService: HouseholdService, @unchecked Sendable {
 
     func newInvite() async throws -> InviteInfo {
         calls.append("newInvite")
+        await whileWaiting?()
         if let error { throw error }
         return newInviteResult ?? InviteInfo(code: InviteCode("ABCDEFGH")!, expiresAt: .distantFuture, uses: 0, maxUses: 5)
     }

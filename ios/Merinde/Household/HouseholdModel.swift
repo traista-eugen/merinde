@@ -117,8 +117,10 @@ final class HouseholdModel {
     /// Owners only: makes a fresh code, and the old one stays valid until it runs out.
     func createInvite() async {
         guard household?.isOwner == true else { return }
+        let generation = resetCount
         await perform(.invite) {
-            self.invite = try await self.service.newInvite()
+            let latest = try await self.service.newInvite()
+            if generation == self.resetCount { self.invite = latest }
         }
     }
 
@@ -141,13 +143,15 @@ final class HouseholdModel {
 
     private func perform(_ action: HouseholdAction, _ work: () async throws -> Void) async {
         guard !isWorking else { return }
+        let generation = resetCount
         isWorking = true
         errorMessage = nil
         defer { isWorking = false }
         do {
             try await work()
         } catch {
-            guard !Self.isCancellation(error) else { return }
+            // Signed out while waiting: the next person must not see this one's error.
+            guard !Self.isCancellation(error), generation == resetCount else { return }
             errorMessage = HouseholdFailure.message(for: error, action: action)
             if error as? HouseholdError == .alreadyInHousehold {
                 // The screen was out of date; show the household they are already in.
