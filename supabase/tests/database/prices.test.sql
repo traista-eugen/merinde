@@ -1,15 +1,22 @@
 -- Pooled prices carry no household, and demo households never feed them (decision 0005).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(13);
+select plan(19);
 
 select columns_are(
   'public', 'price_observation',
   array[
     'id', 'product_id', 'shop_id', 'price_paid', 'regular_price', 'loyalty_card_needed',
-    'unit_price', 'price_unit', 'currency', 'observed_on', 'created_at'
+    'unit_price', 'price_unit', 'currency', 'observed_on'
   ],
-  'Price observations have no household, receipt or user column'
+  'Price observations have no household, receipt, user or created_at column'
+);
+-- Rows added from one receipt would share a timestamp, and grouping by it would rebuild the basket.
+select is_empty(
+  $$select column_name::text from information_schema.columns
+    where table_schema = 'public' and table_name = 'price_observation'
+      and data_type not in ('uuid', 'numeric', 'boolean', 'text', 'date')$$,
+  'Price observations carry no timestamp, only the purchase date'
 );
 select results_eq(
   $$select confrelid::regclass::text from pg_constraint
@@ -56,6 +63,14 @@ select throws_ok(
   $$insert into public.ai_usage (function, model) values ('recipe-generate', 'muse-spark-1.3')$$,
   '42501', null, 'A member can''t write AI usage'
 );
+select throws_ok(
+  $$update public.receipt set prices_recorded_at = null where id = 'aaaaaaaa-0000-0000-0000-000000000008'$$,
+  '42501', null, 'A member can''t change whether a receipt''s prices were recorded'
+);
+select throws_ok(
+  $$insert into public.receipt (household_id, prices_recorded_at) values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', now())$$,
+  '42501', null, 'A member can''t add a receipt that''s already marked as recorded'
+);
 
 ---------------------------------------------------------------------------------------------------
 -- The backend records prices from receipts.
@@ -84,6 +99,22 @@ select results_eq(
     ('cccccccc-cccc-cccc-cccc-000000000002'::uuid, 'dddddddd-dddd-dddd-dddd-dddddddddddd'::uuid, 7.49, null, false, 7.4900, 'l', 'RON'::public.currency_code, '2026-10-20'::date)$$,
   'Prices take the receipt''s shop, date and the shop''s currency'
 );
+-- What a signed-in user can read gives no way to tell which rows came from the same receipt.
+select results_eq(
+  $$select count(*)::int from (
+      select distinct (to_jsonb(o) - 'id' - 'product_id' - 'price_paid' - 'regular_price' - 'loyalty_card_needed'
+        - 'unit_price' - 'price_unit' - 'shop_id' - 'currency' - 'observed_on') from public.price_observation o
+    ) rest$$,
+  $$values (1)$$,
+  'Apart from product, prices, shop and date, the rows of one receipt have nothing in common to group by'
+);
+select is(
+  public.record_price_observations('aaaaaaaa-0000-0000-0000-000000000008',
+    '[{"product_id": "cccccccc-cccc-cccc-cccc-cccccccccccc", "price_paid": 4.99, "unit_price": 19.96, "price_unit": "kg"}]'),
+  0,
+  'A second call for the same receipt adds nothing'
+);
+select is((select count(*)::int from public.price_observation), 2, 'The receipt''s prices are in the pool once');
 select is(
   public.record_price_observations('eeeeeeee-0000-0000-0000-000000000008',
     '[{"product_id": "cccccccc-cccc-cccc-cccc-cccccccccccc", "price_paid": 0.01, "unit_price": 0.04, "price_unit": "kg"}]'),

@@ -62,6 +62,8 @@ create index on public.product_alias (product_id);
 comment on table public.product_alias is 'At a shop chain, a raw receipt text (normalised by the backend) means this product.';
 
 -- Deliberately has no household, receipt or user column: prices are pooled anonymously.
+-- It also has no created_at: rows added from one receipt would share it, and grouping by it would
+-- rebuild that household's basket.
 create table public.price_observation (
   id uuid primary key default gen_random_uuid(),
   product_id uuid not null references public.product (id) on delete cascade,
@@ -72,8 +74,7 @@ create table public.price_observation (
   unit_price numeric(12, 4) not null check (unit_price >= 0),
   price_unit text not null check (price_unit in ('kg', 'l', 'pc')),
   currency public.currency_code not null,
-  observed_on date not null,
-  created_at timestamptz not null default now()
+  observed_on date not null
 );
 
 create index on public.price_observation (product_id, shop_id, observed_on desc);

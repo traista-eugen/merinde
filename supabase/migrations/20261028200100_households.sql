@@ -30,7 +30,11 @@ create table public.invite (
   code text not null unique check (code ~ '^[A-HJ-NP-Z2-9]{8}$'),
   created_by uuid default auth.uid() references auth.users (id) on delete set null,
   created_at timestamptz not null default now(),
-  expires_at timestamptz not null default now() + interval '7 days'
+  expires_at timestamptz not null default now() + interval '48 hours',
+  -- A leaked code lets in only a few people, and only for a short time.
+  max_uses smallint not null default 5 check (max_uses > 0),
+  uses smallint not null default 0 check (uses >= 0),
+  constraint invite_uses_within_limit check (uses <= max_uses)
 );
 
 create index on public.invite (household_id);
@@ -111,7 +115,7 @@ create policy "Owners revoke invites" on public.invite
 
 -- RPCs. Errors use SQLSTATEs that PostgREST maps to HTTP statuses:
 -- 42501 not signed in or not allowed (401/403), 23505 already in a household (409),
--- P0002 invalid or expired invite code (404).
+-- P0002 invalid, used-up or expired invite code (404).
 
 -- Creates a household and makes the caller its owner. Returns the household id.
 create function public.create_household(name text) returns uuid
@@ -141,7 +145,7 @@ begin
 end;
 $$;
 
--- Creates an invite code for the caller's household, valid for 7 days. Owners only.
+-- Creates an invite code for the caller's household, valid for 48 hours and for 5 people. Owners only.
 create function public.create_invite() returns public.invite
 language plpgsql
 security definer
@@ -184,7 +188,8 @@ begin
 end;
 $$;
 
--- Joins the household that issued the code. Spaces, dashes and case are ignored. Returns the household id.
+-- Joins the household that issued the code, and uses up one of the code's places.
+-- Spaces, dashes and case are ignored. Returns the household id.
 create function public.join_household(code text) returns uuid
 language plpgsql
 security definer
@@ -192,6 +197,7 @@ set search_path = ''
 as $$
 declare
   caller uuid := auth.uid();
+  matched_invite uuid;
   target uuid;
 begin
   if caller is null then
@@ -201,17 +207,21 @@ begin
     raise exception 'you already belong to a household' using errcode = '23505';
   end if;
 
-  select i.household_id into target
+  -- Locks the invite, so two people joining at once can't both take the last place.
+  select i.id, i.household_id into matched_invite, target
   from public.invite i
   where i.code = upper(regexp_replace(join_household.code, '[^A-Za-z0-9]', '', 'g'))
-    and i.expires_at > now();
+    and i.expires_at > now()
+    and i.uses < i.max_uses
+  for update;
 
   if target is null then
-    raise exception 'this invite code is invalid or has expired' using errcode = 'P0002';
+    raise exception 'this invite code is invalid, used up or has expired' using errcode = 'P0002';
   end if;
 
   insert into public.member (household_id, user_id, role, display_name)
   values (target, caller, 'member', private.user_full_name(caller));
+  update public.invite i set uses = i.uses + 1 where i.id = matched_invite;
 
   return target;
 end;

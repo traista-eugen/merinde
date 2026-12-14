@@ -1,7 +1,7 @@
 -- Creating a household, inviting with a code and joining (#2). A user belongs to one household.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(28);
+select plan(31);
 
 insert into auth.users (id, email, raw_user_meta_data) values
   ('11111111-1111-1111-1111-111111111111', 'ana@example.test', '{"full_name": "Ana Popescu"}'),
@@ -43,9 +43,9 @@ select lives_ok(
 );
 select matches(current_setting('tests.code'), '^[A-HJ-NP-Z2-9]{8}$', 'The code is 8 characters without look-alikes');
 select ok(
-  (select expires_at between now() + interval '6 days' and now() + interval '8 days'
+  (select expires_at between now() + interval '47 hours' and now() + interval '49 hours'
    from public.invite where code = current_setting('tests.code')),
-  'The code expires in about a week'
+  'The code expires in 48 hours'
 );
 
 ---------------------------------------------------------------------------------------------------
@@ -69,6 +69,11 @@ select results_eq(
   'Bogdan is a member next to Ana'
 );
 select throws_ok($$select public.join_household(current_setting('tests.code'))$$, '23505', null, 'Bogdan can''t join twice');
+select results_eq(
+  $$select uses, max_uses from public.invite where code = current_setting('tests.code')$$,
+  $$values (1::smallint, 5::smallint)$$,
+  'Joining used one of the code''s 5 places'
+);
 select throws_ok($$select public.create_household('Mine')$$, '23505', null, 'Bogdan can''t also create a household');
 select throws_ok($$select public.create_invite()$$, '42501', null, 'Only the owner creates invites');
 select lives_ok(
@@ -107,7 +112,20 @@ set local request.jwt.claims to '{"sub": "44444444-4444-4444-4444-444444444444",
 select throws_ok($$select public.join_household('ZZZZ-ZZZZ')$$, 'P0002', null, 'An unknown code is refused');
 
 reset role;
-update public.invite set expires_at = now() - interval '1 minute' where code = current_setting('tests.code');
+update public.invite set uses = max_uses where code = current_setting('tests.code');
+set local role authenticated;
+
+select throws_ok(
+  $$select public.join_household(current_setting('tests.code'))$$,
+  'P0002', null, 'A used-up code is refused'
+);
+
+reset role;
+select throws_ok(
+  $$update public.invite set uses = max_uses + 1 where code = current_setting('tests.code')$$,
+  '23514', null, 'A code can''t be used more often than its limit'
+);
+update public.invite set uses = 1, expires_at = now() - interval '1 minute' where code = current_setting('tests.code');
 set local role authenticated;
 
 select throws_ok(

@@ -125,12 +125,20 @@ create table public.receipt (
   total numeric(12, 2) check (total >= 0),
   currency public.currency_code not null default 'RON',
   photo_path text,
+  prices_recorded_at timestamptz,
   created_by uuid default auth.uid() references auth.users (id) on delete set null,
   created_at timestamptz not null default now(),
-  unique (id, household_id)
+  unique (id, household_id),
+  -- The backend reads the photo with the service role, which skips Storage's access rules,
+  -- so the path itself must stay inside the household's folder.
+  constraint receipt_photo_in_household_folder check (
+    photo_path is null
+    or (photo_path like household_id::text || '/_%' and photo_path !~ '(^|/)\.\.?(/|$)')
+  )
 );
 
 comment on column public.receipt.photo_path is 'Object in the private receipts bucket: <household_id>/<file>.';
+comment on column public.receipt.prices_recorded_at is 'Set by record_price_observations(), so a receipt feeds pooled prices once. Only the backend writes it.';
 
 create table public.receipt_line (
   id uuid primary key default gen_random_uuid(),
@@ -163,17 +171,28 @@ create trigger set_updated_at before update on public.meal_plan_entry
 create trigger set_updated_at before update on public.shopping_list_item
   for each row execute function private.set_updated_at();
 
--- Records who ticked a list item and when (#29). A signed-in caller can't tick in someone else's name.
+-- Records who ticked a list item and when (#29). A signed-in caller can't tick in someone else's name
+-- or at another time: ticking stamps the caller and now, and later edits keep that stamp.
+-- The backend (no signed-in user) may set both.
 create function private.stamp_checked_by() returns trigger
 language plpgsql
 set search_path = ''
 as $$
+declare
+  caller uuid := auth.uid();
 begin
   if not new.checked then
     new.checked_by := null;
     new.checked_at := null;
-  elsif tg_op = 'INSERT' or not old.checked then
-    new.checked_by := coalesce(auth.uid(), new.checked_by);
+  elsif tg_op = 'UPDATE' and old.checked then
+    if caller is not null then
+      new.checked_by := old.checked_by;
+      new.checked_at := old.checked_at;
+    end if;
+  elsif caller is not null then
+    new.checked_by := caller;
+    new.checked_at := now();
+  else
     new.checked_at := coalesce(new.checked_at, now());
   end if;
   return new;
@@ -182,6 +201,54 @@ $$;
 
 create trigger stamp_checked_by before insert or update on public.shopping_list_item
   for each row execute function private.stamp_checked_by();
+
+-- Authorship can be trusted: a signed-in caller's rows carry the caller's id, whatever the app sends,
+-- and it can't be changed afterwards. The backend (no signed-in user) may set it.
+create function private.stamp_created_by() returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  caller uuid := auth.uid();
+begin
+  if caller is null then
+    return new;
+  end if;
+  if tg_op = 'INSERT' then
+    new.created_by := caller;
+  else
+    new.created_by := old.created_by;
+  end if;
+  return new;
+end;
+$$;
+
+create trigger stamp_created_by before insert or update on public.recipe
+  for each row execute function private.stamp_created_by();
+create trigger stamp_created_by before insert or update on public.recipe_version
+  for each row execute function private.stamp_created_by();
+create trigger stamp_created_by before insert or update on public.shopping_list_item
+  for each row execute function private.stamp_created_by();
+create trigger stamp_created_by before insert or update on public.receipt
+  for each row execute function private.stamp_created_by();
+
+-- The same for pantry_event.user_id. Members can't update events.
+create function private.stamp_event_user() returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  caller uuid := auth.uid();
+begin
+  if caller is not null then
+    new.user_id := caller;
+  end if;
+  return new;
+end;
+$$;
+
+create trigger stamp_event_user before insert on public.pantry_event
+  for each row execute function private.stamp_event_user();
 
 -- Access: members of the household, nobody else. The backend (service role) bypasses RLS.
 do $$
@@ -210,6 +277,12 @@ $$;
 
 -- History stays as it happened.
 revoke update on public.pantry_event, public.recipe_version from authenticated;
+
+-- Members can't set or clear prices_recorded_at, so a receipt can't be made to feed pooled prices twice.
+revoke insert, update on public.receipt from authenticated;
+grant insert (id, household_id, shop_id, purchased_on, total, currency, photo_path, created_by, created_at),
+  update (shop_id, purchased_on, total, currency, photo_path)
+  on public.receipt to authenticated;
 
 -- Live updates for every member's phone.
 alter publication supabase_realtime add table public.pantry_item, public.shopping_list_item;

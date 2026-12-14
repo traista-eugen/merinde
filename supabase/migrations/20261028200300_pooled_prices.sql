@@ -2,9 +2,10 @@
 -- Each one comes from a receipt of a real household: it takes the receipt's shop, date and the shop's
 -- currency, but keeps no link to the receipt, household or user. Demo households are skipped, so they
 -- never feed pooled prices. Nobody can insert into price_observation directly, not even the service role.
+-- A receipt feeds the pool once: a second call for the same receipt (a retried parse job) adds nothing.
 
 -- prices: [{product_id, price_paid, regular_price, loyalty_card_needed, unit_price, price_unit}, ...]
--- Returns how many observations were added: 0 for a demo household.
+-- Returns how many observations were added: 0 for a demo household or a receipt already recorded.
 create function public.record_price_observations(receipt_id uuid, prices jsonb) returns integer
 language plpgsql
 security definer
@@ -14,17 +15,19 @@ declare
   source record;
   added integer;
 begin
-  select r.shop_id, r.purchased_on, s.currency, h.is_demo
+  -- Locks the receipt, so two calls at once can't both record it.
+  select r.shop_id, r.purchased_on, r.prices_recorded_at, s.currency, h.is_demo
   into source
   from public.receipt r
   join public.household h on h.id = r.household_id
   left join public.shop s on s.id = r.shop_id
-  where r.id = record_price_observations.receipt_id;
+  where r.id = record_price_observations.receipt_id
+  for update of r;
 
   if not found then
     raise exception 'receipt not found' using errcode = 'P0002';
   end if;
-  if source.is_demo then
+  if source.is_demo or source.prices_recorded_at is not null then
     return 0;
   end if;
   if source.shop_id is null or source.purchased_on is null then
@@ -43,6 +46,10 @@ begin
   );
 
   get diagnostics added = row_count;
+
+  update public.receipt r set prices_recorded_at = now()
+  where r.id = record_price_observations.receipt_id;
+
   return added;
 end;
 $$;

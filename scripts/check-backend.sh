@@ -90,15 +90,15 @@ step "applying $migrations migrations to a fresh database" npx supabase db reset
 
 step "database tests" npx supabase test db \
   || finish failure "database tests failed: $(grep -m1 -E '^# Failed test|ERROR:' "$log" | sed -E 's/^# Failed test [0-9]+: //; s/.*ERROR: *//')"
-db_tests=$(grep -oE 'Tests=[0-9]+' "$log" | tail -n 1 | cut -d= -f2)
+db_tests=$(grep -oE 'Tests=[0-9]+' "$log" | tail -n 1 | cut -d= -f2 || true)
 
 # Deno's test file names: test.ts, *_test.ts, *.test.ts (and .tsx, .mts, .js, .mjs, .jsx)
 if find supabase/functions -type f 2>/dev/null | grep -qE '(^|/)([^/]*[._])?test\.(ts|tsx|mts|js|mjs|jsx)$'; then
   step "edge function tests" env NO_COLOR=1 npx --yes deno test supabase/functions \
     || finish failure "edge function tests failed: $(grep -oE '[0-9]+ failed' "$log" | tail -n 1 | grep . \
       || grep -m1 -E '^error' "$log" || echo 'see the output')"
-  fn_tests=$(grep -oE '[0-9]+ passed' "$log" | tail -n 1 | cut -d' ' -f1)
-  finish success "$migrations migrations; $db_tests database and $fn_tests edge function tests passed"
+  fn_tests=$(grep -oE '[0-9]+ passed' "$log" | tail -n 1 | cut -d' ' -f1 || true)
+  finish success "$migrations migrations; ${db_tests:-?} database and ${fn_tests:-?} edge function tests passed"
 fi
 
-finish success "$migrations migrations; $db_tests database tests passed; no edge function tests yet"
+finish success "$migrations migrations; ${db_tests:-?} database tests passed; no edge function tests yet"

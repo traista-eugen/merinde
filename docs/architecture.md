@@ -74,19 +74,19 @@ Migrations live in `supabase/migrations/`; the tests that prove the access rules
 | `product` | canonical name, category, default unit, barcode, nutrition, allergen tags |
 | `shop` | chain, branch, country, currency |
 | `product_alias` | shop chain + raw receipt text → product |
-| `price_observation` | product, shop, price paid and regular price, loyalty card needed, price per kg / litre / piece, currency, date (no household link) |
+| `price_observation` | product, shop, price paid and regular price, loyalty card needed, price per kg / litre / piece, currency, purchase date (no household link, and no timestamp that would group one receipt's rows) |
 
 **Private to a household:**
 
 | Entity | Key fields |
 |--------|------------|
-| `household`, `member`, `invite` | who belongs to which household (owner or member); 8-character invite code, valid 7 days; each member's diets and allergies; demo flag (demo households never feed pooled prices) |
+| `household`, `member`, `invite` | who belongs to which household (owner or member); 8-character invite code, valid 48 hours and for 5 people; each member's diets and allergies; demo flag (demo households never feed pooled prices) |
 | `pantry_item` | product, quantity and unit (or rough level: have / low / out), expires_on, whether the expiry is estimated |
 | `pantry_event` | item, product, change, reason (bought, cooked, used, thrown away, corrected), member, time; feeds waste stats |
 | `recipe` → `recipe_variant` → `recipe_version` | recipe title, cover colour, favourite flag; variant name ("Original", "No eggs"); version content (servings, ingredients, steps) and change note |
 | `meal_plan_entry` | date, meal, recipe variant, servings |
-| `shopping_list_item` | name, product (once matched), quantity, checked, checked_by |
-| `receipt` → `receipt_line` | shop, date, total, currency, photo; line: raw text, product, quantity, unit, unit price, discount, loyalty-card discount |
+| `shopping_list_item` | name, product (once matched), quantity, checked, checked_by, checked_at |
+| `receipt` → `receipt_line` | shop, date, total, currency, photo, when its prices were recorded; line: raw text, product, quantity, unit, unit price, discount, loyalty-card discount |
 | `ai_usage` | function, model, prompt and completion tokens per AI call; household when known |
 
 - **Units:** `g`, `kg`, `ml`, `l`, `pc`. Money columns sit next to a currency code.
@@ -104,9 +104,11 @@ Migrations live in `supabase/migrations/`; the tests that prove the access rules
 | Household owner | Also rename the household, create and revoke invites |
 | Backend (service role) | Everything, except adding prices directly |
 
-- **Households:** created and joined only through RPCs. `create_household(name)` makes the caller the owner; `create_invite()` (owner only) returns a code; `join_household(code)` joins with it. A user belongs to one household (unique `member.user_id`). Errors: `23505` already in a household, `P0002` invalid or expired code, `42501` not allowed.
+- **Households:** created and joined only through RPCs. `create_household(name)` makes the caller the owner; `create_invite()` (owner only) returns a code; `join_household(code)` joins with it. A user belongs to one household (unique `member.user_id`). A code works for 48 hours and for 5 people; owners revoke one by deleting it. Errors: `23505` already in a household, `P0002` invalid, used-up or expired code, `42501` not allowed.
 - **No cross-household links:** every household table has `household_id`, and links between them are composite foreign keys on `(id, household_id)`.
-- **Pooled prices:** only the backend's `record_price_observations(receipt_id, prices)` adds them. It copies the receipt's shop, date and the shop's currency, keeps no link back, and adds nothing for a demo household. The app never writes prices.
+- **Pooled prices:** only the backend's `record_price_observations(receipt_id, prices)` adds them. It copies the receipt's shop, date and the shop's currency, keeps no link back, and adds nothing for a demo household. A receipt feeds the pool once (`receipt.prices_recorded_at`, which only the backend writes), so a retried parse adds nothing. The app never writes prices.
+- **Trusted stamps:** for a signed-in user, triggers set `created_by`, `pantry_event.user_id`, `checked_by` and `checked_at` from the session, whatever the app sends, and later edits can't change them. The backend may set them.
+- **Receipt photo paths:** `receipt.photo_path` must sit in the household's own folder (check constraint), because the backend reads photos with the service role.
 - **Catalogue writes** (new products, aliases from corrections) go through the backend.
 
 ## Ingredient matching
