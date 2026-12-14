@@ -145,6 +145,19 @@ export const NON_ITEM_LINES: Record<
     // Round 4.
     "Posesor card: POPESCU ION 9,99",
     "Detinator card POPESCU ION 9,99",
+    // Round 5: the staff word inside a footer line.
+    "CASA 02 CASIER ANA POPESCU 9,99",
+    "Casa 3 Casier Ana 9,99",
+    "BON 123 CASIER MARIA",
+    "NR BON 0042 CASA 3 CASIER IOANA POPESCU",
+    "POS 2 OPERATOR 14 ION",
+    "NUME CASIER POPESCU ANA",
+    "COD CASIER 0012 ANA",
+    "Va multumim, casier Ana",
+    "BON FISCAL EMIS DE IOANA POPESCU 9,99",
+    "Va multumim! Ati fost servit de Ana",
+    "Azi ati fost servit de Dan",
+    "Dvs. ati fost servit de Maria",
     // Round 3.
     "Operatoare: Ana",
     "CASIERITEI ANA",
@@ -175,6 +188,15 @@ export const NON_ITEM_LINES: Record<
     "TVA B 9% 1,23",
     "CARD 49.98",
     "CARD 1249,98",
+    // Round 5: the amount with its currency or percent sign.
+    "TOTAL 49,98 LEI",
+    "TOTAL: 49,98 LEI",
+    "TOTAL 49,98 RON",
+    "REST 0,02 LEI",
+    "NUMERAR 50,00 LEI",
+    "CARD 49,98 LEI",
+    "TVA A 19,00% 3,45",
+    "TVA B 9,00% 1,23",
   ],
 };
 
@@ -312,4 +334,9 @@ export const PRODUCT_LINES = [
   "SAPUN OP:3",
   "TORT SERVIT DE CASA 500G",
   "JOC OPERATOR 49,99",
+  // Round 5: summary words inside a product line.
+  "TOTAL BLACK CAFEA 250G 12,99",
+  "REST DE CIOCOLATA 5,00",
+  "APA PLATA 2,99",
+  "TOTAL 0% 150G 6,99",
 ];

@@ -35,17 +35,18 @@ const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
 const STAFF: RegExp[] = [
   // "Casier: Ioana P.", "CASIERITEI ANA", "Operatoare: Ana", "Operator 12",
   // "Vânzătoare: Elena", "VANZ: ION", "LUCRATOR COMERCIAL: ANA", "OP: Maria".
-  // The word opens the line or has a colon: "JOC OPERATOR 49,99" and
-  // "DETERGENT OP. 2L" are products.
+  // The word opens the line, has a colon, or a name follows it, perhaps
+  // after a number ("CASA 02 CASIER ANA POPESCU", "POS 2 OPERATOR 14 ION").
+  // "JOC OPERATOR 49,99" and "DETERGENT OP. 2L" are products.
   new RegExp(
     String
-      .raw`(?:^\s*${STAFF_WORD}(?![${LETTER}0-9])|(?<![${LETTER}0-9])${STAFF_WORD}\s*:|^\s*(?:op|v[aâ]nz)\s*[:.]).*$`,
+      .raw`(?:^\s*${STAFF_WORD}(?![${LETTER}0-9])|(?<![${LETTER}0-9])${STAFF_WORD}(?:\s*:|[\s.\-]+(?:\d+\s+)?[${LETTER}]{2,})|^\s*(?:op|v[aâ]nz)\s*[:.]).*$`,
     "gim",
   ),
   // "Bon emis de Ioana Popescu", "Ati fost servit de Dan", "Servit: Dan",
-  // "V-a servit: Ana", "Served by Ana". At the start of the line: "TORT
-  // SERVIT DE CASA 500G" is a product.
-  /^\s*(?:(?:bon|a[tț]i\s+fost|a\s+fost)\s+)*(?:emis|eliberat|[iî]ntocmit|operat|(?:de)?servi[tț][aăie]?)\s+de(?![a-z]).*$|^\s*(?:de)?servi[tț][aăie]?\s*:.*$|\bv-?\s?a\s+servit(?![a-z]).*$|\b(?:served|issued)\s+by(?![a-z]).*$/gim,
+  // "V-a servit: Ana", "Served by Ana". A bare "servit de" counts only at
+  // the start of the line: "TORT SERVIT DE CASA 500G" is a product.
+  /\b(?:emis|eliberat|[iî]ntocmit|operat)\s+de(?![a-z]).*$|\ba[tț]i\s+fost\s+(?:de)?servi[tț][aăie]?(?![a-z]).*$|^\s*(?:de)?servi[tț][aăie]?\s*(?:de(?![a-z])|:).*$|\bv-?\s?a\s+servit(?![a-z]).*$|\b(?:served|issued)\s+by(?![a-z]).*$/gim,
   // "Posesor card: POPESCU ION", "Detinator card POPESCU ION".
   /(?<![a-z])(?:posesor|de[tțţ]in[aă]tor)(?:ul)?(?:\s+(?:de\s+)?card(?:ul|ului)?)?(?![a-z]).*$/gim,
   /\b(?:client|customer|nume|name|titular|cump[aă]r[aă]tor)\s*:.*$/gim,
@@ -57,6 +58,10 @@ const STAFF: RegExp[] = [
     "gim",
   ),
 ];
+
+// A shop's name or address has no "servit de" of its own, so there it counts
+// anywhere.
+const SERVED_BY = /\b(?:de)?servi[tț][aăie]?\s+de(?![a-z]).*$/gim;
 
 /** Shapes that are personal wherever they stand, in the order they are cut. */
 const SHAPES: {
@@ -167,6 +172,11 @@ const UNIT_WORD = new RegExp(`^(?:${UNIT}|x)$`, "i");
  */
 function lineWords(line: string): string[] {
   return line.toLowerCase()
+    // "49,98 LEI" and "19,00%" are amounts, not sizes.
+    .replace(
+      /[-+]?\d+[.,]\d{2}\s?(?:lei|ron|eur|euro|%)(?![a-z0-9])/g,
+      ` ${AMOUNT} `,
+    )
     .replace(/\d+[.,]\d+(?=\s?[a-z%])/g, (size) => size.replace(/[.,]/, "_"))
     .replace(/[-+]?\d+[.,]\d{2}(?!\d)/g, ` ${AMOUNT} `)
     .split(/[\s.:;,\/#()\[\]<>{}"'`=*•|]+/)
@@ -292,6 +302,9 @@ const LABEL_BEFORE_CUT = new RegExp(
 export function scrubFreeText(text: string, field: FreeTextField): string {
   let out = text;
   for (const pattern of STAFF) out = out.replace(pattern, CUT);
+  if (field === "chain" || field === "branch") {
+    out = out.replace(SERVED_BY, CUT);
+  }
   for (const { pattern, take } of SHAPES) {
     out = out.replace(pattern, (match) => {
       const taken = take ? take(match) : match;

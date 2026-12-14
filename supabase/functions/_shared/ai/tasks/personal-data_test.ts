@@ -92,6 +92,8 @@ Deno.test("free text: a product name keeps sizes and loses numbers, emails and c
     ["Smântână ana.pop@example.com", "Smântână"],
     ["Smântână 9134001234567", "Smântână"],
     ["Ouă AB12CD34EF", "Ouă"],
+    ["Paine Casier Ana", "Paine"],
+    ["Tort servit de casa", "Tort servit de casa"],
     ["Lapte nr. 12.345.678 bio", "Lapte bio"],
     // Round 4: a label word is only removed with the number after it, and a
     // name keeps its year, size and short codes.
@@ -118,6 +120,7 @@ Deno.test("free text: a shop chain loses phone numbers and IDs", () => {
   assertEquals(scrubFreeText("Mega Image", "chain"), "Mega Image");
   assertEquals(scrubFreeText("Lidl 0721.23.45.67", "chain"), "Lidl");
   assertEquals(scrubFreeText("Kaufland 2700012345678", "chain"), "Kaufland");
+  assertEquals(scrubFreeText("Lidl Casier Ana", "chain"), "Lidl");
 });
 
 Deno.test("free text: a branch keeps its address and postcode, and loses phones, IDs and names", () => {
@@ -141,6 +144,8 @@ Deno.test("free text: a branch keeps its address and postcode, and loses phones,
     ["Militari 5941355000688", "Militari"],
     ["Militari, card Lidl Plus LP77AB12CD", "Militari, card Lidl Plus"],
     ["Pipera, Casier: Ana Pop", "Pipera"],
+    ["Calea Mosilor, operator Ana Pop", "Calea Mosilor"],
+    ["Calea Mosilor 12, servit de Ana", "Calea Mosilor 12"],
     ["Obor **** 1234", "Obor"],
     ["Obor RO49AAAA1B31007593840000", "Obor"],
   ];
