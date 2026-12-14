@@ -33,4 +33,4 @@ Run the unit tests (and post `local/ios` on the pushed commit) with `scripts/che
 - **Email and password** through Supabase Auth; the SDK keeps the session in the Keychain, so it survives restarts.
 - **Sign in with Apple** gets an ID token from Apple (with a SHA-256 nonce) and exchanges it with `signInWithIdToken`. It needs the paid Apple Developer Program ([#25](https://github.com/traista-eugen/merinde/issues/25)), a real team in Signing, and the Apple provider enabled in Supabase; until then the button shows but sign-in fails with a message.
 - Bundle ID `app.merinde.ios` is a placeholder until the developer account exists. For a real device, pick a Team under Signing & Capabilities; simulator builds don't need one.
-- `Package.resolved` isn't committed yet: Xcode creates it on the first package resolve on the Mac.
+- `Package.resolved` isn't committed yet: Xcode creates it (under `Merinde.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/`) on the first package resolve on the Mac. Commit it; `scripts/check-ios.sh --post` tolerates it being new but reminds you.

@@ -23,9 +23,15 @@ fi
 echo "Simulator: $simulator"
 
 # A status describes the commit, so it must not describe uncommitted edits.
-if $post && [ -n "$(git status --porcelain)" ]; then
+# Xcode writes Package.resolved on the first package resolve; it only pins versions, so it
+# doesn't block --post, but it should be committed.
+resolved=ios/Merinde.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
+if $post && [ -n "$(git status --porcelain -- . ":!$resolved")" ]; then
   echo "uncommitted changes: commit and push first, then re-run with --post" >&2
   exit 2
+fi
+if [ -n "$(git status --porcelain -- "$resolved")" ]; then
+  echo "note: commit $resolved/Package.resolved so package versions are pinned" >&2
 fi
 
 xcodebuild test \
