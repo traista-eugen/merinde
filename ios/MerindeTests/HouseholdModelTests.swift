@@ -87,6 +87,25 @@ final class HouseholdModelTests: XCTestCase {
         XCTAssertNil(model.errorMessage)
     }
 
+    func testSigningOutWhileLoadingDropsTheLateAnswer() async {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .member)
+        fake.whileWaiting = { await MainActor.run { model.reset() } }
+        await model.load()
+        XCTAssertEqual(model.state, .loading, "The previous person's household must not appear")
+    }
+
+    func testSigningOutWhileLoadingTheInviteDropsIt() async throws {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .owner)
+        fake.invite = InviteInfo(code: try XCTUnwrap(InviteCode("K7M2QX9P")), expiresAt: .distantFuture, uses: 0, maxUses: 5)
+        // Reset only while the invite is read, after the household itself came back.
+        let calls = Counter()
+        fake.whileWaiting = { if await calls.next() == 2 { await MainActor.run { model.reset() } } }
+        await model.load()
+        XCTAssertNil(model.invite)
+    }
+
     func testFailedFirstLoadCanBeRetried() async {
         let (model, fake) = makeModel()
         fake.currentError = URLError(.notConnectedToInternet)
@@ -236,4 +255,9 @@ final class HouseholdModelTests: XCTestCase {
         XCTAssertEqual(model.state, .loading)
         XCTAssertNil(model.invite)
     }
+}
+
+private actor Counter {
+    private var count = 0
+    func next() -> Int { count += 1; return count }
 }

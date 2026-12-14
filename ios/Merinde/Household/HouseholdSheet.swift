@@ -10,6 +10,14 @@ struct HouseholdSheet: View {
     var body: some View {
         NavigationStack {
             List {
+                if let message = household.errorMessage {
+                    // Outside the owner-only invite section, so a failed refresh shows for every member.
+                    Section {
+                        Label(message, systemImage: "exclamationmark.circle")
+                            .foregroundStyle(Color.beet)
+                            .listRowBackground(Color.card)
+                    }
+                }
                 if let info = household.household {
                     membersSection(info)
                     if info.isOwner {
@@ -104,13 +112,7 @@ struct HouseholdSheet: View {
         } header: {
             Text("Invite")
         } footer: {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("A code works for 48 hours and for up to 5 people. Each person joins with their own account.")
-                if let message = household.errorMessage {
-                    Label(message, systemImage: "exclamationmark.circle")
-                        .foregroundStyle(Color.beet)
-                }
-            }
+            Text("A code works for 48 hours and for up to 5 people. Each person joins with their own account.")
         }
     }
 

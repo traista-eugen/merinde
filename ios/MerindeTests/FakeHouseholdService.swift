@@ -11,10 +11,13 @@ final class FakeHouseholdService: HouseholdService, @unchecked Sendable {
     var currentError: Error?
     var setNameError: Error?
     var activeInviteError: Error?
+    /// Runs while `current` or `activeInvite` is "waiting on the network", before it answers.
+    var whileWaiting: (@Sendable () async -> Void)?
     private(set) var calls: [String] = []
 
     func current() async throws -> HouseholdInfo? {
         calls.append("current")
+        await whileWaiting?()
         if let currentError { throw currentError }
         return household
     }
@@ -53,6 +56,7 @@ final class FakeHouseholdService: HouseholdService, @unchecked Sendable {
 
     func activeInvite() async throws -> InviteInfo? {
         calls.append("activeInvite")
+        await whileWaiting?()
         if let activeInviteError { throw activeInviteError }
         return invite
     }

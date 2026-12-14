@@ -12,7 +12,8 @@ protocol HouseholdService: Sendable {
     func setDisplayName(_ name: String) async throws
     /// Owners only. Makes a fresh code, valid for 48 hours and for 5 people.
     func newInvite() async throws -> InviteInfo
-    /// The newest code that still works, if there is one. Owners only see any.
+    /// The newest code that still works, if there is one. The database lets every member read invites;
+    /// the app only asks for it, and shows it, for owners.
     func activeInvite() async throws -> InviteInfo?
 }
 

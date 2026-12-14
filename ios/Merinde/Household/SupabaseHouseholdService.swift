@@ -34,21 +34,21 @@ struct SupabaseHouseholdService: HouseholdService {
     }
 
     func create(name: String) async throws {
-        _ = try await mapped {
-            try await client.rpc("create_household", params: ["name": name]).execute()
+        try await mapped { () -> Void in
+            _ = try await client.rpc("create_household", params: ["name": name]).execute()
         }
     }
 
     func join(code: InviteCode) async throws {
-        _ = try await mapped {
-            try await client.rpc("join_household", params: ["code": code.rawValue]).execute()
+        try await mapped { () -> Void in
+            _ = try await client.rpc("join_household", params: ["code": code.rawValue]).execute()
         }
     }
 
     func setDisplayName(_ name: String) async throws {
-        _ = try await mapped {
+        try await mapped { () -> Void in
             let userID = try await client.auth.session.user.id
-            return try await client.from("member")
+            _ = try await client.from("member")
                 .update(["display_name": name])
                 .eq("user_id", value: userID)
                 .execute()
@@ -79,7 +79,8 @@ struct SupabaseHouseholdService: HouseholdService {
         do {
             return try await work()
         } catch let error as PostgrestError {
-            throw HouseholdError(sqlState: error.code) ?? error
+            if let refusal = HouseholdError(sqlState: error.code) { throw refusal }
+            throw error
         }
     }
 }

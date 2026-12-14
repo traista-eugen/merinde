@@ -25,6 +25,9 @@ final class HouseholdModel {
     private(set) var pendingInviteCode: InviteCode?
 
     private let service: any HouseholdService
+    /// Counts sign-outs, so a `load()` that was waiting on the network when one happened drops its result
+    /// instead of showing the previous person's household to the next one.
+    private var resetCount = 0
 
     init(service: any HouseholdService) {
         self.service = service
@@ -39,8 +42,10 @@ final class HouseholdModel {
     /// Household sheet opens or is pulled down (members join and codes expire while the app is open), and to
     /// retry after a failure. A failed refresh keeps what is on screen.
     func load() async {
+        let generation = resetCount
         do {
             let info = try await service.current()
+            guard generation == resetCount else { return }
             guard let info else {
                 state = .none
                 invite = nil
@@ -55,10 +60,11 @@ final class HouseholdModel {
             // Assigned only once it is known, so a refresh never flashes "Invite someone". If reading the
             // code fails, the old one stays and no error is shown; the owner can make a new one.
             do {
-                invite = try await service.activeInvite()
+                let latest = try await service.activeInvite()
+                if generation == resetCount { invite = latest }
             } catch {}
         } catch {
-            guard !Self.isCancellation(error) else { return }
+            guard !Self.isCancellation(error), generation == resetCount else { return }
             let message = HouseholdFailure.message(for: error, action: .load)
             if household == nil {
                 state = .failed(message)
@@ -75,6 +81,7 @@ final class HouseholdModel {
 
     /// Back to the start when the person signs out. A code from an invite link is kept for the next sign-in.
     func reset() {
+        resetCount += 1
         state = .loading
         invite = nil
         errorMessage = nil
