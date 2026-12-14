@@ -158,6 +158,8 @@ enabled = true
 # The base URL of your website. Used as an allow-list for redirects and for constructing URLs used
 # in emails.
 site_url = "http://127.0.0.1:3000"
+# Nothing runs on this port locally, so a local confirmation link confirms the address and then lands on a dead
+# page; the confirmation emails are in the mail catcher at http://127.0.0.1:54324.
 # The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
 # external_url = ""
 # A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
