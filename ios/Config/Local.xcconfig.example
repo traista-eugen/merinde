@@ -4,5 +4,3 @@
 SUPABASE_URL = https:/$()/YOUR-PROJECT-REF.supabase.co
 SUPABASE_KEY = YOUR-PUBLISHABLE-KEY
 
-// Local Supabase (supabase start) from the simulator:
-// SUPABASE_URL = http:/$()/127.0.0.1:54321

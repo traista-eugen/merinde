@@ -2,7 +2,7 @@
 # Builds the iOS app and runs its unit tests on a simulator. Mac only (needs Xcode 16.3 or newer).
 # Usage: scripts/check-ios.sh [--post]
 #   --post   after a pass or failure, post local/ios on the checked-out (pushed) commit
-# Env: IOS_SIMULATOR  simulator name; default is the first available iPhone
+# Env: IOS_SIMULATOR  simulator name; default is the last available iPhone (newest runtime)
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -14,19 +14,25 @@ if ! command -v xcodebuild >/dev/null; then
   exit 2
 fi
 
-simulator=${IOS_SIMULATOR:-$(xcrun simctl list devices available | grep -m1 -o 'iPhone [^(]*' | sed 's/ *$//')}
+# simctl lists runtimes oldest first, so the last iPhone is on the newest runtime (the app needs iOS 17+).
+simulator=${IOS_SIMULATOR:-$(xcrun simctl list devices available | grep -o 'iPhone [^(]*' | tail -n 1 | sed 's/ *$//')}
 if [ -z "$simulator" ]; then
   echo "no iPhone simulator available" >&2
   exit 2
 fi
 echo "Simulator: $simulator"
 
-log=$(mktemp)
+# A status describes the commit, so it must not describe uncommitted edits.
+if $post && [ -n "$(git status --porcelain)" ]; then
+  echo "uncommitted changes: commit and push first, then re-run with --post" >&2
+  exit 2
+fi
+
 xcodebuild test \
   -project ios/Merinde.xcodeproj -scheme Merinde \
   -destination "platform=iOS Simulator,name=$simulator" \
   -derivedDataPath build/ios \
-  CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$log" | tail -n 40
+  CODE_SIGNING_ALLOWED=NO 2>&1 | tail -n 40
 status=${PIPESTATUS[0]}
 
 if [ "$status" -eq 0 ]; then
@@ -38,5 +44,4 @@ else
 fi
 echo "local/ios: $state"
 $post && scripts/status.sh local/ios "$state" "$summary"
-rm -f "$log"
 exit "$status"

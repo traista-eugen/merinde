@@ -26,6 +26,12 @@ final class AppConfigTests: XCTestCase {
         XCTAssertNil(AppConfig(info: ["SupabaseURL": "", "SupabaseKey": "key"]))
     }
 
+    func testUneditedExamplePlaceholdersCountAsMissing() {
+        XCTAssertNil(AppConfig(info: ["SupabaseURL": "https://YOUR-PROJECT-REF.supabase.co", "SupabaseKey": "YOUR-PUBLISHABLE-KEY"]))
+        XCTAssertNil(AppConfig(info: ["SupabaseURL": "https://abc.supabase.co", "SupabaseKey": "YOUR-PUBLISHABLE-KEY"]))
+        XCTAssertNil(AppConfig(info: ["SupabaseURL": "https://YOUR-PROJECT-REF.supabase.co", "SupabaseKey": "key"]))
+    }
+
     func testRejectsNonWebURLs() {
         XCTAssertNil(AppConfig(info: ["SupabaseURL": "abc.supabase.co", "SupabaseKey": "key"]))
         XCTAssertNil(AppConfig(info: ["SupabaseURL": "ftp://abc.supabase.co", "SupabaseKey": "key"]))

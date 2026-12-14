@@ -40,7 +40,7 @@ struct SupabaseAuthService: AuthService {
     func signOut() async throws {
         do {
             try await client.auth.signOut()
-        } catch where client.auth.currentSession == nil {
+        } catch _ where client.auth.currentSession == nil {
             // The SDK removes the stored session before it calls /logout, so the user is signed
             // out on this device even though revoking it on the server failed. Nothing to retry.
         }

@@ -14,7 +14,9 @@ struct AppConfig: Equatable {
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let key = (info?["SupabaseKey"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        // The values in Local.xcconfig.example count as missing, so an unedited copy shows the config screen.
         guard !urlString.isEmpty, !key.isEmpty,
+              !urlString.uppercased().contains("YOUR-"), !key.uppercased().hasPrefix("YOUR-"),
               let url = URL(string: urlString),
               let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
               let host = url.host, !host.isEmpty
