@@ -1,0 +1,149 @@
+import Foundation
+import Observation
+
+enum HouseholdState: Equatable {
+    /// Waiting for the household to be read.
+    case loading
+    /// Signed in, but in no household yet: create or join one.
+    case none
+    case member(HouseholdInfo)
+    /// The first load failed (offline, say); the person can retry.
+    case failed(String)
+}
+
+/// Owns the household state and its actions: create, join and invite. Views read the properties and
+/// call the methods.
+@MainActor
+@Observable
+final class HouseholdModel {
+    private(set) var state: HouseholdState = .loading
+    /// The owner's newest invite code that still works.
+    private(set) var invite: InviteInfo?
+    private(set) var isWorking = false
+    private(set) var errorMessage: String?
+    /// A code from an invite link, waiting to be put into the join form.
+    private(set) var pendingInviteCode: InviteCode?
+
+    private let service: any HouseholdService
+
+    init(service: any HouseholdService) {
+        self.service = service
+    }
+
+    var household: HouseholdInfo? {
+        if case .member(let info) = state { return info }
+        return nil
+    }
+
+    /// Reads the household. Run it when the person signs in, and to retry after a failure.
+    func load() async {
+        do {
+            let info = try await service.current()
+            invite = nil
+            guard let info else {
+                state = .none
+                return
+            }
+            state = .member(info)
+            pendingInviteCode = nil
+            if info.isOwner {
+                // A missing code is not worth an error; the owner can make a new one.
+                invite = try? await service.activeInvite()
+            }
+        } catch {
+            guard !Self.isCancellation(error) else { return }
+            let message = HouseholdFailure.message(for: error, action: .load)
+            if household == nil {
+                state = .failed(message)
+            } else {
+                errorMessage = message
+            }
+        }
+    }
+
+    func retry() async {
+        state = .loading
+        await load()
+    }
+
+    /// Back to the start when the person signs out. A code from an invite link is kept for the next sign-in.
+    func reset() {
+        state = .loading
+        invite = nil
+        errorMessage = nil
+    }
+
+    /// `yourName` is optional: it is how the person shows in the member list.
+    func create(name: String, yourName: String = "") async {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            errorMessage = String(localized: "Give your household a name.")
+            return
+        }
+        await perform(.create) {
+            try await self.service.create(name: trimmed)
+            await self.saveDisplayName(yourName)
+            await self.load()
+        }
+    }
+
+    /// `text` is what the person typed or pasted: a code, with or without a dash, or an invite link.
+    func join(code text: String, yourName: String = "") async {
+        guard let code = InviteCode(text) else {
+            errorMessage = HouseholdFailure.message(for: HouseholdError.invalidInvite, action: .join)
+            return
+        }
+        await perform(.join) {
+            try await self.service.join(code: code)
+            await self.saveDisplayName(yourName)
+            await self.load()
+        }
+    }
+
+    /// Owners only: makes a fresh code, and the old one stays valid until it runs out.
+    func createInvite() async {
+        guard household?.isOwner == true else { return }
+        await perform(.invite) {
+            self.invite = try await self.service.newInvite()
+        }
+    }
+
+    /// Called when the app is opened from an invite link. People already in a household have nothing to join.
+    func receive(url: URL) {
+        guard let code = InviteLink.code(from: url), household == nil else { return }
+        pendingInviteCode = code
+    }
+
+    func clearError() {
+        errorMessage = nil
+    }
+
+    /// Best effort: a name that fails to save is not worth failing a household that was just made or joined.
+    private func saveDisplayName(_ name: String) async {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        try? await service.setDisplayName(trimmed)
+    }
+
+    private func perform(_ action: HouseholdAction, _ work: () async throws -> Void) async {
+        guard !isWorking else { return }
+        isWorking = true
+        errorMessage = nil
+        defer { isWorking = false }
+        do {
+            try await work()
+        } catch {
+            guard !Self.isCancellation(error) else { return }
+            errorMessage = HouseholdFailure.message(for: error, action: action)
+            if error as? HouseholdError == .alreadyInHousehold {
+                // The screen was out of date; show the household they are already in.
+                await load()
+                if household != nil { errorMessage = nil }
+            }
+        }
+    }
+
+    private static func isCancellation(_ error: Error) -> Bool {
+        error is CancellationError || (error as? URLError)?.code == .cancelled
+    }
+}

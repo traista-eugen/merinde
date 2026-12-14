@@ -18,7 +18,7 @@ enum AuthFailure {
         }
     }
 
-    private static let offlineCodes: Set<URLError.Code> = [
+    static let offlineCodes: Set<URLError.Code> = [
         .notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotConnectToHost, .cannotFindHost, .dataNotAllowed,
     ]
 }

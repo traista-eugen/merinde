@@ -1,10 +1,10 @@
 import SwiftUI
 
 /// What every tab root shares: its own navigation stack, a large title, the Paper background and
-/// the account button at the top left. Feature views put their content inside.
+/// the household button at the top left. Feature views put their content inside.
 struct TabRootScaffold<Content: View>: View {
     @Environment(AuthModel.self) private var auth
-    @State private var showingAccount = false
+    @State private var showingHousehold = false
 
     private let title: LocalizedStringKey
     private let content: Content
@@ -22,19 +22,19 @@ struct TabRootScaffold<Content: View>: View {
                 .navigationTitle(title)
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button { showingAccount = true } label: {
+                        Button { showingHousehold = true } label: {
                             Text(auth.user?.initials ?? "?")
                                 .font(.footnote.weight(.semibold))
                                 .foregroundStyle(Color.ink)
                                 .frame(width: 30, height: 30)
                                 .background(Color.card, in: Circle())
                         }
-                        .accessibilityLabel("Account")
+                        .accessibilityLabel("Household")
                     }
                 }
         }
-        .sheet(isPresented: $showingAccount) {
-            AccountSheet()
+        .sheet(isPresented: $showingHousehold) {
+            HouseholdSheet()
         }
     }
 }

@@ -341,6 +341,346 @@
           }
         }
       }
+    },
+    "Household": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gospodărie"
+          }
+        }
+      }
+    },
+    "Your household": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gospodăria ta"
+          }
+        }
+      }
+    },
+    "Members": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Membri"
+          }
+        }
+      }
+    },
+    "Owner": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proprietar"
+          }
+        }
+      }
+    },
+    "You": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu"
+          }
+        }
+      }
+    },
+    "Member": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Membru"
+          }
+        }
+      }
+    },
+    "%@ (you)": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (tu)"
+          }
+        }
+      }
+    },
+    "Invite": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invitație"
+          }
+        }
+      }
+    },
+    "Share invite": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trimite invitația"
+          }
+        }
+      }
+    },
+    "Make a new code": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generează un cod nou"
+          }
+        }
+      }
+    },
+    "Invite someone": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invită pe cineva"
+          }
+        }
+      }
+    },
+    "Valid until %@. Used %lld of %lld places.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Valabil până la %@. %lld din %lld locuri folosite."
+          }
+        }
+      }
+    },
+    "A code works for 48 hours and for up to 5 people. Each person joins with their own account.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un cod e valabil 48 de ore și pentru cel mult 5 persoane. Fiecare se alătură cu propriul cont."
+          }
+        }
+      }
+    },
+    "Join our household on Merinde. Open this link: %@ or enter the code %@ in the app.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alătură-te gospodăriei noastre în Merinde. Deschide linkul: %@ sau introdu codul %@ în aplicație."
+          }
+        }
+      }
+    },
+    "About you": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Despre tine"
+          }
+        }
+      }
+    },
+    "Your name": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Numele tău"
+          }
+        }
+      }
+    },
+    "Shown to the people in your household.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apare pentru ceilalți din gospodărie."
+          }
+        }
+      }
+    },
+    "Start a household": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Începe o gospodărie"
+          }
+        }
+      }
+    },
+    "Household name": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Numele gospodăriei"
+          }
+        }
+      }
+    },
+    "Create household": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creează gospodăria"
+          }
+        }
+      }
+    },
+    "You become its owner and can invite the others.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Devii proprietarul ei și îi poți invita pe ceilalți."
+          }
+        }
+      }
+    },
+    "Join your family": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alătură-te familiei"
+          }
+        }
+      }
+    },
+    "Invite code": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cod de invitație"
+          }
+        }
+      }
+    },
+    "Join household": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alătură-te gospodăriei"
+          }
+        }
+      }
+    },
+    "Ask the household owner for a code or an invite link. A link opens this screen with the code filled in.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cere proprietarului gospodăriei un cod sau un link de invitație. Linkul deschide acest ecran cu codul completat."
+          }
+        }
+      }
+    },
+    "Try again": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Încearcă din nou"
+          }
+        }
+      }
+    },
+    "Give your household a name.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dă un nume gospodăriei tale."
+          }
+        }
+      }
+    },
+    "You already belong to a household.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faci deja parte dintr-o gospodărie."
+          }
+        }
+      }
+    },
+    "That code isn't valid, was used up or has expired. Ask for a new one.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codul nu e valid, a fost folosit complet sau a expirat. Cere altul nou."
+          }
+        }
+      }
+    },
+    "Only the household owner can do that.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doar proprietarul gospodăriei poate face asta."
+          }
+        }
+      }
+    },
+    "Couldn't load your household. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut încărca gospodăria. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Couldn't create the household. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut crea gospodăria. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Couldn't join the household. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu te-ai putut alătura gospodăriei. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Couldn't make an invite code. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut genera un cod de invitație. Încearcă din nou."
+          }
+        }
+      }
     }
   }
 }
