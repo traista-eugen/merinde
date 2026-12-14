@@ -181,7 +181,6 @@ const INFLECTIONS: Record<string, string[]> = {
     "covrig",
     "covrigi",
     "tortul",
-    "checuri",
   ],
   milk: [
     "brânză",
@@ -1007,4 +1006,153 @@ Deno.test("tags: other spellings of an allergen tag count", () => {
     ["milk", ["tag"]],
     ["eggs", ["tag"]],
   ]);
+});
+
+// Review round 4: a look-alike phrase ("lapte de cocos") typed next to a
+// mapped allergen is an allergy of its own, not something to drop.
+Deno.test("fail safe: a look-alike phrase beside a mapped allergen is matched and reported", () => {
+  const check = (allergy: string, name: string) => {
+    const { conflicts, unchecked } = checkAllergies(
+      { ingredients: [{ name }], steps: [`Adaugă ${name}.`] },
+      [{ name: "A", allergies: [allergy] }],
+    );
+    return [
+      conflicts.map((c) => c.ingredient),
+      unchecked.map((u) => u.allergy),
+    ];
+  };
+  const cases: [string, string][] = [
+    ["arahide lapte de cocos", "lapte de cocos"],
+    ["gluten făină de porumb", "făină de porumb"],
+    ["soia nucă de cocos", "nucă de cocos rasă"],
+    ["peanuts coconut milk", "coconut milk"],
+    ["ouă făină de orez", "făină de orez"],
+    ["pește pastă de tomate", "pastă de tomate"],
+    ["nuci unt de cacao", "unt de cacao"],
+    ["nuci nucă de cocos", "nucă de cocos"],
+    ["lapte nucă de cocos", "nucă de cocos"],
+  ];
+  for (const [allergy, name] of cases) {
+    assertEquals(check(allergy, name), [[name], [allergy]], allergy);
+  }
+  assertEquals(
+    allergyItems("arahide lapte de cocos")[0],
+    {
+      text: "arahide lapte de cocos",
+      allergens: ["peanuts"],
+      terms: ["lapte de cocos"],
+      unchecked: true,
+    },
+  );
+  // One word of the phrase is the allergen itself: nothing left over.
+  const clean = [
+    "unt de arahide",
+    "făină de migdale",
+    "lapte de soia",
+    "alune de pământ",
+    "peanut butter",
+    "ouă, unt de arahide",
+  ];
+  for (const allergy of clean) {
+    assertEquals(
+      allergyItems(allergy).filter((item) => item.unchecked),
+      [],
+      allergy,
+    );
+  }
+});
+
+Deno.test("keywords: ale is beer, and caramel is the sweet, not the verb", () => {
+  assertEquals(allergyItems("nuts ale")[0].allergens, ["gluten", "nuts"]);
+  assertEquals(allergyItems("nuts ale")[0].unchecked, false);
+  assertEquals(
+    checkAllergies(
+      {
+        ingredients: [{ name: "pale ale", allergens: [] }],
+        steps: ["Deglaze with ale."],
+      },
+      [{ name: "A", allergies: ["nuts ale"] }],
+    ).conflicts.map((c) => [c.allergen, c.ingredient]),
+    [["gluten", "pale ale"]],
+  );
+  assertEquals(allergensInStep("Deglaze with ale."), ["gluten"]);
+
+  for (const name of ["caramel", "caramele", "sos caramel", "caramelul"]) {
+    assertEquals(allergensInName(name), ["milk"], name);
+  }
+  const verb = [
+    "ceapă caramelizată",
+    "caramelized onions",
+    "zahăr caramelizat",
+  ];
+  for (const name of verb) assertEquals(allergensInName(name), [], name);
+  assertEquals(allergensInStep("Caramelizează zahărul."), []);
+  assertEquals(allergensInStep("Caramelize the onions."), []);
+  assertEquals(
+    checkAllergies({
+      ingredients: [{ name: "ceapă" }, { name: "zahăr" }],
+      steps: ["Caramelizează ceapa cu zahărul."],
+    }, [{ name: "A", allergies: ["milk"] }]).conflicts,
+    [],
+  );
+});
+
+const ROUND_4: Record<string, string[]> = {
+  gluten: [
+    "pies",
+    "burger bun",
+    "rolls",
+    "crumble",
+    "batter",
+    "gravy",
+    "roux",
+    "rântaș",
+    "tartlets",
+    "stuffing",
+    "oatmilk",
+  ],
+  milk: [
+    "ciocolată",
+    "chocolate",
+    "cremă de vanilie",
+    "latte",
+    "curd",
+  ],
+  eggs: ["salată de boeuf", "papară"],
+  fish: ["toni", "guvizi", "novac", "lufar", "cegă", "taramosalata"],
+  soy: ["soiei", "doenjang", "bean sprouts"],
+  mustard: ["ketchup", "sos barbecue", "piccalilli", "salad dressing"],
+  sulphites: [
+    "curmale",
+    "dates",
+    "capere",
+    "capers",
+    "hrean",
+    "horseradish",
+    "mirin",
+    "fulgi de cartofi",
+  ],
+  crustaceans: ["bisque", "belacan"],
+  sesame: ["falafel", "gomashio"],
+};
+
+Deno.test("keywords: the round 4 gap list", () => {
+  for (const [allergen, names] of Object.entries(ROUND_4)) {
+    for (const name of names) {
+      assertEquals(allergensInName(name), [allergen], name);
+    }
+  }
+  // "almond milk" isn't milk, but the chocolate is.
+  assertEquals(allergensInName("almond milk chocolate"), ["milk", "nuts"]);
+  assertEquals(allergensInName("chec"), ["gluten", "eggs"]);
+  assertEquals(allergensInName("checuri"), ["gluten", "eggs"]);
+  assertEquals(allergensInName("corn cu ciocolată"), ["gluten", "milk"]);
+  assertEquals(allergensInName("paella"), ["crustaceans", "molluscs"]);
+  assertEquals(allergensInName("sos XO"), ["crustaceans", "molluscs"]);
+  assertEquals(allergensInName("bean curd"), ["soy"]); // tofu, not milk
+  // Left out on purpose: they'd match everyday words.
+  assertEquals(allergensInName("ulei bun"), []); // "bun" is "good"
+  assertEquals(allergensInName("tart apples"), []);
+  // In steps, batter and crumble are what the recipe makes, or a verb.
+  assertEquals(allergensInStep("Crumble the tofu into the batter."), ["soy"]);
 });

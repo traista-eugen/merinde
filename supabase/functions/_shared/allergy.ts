@@ -93,6 +93,23 @@ export interface AllergyCheck {
 //   "pasta$" ≠ "pastai", "crap$" ≠ "crapa").
 const KEYWORDS: Record<Allergen, string[]> = {
   gluten: [
+    "ale$",
+    "pies$",
+    "burger bun",
+    "hamburger bun",
+    "hot dog bun",
+    "rolls$",
+    "crumble$",
+    "batter$",
+    "gravy",
+    "roux$",
+    "rantas",
+    "tartlet",
+    "tart shell",
+    "tart case",
+    "stuffing",
+    "corn cu",
+    "oatmilk",
     "buns$",
     "wrap$",
     "wraps$",
@@ -302,6 +319,11 @@ const KEYWORDS: Record<Allergen, string[]> = {
     "soy sauce",
   ],
   crustaceans: [
+    "paella",
+    "bisque",
+    "belacan",
+    "sos xo",
+    "xo sauce",
     "shellfish",
     "krill",
     "crawfish",
@@ -326,6 +348,10 @@ const KEYWORDS: Record<Allergen, string[]> = {
     "seafood",
   ],
   eggs: [
+    "chec$",
+    "salata de boeuf",
+    "boeuf",
+    "papara",
     "custard",
     "crema de zahar ars",
     "zahar ars",
@@ -387,6 +413,12 @@ const KEYWORDS: Record<Allergen, string[]> = {
     "aioli",
   ],
   fish: [
+    "toni$",
+    "guvizi",
+    "novac",
+    "lufar",
+    "cega$",
+    "taramo",
     "sprat",
     "flounder",
     "crab stick",
@@ -508,6 +540,9 @@ const KEYWORDS: Record<Allergen, string[]> = {
   // and tree nuts unless the name says which ("de pământ", "de pădure").
   peanuts: ["satay", "groundnut", "arahide", "arahida", "alune", "peanut"],
   soy: [
+    "soiei$",
+    "doenjang",
+    "bean sprout",
     "soymilk",
     "soy bean",
     "boabe de soia",
@@ -531,13 +566,19 @@ const KEYWORDS: Record<Allergen, string[]> = {
     "tempeh",
   ],
   milk: [
+    "ciocolata",
+    "chocolate",
+    "crema de vanilie",
+    "latte$",
+    "curd",
     "half and half",
     "mozzarel",
     "mozarel",
     "urdei$",
     "ciocolata alba",
     "white chocolate",
-    "caramel",
+    "caramel$",
+    "caramele$",
     "toffee",
     "fudge",
     "ganache",
@@ -697,6 +738,12 @@ const KEYWORDS: Record<Allergen, string[]> = {
     "celeriac",
   ],
   mustard: [
+    "ketchup",
+    "sos barbecue",
+    "barbecue sauce",
+    "bbq",
+    "piccalilli",
+    "salad dressing",
     "maioneza",
     "mayonnaise",
     "mayo",
@@ -708,6 +755,8 @@ const KEYWORDS: Record<Allergen, string[]> = {
     "dijon",
   ],
   sesame: [
+    "falafel",
+    "gomashio",
     "seminte de susan",
     "sesame seed",
     "ganoush",
@@ -728,6 +777,14 @@ const KEYWORDS: Record<Allergen, string[]> = {
     "tahina",
   ],
   sulphites: [
+    "curmale",
+    "dates$",
+    "capere",
+    "capers",
+    "hrean",
+    "horseradish",
+    "mirin",
+    "fulgi de cartofi",
     "prune uscate",
     "prunes$",
     "smochine uscate",
@@ -773,6 +830,9 @@ const KEYWORDS: Record<Allergen, string[]> = {
   ],
   lupin: ["lupin", "lupine"],
   molluscs: [
+    "paella",
+    "sos xo",
+    "xo sauce",
     "calmar",
     "rapan",
     "escargot",
@@ -902,6 +962,7 @@ const NOT: Partial<Record<Allergen, string[]>> = {
     "crema de cocos",
     "lapte de migdale",
     "almond milk",
+    "bean curd",
     "lapte de soia",
     "soy milk",
     "lapte de ovaz",
@@ -925,6 +986,8 @@ const NOT: Partial<Record<Allergen, string[]>> = {
 const NOT_IN_STEPS = new Set([
   "aluat",
   "dough",
+  "batter$",
+  "crumble$",
   "blat",
   "chec$",
   "tort$",
@@ -1171,7 +1234,7 @@ export function allergensInStep(step: string): Allergen[] {
 // an EU allergen or is matched as free text and reported as unchecked, food
 // groups ("fructe", "seeds") included.
 const GRAMMAR = new Set([
-  ..."a al ale cu de din la pe in un o the an to of for from with in on".split(
+  ..."a al cu de din la pe in un o the an to of for from with in on".split(
     " ",
   ),
   ..."alergie alergii alergic alergica alergeni intoleranta".split(" "),
@@ -1222,24 +1285,36 @@ function allergyItem(text: string): AllergyItem {
   }
   const found = new Set<Allergen>();
   const covered = new Set<number>();
-  const notPhrases: string[] = [];
+  const hits = new Set<number>();
+  const notPhrases: { start: number; length: number }[] = [];
   for (const allergen of EU_ALLERGENS) {
     for (const phrase of NOT[allergen] ?? []) {
       const length = phrase.split(" ").length;
       for (const start of keywordStarts(words, phrase)) {
-        notPhrases.push(words.slice(start, start + length).join(" "));
+        notPhrases.push({ start, length });
         for (let k = 0; k < length; k++) covered.add(start + k);
       }
     }
-    const hits = allergenWords(words, allergen, false);
-    if (hits.size > 0) found.add(allergen);
-    hits.forEach((i) => covered.add(i));
+    const named = allergenWords(words, allergen, false);
+    if (named.size > 0) found.add(allergen);
+    for (const i of named) {
+      hits.add(i);
+      covered.add(i);
+    }
   }
   const terms = words.filter((word, i) =>
     !covered.has(i) && !GRAMMAR.has(word)
   );
-  // "nucă de cocos" isn't tree nuts, so it maps to nothing: match it whole.
-  if (found.size === 0) terms.push(...notPhrases);
+  // A look-alike phrase that no allergen accounts for is an allergy of its
+  // own, matched whole: "nucă de cocos" isn't tree nuts, and the "lapte de
+  // cocos" in "arahide lapte de cocos" isn't milk. "unt de arahide" is
+  // accounted for: its "arahide" is peanuts.
+  for (const { start, length } of notPhrases) {
+    const phrase = words.slice(start, start + length);
+    if (!phrase.some((_, k) => hits.has(start + k))) {
+      terms.push(phrase.join(" "));
+    }
+  }
   return {
     text,
     allergens: EU_ALLERGENS.filter((allergen) => found.has(allergen)),
