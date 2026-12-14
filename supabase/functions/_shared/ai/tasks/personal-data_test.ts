@@ -6,7 +6,7 @@ import {
   UNPRICED_ONLY_LINES,
 } from "./personal-data_cases.ts";
 
-Deno.test("guard: every card, loyalty, staff and contact line from the reviews is not an item", () => {
+Deno.test("guard: every card, loyalty, staff, contact and summary line from the reviews is not an item", () => {
   for (const [kind, lines] of Object.entries(NON_ITEM_LINES)) {
     assert(lines.length > 0);
     for (const line of lines) assertEquals(nonItemReason(line), kind, line);
@@ -73,6 +73,8 @@ Deno.test("free text: a discount label keeps the programme and loses the number"
     ["Card 9876 5432", "Card"],
     ["Promo ****1234", "Promo"],
     ["2700012345678", ""],
+    ["Lidl Plus cod: 12345678", "Lidl Plus"],
+    ["Reducere cod", "Reducere cod"],
   ];
   for (const [text, clean] of cases) {
     assertEquals(scrubFreeText(text, "label"), clean, text);
@@ -90,6 +92,22 @@ Deno.test("free text: a product name keeps sizes and loses numbers, emails and c
     ["Smântână ana.pop@example.com", "Smântână"],
     ["Smântână 9134001234567", "Smântână"],
     ["Ouă AB12CD34EF", "Ouă"],
+    ["Lapte nr. 12.345.678 bio", "Lapte bio"],
+    // Round 4: a label word is only removed with the number after it, and a
+    // name keeps its year, size and short codes.
+    ["Ficat de cod", "Ficat de cod"],
+    ["File de cod", "File de cod"],
+    ["Atlantic cod", "Atlantic cod"],
+    ["Husă telefon", "Husă telefon"],
+    ["Ulei Mobil", "Ulei Mobil"],
+    ["Cod", "Cod"],
+    ["Telefon mobil", "Telefon mobil"],
+    ["Mobil", "Mobil"],
+    ["Vin Fetească Neagră 2021 750 ml", "Vin Fetească Neagră 2021 750 ml"],
+    ["Test rapid COVID-19", "Test rapid COVID-19"],
+    ["Baterii Varta CR2032", "Baterii Varta CR2032"],
+    ["Omega-3-6-9", "Omega-3-6-9"],
+    ["Faina 000 650 1kg", "Faina 000 650 1kg"],
   ];
   for (const [text, clean] of cases) {
     assertEquals(scrubFreeText(text, "name"), clean, text);
@@ -113,6 +131,7 @@ Deno.test("free text: a branch keeps its address and postcode, and loses phones,
   for (const text of kept) assertEquals(scrubFreeText(text, "branch"), text);
   const cases: [string, string][] = [
     ["Dorobanți, tel 0721 234 567", "Dorobanți"],
+    ["tel 0721 234 567 Dorobanți", "Dorobanți"],
     ["Cluj Mărăști, Tel 0721 23 45 67", "Cluj Mărăști"],
     ["Titan 0721.23.45.67", "Titan"],
     ["Titan 0721/234567", "Titan"],

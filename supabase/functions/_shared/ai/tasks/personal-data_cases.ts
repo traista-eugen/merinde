@@ -2,11 +2,11 @@
 // pinned in both directions together: lines that must not be kept as a
 // product, and product lines that must not be lost. Used by the tests of
 // personal-data and receipt-parse, so the two directions can't drift apart.
-import type { PersonalDataKind } from "./personal-data.ts";
+import type { NonItemReason } from "./personal-data.ts";
 
 /** Non-item lines, by the reason `nonItemReason` gives for them. */
 export const NON_ITEM_LINES: Record<
-  Exclude<PersonalDataKind, "iban" | "email" | "national_id">,
+  Exclude<NonItemReason, "iban" | "email" | "national_id">,
   string[]
 > = {
   card: [
@@ -52,6 +52,25 @@ export const NON_ITEM_LINES: Record<
     "DEBIT 1234",
     "CARDULUI 1234",
     "1234 VISA",
+    // Round 4: other wordings of a card line with unmasked last digits.
+    "ACHITAT CU CARD VISA 1234 49,98",
+    "Achitat card 49,98 nr 1234",
+    "Suma achitata card 1234 49,98",
+    "TRANZACTIE CARD 1234 APROBATA 49,98",
+    "CASHBACK CARD 2,00 1234",
+    "BT PAY 1234 49,98",
+    "PLUXEE CARD 1234 40,00",
+    "TICHET MASA EDENRED 1234 50,00",
+    "BCR MAESTRO 1234",
+    "PLATA CU CARDUL REVOLUT 9012",
+    "CARD ****1234 49,98",
+    "PLATA CU CARDUL 49,98 VISA DEBIT **** 1234",
+    "MASTERCARD CONTACTLESS 5412 75** **** 1234 49,98",
+    "EDENRED 603123******1234 40,00",
+    "TOTAL CARD 49,98 1234",
+    // Accepted loss: nothing tells this from "VISA CLASSIC 1234".
+    "VISA COLA 2000 3,99",
+    "CARD CADOU 1000",
     // Full and masked numbers, wherever they stand.
     "PLATA 4111 1111 1111 1111 49,98",
     "PLATA 4111-1111-1111-1111 49,98",
@@ -123,6 +142,9 @@ export const NON_ITEM_LINES: Record<
     "V-A SERVIT: ANA",
     "Va servit Ana",
     "Client Popescu Ion",
+    // Round 4.
+    "Posesor card: POPESCU ION 9,99",
+    "Detinator card POPESCU ION 9,99",
     // Round 3.
     "Operatoare: Ana",
     "CASIERITEI ANA",
@@ -140,6 +162,20 @@ export const NON_ITEM_LINES: Record<
     "+40 721 23 45 67",
     "0040721234567",
   ],
+  // Round 4: totals, payment methods, change and VAT, with no card digits.
+  summary: [
+    "PLATA CARD 49,98",
+    "TOTAL 49,98",
+    "NUMERAR 100,00",
+    "SUBTOTAL 49,98",
+    "TOTAL LEI 49,98",
+    "TOTAL PLATA 149,98",
+    "PLATA NUMERAR 50,00",
+    "REST 0,02",
+    "TVA B 9% 1,23",
+    "CARD 49.98",
+    "CARD 1249,98",
+  ],
 };
 
 /**
@@ -153,8 +189,7 @@ export const UNPRICED_ONLY_LINES = [
   "Penny Vip Gold Member no 7001 2345 6789",
   "Selgros partener afaceri K7F3X91Q2",
   "Card de fidelitate al clientului nostru 7001-2345-6789",
-  "BCR MAESTRO 1234",
-  "PLATA CU CARDUL REVOLUT 9012",
+  "CARD PLATINUM EXCLUSIV PRIVATE 12345",
 ];
 
 /** Product lines: kept whole, as printed. */
@@ -238,4 +273,43 @@ export const PRODUCT_LINES = [
   "SALAM VISA 1234",
   // An article number that looks like a phone number.
   "IAURT 0721234567 4,99",
+  // Round 4: phone words that are products.
+  "INCARCATOR TELEFON 2A 29,99",
+  "HUSA TELEFON 6.1 19,99",
+  "SUPORT TEL. 360 15,00",
+  "FOLIE TELEFON 9H",
+  "MOBIL 1 5W30 1L 59,99",
+  "MOBIL SUPER 3000 5W40 4L 129,00",
+  "TELEFON JUCARIE",
+  "FAX SERVETELE 100BUC",
+  "TEL DRUM 30G TUTUN",
+  "LAPTE 00402361 4,99",
+  "COD FILE 400G 24,99 B",
+  "FICAT COD 120G 8,99 B",
+  "SAMSUNG A15 899,00",
+  // Round 4: brand openers, stars and dots, label words with a size, staff
+  // words inside a product.
+  "MASTER GOOD PIEPT PUI 1234 23,45",
+  "MASTER GOOD PIEPT PUI 1,2KG 23,45",
+  "MC CAIN CARTOFI 2500 12,99",
+  "CARD SIM ORANGE 5942321000012",
+  "CARD PREPAY VODAFONE 594000123456 25,00",
+  "2 BUC * 250 G 5,00",
+  "LAPTE ZUZU 1L *1234",
+  "PIZZA ** 450 12,00",
+  "PAINE ... 350 12,50",
+  "XXXX BERE 500ML",
+  "2 * 3,49",
+  "2*12,99",
+  "COCA-COLA ZERO 2L 2 * 7,49 14,98",
+  "XTRA 1000ML 12,99",
+  "PLUS 500G 3,99",
+  "CORA PLUS 500G 3,99",
+  "CLUB 330ML",
+  "FIDELIO 100G",
+  "MEMBRANA 100M 12,00",
+  "DETERGENT OP. 2L",
+  "SAPUN OP:3",
+  "TORT SERVIT DE CASA 500G",
+  "JOC OPERATOR 49,99",
 ];

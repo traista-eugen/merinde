@@ -23,21 +23,31 @@ export type PersonalDataKind =
   | "loyalty"
   | "staff";
 
+/** Why a line the model returned as an item is not kept as one. */
+export type NonItemReason = PersonalDataKind | "summary";
+
 const LETTER = "a-zăâîșşțţ";
+const STAFF_WORD = String
+  .raw`(?:casier(?:a|ă|ul|ului|i[tțţ](?:a|ă|ei))?|cashier|operato(?:r|rul|are|area)|v[aâ]nz[aă]to(?:r|are)(?:ul|ea)?|lucr[aă]to(?:r|are)(?:\s+comercial[aă]?)?)`;
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
 
 // Staff and customer labels: the rest of the line is a name.
 const STAFF: RegExp[] = [
   // "Casier: Ioana P.", "CASIERITEI ANA", "Operatoare: Ana", "Operator 12",
   // "Vânzătoare: Elena", "VANZ: ION", "LUCRATOR COMERCIAL: ANA", "OP: Maria".
+  // The word opens the line or has a colon: "JOC OPERATOR 49,99" and
+  // "DETERGENT OP. 2L" are products.
   new RegExp(
     String
-      .raw`(?<![${LETTER}0-9])(?:(?:casier(?:a|ă|ul|ului|i[tțţ](?:a|ă|ei))?|cashier|operato(?:r|rul|are|area)|v[aâ]nz[aă]to(?:r|are)(?:ul|ea)?|lucr[aă]to(?:r|are)(?:\s+comercial[aă]?)?)(?![${LETTER}0-9])|(?:op|v[aâ]nz)\s*[:.]).*$`,
+      .raw`(?:^\s*${STAFF_WORD}(?![${LETTER}0-9])|(?<![${LETTER}0-9])${STAFF_WORD}\s*:|^\s*(?:op|v[aâ]nz)\s*[:.]).*$`,
     "gim",
   ),
   // "Bon emis de Ioana Popescu", "Ati fost servit de Dan", "Servit: Dan",
-  // "V-a servit: Ana", "Served by Ana".
-  /\b(?:emis|eliberat|[iî]ntocmit|operat|(?:de)?servi[tț][aăie]?)\s+de(?![a-z]).*$|\b(?:de)?servi[tț][aăie]?\s*:.*$|\bv-?\s?a\s+servit(?![a-z]).*$|\b(?:served|issued)\s+by(?![a-z]).*$/gim,
+  // "V-a servit: Ana", "Served by Ana". At the start of the line: "TORT
+  // SERVIT DE CASA 500G" is a product.
+  /^\s*(?:(?:bon|a[tț]i\s+fost|a\s+fost)\s+)*(?:emis|eliberat|[iî]ntocmit|operat|(?:de)?servi[tț][aăie]?)\s+de(?![a-z]).*$|^\s*(?:de)?servi[tț][aăie]?\s*:.*$|\bv-?\s?a\s+servit(?![a-z]).*$|\b(?:served|issued)\s+by(?![a-z]).*$/gim,
+  // "Posesor card: POPESCU ION", "Detinator card POPESCU ION".
+  /(?<![a-z])(?:posesor|de[tțţ]in[aă]tor)(?:ul)?(?:\s+(?:de\s+)?card(?:ul|ului)?)?(?![a-z]).*$/gim,
   /\b(?:client|customer|nume|name|titular|cump[aă]r[aă]tor)\s*:.*$/gim,
   // "Client Popescu Ion", "Client fidel Popescu Ion": a line that opens with
   // the customer, no colon. "Client fidel -2,00" has no name.
@@ -81,16 +91,19 @@ const SHAPES: {
     take: (match) => isCardNumber(match) ? match : null,
   },
   {
-    // A mask and the digits it leaves: "************1111", "411111******1111",
-    // "***1234", "**34", "xxxx5678", "...1234", "**** 1234".
+    // A mask of 2 or more characters and the digits it leaves: glued
+    // ("************1111", "411111******1111", "**34", "xxxx5678", "...1234")
+    // or the last four after a space ("**** 1234"). A single star, a mask
+    // before a size or a 3-digit number is product text: "2 BUC * 250 G",
+    // "LAPTE 1L *1234", "PIZZA ** 450".
     kind: "card",
     pattern:
-      /(?<![\w*#•.])(?:\d{4,6})?(?:[*•]+|#{2,}|x{2,}|\.{2,})[*#•x]*(?:[ -]?\d{2,4})(?![\w*#•]|[.,]\d)/gi,
+      /(?<![\w*#•.])(?:\d{4,6})?(?:[*•]{2,}|#{2,}|x{2,}|\.{2,})[*#•x]*(?:\d{2,4}|[ -]\d{4})(?![\w*#•]|[.,]\d|\s?(?:g|gr|kg|ml|l|cl|buc)(?![a-z]))/gi,
   },
   {
-    // A mask with no digits left at all: "****", "XXXXXXXX".
+    // A long mask with no digits left at all.
     kind: "card",
-    pattern: /(?<![\w*#•])(?:[*#•]{4,}|X{4,})(?![\w*#•])/g,
+    pattern: /(?<![\w*#•])(?:[*#•]{6,}|X{8,})(?![\w*#•])/g,
   },
   {
     // Romanian personal ID (CNP): a 13-digit run with the right structure and
@@ -103,9 +116,11 @@ const SHAPES: {
 
 // On a product line a 10-digit article number looks like a phone number, so
 // there a phone needs its label or its country code.
+// The label alone is a product word ("HUSA TELEFON 6.1", "MOBIL 1 5W30"),
+// so a phone-length number, 9 or more digits, must follow it.
 const LABELLED_PHONE =
-  /(?<![a-z])(?:tel(?:efon)?|mobil|fax)(?![a-z])[\s.:]*[+(]?\d|(?<![\d+])(?:\+|00)40[ .\-\/(]*[237]\d/i;
-const CONTACT_LINE = /^\s*(?:tel(?:efon)?|mobil|fax|e-?mail|www)(?![a-z])/i;
+  /(?<![a-z])(?:tel(?:efon)?|mobil|fax)(?![a-z])[\s.:]*[+(]?\d(?:[ .\-\/()]{0,2}\d){8,}|(?<![\d+])(?:\+|00)40(?:[ .\-\/()]{0,2}\d){9}(?!\d)/i;
+const CONTACT_LINE = /^\s*(?:e-?mail|www)(?![a-z])/i;
 
 /**
  * Why a line the model returned as an item is not one: it carries personal
@@ -113,7 +128,7 @@ const CONTACT_LINE = /^\s*(?:tel(?:efon)?|mobil|fax|e-?mail|www)(?![a-z])/i;
  * card-terminal or loyalty line. Null for a product line. Brand words on a
  * product line ("APA PLATA", "MEGA PACK", "SALAM VISA") never count.
  */
-export function nonItemReason(text: string): PersonalDataKind | null {
+export function nonItemReason(text: string): NonItemReason | null {
   for (const line of text.split("\n")) {
     const words = lineWords(line);
     if (isLoyaltyLine(words)) return "loyalty";
@@ -126,6 +141,9 @@ export function nonItemReason(text: string): PersonalDataKind | null {
     }
   }
   if (LABELLED_PHONE.test(text) || CONTACT_LINE.test(text)) return "phone";
+  if (text.split("\n").some((line) => isSummaryLine(lineWords(line)))) {
+    return "summary";
+  }
   return null;
 }
 
@@ -156,12 +174,15 @@ function lineWords(line: string): string[] {
 }
 
 const PAY_WORD =
-  /^(?:card(?:ul|ului)?|visa|master|mastercard|mc|maestro|amex|american|express|debit|credit|pl[aă]t[aă]|payment|contactless|pay|pan)$/;
-// A line that opens with one of these is about the card, whatever follows.
-const PAY_OPENER =
-  /^(?:card(?:ul|ului)?|visa|master|mastercard|mc|amex|debit|credit)$/;
+  /^(?:card(?:ul|ului)?|visa|master|mastercard|mc|maestro|amex|american|express|debit|credit|pl[aă]t[aă]|payment|contactless|pay|pan|pluxee|edenred|sodexo)$/;
+// A line that opens with one of these and has a 4-digit number is about the
+// card, whatever follows. "MC" and "MASTER" also open brand names.
+const PAY_OPENER = /^(?:card(?:ul|ului)?|visa|mastercard|amex|debit|credit)$/;
 const PAY_FILLER =
-  /^(?:nr|no|num[aă]r|tip|cu|de|bancar|electron|apple|google|samsung|garmin|pos|aprobat[aă]?|suma|total|lei|ron|eur)$/;
+  /^(?:nr|no|num[aă]r|tip|cu|de|bancar|electron|apple|google|samsung|garmin|pos|aprobat[aă]?|achitat[aă]?|pl[aă]tit[aă]?|tranzac[tț]i[ea]|cashback|tichete?|mas[aă]|suma|total|lei|ron|eur|bt|bcr|brd|ing|cec|raiffeisen|unicredit|revolut)$/;
+// Words of a total, payment, change or VAT line.
+const SUMMARY_WORD =
+  /^(?:total|subtotal|numerar|cash|rest|tva|vat|bon|fiscal|din|care|[a-z]|\d+%)$/;
 const DIGITS = /^\d+$/;
 
 /**
@@ -185,9 +206,30 @@ function isTerminalLine(words: string[]): boolean {
   const hasSize = words.some((word, i) =>
     SIZE.test(word) || (DIGITS.test(word) && UNIT_WORD.test(words[i + 1] ?? ""))
   );
-  return PAY_OPENER.test(opener) && !hasSize;
+  // Last digits are four; a longer number after a product word is a barcode
+  // ("CARD SIM ORANGE 5942321000012").
+  const lastFour = words.some((word, i) =>
+    /^\d{4}$/.test(word) && !UNIT_WORD.test(words[i + 1] ?? "")
+  );
+  return PAY_OPENER.test(opener) && lastFour && !hasSize;
 }
 
+/**
+ * A total, subtotal, payment-method, change or VAT line with no digits of a
+ * card on it: "TOTAL 49,98", "PLATA CARD 49,98", "NUMERAR 100,00", "TVA B 9%
+ * 1,23". Nothing personal, but not something that was bought.
+ */
+function isSummaryLine(words: string[]): boolean {
+  const isWord = (word: string) =>
+    SUMMARY_WORD.test(word) || PAY_WORD.test(word) || PAY_FILLER.test(word);
+  return words.some((word) =>
+    /^[a-zăâîșşțţ]{2,}$/.test(word) && isWord(word)
+  ) &&
+    words.every((word) => word === AMOUNT || isWord(word));
+}
+
+/** A size as lineWords leaves it: "1000ml", "2_2l", "100m", "6x330ml". */
+const WORD_SIZE = /^(?:\d{1,3}x)?\d{1,5}(?:_\d+)?[a-z%]{1,8}(?:x\d+)?$/;
 const SHOP_WORD =
   /^(?:kaufland|lidl|mega|image|carrefour|auchan|profi|penny|cora|selgros|metro)$/;
 const LOYALTY_LABEL =
@@ -207,9 +249,14 @@ function isLoyaltyLine(words: string[]): boolean {
   let label = words.join(" ").includes("act for good");
   let digits = 0;
   let mixedId = false;
-  for (const word of words) {
+  for (const [i, word] of words.entries()) {
     if (word === AMOUNT || SHOP_WORD.test(word) || LOYALTY_FILLER.test(word)) {
       continue;
+    }
+    // A size is product text, never an ID: "XTRA 1000ML", "CLUB 330ML".
+    const next = words[i + 1] ?? "";
+    if (WORD_SIZE.test(word) || (DIGITS.test(word) && UNIT_WORD.test(next))) {
+      return false;
     }
     if (LOYALTY_LABEL.test(word)) {
       label = true;
@@ -226,9 +273,14 @@ function isLoyaltyLine(words: string[]): boolean {
 
 export type FreeTextField = "chain" | "branch" | "label" | "name";
 
-// What a removed number leaves behind: "tel", "nr.", "ID".
-const DANGLING =
-  /[\s,;:.\-#\/(<'"]*(?<![a-z])(?:tel(?:efon)?|mobil|fax|e-?mail|nr|no|id|cod|num[aă]r)?[\s,;:.\-#\/(<'"]*$/i;
+// Marks where something was removed, so the label it leaves behind ("tel",
+// "nr.", "ID") goes too, and only there: "Ficat de cod" keeps its cod.
+const CUT = "\u0002";
+const LABEL_BEFORE_CUT = new RegExp(
+  String
+    .raw`(?<![a-z])(?:tel(?:efon)?|mobil|fax|e-?mail|nr|no|id|cod|num[aă]r)?[\s,;:.\-#\/(<'"]*${CUT}[\s>)'"${CUT}]*`,
+  "gi",
+);
 
 /**
  * For the free-text fields receipt-parse still returns, none of which holds a
@@ -239,11 +291,11 @@ const DANGLING =
  */
 export function scrubFreeText(text: string, field: FreeTextField): string {
   let out = text;
-  for (const pattern of STAFF) out = out.replace(pattern, " ");
+  for (const pattern of STAFF) out = out.replace(pattern, CUT);
   for (const { pattern, take } of SHAPES) {
     out = out.replace(pattern, (match) => {
       const taken = take ? take(match) : match;
-      return taken === null ? match : " " + match.slice(taken.length);
+      return taken === null ? match : CUT + match.slice(taken.length);
     });
   }
   // Digit groups joined by spaces, dots, slashes, hyphens or brackets.
@@ -254,16 +306,14 @@ export function scrubFreeText(text: string, field: FreeTextField): string {
   // Letter-and-digit codes, also in parts: "AB12CD34EF", "AB12/CD34".
   out = out.replace(
     /(?<![A-Za-z0-9])[A-Za-z0-9]+(?:[\/\-][A-Za-z0-9]+)*(?![A-Za-z0-9])/g,
-    (match) => isCode(match, field) ? " " : match,
+    (match) => isCode(match, field) ? CUT : match,
   );
-  out = out.replace(/\s+/g, " ").replace(/[<('"]\s*[>)'"]/g, " ");
-  for (let before = ""; before !== out;) {
-    before = out;
-    out = out.replace(DANGLING, "").trim();
-  }
-  return out.replace(/^[\s,;:.\-#\/]+/, "");
+  if (!out.includes(CUT)) return out.replace(/\s+/g, " ").trim();
+  return out.replace(LABEL_BEFORE_CUT, " ").replace(/\s+/g, " ")
+    .replace(/^[\s,;:.\-#\/]+|[\s,;:\-#\/(<]+$/g, "");
 }
 
+const STRICT: ReadonlySet<FreeTextField> = new Set(["label", "chain"]);
 const DATE = /^\d{1,4}[.\/\-]\d{1,2}[.\/\-]\d{1,4}$/;
 
 function scrubDigitGroups(match: string, field: FreeTextField): string {
@@ -272,15 +322,17 @@ function scrubDigitGroups(match: string, field: FreeTextField): string {
   const total = count(match);
   // Unbroken or punctuation-joined: an ID from 6 digits; a postcode has 6.
   const longRun = field === "branch" ? 7 : 6;
-  if (!match.includes(" ")) return total >= longRun ? " " : match;
+  if (!match.includes(" ")) return total >= longRun ? CUT : match;
   const phone = /^(?:\+|\(?0)/.test(match) && total >= 9 && total <= 13;
   const parts = match.split(" ");
-  const grouped = field === "branch"
-    // "Str. Fabricii 12 400632" is a street number and a postcode.
-    ? parts.length >= 3 && total >= 9
-    : total >= 6;
-  if (phone || grouped) return " ";
-  return parts.map((part) => count(part) >= longRun ? "" : part).join(" ");
+  // A label or a chain holds no numbers. A branch has a street number and a
+  // postcode ("Str. Fabricii 12 400632"), a name a year and a size ("Vin
+  // 2021 750 ml").
+  const grouped = STRICT.has(field)
+    ? total >= 6
+    : parts.length >= 3 && total >= 9;
+  if (phone || grouped) return CUT;
+  return parts.map((part) => count(part) >= longRun ? CUT : part).join(" ");
 }
 
 /** "100TABS", "16ROLE", "125GX4", "6X330ML", "11-16KG": sizes, not codes. */
@@ -291,10 +343,11 @@ function isCode(token: string, field: FreeTextField): boolean {
   const compact = token.replace(/[\/\-]/g, "");
   const digits = compact.replace(/\D/g, "").length;
   if (digits === compact.length || digits === 0) return false;
-  // An address has short codes of its own: "Bl.A12", "DN1-km12".
-  return field === "branch"
-    ? compact.length >= 8 && digits >= 4
-    : compact.length >= 6 && digits >= 2;
+  // An address and a product name have short codes of their own: "Bl.A12",
+  // "DN1-km12", "CR2032", "COVID-19", "Omega-3-6-9".
+  return STRICT.has(field)
+    ? compact.length >= 6 && digits >= 2
+    : compact.length >= 8 && digits >= 4;
 }
 
 /** 15 to 19 digits that pass the Luhn checksum every payment card has. */

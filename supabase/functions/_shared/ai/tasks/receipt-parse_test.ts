@@ -451,6 +451,36 @@ Deno.test("free-text fields: a discount label or product name that is only a num
   assertEquals(out.lines[0].new_product_name, "Garlic");
 });
 
+Deno.test("names: a label word in a product name stays, and an empty name never loses a priced line", () => {
+  const item = (raw_text: string, name: string) =>
+    line({ raw_text, name, product_id: null, new_product_name: name });
+  const out = normaliseReceipt(
+    receipt({
+      lines: [
+        item("FICAT COD 120G 8,99 B", "Ficat de cod"),
+        item("COD FILE 400G 24,99 B", "Cod"),
+        item("SAMSUNG A15 899,00", "Telefon mobil"),
+        item("OMEGA 3-6-9 30CPS", "Omega-3-6-9"),
+        // The name is only a number: the line is kept under its printed
+        // text and flagged, the number is not copied anywhere.
+        item("LAPTE 1L 5,99", "2700012345678"),
+      ],
+    }),
+    CTX,
+  );
+  assertEquals(
+    out.lines.map((l) => [l.name, l.new_product_name, l.uncertain]),
+    [
+      ["Ficat de cod", "Ficat de cod", false],
+      ["Cod", "Cod", false],
+      ["Telefon mobil", "Telefon mobil", false],
+      ["Omega-3-6-9", "Omega-3-6-9", false],
+      ["LAPTE 1L 5,99", "LAPTE 1L 5,99", true],
+    ],
+  );
+  assert(!JSON.stringify(out).includes("2700012345678"));
+});
+
 Deno.test("units are the database's: pc for pieces, also as the default for a bare count", () => {
   assertEquals([...RECEIPT_UNITS].sort(), ["g", "kg", "l", "ml", "pc"]);
   assertStringIncludes(RECEIPT_PARSE_TASK.system, "unit pc");

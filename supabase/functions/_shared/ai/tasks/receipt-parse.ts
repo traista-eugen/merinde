@@ -376,15 +376,18 @@ function normaliseLine(
   // Guard: a priced line that is really a card-terminal or label line.
   if (nonItemReason(line.raw_text) || nonItemReason(line.name)) return null;
   const raw = { text: tidy(line.raw_text) };
-  const name = { text: scrubFreeText(line.name, "name") };
-  if (!raw.text || !name.text) return null;
+  if (!raw.text) return null;
+  // A name that scrubs to nothing doesn't lose a priced product: it is shown
+  // by its printed text, which is kept anyway, and flagged for review.
+  const scrubbedName = scrubFreeText(line.name, "name");
+  const name = { text: scrubbedName || raw.text };
 
   const regular = optionalMoney(line.regular_price);
   const paid = roundTo(line.paid_price, 2);
   const discount = line.discount !== null && line.discount > 0
     ? roundTo(line.discount, 2)
     : null;
-  let uncertain = line.uncertain;
+  let uncertain = line.uncertain || !scrubbedName;
   if (
     regular !== null &&
     Math.abs(regular - (discount ?? 0) - paid) > PRICE_TOLERANCE
