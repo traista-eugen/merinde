@@ -92,8 +92,14 @@ alter table public.price_observation enable row level security;
 
 revoke all on public.product, public.shop, public.product_alias, public.price_observation
   from anon, authenticated, service_role;
-grant select on public.product, public.shop, public.product_alias, public.price_observation
-  to authenticated;
+grant select on public.product, public.shop, public.product_alias to authenticated;
+-- Prices are granted column by column. A table-level grant would also cover the system columns, and
+-- rows added from one receipt share an xmin and sit next to each other by ctid, which would rebuild
+-- that household's basket. Add new columns to this list.
+grant select (
+  id, product_id, shop_id, price_paid, regular_price, loyalty_card_needed,
+  unit_price, price_unit, currency, observed_on
+) on public.price_observation to authenticated;
 grant all on public.product, public.shop, public.product_alias to service_role;
 grant select, update, delete on public.price_observation to service_role;
 

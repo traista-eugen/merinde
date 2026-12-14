@@ -106,9 +106,9 @@ Migrations live in `supabase/migrations/`; the tests that prove the access rules
 
 - **Households:** created and joined only through RPCs. `create_household(name)` makes the caller the owner; `create_invite()` (owner only) returns a code; `join_household(code)` joins with it. A user belongs to one household (unique `member.user_id`). A code works for 48 hours and for 5 people; owners revoke one by deleting it. Errors: `23505` already in a household, `P0002` invalid, used-up or expired code, `42501` not allowed.
 - **No cross-household links:** every household table has `household_id`, and links between them are composite foreign keys on `(id, household_id)`.
-- **Pooled prices:** only the backend's `record_price_observations(receipt_id, prices)` adds them. It copies the receipt's shop, date and the shop's currency, keeps no link back, and adds nothing for a demo household. A receipt feeds the pool once (`receipt.prices_recorded_at`, which only the backend writes), so a retried parse adds nothing. The app never writes prices.
+- **Pooled prices:** only the backend's `record_price_observations(receipt_id, prices)` adds them. It copies the receipt's shop, date and the shop's currency, keeps no link back, and adds nothing for a demo household. A receipt feeds the pool once (`receipt.prices_recorded_at`, which only the backend writes), so a retried parse adds nothing. The app never writes prices, and reads them column by column: the grant leaves out system columns such as `xmin` and `ctid`, which would group one receipt's rows.
 - **Trusted stamps:** for a signed-in user, triggers set `created_by`, `pantry_event.user_id`, `checked_by` and `checked_at` from the session, whatever the app sends, and later edits can't change them. The backend may set them.
-- **Receipt photo paths:** `receipt.photo_path` must sit in the household's own folder (check constraint), because the backend reads photos with the service role.
+- **Receipt photo paths:** `receipt.photo_path` must sit in the household's own folder and use plain names only (letters, digits, `_`, `-`, `.`; a check constraint), because the backend reads photos with the service role.
 - **Catalogue writes** (new products, aliases from corrections) go through the backend.
 
 ## Ingredient matching

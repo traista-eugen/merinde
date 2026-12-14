@@ -130,10 +130,12 @@ create table public.receipt (
   created_at timestamptz not null default now(),
   unique (id, household_id),
   -- The backend reads the photo with the service role, which skips Storage's access rules,
-  -- so the path itself must stay inside the household's folder.
+  -- so the path itself must stay inside the household's folder. Only plain names are allowed:
+  -- letters, digits, '_', '-' and '.', not starting with a dot. That rules out '..', and also
+  -- '%2e%2e' and backslashes, which a URL parser would turn into '..' and '/'.
   constraint receipt_photo_in_household_folder check (
     photo_path is null
-    or (photo_path like household_id::text || '/_%' and photo_path !~ '(^|/)\.\.?(/|$)')
+    or photo_path ~ ('^' || household_id::text || '(/[A-Za-z0-9_-][A-Za-z0-9._-]*)+$')
   )
 );
 

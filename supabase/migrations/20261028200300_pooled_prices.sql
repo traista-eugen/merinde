@@ -3,6 +3,7 @@
 -- currency, but keeps no link to the receipt, household or user. Demo households are skipped, so they
 -- never feed pooled prices. Nobody can insert into price_observation directly, not even the service role.
 -- A receipt feeds the pool once: a second call for the same receipt (a retried parse job) adds nothing.
+-- An empty list doesn't count as that once, so a receipt whose lines are matched later can still feed it.
 
 -- prices: [{product_id, price_paid, regular_price, loyalty_card_needed, unit_price, price_unit}, ...]
 -- Returns how many observations were added: 0 for a demo household or a receipt already recorded.
@@ -15,6 +16,10 @@ declare
   source record;
   added integer;
 begin
+  if prices is null or jsonb_typeof(prices) <> 'array' then
+    raise exception 'prices must be a JSON array' using errcode = '22023';
+  end if;
+
   -- Locks the receipt, so two calls at once can't both record it.
   select r.shop_id, r.purchased_on, r.prices_recorded_at, s.currency, h.is_demo
   into source
@@ -47,8 +52,10 @@ begin
 
   get diagnostics added = row_count;
 
-  update public.receipt r set prices_recorded_at = now()
-  where r.id = record_price_observations.receipt_id;
+  if added > 0 then
+    update public.receipt r set prices_recorded_at = now()
+    where r.id = record_price_observations.receipt_id;
+  end if;
 
   return added;
 end;

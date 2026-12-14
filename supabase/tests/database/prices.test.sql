@@ -1,7 +1,7 @@
 -- Pooled prices carry no household, and demo households never feed them (decision 0005).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(19);
+select plan(26);
 
 select columns_are(
   'public', 'price_observation',
@@ -63,6 +63,11 @@ select throws_ok(
   $$insert into public.ai_usage (function, model) values ('recipe-generate', 'muse-spark-1.3')$$,
   '42501', null, 'A member can''t write AI usage'
 );
+-- System columns would give the basket away: one receipt's rows share an xmin and are neighbours by ctid.
+select throws_ok('select xmin from public.price_observation', '42501', null, 'A member can''t read xmin of prices');
+select throws_ok('select ctid from public.price_observation', '42501', null, 'A member can''t read ctid of prices');
+select throws_ok('select tableoid from public.price_observation', '42501', null, 'A member can''t read any system column of prices');
+select throws_ok('select product_id from public.price_observation order by ctid', '42501', null, 'A member can''t sort prices by ctid');
 select throws_ok(
   $$update public.receipt set prices_recorded_at = null where id = 'aaaaaaaa-0000-0000-0000-000000000008'$$,
   '42501', null, 'A member can''t change whether a receipt''s prices were recorded'
@@ -82,6 +87,21 @@ select throws_ok(
     values ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'dddddddd-dddd-dddd-dddd-dddddddddddd', 1, 4, 'kg', 'RON', '2026-10-20')$$,
   '42501', null, 'Even the service role can''t insert a price directly'
 );
+-- A call with nothing to add doesn't use up the receipt's one recording.
+select throws_ok(
+  $$select public.record_price_observations('aaaaaaaa-0000-0000-0000-000000000008', null)$$,
+  '22023', null, 'Null prices are refused'
+);
+select throws_ok(
+  $$select public.record_price_observations('aaaaaaaa-0000-0000-0000-000000000008', '{"product_id": "cccccccc-cccc-cccc-cccc-cccccccccccc"}')$$,
+  '22023', null, 'Prices that aren''t a list are refused'
+);
+select results_eq(
+  $$select public.record_price_observations('aaaaaaaa-0000-0000-0000-000000000008', '[]'),
+           (select prices_recorded_at from public.receipt where id = 'aaaaaaaa-0000-0000-0000-000000000008')$$,
+  $$values (0, null::timestamptz)$$,
+  'An empty list adds nothing and leaves the receipt unrecorded'
+);
 select is(
   public.record_price_observations('aaaaaaaa-0000-0000-0000-000000000008', $$[
     {"product_id": "cccccccc-cccc-cccc-cccc-cccccccccccc", "price_paid": 4.99, "regular_price": 5.99,
@@ -89,7 +109,7 @@ select is(
     {"product_id": "cccccccc-cccc-cccc-cccc-000000000002", "price_paid": 7.49, "unit_price": 7.49, "price_unit": "l"}
   ]$$),
   2,
-  'A real household''s receipt adds its prices'
+  'A real household''s receipt adds its prices, also after an empty call'
 );
 select results_eq(
   $$select product_id, shop_id, price_paid, regular_price, loyalty_card_needed, unit_price, price_unit, currency, observed_on

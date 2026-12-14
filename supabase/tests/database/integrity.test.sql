@@ -2,7 +2,7 @@
 -- who created a row, and where a receipt's photo lives.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(24);
+select plan(29);
 
 -- Ana and Bogdan share household A. Carmen is in household B.
 insert into auth.users (id, email) values
@@ -136,6 +136,32 @@ select throws_ok(
   $$update public.receipt set photo_path = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/../bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/receipt.jpg'
     where id = 'aaaaaaaa-0000-0000-0000-000000000008'$$,
   '23514', null, 'A photo path can''t climb out of the household''s folder'
+);
+-- A URL parser reads %2e%2e as '..' and a backslash as '/', so the backend's fetch would leave the folder.
+select throws_ok(
+  $$update public.receipt set photo_path = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/%2e%2e/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/receipt.jpg'
+    where id = 'aaaaaaaa-0000-0000-0000-000000000008'$$,
+  '23514', null, 'A photo path can''t climb out with %2e%2e'
+);
+select throws_ok(
+  $$update public.receipt set photo_path = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/%2E%2E/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/receipt.jpg'
+    where id = 'aaaaaaaa-0000-0000-0000-000000000008'$$,
+  '23514', null, 'A photo path can''t climb out with %2E%2E'
+);
+select throws_ok(
+  $$update public.receipt set photo_path = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/.%2e/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/receipt.jpg'
+    where id = 'aaaaaaaa-0000-0000-0000-000000000008'$$,
+  '23514', null, 'A photo path can''t climb out with .%2e'
+);
+select throws_ok(
+  $$update public.receipt set photo_path = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/x\..\..\bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb\receipt.jpg'
+    where id = 'aaaaaaaa-0000-0000-0000-000000000008'$$,
+  '23514', null, 'A photo path can''t climb out with backslashes'
+);
+select throws_ok(
+  $$update public.receipt set photo_path = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/receipt.jpg?download=x#y z'
+    where id = 'aaaaaaaa-0000-0000-0000-000000000008'$$,
+  '23514', null, 'A photo path takes only plain file names: no ?, #, spaces or other URL syntax'
 );
 select throws_ok(
   $$update public.receipt set photo_path = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/'
