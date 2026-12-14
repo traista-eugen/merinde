@@ -1064,7 +1064,9 @@ Deno.test("fail safe: a look-alike phrase beside a mapped allergen is matched an
 
 Deno.test("keywords: ale is beer, and caramel is the sweet, not the verb", () => {
   assertEquals(allergyItems("nuts ale")[0].allergens, ["gluten", "nuts"]);
-  assertEquals(allergyItems("nuts ale")[0].unchecked, false);
+  // Beer contains gluten but isn't a name for it, so "ale" is also reported.
+  assertEquals(allergyItems("nuts ale")[0].terms, ["ale"]);
+  assertEquals(allergyItems("nuts ale")[0].unchecked, true);
   assertEquals(
     checkAllergies(
       {
@@ -1073,7 +1075,7 @@ Deno.test("keywords: ale is beer, and caramel is the sweet, not the verb", () =>
       },
       [{ name: "A", allergies: ["nuts ale"] }],
     ).conflicts.map((c) => [c.allergen, c.ingredient]),
-    [["gluten", "pale ale"]],
+    [["gluten", "pale ale"], [null, "pale ale"]],
   );
   assertEquals(allergensInStep("Deglaze with ale."), ["gluten"]);
 
@@ -1155,4 +1157,157 @@ Deno.test("keywords: the round 4 gap list", () => {
   assertEquals(allergensInName("tart apples"), []);
   // In steps, batter and crumble are what the recipe makes, or a verb.
   assertEquals(allergensInStep("Crumble the tofu into the batter."), ["soy"]);
+});
+
+// Review round 5.
+Deno.test("keywords: every form of the caramel sweet is milk, the verb isn't", () => {
+  const sweet = [
+    "caramel",
+    "caramels",
+    "soft caramels",
+    "caramelă",
+    "caramelei",
+    "caramele",
+    "caramelele",
+    "caramelelor",
+    "caramelul",
+  ];
+  for (const name of sweet) assertEquals(allergensInName(name), ["milk"], name);
+  const verb = [
+    "caramelizează",
+    "caramelize",
+    "caramelizată",
+    "caramelized",
+    "caramelizat",
+  ];
+  for (const name of verb) assertEquals(allergensInName(name), [], name);
+  assertEquals(allergensInStep("Top with the caramels."), ["milk"]);
+  for (
+    const [allergy, name] of [["milk", "soft caramels"], ["lapte", "caramelă"]]
+  ) {
+    assertEquals(
+      checkAllergies({ ingredients: [{ name }] }, [{
+        name: "A",
+        allergies: [allergy],
+      }]).conflicts.map((c) => [c.allergen, c.ingredient]),
+      [["milk", name]],
+    );
+  }
+  assertEquals(allergyItems("caramels")[0].allergens, ["milk"]);
+});
+
+Deno.test("fail safe: a food that only contains an allergen is still an allergy of its own", () => {
+  const check = (allergy: string, name: string) => {
+    const { conflicts, unchecked } = checkAllergies(
+      { ingredients: [{ name, allergens: [] }] },
+      [{ name: "A", allergies: [allergy] }],
+    );
+    return [
+      conflicts.map((c) => [c.allergen, c.ingredient]),
+      unchecked.map((u) => u.allergy),
+    ];
+  };
+  // The food's own word is matched, and the allergy is reported.
+  assertEquals(check("dates", "date syrup"), [[[null, "date syrup"]], [
+    "dates",
+  ]]);
+  assertEquals(check("dates", "medjool date"), [
+    [[null, "medjool date"]],
+    ["dates"],
+  ]);
+  assertEquals(check("dates", "date paste"), [[[null, "date paste"]], [
+    "dates",
+  ]]);
+  assertEquals(check("rolls", "roll"), [[[null, "roll"]], ["rolls"]]);
+  assertEquals(check("bean sprouts", "sprouts"), [
+    [[null, "sprouts"]],
+    ["bean sprouts"],
+  ]);
+  assertEquals(check("chocolate", "cocoa powder"), [[], ["chocolate"]]);
+  assertEquals(check("ciocolată", "cacao"), [[], ["ciocolată"]]);
+  // It still adds the allergen it usually contains.
+  assertEquals(check("chocolate", "lapte praf"), [
+    [["milk", "lapte praf"]],
+    ["chocolate"],
+  ]);
+  assertEquals(allergyItems("chocolate")[0], {
+    text: "chocolate",
+    allergens: ["milk"],
+    terms: ["chocolate"],
+    unchecked: true,
+  });
+
+  const byAssociation = [
+    "dates",
+    "curmale",
+    "chocolate",
+    "ciocolată",
+    "capers",
+    "capere",
+    "hrean",
+    "horseradish",
+    "rolls",
+    "bean sprouts",
+    "ketchup",
+    "falafel",
+    "paella",
+    "mirin",
+    "latte",
+    "gravy",
+    "stuffing",
+    "boeuf",
+    "clătite",
+    "brioșă",
+    "brânză",
+    "cheese",
+    "pâine",
+    "bread",
+    "tofu",
+    "hummus",
+    "buttermilk",
+    "flatbread",
+  ];
+  for (const allergy of byAssociation) {
+    assertEquals(
+      findUncheckedAllergies([{ name: "A", allergies: [allergy] }]),
+      [{ person: "A", allergy }],
+      allergy,
+    );
+    assertEquals(allergensFor(allergy).length > 0, true, allergy);
+  }
+
+  // Words that name the allergen itself fully account for the allergy.
+  const naming = [
+    "lapte",
+    "ouă",
+    "alune",
+    "gluten",
+    "Lactose intolerance",
+    "lapte de vacă",
+    "grâu",
+    "pește",
+    "ton",
+    "creveți",
+    "midii",
+    "nuci",
+    "arahide",
+    "soia",
+    "susan",
+    "țelină",
+    "muștar",
+    "sulfiți",
+    "lupin",
+    "shellfish",
+    "dairy",
+    "milk",
+    "eggs",
+    "tree nuts",
+  ];
+  for (const allergy of naming) {
+    assertEquals(
+      findUncheckedAllergies([{ name: "A", allergies: [allergy] }]),
+      [],
+      allergy,
+    );
+  }
 });

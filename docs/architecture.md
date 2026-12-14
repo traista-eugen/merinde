@@ -92,6 +92,7 @@ Each is an edge function that calls Muse Spark and returns JSON validated agains
 - **No chip yet:** `sulphites` and `lupin` are valid codes without a chip.
 - **Other wordings** still work, as a safety net rather than a contract: the backend maps chip labels and common names by keyword ("Lactose intolerance", "lapte de vacă", "Gluten (celiac)", "shellfish"). "alune" alone counts as both `peanuts` and `nuts`.
 - **Several allergies in one text** are split on any punctuation, a dash with a space beside it, new lines, and "și", "sau", "and", "or". Each part is handled on its own: "kiwi și nuci" checks `nuts` and reports "kiwi".
+- **Only a name for the allergen fully accounts for an allergy:** the EU codes, the chip and group names, and the allergen's own foods ("lapte", "ou", "grâu", "pește", "alune"). A food that merely contains an allergen, or usually does ("chocolate", "dates", "brânză", "clătite"), adds that allergen and is also kept as an allergy of its own: matched by its own word and reported in `uncheckedAllergies`. So "chocolate" checks `milk`, still matches "chocolate" in a recipe, and is reported.
 - **Anything unmapped** is treated as free text and reported in `uncheckedAllergies`. An allergy counts as fully checked only when every word of it names an EU allergen or is a grammar word (articles, prepositions, "allergy", "intolerance", "alergie"). Food-group words such as "fructe" or "seeds" are matched and reported like any other.
 
 ### Limits of the allergy check

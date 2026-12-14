@@ -223,3 +223,14 @@ Deno.test("recipe-generate: the avoid line keeps a food group typed next to an a
     "Never use anything containing: nuts, semințe.",
   );
 });
+
+Deno.test("recipe-generate: the avoid line keeps a food typed as an allergy next to its allergen", () => {
+  const { call } = buildRecipeGeneratePrompt({
+    ...INPUT,
+    eaters: [{ name: "Ana", allergies: ["chocolate"] }],
+  });
+  assertStringIncludes(
+    call.input as string,
+    "Never use anything containing: milk, chocolate.",
+  );
+});

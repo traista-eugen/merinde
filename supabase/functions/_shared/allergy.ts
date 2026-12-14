@@ -579,6 +579,11 @@ const KEYWORDS: Record<Allergen, string[]> = {
     "white chocolate",
     "caramel$",
     "caramele$",
+    "caramels$",
+    "caramela$",
+    "caramelei$",
+    "caramelele$",
+    "caramelelor$",
     "toffee",
     "fudge",
     "ganache",
@@ -1041,6 +1046,191 @@ for (const [name, allergens] of Object.entries(ALLERGY_NAMES)) {
   for (const allergen of allergens) KEYWORDS[allergen].push(name);
 }
 
+// The keywords that name the allergen itself: its own foods ("lapte", "ou",
+// "grâu", "pește", "alune"), besides the EU codes and ALLERGY_NAMES, which
+// are added below. Every other keyword is a food that contains the allergen
+// or usually does ("brânză", "chocolate", "dates", "clătite"). The difference
+// matters only for a member's allergy text: a naming word fully accounts for
+// the allergy, while "chocolate" adds milk and is also kept as an allergy of
+// its own, matched by its own word and reported as unchecked. When unsure, a
+// keyword stays out of this list: over-reporting is the safe side.
+const NAMING: Record<Allergen, Set<string>> = {
+  gluten: new Set([
+    "grau",
+    "wheat",
+    "faina",
+    "flour",
+    "orz",
+    "barley",
+    "secara",
+    "rye",
+    "ovaz",
+    "oat",
+    "oats",
+    "spelta",
+    "spelt",
+    "alac",
+    "kamut",
+  ]),
+  crustaceans: new Set([
+    "crevete",
+    "shrimp",
+    "prawn",
+    "homar",
+    "lobster",
+    "crab",
+    "rac",
+    "raci$",
+    "racii$",
+    "racilor$",
+    "crayfish",
+    "crawfish",
+    "langustine",
+    "langoustine",
+    "langusta",
+    "scampi",
+    "krill",
+  ]),
+  eggs: new Set([
+    "ou",
+    "oua",
+    "oul",
+    "ouale",
+    "oualor",
+    "oului",
+    "egg",
+    "eggs",
+    "albus",
+    "galbenus",
+    "yolk",
+  ]),
+  fish: new Set([
+    "peste",
+    "fish",
+    "ton",
+    "toni$",
+    "tuna",
+    "somon",
+    "salmon",
+    "cod",
+    "macrou",
+    "mackerel",
+    "hering",
+    "herring",
+    "sardine",
+    "sardina",
+    "sardea",
+    "sardele",
+    "anchois",
+    "ansoa",
+    "anchov",
+    "hamsii",
+    "pastrav",
+    "trout",
+    "crap$",
+    "crapi$",
+    "carp$",
+    "salau",
+    "dorada",
+    "biban",
+    "sprot",
+    "sprat",
+    "scrumbie",
+    "stavrid",
+    "merluciu",
+    "hec",
+    "pangasius",
+    "tilapia",
+    "stiuca",
+    "calcan",
+  ]),
+  peanuts: new Set(["arahide", "arahida", "alune", "peanut", "groundnut"]),
+  soy: new Set([
+    "soia",
+    "soya",
+    "soy",
+    "soybean",
+    "soy bean",
+    "boabe de soia",
+    "soiei$",
+    "edamame",
+  ]),
+  milk: new Set([
+    "lapte",
+    "milk",
+    "lactoza",
+    "lactose",
+    "milk protein",
+    "proteina din lapte",
+    "proteine din lapte",
+    "cazeina",
+    "casein",
+    "zer",
+    "whey",
+  ]),
+  nuts: new Set([
+    "nuca",
+    "nuci",
+    "walnut",
+    "migdale",
+    "migdala",
+    "almond",
+    "alune",
+    "hazelnut",
+    "caju",
+    "cashew",
+    "fistic",
+    "pistachio",
+    "pecan",
+    "macadamia",
+    "nut",
+    "nuts",
+    "anacard",
+    "coaja lemnoasa",
+    "fructe cu coaja lemnoasa",
+  ]),
+  celery: new Set(["telina", "celery", "celeriac"]),
+  mustard: new Set(["mustar", "mustard"]),
+  sesame: new Set(["susan", "sesame", "seminte de susan", "sesame seed"]),
+  sulphites: new Set([
+    "sulfiti",
+    "sulfites",
+    "sulphites",
+    "metabisulfit",
+    "dioxid de sulf",
+    "sulphur dioxide",
+  ]),
+  lupin: new Set(["lupin", "lupine"]),
+  molluscs: new Set([
+    "midii",
+    "midie",
+    "mussel",
+    "mussels",
+    "scoica",
+    "clam",
+    "clams",
+    "stridii",
+    "stridie",
+    "oyster",
+    "oysters",
+    "calamar",
+    "calamari",
+    "calmar",
+    "squid",
+    "caracatita",
+    "octopus",
+    "sepie",
+    "cuttlefish",
+    "melc",
+    "snail",
+    "scallop",
+  ]),
+};
+for (const allergen of EU_ALLERGENS) NAMING[allergen].add(allergen);
+for (const [name, allergens] of Object.entries(ALLERGY_NAMES)) {
+  for (const allergen of allergens) NAMING[allergen].add(name);
+}
+
 // English compounds: a word ending in one of these counts too, with or
 // without a plural "s" ("flatbread", "sourdough", "swordfish", "buttermilk",
 // "shortcakes"), unless it's in NOT_COMPOUNDS.
@@ -1162,22 +1352,27 @@ function removePhrases(words: string[], phrases: string[] | undefined) {
   return left;
 }
 
-/** The positions of the words that point to the allergen; empty if none. */
+/**
+ * The positions of the words that point to the allergen; empty if none.
+ * With `namingOnly`, just the words that name the allergen itself.
+ */
 function allergenWords(
   words: string[],
   allergen: Allergen,
   inStep: boolean,
+  namingOnly = false,
 ): Set<number> {
   const hits = new Set<number>();
   const left = removePhrases(words, NOT[allergen]);
   for (const keyword of KEYWORDS[allergen]) {
     if (inStep && NOT_IN_STEPS.has(keyword)) continue;
+    if (namingOnly && !NAMING[allergen].has(keyword)) continue;
     const length = keyword.split(" ").length;
     for (const start of keywordStarts(left, keyword)) {
       for (let k = 0; k < length; k++) hits.add(start + k);
     }
   }
-  for (const ending of ENDS_WITH[allergen] ?? []) {
+  for (const ending of namingOnly ? [] : ENDS_WITH[allergen] ?? []) {
     left.forEach((word, i) => {
       const compound = word.length > ending.length + 1 &&
         (word.endsWith(ending) || word.endsWith(`${ending}s`));
@@ -1258,7 +1453,7 @@ export interface AllergyItem {
   allergens: Allergen[];
   /** Its other words and phrases, matched against names and steps as they are. */
   terms: string[];
-  /** True unless every word is an EU allergen's or a grammar word. */
+  /** True unless every word names an EU allergen or is a grammar word. */
   unchecked: boolean;
 }
 
@@ -1267,7 +1462,8 @@ export interface AllergyItem {
  * "kiwi și nuci" is kiwi (free text, unchecked) and nuts. Within one item,
  * any word that no EU allergen accounts for makes the item unchecked and is
  * matched on its own ("kiwi nuci" → nuts, plus the term "kiwi"; "ouă fructe"
- * → eggs, plus the term "fructe").
+ * → eggs, plus the term "fructe"). A food that only contains an allergen
+ * ("chocolate", "dates") adds that allergen and stays a term too.
  */
 export function allergyItems(allergy: string): AllergyItem[] {
   return allergy.split(SEPARATORS)
@@ -1295,9 +1491,10 @@ function allergyItem(text: string): AllergyItem {
         for (let k = 0; k < length; k++) covered.add(start + k);
       }
     }
-    const named = allergenWords(words, allergen, false);
-    if (named.size > 0) found.add(allergen);
-    for (const i of named) {
+    // Any keyword adds its allergen; only a word that names the allergen
+    // accounts for the text. "chocolate" is milk and still a term.
+    if (allergenWords(words, allergen, false).size > 0) found.add(allergen);
+    for (const i of allergenWords(words, allergen, false, true)) {
       hits.add(i);
       covered.add(i);
     }
