@@ -2,17 +2,49 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AuthModel.self) private var auth
+    @Environment(HouseholdModel.self) private var household
 
     var body: some View {
         switch auth.state {
         case .loading:
-            ProgressView()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.paper)
+            progress
         case .signedOut:
             SignInView()
-        case .signedIn:
-            MainTabView()
+                .onAppear { household.reset() }
+        case .signedIn(let user):
+            signedIn
+                // Reads the household when someone signs in, and again if a different person does.
+                .task(id: user.id) { await household.load() }
         }
+    }
+
+    @ViewBuilder
+    private var signedIn: some View {
+        switch household.state {
+        case .loading:
+            progress
+        case .none:
+            HouseholdSetupView()
+        case .member:
+            MainTabView()
+        case .failed(let message):
+            VStack(spacing: 16) {
+                Label(message, systemImage: "exclamationmark.circle")
+                    .foregroundStyle(Color.beet)
+                    .multilineTextAlignment(.center)
+                Button("Try again") { Task { await household.retry() } }
+                    .buttonStyle(.borderedProminent)
+                Button("Sign out", role: .destructive) { Task { await auth.signOut() } }
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.paper)
+        }
+    }
+
+    private var progress: some View {
+        ProgressView()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.paper)
     }
 }

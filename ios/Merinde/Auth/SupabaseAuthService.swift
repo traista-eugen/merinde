@@ -4,8 +4,9 @@ import Supabase
 struct SupabaseAuthService: AuthService {
     private let client: SupabaseClient
 
-    init(config: AppConfig) {
-        client = SupabaseClient(supabaseURL: config.supabaseURL, supabaseKey: config.supabaseKey)
+    /// Auth and households must share one client, so they share one session.
+    init(client: SupabaseClient) {
+        self.client = client
     }
 
     func stateChanges() -> AsyncStream<AuthUser?> {

@@ -32,6 +32,8 @@ Details and run instructions: [ios/README.md](../ios/README.md).
 - Backend access through the Supabase Swift SDK (`supabase-swift`, Swift Package Manager). The app holds only the project URL and the publishable (anon) key, from the git-ignored `ios/Config/Local.xcconfig`.
 - Sign in with Apple or email and password (Supabase Auth). The UI talks to an `AuthService` protocol, so logic is unit-tested without the network.
 - Five tabs in the order of [decision 0007](decisions/0007-navigation.md); each tab root lives in `ios/Merinde/Features/<Tab>/`.
+- Households ([#2](https://github.com/traista-eugen/merinde/issues/2)), in `ios/Merinde/Household/`: after sign-in the app reads the user's household. With none, the setup screen offers Create (name it) or Join (code); with one, the tabs open. The Household sheet (button at the top left of every tab) lists members and, for the owner, shows the invite code with a share button. The UI talks to a `HouseholdService` protocol; the real one reads `household` and `member` through Row Level Security and calls `create_household`, `join_household` and `create_invite`. Database refusals map to `HouseholdError` by SQLSTATE (see Access rules).
+- **Invite link:** `merinde://join?code=ABCDEFGH` (custom URL scheme `merinde`). It opens the setup screen with the code filled in; the person still taps Join. The share text carries the link and the code, since some apps don't make custom-scheme links tappable. A web link that also works without the app needs a domain and universal links; add it once there is a domain (the scheme keeps working).
 
 ## Components
 

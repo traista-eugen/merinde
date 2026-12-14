@@ -1,0 +1,45 @@
+import Foundation
+
+struct HouseholdMember: Equatable, Sendable, Identifiable {
+    enum Role: String, Equatable, Sendable {
+        case owner, member
+    }
+
+    let userID: UUID
+    /// From Sign in with Apple, if the person shared a name; they can change it later.
+    let displayName: String?
+    let role: Role
+
+    var id: UUID { userID }
+
+    /// One or two letters for the member's face: the first letters of the first two words of the name, or "?".
+    var initials: String {
+        let words = (displayName ?? "").split(whereSeparator: \.isWhitespace).prefix(2)
+        let letters = words.compactMap(\.first).map { String($0).uppercased() }.joined()
+        return letters.isEmpty ? "?" : letters
+    }
+}
+
+/// The signed-in user's household, with everyone in it.
+struct HouseholdInfo: Equatable, Sendable {
+    let id: UUID
+    let name: String
+    let members: [HouseholdMember]
+    let currentUserID: UUID
+
+    var isOwner: Bool {
+        members.contains { $0.userID == currentUserID && $0.role == .owner }
+    }
+}
+
+/// An invite code the owner can share. A code works for a short time and for a few people.
+struct InviteInfo: Equatable, Sendable {
+    let code: InviteCode
+    let expiresAt: Date
+    let uses: Int
+    let maxUses: Int
+
+    func isUsable(at date: Date = Date()) -> Bool {
+        expiresAt > date && uses < maxUses
+    }
+}

@@ -80,14 +80,14 @@ Solid arrows push; dotted arrows open a sheet; cameras open full screen.
 ## Household sheet
 
 - Household name and members (initials, "You"), each with a diet summary ("Vegetarian", "Allergic to nuts" in Beet). Tap → **Diets and allergies**: diet chips (Vegetarian, Vegan, Pescatarian, No pork, Halal, Low salt) and allergy chips (Nuts, Peanuts, Gluten, Lactose, Eggs, Fish, Shellfish, Soy, Sesame, Celery, Mustard, Other); selected allergies are Beet. Footnote: Merinde checks recipes against the list in code; still read labels.
-- Invite: the 6-character code and a `ShareLink`.
+- Invite (owner only): the 8-character code (shown as `ABCD-EFGH`), when it expires and how many places are used, a `ShareLink` with the code and the `merinde://join?code=…` link, and Make a new code. Members see no invite section.
 - **You:** Expiry reminders ("Day before, 18:00"), Language ("Follows your iPhone (English)", opens the app's page in Settings), How prices are shared ([0005](../decisions/0005-pooled-price-data.md)).
 - Sign out.
 
 ## First run
 
 1. **Welcome:** a cooking video across the top half, fading into `Paper`; horizontal logo lockup ([brand.md](brand.md)) and the "food packed for the road" line; three one-line features; Sign in with Apple (`SignInWithAppleButton`, black in light mode, white in dark), Continue with email, and **Try the demo household** ([#42](https://github.com/traista-eugen/merinde/issues/42)). Video spec below.
-2. **Household:** Create one (name it) or Join with a code. An invite link opens this step with the code filled in.
+2. **Household:** Create one (name it) or Join with a code. An invite link opens this step with the code filled in; a "Your name" field (optional) says how you show in the member list.
 3. **Plan tab**, with the setup card and empty states pointing to Update pantry and New recipe.
 
 **Demo household:** opens a ready-made household (pantry with expiring items, recipes with variants, a 3-day plan, a list, receipts from three shops, waste stats). A Saffron **DEMO** badge takes the household button's place on every tab; tapping it opens a sheet: "You're in the demo household", Keep exploring, Reset demo, Leave demo. Demo data never mixes with real households or pooled prices.

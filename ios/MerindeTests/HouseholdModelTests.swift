@@ -1,0 +1,282 @@
+import XCTest
+@testable import Merinde
+
+@MainActor
+final class HouseholdModelTests: XCTestCase {
+    private func makeModel(_ fake: FakeHouseholdService = FakeHouseholdService()) -> (HouseholdModel, FakeHouseholdService) {
+        (HouseholdModel(service: fake), fake)
+    }
+
+    private func household(role: HouseholdMember.Role) -> HouseholdInfo {
+        HouseholdInfo(
+            id: UUID(), name: "Popescu",
+            members: [HouseholdMember(userID: FakeHouseholdService.me, displayName: "Ana", role: role)],
+            currentUserID: FakeHouseholdService.me)
+    }
+
+    func testStartsLoading() {
+        XCTAssertEqual(makeModel().0.state, .loading)
+    }
+
+    func testNewUserHasNoHousehold() async {
+        let (model, _) = makeModel()
+        await model.load()
+        XCTAssertEqual(model.state, .none)
+        XCTAssertNil(model.household)
+    }
+
+    func testExistingMemberLoadsTheirHousehold() async {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .member)
+        await model.load()
+        XCTAssertEqual(model.household?.name, "Popescu")
+        XCTAssertEqual(model.household?.isOwner, false)
+        XCTAssertNil(model.invite)
+        XCTAssertFalse(fake.calls.contains("activeInvite"), "Only owners look for invites")
+    }
+
+    func testOwnerLoadsTheirActiveInvite() async throws {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .owner)
+        let invite = InviteInfo(code: try XCTUnwrap(InviteCode("K7M2QX9P")), expiresAt: .distantFuture, uses: 1, maxUses: 5)
+        fake.invite = invite
+        await model.load()
+        XCTAssertEqual(model.household?.isOwner, true)
+        XCTAssertEqual(model.invite, invite)
+    }
+
+    func testReloadingShowsNewMembersAndUsedPlaces() async throws {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .owner)
+        let code = try XCTUnwrap(InviteCode("K7M2QX9P"))
+        fake.invite = InviteInfo(code: code, expiresAt: .distantFuture, uses: 0, maxUses: 5)
+        await model.load()
+        XCTAssertEqual(model.household?.members.count, 1)
+        XCTAssertEqual(model.invite?.uses, 0)
+
+        // Bogdan joins from another phone.
+        var members = try XCTUnwrap(fake.household).members
+        members.append(HouseholdMember(userID: UUID(), displayName: "Bogdan", role: .member))
+        fake.household = HouseholdInfo(id: UUID(), name: "Popescu", members: members, currentUserID: FakeHouseholdService.me)
+        fake.invite = InviteInfo(code: code, expiresAt: .distantFuture, uses: 1, maxUses: 5)
+        await model.load()
+        XCTAssertEqual(model.household?.members.count, 2)
+        XCTAssertEqual(model.invite?.uses, 1)
+    }
+
+    func testReloadDropsAnExpiredCode() async throws {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .owner)
+        fake.invite = InviteInfo(code: try XCTUnwrap(InviteCode("K7M2QX9P")), expiresAt: .distantFuture, uses: 0, maxUses: 5)
+        await model.load()
+        XCTAssertNotNil(model.invite)
+        fake.invite = nil
+        await model.load()
+        XCTAssertNil(model.invite)
+    }
+
+    func testFailedInviteRefreshKeepsTheOldCodeAndShowsNoError() async throws {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .owner)
+        let invite = InviteInfo(code: try XCTUnwrap(InviteCode("K7M2QX9P")), expiresAt: .distantFuture, uses: 0, maxUses: 5)
+        fake.invite = invite
+        await model.load()
+        fake.activeInviteError = URLError(.timedOut)
+        await model.load()
+        XCTAssertEqual(model.invite, invite)
+        XCTAssertNil(model.errorMessage)
+    }
+
+    func testSigningOutWhileLoadingDropsTheLateAnswer() async {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .member)
+        fake.whileWaiting = { await MainActor.run { model.reset() } }
+        await model.load()
+        XCTAssertEqual(model.state, .loading, "The previous person's household must not appear")
+    }
+
+    func testSigningOutWhileLoadingTheInviteDropsIt() async throws {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .owner)
+        fake.invite = InviteInfo(code: try XCTUnwrap(InviteCode("K7M2QX9P")), expiresAt: .distantFuture, uses: 0, maxUses: 5)
+        // Reset only while the invite is read, after the household itself came back.
+        let calls = Counter()
+        fake.whileWaiting = { if await calls.next() == 2 { await MainActor.run { model.reset() } } }
+        await model.load()
+        XCTAssertNil(model.invite)
+    }
+
+    func testSigningOutWhileMakingAnInviteDropsTheCode() async {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .owner)
+        await model.load()
+        fake.whileWaiting = { await MainActor.run { model.reset() } }
+        await model.createInvite()
+        XCTAssertNil(model.invite)
+    }
+
+    func testSigningOutWhileMakingAnInviteDropsItsError() async {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .owner)
+        await model.load()
+        fake.error = HouseholdError.notAllowed
+        fake.whileWaiting = { await MainActor.run { model.reset() } }
+        await model.createInvite()
+        XCTAssertNil(model.errorMessage)
+    }
+
+    func testFailedFirstLoadCanBeRetried() async {
+        let (model, fake) = makeModel()
+        fake.currentError = URLError(.notConnectedToInternet)
+        await model.load()
+        XCTAssertEqual(model.state, .failed("Needs internet. Check your connection and try again."))
+        fake.currentError = nil
+        await model.retry()
+        XCTAssertEqual(model.state, .none)
+    }
+
+    func testFailedRefreshKeepsTheHouseholdOnScreen() async {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .member)
+        await model.load()
+        fake.currentError = URLError(.timedOut)
+        await model.load()
+        XCTAssertNotNil(model.household)
+        XCTAssertNotNil(model.errorMessage)
+    }
+
+    func testCreateTrimsTheNameAndShowsTheNewHousehold() async {
+        let (model, fake) = makeModel()
+        await model.create(name: "  Popescu \n")
+        XCTAssertEqual(fake.calls, ["create Popescu", "current", "activeInvite"])
+        XCTAssertEqual(model.household?.name, "Popescu")
+        XCTAssertEqual(model.household?.isOwner, true)
+        XCTAssertNil(model.errorMessage)
+        XCTAssertFalse(model.isWorking)
+    }
+
+    func testCreateSavesYourNameBeforeLoading() async {
+        let (model, fake) = makeModel()
+        await model.create(name: "Popescu", yourName: "  Ana ")
+        XCTAssertEqual(fake.calls, ["create Popescu", "setDisplayName Ana", "current", "activeInvite"])
+    }
+
+    func testJoinSavesYourName() async {
+        let (model, fake) = makeModel()
+        await model.join(code: "K7M2QX9P", yourName: "Bogdan")
+        XCTAssertEqual(fake.calls, ["join K7M2QX9P", "setDisplayName Bogdan", "current"])
+    }
+
+    func testAFailedNameDoesNotFailTheJoin() async {
+        let (model, fake) = makeModel()
+        fake.setNameError = URLError(.timedOut)
+        await model.join(code: "K7M2QX9P", yourName: "Bogdan")
+        XCTAssertNotNil(model.household)
+        XCTAssertNil(model.errorMessage)
+    }
+
+    func testCreateNeedsAName() async {
+        let (model, fake) = makeModel()
+        await model.create(name: "   ")
+        XCTAssertEqual(fake.calls, [])
+        XCTAssertEqual(model.errorMessage, "Give your household a name.")
+    }
+
+    func testJoinAcceptsATypedCodeAndBecomesAMember() async {
+        let (model, fake) = makeModel()
+        await model.join(code: " k7m2-qx9p ")
+        XCTAssertEqual(fake.calls, ["join K7M2QX9P", "current"])
+        XCTAssertEqual(model.household?.isOwner, false)
+        XCTAssertNil(model.errorMessage)
+    }
+
+    func testJoinWithAMalformedCodeNeverCallsTheBackend() async {
+        let (model, fake) = makeModel()
+        await model.join(code: "nope")
+        XCTAssertEqual(fake.calls, [])
+        XCTAssertEqual(model.errorMessage, "That code isn't valid, was used up or has expired. Ask for a new one.")
+    }
+
+    func testRefusedCodeShowsOneLine() async {
+        let (model, fake) = makeModel()
+        fake.error = HouseholdError.invalidInvite
+        await model.join(code: "K7M2QX9P")
+        XCTAssertEqual(model.errorMessage, "That code isn't valid, was used up or has expired. Ask for a new one.")
+        XCTAssertEqual(model.state, .loading, "The state is left alone; the form stays")
+        XCTAssertFalse(model.isWorking)
+    }
+
+    func testAlreadyInAHouseholdShowsThatHousehold() async {
+        let (model, fake) = makeModel()
+        fake.error = HouseholdError.alreadyInHousehold
+        fake.household = household(role: .member)
+        await model.join(code: "K7M2QX9P")
+        XCTAssertNotNil(model.household)
+        XCTAssertNil(model.errorMessage)
+    }
+
+    func testOnlyOwnersMakeInvites() async {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .member)
+        await model.load()
+        await model.createInvite()
+        XCTAssertFalse(fake.calls.contains("newInvite"))
+        XCTAssertNil(model.invite)
+    }
+
+    func testOwnerMakesAnInvite() async throws {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .owner)
+        let invite = InviteInfo(code: try XCTUnwrap(InviteCode("K7M2QX9P")), expiresAt: .distantFuture, uses: 0, maxUses: 5)
+        fake.newInviteResult = invite
+        await model.load()
+        await model.createInvite()
+        XCTAssertEqual(model.invite, invite)
+    }
+
+    func testRefusedInviteShowsOneLine() async {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .owner)
+        await model.load()
+        fake.error = URLError(.notConnectedToInternet)
+        await model.createInvite()
+        XCTAssertEqual(model.errorMessage, "Needs internet. Check your connection and try again.")
+    }
+
+    func testInviteLinkFillsTheCodeUntilTheHouseholdIsJoined() async throws {
+        let (model, _) = makeModel()
+        model.receive(url: try XCTUnwrap(URL(string: "merinde://join?code=K7M2QX9P")))
+        XCTAssertEqual(model.pendingInviteCode?.rawValue, "K7M2QX9P")
+        await model.join(code: "K7M2QX9P")
+        XCTAssertNil(model.pendingInviteCode)
+    }
+
+    func testOtherLinksAreIgnored() throws {
+        let (model, _) = makeModel()
+        model.receive(url: try XCTUnwrap(URL(string: "https://example.com")))
+        XCTAssertNil(model.pendingInviteCode)
+    }
+
+    func testInviteLinkIsIgnoredForMembers() async throws {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .member)
+        await model.load()
+        model.receive(url: try XCTUnwrap(URL(string: "merinde://join?code=K7M2QX9P")))
+        XCTAssertNil(model.pendingInviteCode)
+    }
+
+    func testSignOutResetsButKeepsALinkedCode() async throws {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .owner)
+        await model.load()
+        model.receive(url: try XCTUnwrap(URL(string: "merinde://join?code=K7M2QX9P")))
+        model.reset()
+        XCTAssertEqual(model.state, .loading)
+        XCTAssertNil(model.invite)
+    }
+}
+
+private actor Counter {
+    private var count = 0
+    func next() -> Int { count += 1; return count }
+}

@@ -21,8 +21,9 @@ Run the unit tests (and post `local/ios` on the pushed commit) with `scripts/che
 | `Merinde/` | App code, a folder-synced group: new files are picked up without editing `project.pbxproj` |
 | `Merinde/App/` | Root view, tabs, `AppTab` |
 | `Merinde/Auth/` | Sign-in screen, `AuthModel`, `AuthService` (protocol) and its Supabase implementation |
+| `Merinde/Household/` | Create, join and invite: `HouseholdModel`, `HouseholdService` (protocol) and its Supabase implementation, `InviteCode` and `InviteLink`, the setup screen and the Household sheet |
 | `Merinde/Features/<Tab>/` | One folder per tab; each feature builds in its own folder |
-| `Merinde/Shared/` | Pieces every tab uses (`TabRootScaffold`, account sheet, appearance) |
+| `Merinde/Shared/` | Pieces every tab uses (`TabRootScaffold`, appearance) |
 | `Merinde/Assets.xcassets` | Colour sets from the [design system](../docs/design/design-system.md#colour) |
 | `Merinde/Localizable.xcstrings` | English and Romanian strings ([0006](../docs/decisions/0006-app-languages.md)); every user-facing string goes here |
 | `MerindeTests/` | Unit tests. Logic goes in plain Swift types (like `AuthModel`) so it can be tested without UI |
