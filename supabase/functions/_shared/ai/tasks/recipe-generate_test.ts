@@ -212,3 +212,14 @@ Deno.test("recipe-generate: the prompt tells the model to avoid every part of an
     "Never use anything containing: nuts, kiwi, milk.",
   );
 });
+
+Deno.test("recipe-generate: the avoid line keeps a food group typed next to an allergen", () => {
+  const { call } = buildRecipeGeneratePrompt({
+    ...INPUT,
+    eaters: [{ name: "Ana", allergies: ["nuci - semințe"] }],
+  });
+  assertStringIncludes(
+    call.input as string,
+    "Never use anything containing: nuts, semințe.",
+  );
+});

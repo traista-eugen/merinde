@@ -8,6 +8,7 @@ import {
   type Eater,
   findAllergyConflicts,
   findUncheckedAllergies,
+  tagAllergens,
 } from "./allergy.ts";
 
 Deno.test("keywords: Romanian and English names point to their EU allergen", () => {
@@ -18,7 +19,7 @@ Deno.test("keywords: Romanian and English names point to their EU allergen", () 
     ["parmesan", ["milk"]],
     ["lapte pasteurizat", ["milk"]],
     ["ouă", ["eggs"]],
-    ["maioneză", ["eggs"]],
+    ["maioneză", ["eggs", "mustard"]],
     ["nuci", ["nuts"]],
     ["migdale feliate", ["nuts"]],
     ["alune de pădure", ["nuts"]],
@@ -435,7 +436,7 @@ Deno.test("steps: an allergen named only in a step is a conflict", () => {
     "sulphites",
   ]);
   assertEquals(allergensInStep("Toarnă peste orez și dă la răcit."), []);
-  assertEquals(allergensInStep("Toast the seeds, then bake the cake."), []);
+  assertEquals(allergensInStep("Stir, then bake the cake."), []);
 });
 
 // Review round 2: one allergy text can name several things. Every part is
@@ -539,13 +540,14 @@ Deno.test("steps: pește is fish however it's spelled; peste is only 'over' when
     "Adauga peste afumat.",
     "Prajeste peste in ulei.",
     "Toarna sosul peste orez.",
+    "Lasa la frigider peste noapte.",
+    "Foloseste peste care a fost decongelat.",
   ];
   for (const step of fish) assertEquals(allergensInStep(step), ["fish"], step);
 
   const over = [
     "Toarnă sosul peste orez.", // written with diacritics, spelled "peste"
     "Presară pătrunjel peste tot.",
-    "Lasa la frigider peste noapte.",
     "Fierbe peste 10 minute.",
   ];
   for (const step of over) assertEquals(allergensInStep(step), [], step);
@@ -686,13 +688,13 @@ Deno.test("keywords: only the pastes that aren't pasta are excused", () => {
   const notPasta = [
     "pastă de tomate",
     "pastă de ardei",
-    "pastă de curry",
     "pastei de tomate",
     "tomato paste",
-    "curry paste",
   ];
   for (const name of notPasta) assertEquals(allergensInName(name), [], name);
   assertEquals(allergensInName("pastă de susan"), ["sesame"]);
+  assertEquals(allergensInName("pastă de curry"), ["mustard"]);
+  assertEquals(allergensInName("curry paste"), ["mustard"]);
   assertEquals(allergensInName("pastă de hamsii"), ["fish"]);
   assertEquals(allergensInName("pastă de casă"), ["gluten"]);
   assertEquals(allergensInName("pastă de ceva nou"), ["gluten"]); // unknown: warn
@@ -721,7 +723,288 @@ Deno.test("steps: bought things named in a step warn; what the recipe makes does
     "Întoarce clătitele.",
     "Scoate plăcinta din cuptor.",
     "Knead the dough, then bake the cake.",
-    "Toast the seeds until golden.",
   ];
   for (const step of made) assertEquals(allergensInStep(step), [], step);
+});
+
+// Review round 3: no exceptions left to hide behind. Only grammar words are
+// dropped from an allergy text; every other word is an EU allergen's or is
+// matched as free text and reported.
+Deno.test("fail safe: food-group words and every kind of separator are matched and reported", () => {
+  const check = (allergy: string, ...names: string[]) => {
+    const { conflicts, unchecked } = checkAllergies(
+      { ingredients: names.map((name) => ({ name })) },
+      [{ name: "A", allergies: [allergy] }],
+    );
+    return {
+      conflicts: conflicts.map((c) => [c.allergen, c.ingredient]),
+      unchecked: unchecked.map((u) => u.allergy),
+    };
+  };
+  assertEquals(check("nuci - semințe", "semințe de floarea-soarelui"), {
+    conflicts: [[null, "semințe de floarea-soarelui"]],
+    unchecked: ["semințe"],
+  });
+  assertEquals(check("nuts - seeds", "sunflower seeds", "walnuts"), {
+    conflicts: [[null, "sunflower seeds"], ["nuts", "walnuts"]],
+    unchecked: ["seeds"],
+  });
+  assertEquals(check("lapte - fructe", "salată de fructe"), {
+    conflicts: [[null, "salată de fructe"]],
+    unchecked: ["fructe"],
+  });
+  assertEquals(check("ouă. fructe", "fructe de pădure"), {
+    conflicts: [[null, "fructe de pădure"]],
+    unchecked: ["fructe"],
+  });
+  assertEquals(check("nuci – fructe", "fructe").unchecked, ["fructe"]);
+  assertEquals(check("ouă: legume • semințe").unchecked, ["legume", "semințe"]);
+  assertEquals(check("lapte (și fructe)").unchecked, ["fructe"]);
+  // No separator at all: the whole item is reported, the word still matched.
+  assertEquals(check("ouă fructe", "fructe"), {
+    conflicts: [[null, "fructe"]],
+    unchecked: ["ouă fructe"],
+  });
+  assertEquals(check("nuci cu fructe").unchecked, ["nuci cu fructe"]);
+  assertEquals(check("seeds nuts", "pumpkin seeds"), {
+    conflicts: [[null, "pumpkin seeds"]],
+    unchecked: ["seeds nuts"],
+  });
+  assertEquals(check("severe milk allergy").unchecked, ["severe milk allergy"]);
+
+  // Fully named allergens stay clean, a hyphen or possessive inside included.
+  const clean = [
+    "cow's milk",
+    "Cow’s milk allergy",
+    "tree-nuts",
+    "tree nuts",
+    "fructe de mare",
+    "semințe de susan",
+    "sesame seeds",
+    "lapte de vacă",
+    "Gluten (celiac)",
+    "nuci - arahide",
+    "ouă. lapte: pește",
+  ];
+  for (const allergy of clean) {
+    assertEquals(check(allergy).unchecked, [], allergy);
+  }
+  assertEquals(allergyItems("cow's milk")[0].terms, []);
+});
+
+Deno.test("steps: no verb or 'which' rules; toast is toast and peste without diacritics is fish", () => {
+  const gluten = [
+    "Serve on toast lightly rubbed with garlic.",
+    "Spread on toast, it should be warm.",
+    "Pile onto toast until covered.",
+    "Toast the seeds until golden.", // a false warning, accepted
+    "Serve on flatbread.",
+    "Serve in burger buns.",
+    "Serve with sourdough.",
+    "Top with a crouton.",
+  ];
+  for (const step of gluten) {
+    assertEquals(allergensInStep(step), ["gluten"], step);
+  }
+  assertEquals(
+    allergensInStep("Foloseste peste care a fost decongelat."),
+    ["fish"],
+  );
+  assertEquals(allergensInStep("Presara peste tot."), ["fish"]); // accepted
+  assertEquals(allergensInStep("Fierbe peste 5 minute."), []);
+  assertEquals(allergensInStep("Make an omelet and slice it."), ["eggs"]);
+  assertEquals(
+    checkAllergies({
+      ingredients: [{ name: "file alb", allergens: [] }],
+      steps: ["Foloseste peste care a fost decongelat."],
+    }, [{ name: "A", allergies: ["fish"] }]).conflicts.length,
+    1,
+  );
+});
+
+// Review round 3: chip and group names are keywords too, and English
+// compounds and plurals follow rules instead of a list.
+const ROUND_3: Record<string, string[]> = {
+  gluten: [
+    "flatbread",
+    "flatbreads",
+    "sourdough",
+    "shortbread",
+    "gingerbread",
+    "cornbread",
+    "burger buns",
+    "hot dog buns",
+    "wraps",
+    "crouton",
+    "croutons",
+    "croasant",
+    "croasante",
+    "saleuri",
+    "sticksuri",
+    "pască",
+    "lavash",
+    "lavaș",
+    "cus-cus",
+    "berii",
+    "făinuri",
+    "pîine",
+    "pâinișoare",
+    "phyllo",
+    "filo",
+    "crumpets",
+    "panini",
+    "matzo",
+    "nugget",
+  ],
+  eggs: [
+    "omelet",
+    "omelets",
+    "omelette",
+    "flan",
+    "crème brûlée",
+    "pavlova",
+    "béarnaise",
+    "remoulade",
+    "eggnog",
+  ],
+  fish: [
+    "sos Worcester",
+    "Worcester sauce",
+    "worcestershire",
+    "sprats",
+    "sprat",
+    "flounder",
+    "swordfish",
+    "monkfish",
+    "sushi",
+    "sashimi",
+    "bacalao",
+    "rollmops",
+    "turbot",
+    "bream",
+    "storceag",
+    "plachie",
+  ],
+  milk: [
+    "half-and-half",
+    "mozzarela",
+    "mozarella",
+    "mozzarella",
+    "urdei",
+    "buttermilk",
+    "ciocolată albă",
+    "white chocolate",
+    "caramel",
+    "toffee",
+    "fudge",
+    "ganache",
+    "manchego",
+    "Monterey Jack",
+    "queso",
+    "kashkaval",
+    "lassi",
+    "smîntînă",
+    "brînză",
+    "dairy",
+  ],
+  celery: [
+    "vegeta",
+    "cub de legume",
+    "stock cube",
+    "vegetable stock",
+    "supă de legume",
+    "bouillon",
+  ],
+  sulphites: [
+    "prune uscate",
+    "prunes",
+    "smochine uscate",
+    "dried figs",
+    "caise deshidratate",
+    "fructe confiate",
+    "fructe deshidratate",
+    "dried cranberries",
+    "merișoare",
+    "oțet",
+    "vinegar",
+    "spumant",
+    "coniac",
+    "brandy",
+  ],
+  mustard: ["vinaigrette", "curry powder"],
+  sesame: ["baba ganoush", "dukkah", "simit", "halviță"],
+  soy: ["bean curd", "kecap manis", "gochujang", "lecitină", "lecithin"],
+  nuts: ["financier", "orgeat"],
+};
+
+Deno.test("keywords: chip names, English compounds, plurals and the rarer foods", () => {
+  for (const [allergen, names] of Object.entries(ROUND_3)) {
+    for (const name of names) {
+      assertEquals(allergensInName(name), [allergen], name);
+    }
+  }
+  const several: [string, string[]][] = [
+    ["mixed shellfish", ["crustaceans", "molluscs"]],
+    ["shellfish stock", ["crustaceans", "celery", "molluscs"]],
+    ["crab sticks", ["crustaceans", "fish"]],
+    ["bețișoare de crab", ["crustaceans", "fish"]],
+    ["custard", ["eggs", "milk"]],
+    ["lapte de pasăre", ["eggs", "milk"]],
+    ["gogoși", ["gluten", "eggs"]],
+    ["macarons", ["eggs", "nuts"]],
+    ["mayonnaise", ["eggs", "mustard"]],
+    ["cremă de zahăr ars", ["eggs"]],
+    ["soymilk", ["soy"]], // not milk
+    ["crayfish", ["crustaceans"]], // not fish
+    ["cuttlefish", ["molluscs"]],
+  ];
+  for (const [name, expected] of several) {
+    assertEquals(allergensInName(name), expected, name);
+  }
+  const safe = ["macaroane fără ou", "minut", "bun", "conținut"];
+  assertEquals(allergensInName(safe[0]), ["gluten", "eggs"]); // "ou" is named
+  for (const name of safe.slice(1)) {
+    assertEquals(allergensInName(name), [], name);
+  }
+
+  const { conflicts } = checkAllergies(
+    {
+      ingredients: [{ name: "mixed shellfish", allergens: [] }],
+      steps: ["Add the shellfish and steam."],
+    },
+    [{ name: "A", allergies: ["crustaceans", "molluscs"] }],
+  );
+  assertEquals(conflicts.map((c) => [c.allergen, c.foundBy]), [
+    ["crustaceans", ["keyword"]],
+    ["molluscs", ["keyword"]],
+  ]);
+});
+
+Deno.test("tags: other spellings of an allergen tag count", () => {
+  const cases: [string, string[]][] = [
+    ["milk", ["milk"]],
+    ["en:milk", ["milk"]],
+    ["egg", ["eggs"]],
+    ["en:eggs", ["eggs"]],
+    ["tree nuts", ["nuts"]],
+    ["en:nuts", ["nuts"]],
+    ["dairy", ["milk"]],
+    ["en:soybeans", ["soy"]],
+    ["en:sesame-seeds", ["sesame"]],
+    ["en:sulphur-dioxide-and-sulphites", ["sulphites"]],
+    ["en:crustaceans", ["crustaceans"]],
+    ["Gluten", ["gluten"]],
+    ["en:unknown-thing", []],
+  ];
+  for (const [tag, expected] of cases) {
+    assertEquals(tagAllergens(tag), expected, tag);
+  }
+  const { conflicts } = checkAllergies(
+    { ingredients: [{ name: "Produs X", allergens: ["en:milk", "egg"] }] },
+    [{ name: "A", allergies: ["milk", "eggs"] }],
+  );
+  assertEquals(conflicts.map((c) => [c.allergen, c.foundBy]), [
+    ["milk", ["tag"]],
+    ["eggs", ["tag"]],
+  ]);
 });

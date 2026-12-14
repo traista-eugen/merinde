@@ -63,8 +63,8 @@ Each is an edge function that calls Muse Spark and returns JSON validated agains
 
 **Allergy check:** before any recipe, variant or plan is saved, code checks its ingredients and steps against the allergies of everyone eating (`supabase/functions/_shared/allergy.ts`). The prompt alone isn't trusted for safety.
 
-- **Ingredients:** flagged by the model's allergen tag or by a Romanian or English keyword in the name. Keywords match singular, plural, articled and genitive forms, with or without diacritics ("brânză", "branzeturi", "brânzei").
-- **Steps:** keyword only, for allergens no ingredient already flagged ("Serve with grated parmesan"). Only words for what the recipe itself makes are excused (aluat, tort, clătite), plus "peste" meaning "over": "pește" is always fish, and "peste" counts as fish too when the recipe is typed without diacritics.
+- **Ingredients:** flagged by the model's allergen tag or by a Romanian or English keyword in the name; either one is enough. Tags in other spellings count too (`en:milk`, `egg`, `dairy`). Keywords match singular, plural, articled and genitive forms, with or without diacritics ("brânză", "branzeturi", "brânzei").
+- **Steps:** keyword only, for allergens no ingredient already flagged ("Serve with grated parmesan"). Two things are excused: words for what the recipe itself makes (aluat, dough, blat, tort, cake, chec, tartă, clătite, plăcintă, prăjitură), and "peste" meaning "over". "pește" is always fish; "peste" is dropped only when the recipe uses diacritics or a number follows ("peste 10 minute"), so in a recipe typed without diacritics it counts as fish.
 - **When unsure, it warns:** an unknown "pastă de …" counts as pasta, bare "alune" as peanuts and tree nuts, a composite food as everything it usually contains (clătite: gluten, eggs, milk).
 - **Result:** every AI function returns `allergyConflicts` and `uncheckedAllergies`. A dish is safe to save without a warning only when both are empty.
 - **Fails safe:** an allergy, or any part of one, that no EU allergen accounts for (the text under "Other", e.g. "kiwi") is still matched by its own words, but always comes back in `uncheckedAllergies`, and the app must tell the cook to check it themselves.
@@ -91,8 +91,16 @@ Each is an edge function that calls Muse Spark and returns JSON validated agains
 
 - **No chip yet:** `sulphites` and `lupin` are valid codes without a chip.
 - **Other wordings** still work, as a safety net rather than a contract: the backend maps chip labels and common names by keyword ("Lactose intolerance", "lapte de vacă", "Gluten (celiac)", "shellfish"). "alune" alone counts as both `peanuts` and `nuts`.
-- **Several allergies in one text** are split on commas, `;`, `/`, "și" and "and", and each part is handled on its own: "kiwi și nuci" checks `nuts` and reports "kiwi".
-- **Anything unmapped** is treated as free text and reported in `uncheckedAllergies`. An allergy counts as fully checked only when every word of it is an EU allergen or a filler word ("allergy", "la", "de").
+- **Several allergies in one text** are split on any punctuation, a dash with a space beside it, new lines, and "și", "sau", "and", "or". Each part is handled on its own: "kiwi și nuci" checks `nuts` and reports "kiwi".
+- **Anything unmapped** is treated as free text and reported in `uncheckedAllergies`. An allergy counts as fully checked only when every word of it names an EU allergen or is a grammar word (articles, prepositions, "allergy", "intolerance", "alergie"). Food-group words such as "fructe" or "seeds" are matched and reported like any other.
+
+### Limits of the allergy check
+
+- **The keyword list is a backstop** next to the model's own allergen tags. It can't be complete: a food with no keyword and a wrong or missing tag passes.
+- **What the check guarantees:** it never silently ignores an allergy it couldn't map. Every such allergy, or part of one, is in `uncheckedAllergies`.
+- **It prefers a false warning to a miss:** composite foods are tagged with what they usually contain, and steps warn on words like "toast" or "pâine" even when the recipe's own version is free of the allergen.
+- **Known gap:** if ingredient names use diacritics but the steps don't, "peste" in a step is read as "over", not fish.
+- **The cook still reads labels.** The app says so next to the allergy list.
 
 ## Data model
 
