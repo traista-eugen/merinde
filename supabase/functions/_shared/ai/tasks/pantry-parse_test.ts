@@ -50,7 +50,7 @@ const VALID = JSON.stringify({
     item({
       name: "ouă",
       quantity: 6,
-      unit: "piece",
+      unit: "pc",
       expires_on: "2026-11-25",
     }),
   ],
@@ -206,7 +206,7 @@ Deno.test("normalise: an amount is a number with a unit, or a level", () => {
   assertEquals(
     items.map((i) => [i.name, i.quantity, i.unit, i.level]),
     [
-      ["mere", 3, "piece", null],
+      ["mere", 3, "pc", null],
       ["orez", null, null, "have"],
       ["zahăr", null, null, "out"],
       ["făină", 1, "kg", null],

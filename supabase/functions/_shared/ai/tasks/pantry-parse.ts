@@ -13,7 +13,7 @@ import {
 } from "../mod.ts";
 import { addDays, requireToday, strictObject, tidy } from "./scan-common.ts";
 
-export const PANTRY_UNITS = ["g", "kg", "ml", "l", "piece"] as const;
+export const PANTRY_UNITS = ["g", "kg", "ml", "l", "pc"] as const;
 export type PantryUnit = typeof PANTRY_UNITS[number];
 
 /** A rough amount, for items that have no number: plenty, little left, gone. */
@@ -61,7 +61,7 @@ const SYSTEM = [
   "- name: the plain name of the food as people say it, without amounts or filler words. Keep a brand only if the user said it.",
   "",
   "Amounts",
-  '- quantity and unit: unit is g, kg, ml, l or piece. Convert spoken amounts: "500 de grame" is 500 g, "jumătate de kil" is 0.5 kg, "o duzină" is 12 piece, "2 pachete" or "3 conserve" is that count in piece.',
+  '- quantity and unit: unit is g, kg, ml, l or pc (pieces, for things you count). Convert spoken amounts: "500 de grame" is 500 g, "jumătate de kil" is 0.5 kg, "o duzină" is 12 pc, "2 pachete" or "3 conserve" is that count in pc.',
   '- If the user gives no amount ("lapte") or only a vague one ("puțin", "mult", "aproape gata", "s-a terminat"), set quantity and unit to null and set level: "have" when there is enough or the user gives no hint, "low" when little is left, "out" when none is left.',
   "- level is set only when quantity and unit are null; otherwise level is null.",
   "",
@@ -179,7 +179,7 @@ export function normalisePantryItems(
     // A number alone means a count ("3 mere"); a unit alone is no amount.
     const hasAmount = item.quantity !== null && item.quantity > 0;
     const quantity = hasAmount ? item.quantity : null;
-    const unit = hasAmount ? item.unit ?? "piece" : null;
+    const unit = hasAmount ? item.unit ?? "pc" : null;
     // "0 lapte" means none left.
     const level = hasAmount
       ? null

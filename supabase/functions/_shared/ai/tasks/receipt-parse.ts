@@ -26,7 +26,8 @@ import {
   tidy,
 } from "./scan-common.ts";
 
-export const RECEIPT_UNITS = ["piece", "g", "kg", "ml", "l"] as const;
+// The spellings of the database's `measure_unit`, so a line stores as it is.
+export const RECEIPT_UNITS = ["pc", "g", "kg", "ml", "l"] as const;
 export type ReceiptUnit = typeof RECEIPT_UNITS[number];
 
 /** A product from the shared catalogue that a line might be. */
@@ -86,8 +87,16 @@ export interface ReceiptParseResult {
   /** ISO 4217, e.g. "RON". */
   currency: string | null;
   total: number | null;
+  /**
+   * True when the lines' paid prices don't add up to `total`: a line was
+   * probably missed or read twice. Worked out here, not by the model.
+   */
+  total_uncertain: boolean;
   lines: ReceiptLine[];
 }
+
+/** What the model returns: the result without the fields worked out here. */
+export type ReceiptModelOutput = Omit<ReceiptParseResult, "total_uncertain">;
 
 export const MAX_RECEIPT_PHOTOS = 4;
 export const MAX_CANDIDATES = 300;
@@ -95,6 +104,8 @@ const MAX_LINES = 120;
 const MAX_CANDIDATE_NAME = 120;
 /** Two cents: the tolerance when checking regular price - discount = paid. */
 const PRICE_TOLERANCE = 0.02;
+/** Five cents: the tolerance when checking that the lines add up to the total. */
+const TOTAL_TOLERANCE = 0.05;
 
 const SYSTEM = [
   'You read photos of one shop receipt and return its header and product lines as structured data. Receipts are usually Romanian: prices in lei (RON) with a decimal comma, product names abbreviated in capitals ("GARL 250G"), VAT letters or TVA lines, and discount lines such as "REDUCERE". Several photos show consecutive parts of one long receipt, in order.',
@@ -112,7 +123,7 @@ const SYSTEM = [
   "- Carrier bags and bottle deposits (garanție SGR) are lines too, with is_food false, like cleaning products, cosmetics and other non-food. Food and drink have is_food true.",
   "- raw_text: the line exactly as printed, character for character, in its original language with its abbreviations and diacritics. Never translate, expand or correct it, whatever the output language is. When the receipt prints a product on one line and its quantity and price on the next, join them with a space.",
   '- name: the product in plain words, in the output language, with the abbreviation expanded ("GARL 250G" becomes garlic). No quantities in the name.',
-  '- quantity and unit: how much was bought. Sold by weight: the weight, with kg or g. Sold by count: the number of items, with piece ("2 x 5,49" is quantity 2, unit piece). unit_price is the price of one unit as printed (per kg, per piece), null if the receipt doesn\'t print it.',
+  '- quantity and unit: how much was bought. Sold by weight: the weight, with kg or g. Sold by count: the number of items, with pc for pieces ("2 x 5,49" is quantity 2, unit pc). unit_price is the price of one unit as printed (per kg, per piece), null if the receipt doesn\'t print it.',
   '- pack_size: the package size from the product text ("250G", "1L", "6X330ML" is 1980 ml), null when the line has none. Not for loose items sold by weight.',
   "- regular_price: the line's price before any discount (quantity times unit price). paid_price: what was actually paid for the line, after its discounts.",
   '- Discounts: lines such as "REDUCERE", "DISCOUNT", "PROMO", "Lidl Plus" or "Kaufland Card" with a negative amount belong to the product above them. Never return them as lines of their own. discount is the positive amount taken off the line. discount_label is the programme or promotion as printed ("Lidl Plus", "REDUCERE"), never a number or an ID. loyalty_card_needed is true when the price or discount is only for loyalty-card holders (Lidl Plus, Kaufland Card, Mega Card and similar), false otherwise.',
@@ -220,8 +231,10 @@ export const RECEIPT_PARSE_TASK: AiTask = {
   schema: RECEIPT_PARSE_SCHEMA,
   model: TEXT_MODEL,
   reasoningEffort: "medium",
-  // Reasoning shares this budget; a long receipt returns up to MAX_LINES lines.
-  maxTokens: 16_000,
+  // Reasoning shares this budget, and a reply cut off at it fails the whole
+  // scan. A line is roughly 150 output tokens, so MAX_LINES lines need about
+  // 18,000 before reasoning. A cap, not a spend: short receipts cost the same.
+  maxTokens: 32_000,
 };
 
 /** Builds the gateway call: the photos, today's date and the candidates. */
@@ -246,7 +259,7 @@ export async function runReceiptParse(
   deps?: AiDeps,
 ): Promise<AiResult<ReceiptParseResult>> {
   const call = buildReceiptParseCall(input);
-  const result = await callAi<ReceiptParseResult>(
+  const result = await callAi<ReceiptModelOutput>(
     RECEIPT_PARSE_TASK,
     call,
     deps,
@@ -299,11 +312,13 @@ export interface NormaliseContext {
  *   (a card or loyalty line, a cashier) is dropped, as it isn't a product;
  * - a product id the model made up is replaced by a proposed new product;
  * - money is rounded to cents, a purchase date in the future is dropped;
- * - a line whose prices don't add up (regular - discount != paid) is marked
- *   `uncertain`, so the review screen lists it under "Check these".
+ * - a line whose prices don't add up (regular - discount != paid) or whose
+ *   quantity is 0 is marked `uncertain`, so the review screen lists it under
+ *   "Check these";
+ * - `total_uncertain` is set when the lines don't add up to the total.
  */
 export function normaliseReceipt(
-  receipt: ReceiptParseResult,
+  receipt: ReceiptModelOutput,
   { today, candidateIds }: NormaliseContext,
 ): ReceiptParseResult {
   if (!receipt.is_receipt) {
@@ -314,6 +329,7 @@ export function normaliseReceipt(
       time: null,
       currency: null,
       total: null,
+      total_uncertain: false,
       lines: [],
     };
   }
@@ -322,6 +338,8 @@ export function normaliseReceipt(
     const clean = normaliseLine(line, candidateIds);
     if (clean) lines.push(clean);
   }
+  const total = receipt.total === null ? null : roundTo(receipt.total, 2);
+  const paid = lines.reduce((sum, l) => sum + l.paid_price, 0);
   return {
     is_receipt: true,
     shop: {
@@ -333,7 +351,9 @@ export function normaliseReceipt(
       : null,
     time: receipt.time,
     currency: receipt.currency,
-    total: receipt.total === null ? null : roundTo(receipt.total, 2),
+    total,
+    total_uncertain: total !== null && lines.length > 0 &&
+      Math.abs(total - paid) > TOTAL_TOLERANCE,
     lines,
   };
 }
@@ -361,6 +381,12 @@ function normaliseLine(
     uncertain = true;
   }
 
+  // The database wants a quantity above 0; "0 x" is a misread, not an amount.
+  const quantity = line.quantity !== null && line.quantity > 0
+    ? roundTo(line.quantity, 3)
+    : null;
+  if (line.quantity !== null && quantity === null) uncertain = true;
+
   let productId: string | null = null;
   if (line.product_id !== null) {
     if (candidateIds.has(line.product_id)) productId = line.product_id;
@@ -373,9 +399,9 @@ function normaliseLine(
   return {
     raw_text: raw.text,
     name: name.text,
-    quantity: line.quantity === null ? null : roundTo(line.quantity, 3),
+    quantity,
     // A bare number is a count.
-    unit: line.quantity === null ? null : line.unit ?? "piece",
+    unit: quantity === null ? null : line.unit ?? "pc",
     unit_price: optionalMoney(line.unit_price),
     regular_price: regular,
     paid_price: paid,

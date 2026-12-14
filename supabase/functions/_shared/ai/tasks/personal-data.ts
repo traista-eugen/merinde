@@ -20,8 +20,21 @@ interface Pattern {
   accept?: (match: string) => boolean;
 }
 
-// A loyalty or customer ID: 6 or more digits, in groups; or letters and digits.
-const ID = String.raw`(?:\d(?:[ \-]?\d){5,}|[A-Z]{1,3}\d{6,})`;
+// A loyalty or customer ID after its label: 6 or more digits, in groups; or
+// any token of 6 or more letters, digits and hyphens with at least 2 digits
+// ("AB12CD34EF", "LP-48A7-22X9").
+const ID = String
+  .raw`(?:\d(?:[ \-]?\d){5,}|(?=[A-Z0-9\-]*\d[A-Z0-9\-]*\d)[A-Z0-9](?:-?[A-Z0-9]){5,})(?![A-Z0-9])`;
+
+const SHOP = String
+  .raw`(?:kaufland|lidl(?:\s+plus)?|mega(?:\s+image)?|carrefour|auchan|profi|penny|cora|selgros|metro)`;
+
+// Words that make the digits after them a payment card's: "PLATA CARD VISA
+// 1234", "Mastercard ...1234", "CARD: 1234".
+const PAY = String
+  .raw`(?:card(?:ul)?|visa|master\s?card|maestro|amex|american\s+express|pl[aă]t[aă]|payment|contactless)`;
+const PAY_FILL = String
+  .raw`(?:[\s:\-#/()]|nr\.?|no\.?|debit|credit|bancar|electron|${PAY})*`;
 
 // Order matters: the label patterns consume what follows them first.
 const PATTERNS: Pattern[] = [
@@ -32,11 +45,18 @@ const PATTERNS: Pattern[] = [
       /\b(?:casier(?:a)?|cashier|operator|v[aâ]nz[aă]tor(?:oare)?)\b\s*[:.\-]?.*$/gim,
   },
   {
-    // "Card client: 9876 5432", "Mega Card 0012345678", "Lidl Plus 123456789".
+    // "Bon emis de Ioana Popescu", "Ati fost servit de Dan", "Served by Ana".
+    kind: "staff",
+    pattern:
+      /\b(?:emis|eliberat|[iî]ntocmit|operat|(?:de)?servi[tț][aăie]?)\s+de(?![a-z]).*$|\b(?:served|issued)\s+by(?![a-z]).*$/gim,
+  },
+  {
+    // "Card client: 9876 5432", "Mega Card 0012345678", "Lidl Plus 123456789",
+    // "Lidl Plus ID AB12CD34EF", "Card Kaufland K7F3X91Q2".
     kind: "loyalty",
     pattern: new RegExp(
       String
-        .raw`\b(?:card(?:ul)?(?:\s+(?:client|fidelitate|fidel|loialitate|loyalty))?|client\s+fidel|lidl\s+plus|kaufland\s+card|mega\s+card|carrefour\s+card|auchan\s+card|clubcard|loyalty|fidelitate|nr\.?\s*card)\b\s*(?:nr\.?|no\.?|id|#|:|-)*\s*${ID}`,
+        .raw`\b(?:card(?:ul)?(?:\s+(?:de\s+)?(?:client|fidelitate|fidel|loialitate|loyalty|${SHOP}))?|client\s+fidel|cod\s+client|${SHOP}\s+card|lidl\s+plus|clubcard|loyalty|fidelitate|nr\.?\s*card)\b(?:\s*(?:nr\.?|no\.?|id|cod|client|membru|member|num[aă]r|#|:|-))*\s*${ID}`,
       "gi",
     ),
   },
@@ -52,26 +72,43 @@ const PATTERNS: Pattern[] = [
       /(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,4})?(?![A-Za-z0-9])/g,
   },
   {
-    // 4-4-4-4 groups, masked or not: "4111 1111 1111 1111", "**** 1234".
+    // 4-4-4-4 groups: "4111 1111 1111 1111", "**** **** **** 1234". With a
+    // mask it is a card; all digits must pass the card checksum, or a product
+    // line such as "OUA M 10BUC 2026 1028 1200 5" would be taken for one.
     kind: "card",
     pattern:
       /(?<![\w*#•])(?:[0-9Xx*#•]{4}[ -]){2,3}[0-9Xx*#•]{1,4}(?![\w*#•])/g,
+    accept: (match) => /[^\d -]/.test(match) || isCardNumber(match),
   },
   {
     // Amex: 4-6-5.
     kind: "card",
     pattern: /(?<!\d)\d{4}[ -]\d{6}[ -]\d{5}(?!\d)/g,
+    accept: isCardNumber,
   },
   {
-    // "************1111", "411111******1111", "XXXXXXXXXXXX1111".
+    // "************1111", "411111******1111", "XXXXXXXXXXXX1111", "**** 1234".
     kind: "card",
-    pattern: /(?<![\w])(?:\d{4,6})?(?:[*#•]{4,}|X{4,})\d{0,4}(?!\w)/g,
+    pattern:
+      /(?<![\w])(?:\d{4,6})?(?:[*#•]{4,}|X{4,})(?:[ -]?\d{1,4}(?![\w.,]))?(?!\w)/g,
   },
   {
     // A bare 15 to 19 digit run. 13 and 14 digits are left alone: those are
     // EAN-13 and GTIN-14 product barcodes, which are not personal.
     kind: "card",
     pattern: /(?<!\d)\d{15,19}(?!\d)/g,
+  },
+  {
+    // Digits after a payment word, masked or not: "PLATA CARD VISA 1234",
+    // "Mastercard ...1234", "CARD: 1234". An amount ("CARD 49,98") or a size
+    // ("MAESTRO 1000 G") is not a card number.
+    kind: "card",
+    pattern: new RegExp(
+      String
+        .raw`\b${PAY}(?![a-zăâîșț])${PAY_FILL}(?:\.{2,}\s?)?[\d*#•x]+(?:[ \-][\d*#•x]+)*(?![\w*#•])(?![.,]\d)(?!\s?(?:g|kg|ml|l|cl|buc|x)\b)`,
+      "gi",
+    ),
+    accept: isPaymentTail,
   },
   {
     kind: "phone",
@@ -113,6 +150,31 @@ export function scrubPersonalData(text: string): ScrubResult {
     });
   }
   return { text: out.replace(/\s+/g, " ").trim(), found: [...found] };
+}
+
+/** 13 to 19 digits that pass the Luhn checksum every payment card has. */
+function isCardNumber(text: string): boolean {
+  const digits = text.replace(/\D/g, "");
+  if (digits.length < 13 || digits.length > 19) return false;
+  let sum = 0;
+  for (let i = 0; i < digits.length; i++) {
+    let d = Number(digits[digits.length - 1 - i]);
+    if (i % 2 === 1) d = d > 4 ? d * 2 - 9 : d * 2;
+    sum += d;
+  }
+  return sum % 10 === 0;
+}
+
+const PAY_PREFIX = new RegExp(`^${PAY}${PAY_FILL}`, "i");
+
+/**
+ * What follows the payment words is card digits: 4 or more digits and mask
+ * characters ("1234", "**34"), or 2 or more digits after dots ("...34").
+ */
+function isPaymentTail(match: string): boolean {
+  const tail = match.replace(PAY_PREFIX, "");
+  const marks = tail.replace(/[^\d*#•x]/gi, "").length;
+  return marks >= 4 || (tail.startsWith("..") && /\d{2}/.test(tail));
 }
 
 const CNP_KEY = [2, 7, 9, 1, 4, 6, 3, 5, 8, 2, 7, 9];

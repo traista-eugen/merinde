@@ -19,9 +19,10 @@ import {
   normaliseReceipt,
   RECEIPT_PARSE_SCHEMA,
   RECEIPT_PARSE_TASK,
+  RECEIPT_UNITS,
   type ReceiptLine,
+  type ReceiptModelOutput,
   type ReceiptParseInput,
-  type ReceiptParseResult,
   runReceiptParse,
 } from "./receipt-parse.ts";
 
@@ -54,7 +55,7 @@ function line(overrides: Partial<ReceiptLine> = {}): ReceiptLine {
     raw_text: "GARL 250G 4,99 B",
     name: "Garlic",
     quantity: 1,
-    unit: "piece",
+    unit: "pc",
     unit_price: 4.99,
     regular_price: 4.99,
     paid_price: 4.99,
@@ -71,8 +72,8 @@ function line(overrides: Partial<ReceiptLine> = {}): ReceiptLine {
 }
 
 function receipt(
-  overrides: Partial<ReceiptParseResult> = {},
-): ReceiptParseResult {
+  overrides: Partial<ReceiptModelOutput> = {},
+): ReceiptModelOutput {
   return {
     is_receipt: true,
     shop: { chain: "Lidl", branch: "Calea Moșilor" },
@@ -363,6 +364,154 @@ Deno.test("personal data in the model's reply never reaches the result", async (
   }
 });
 
+Deno.test("card last digits and letter-and-digit loyalty ids never reach the result", async () => {
+  const drop = (raw_text: string, name: string) =>
+    line({
+      raw_text,
+      name,
+      paid_price: 0,
+      regular_price: null,
+      product_id: null,
+      new_product_name: name,
+    });
+  const dirty = receipt({
+    shop: { chain: "Lidl", branch: "Militari, card Lidl Plus LP77AB12CD" },
+    lines: [
+      line(),
+      drop("PLATA CARD VISA 1234", "Card payment"),
+      drop("Mastercard ...5678", "Card payment"),
+      drop("CARD: 9012", "Card"),
+      drop("CARD BANCAR ....3456 15,27", "Plată card"),
+      drop("Lidl Plus ID AB12CD34EF", "Lidl Plus"),
+      drop("CARD FIDELITATE: MG12345678", "Card fidelitate"),
+      drop("Bon emis de Ioana Popescu", "Bon"),
+      // The id sits in another field of a real product line.
+      line({
+        raw_text: "SMANTANA 20% 400G 8,29 A",
+        name: "Sour cream",
+        regular_price: 8.29,
+        paid_price: 5.29,
+        discount: 3,
+        discount_label: "Lidl Plus ID AB12CD34EF",
+        loyalty_card_needed: true,
+        product_id: "p-cream",
+      }),
+      // Unmasked digit groups that aren't a card: the product line is kept.
+      line({
+        raw_text: "OUA M 10BUC 2026 1028 1200 5",
+        name: "Eggs",
+        paid_price: 12.5,
+        regular_price: 12.5,
+        product_id: null,
+        new_product_name: "Ouă M 10 buc",
+      }),
+    ],
+  });
+  const { deps } = setup(completion(JSON.stringify(dirty)));
+
+  const result = await runReceiptParse(INPUT, deps);
+
+  assertEquals(result.data.lines.map((l) => l.raw_text), [
+    "GARL 250G 4,99 B",
+    "SMANTANA 20% 400G 8,29 A",
+    "OUA M 10BUC 2026 1028 1200 5",
+  ]);
+  assertEquals(result.data.lines[1].discount_label, null);
+  assertEquals(result.data.shop.branch, "Militari,");
+  const everything = JSON.stringify(result.data);
+  for (
+    const secret of [
+      "1234",
+      "5678",
+      "9012",
+      "3456",
+      "AB12CD34EF",
+      "MG12345678",
+      "LP77AB12CD",
+      "Popescu",
+      "Ioana",
+    ]
+  ) {
+    assert(!everything.includes(secret), `${secret} leaked: ${everything}`);
+  }
+});
+
+Deno.test("units are the database's: pc for pieces, also as the default for a bare count", () => {
+  assertEquals([...RECEIPT_UNITS].sort(), ["g", "kg", "l", "ml", "pc"]);
+  assertStringIncludes(RECEIPT_PARSE_TASK.system, "unit pc");
+  assert(!RECEIPT_PARSE_TASK.system.includes("unit piece"));
+  const out = normaliseReceipt(
+    receipt({ lines: [line({ quantity: 2, unit: null })] }),
+    { today: TODAY, candidateIds: new Set(["p-garlic"]) },
+  );
+  assertEquals([out.lines[0].quantity, out.lines[0].unit], [2, "pc"]);
+});
+
+Deno.test("quantity: 0 is no quantity, and the line is flagged for review", () => {
+  const out = normaliseReceipt(
+    receipt({
+      lines: [
+        line({ quantity: 0, unit: "kg" }),
+        line({ quantity: null, unit: "kg" }),
+        line({ quantity: 1.2154, unit: "kg" }),
+      ],
+    }),
+    { today: TODAY, candidateIds: new Set(["p-garlic"]) },
+  );
+  assertEquals(out.lines.map((l) => [l.quantity, l.unit, l.uncertain]), [
+    [null, null, true],
+    [null, null, false],
+    [1.215, "kg", false],
+  ]);
+});
+
+Deno.test("total: lines that don't add up to it set total_uncertain", () => {
+  const ctx = { today: TODAY, candidateIds: new Set(["p-garlic", "p-cream"]) };
+  // 4.99 + 5.29 = 10.28
+  assertEquals(normaliseReceipt(receipt(), ctx).total_uncertain, false);
+  // Within a few cents of rounding.
+  assertEquals(
+    normaliseReceipt(receipt({ total: 10.3 }), ctx).total_uncertain,
+    false,
+  );
+  // A missed line, and a doubled one.
+  assertEquals(
+    normaliseReceipt(receipt({ total: 14.27 }), ctx).total_uncertain,
+    true,
+  );
+  assertEquals(
+    normaliseReceipt(receipt({ lines: [line(), line(), line()] }), ctx)
+      .total_uncertain,
+    true,
+  );
+  // Nothing to compare: no total printed, or no lines read.
+  assertEquals(
+    normaliseReceipt(receipt({ total: null }), ctx).total_uncertain,
+    false,
+  );
+  assertEquals(
+    normaliseReceipt(receipt({ lines: [] }), ctx).total_uncertain,
+    false,
+  );
+  // A payment line dropped for personal data doesn't count towards the sum.
+  const withCard = receipt({
+    lines: [
+      ...receipt().lines,
+      line({
+        raw_text: "CARD VISA 1234 10,28",
+        name: "Card",
+        paid_price: 10.28,
+      }),
+    ],
+  });
+  assertEquals(normaliseReceipt(withCard, ctx).total_uncertain, false);
+});
+
+Deno.test("the model is never asked for total_uncertain; the token cap leaves room for a long receipt", () => {
+  assert(!("total_uncertain" in RECEIPT_PARSE_SCHEMA.properties!));
+  assert(RECEIPT_PARSE_TASK.maxTokens! >= 32_000);
+});
+
 Deno.test("matching: only candidate ids are kept; the rest become proposed new products", () => {
   const out = normaliseReceipt(
     receipt({
@@ -493,6 +642,7 @@ Deno.test("not a receipt: everything is emptied, whatever else the model returne
     time: null,
     currency: null,
     total: null,
+    total_uncertain: false,
     lines: [],
   });
 });
