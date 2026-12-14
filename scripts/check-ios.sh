@@ -2,7 +2,7 @@
 # Builds the iOS app and runs its unit tests on a simulator. Mac only (needs Xcode 16.3 or newer).
 # Usage: scripts/check-ios.sh [--post]
 #   --post   after a pass or failure, post local/ios on the checked-out (pushed) commit
-# Env: IOS_SIMULATOR  simulator name; default is the last available iPhone (newest runtime)
+# Env: IOS_SIMULATOR  simulator name; default is an iPhone on the newest iOS runtime (17+)
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -14,11 +14,36 @@ if ! command -v xcodebuild >/dev/null; then
   exit 2
 fi
 
-# simctl lists runtimes oldest first, so the last iPhone is on the newest runtime (the app needs iOS 17+).
-simulator=${IOS_SIMULATOR:-$(xcrun simctl list devices available | grep -o 'iPhone [^(]*' | tail -n 1 | sed 's/ *$//')}
-if [ -z "$simulator" ]; then
-  echo "no iPhone simulator available" >&2
-  exit 2
+# Pick the destination by UDID, so names with brackets ("iPhone SE (3rd generation)") don't matter.
+# Newest iOS runtime first (the app needs iOS 17+); IOS_SIMULATOR=<name> overrides.
+pick_simulator() {
+  xcrun simctl list devices available -j | python3 -c '
+import json, re, sys
+runtimes = []
+for runtime, devices in json.load(sys.stdin)["devices"].items():
+    m = re.search(r"\.iOS-(\d+)-(\d+)$", runtime)
+    if not m or int(m.group(1)) < 17:
+        continue
+    phones = sorted((d for d in devices if d["name"].startswith("iPhone") and d.get("isAvailable", True)), key=lambda d: d["name"])
+    if phones:
+        runtimes.append(((int(m.group(1)), int(m.group(2))), phones[0]["name"], phones[0]["udid"]))
+if runtimes:
+    _, name, udid = max(runtimes, key=lambda r: r[0])
+    print(name + "|" + udid)
+' 2>/dev/null
+}
+
+if [ -n "${IOS_SIMULATOR:-}" ]; then
+  simulator=$IOS_SIMULATOR
+  destination="platform=iOS Simulator,name=$simulator"
+else
+  picked=$(pick_simulator)
+  if [ -z "$picked" ]; then
+    echo "no iPhone simulator on iOS 17 or newer is available" >&2
+    exit 2
+  fi
+  simulator=${picked%%|*}
+  destination="platform=iOS Simulator,id=${picked##*|}"
 fi
 echo "Simulator: $simulator"
 
@@ -36,7 +61,7 @@ fi
 
 xcodebuild test \
   -project ios/Merinde.xcodeproj -scheme Merinde \
-  -destination "platform=iOS Simulator,name=$simulator" \
+  -destination "$destination" \
   -derivedDataPath build/ios \
   CODE_SIGNING_ALLOWED=NO 2>&1 | tail -n 40
 status=${PIPESTATUS[0]}

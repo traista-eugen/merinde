@@ -32,6 +32,10 @@ final class AppConfigTests: XCTestCase {
         XCTAssertNil(AppConfig(info: ["SupabaseURL": "https://YOUR-PROJECT-REF.supabase.co", "SupabaseKey": "key"]))
     }
 
+    func testCustomDomainContainingYourIsNotAPlaceholder() {
+        XCTAssertNotNil(AppConfig(info: ["SupabaseURL": "https://api.your-kitchen.example", "SupabaseKey": "key"]))
+    }
+
     func testRejectsNonWebURLs() {
         XCTAssertNil(AppConfig(info: ["SupabaseURL": "abc.supabase.co", "SupabaseKey": "key"]))
         XCTAssertNil(AppConfig(info: ["SupabaseURL": "ftp://abc.supabase.co", "SupabaseKey": "key"]))
