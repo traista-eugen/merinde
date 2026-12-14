@@ -51,7 +51,8 @@ final class AuthModel {
     }
 
     func signOut() async {
-        await perform(.signOut) {
+        // If the local session is already gone, a failed server-side revoke is not worth an error.
+        await perform(.signOut, suppressError: { self.state == .signedOut }) {
             try await self.service.signOut()
         }
     }
@@ -67,7 +68,11 @@ final class AuthModel {
         infoMessage = nil
     }
 
-    private func perform(_ action: AuthAction, _ work: () async throws -> Void) async {
+    private func perform(
+        _ action: AuthAction,
+        suppressError: () -> Bool = { false },
+        _ work: () async throws -> Void
+    ) async {
         guard !isWorking else { return }
         isWorking = true
         clearMessages()
@@ -77,7 +82,7 @@ final class AuthModel {
         } catch is CancellationError {
             // The view went away; nothing to tell anyone.
         } catch {
-            report(error, action: action)
+            if !suppressError() { report(error, action: action) }
         }
     }
 }

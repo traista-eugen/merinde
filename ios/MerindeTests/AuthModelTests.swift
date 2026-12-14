@@ -106,6 +106,16 @@ final class AuthModelTests: XCTestCase {
         XCTAssertEqual(model.errorMessage, String(localized: "Couldn't sign out. Try again."))
     }
 
+    func testSignOutFailureAfterTheSessionIsGoneShowsNoError() async {
+        let (model, fake) = makeModel()
+        fake.states = [nil]
+        await model.listen()
+        fake.error = URLError(.notConnectedToInternet)
+        await model.signOut()
+        XCTAssertEqual(fake.calls, ["signOut"])
+        XCTAssertNil(model.errorMessage)
+    }
+
     func testSignOutCallsTheService() async {
         let (model, fake) = makeModel()
         await model.signOut()
