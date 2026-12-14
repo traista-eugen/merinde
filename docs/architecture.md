@@ -47,6 +47,30 @@ flowchart LR
 - **Shared catalogue:** products, shops, aliases and anonymous price observations are shared by everyone ([0005](decisions/0005-pooled-price-data.md)).
 - **Live sharing:** Realtime pushes shopping list and pantry changes to every member's phone.
 
+## Auth
+
+Supabase Auth ([0004](decisions/0004-backend.md)); the app side is `ios/Merinde/Auth/` (iOS PR [#49](https://github.com/traista-eugen/merinde/pull/49)). Config for local development is in `supabase/config.toml`; a hosted project has to be set to match, by hand or with `npx supabase config push`.
+
+| Method | How it works |
+|--------|--------------|
+| Email and password | Sign up and sign in through the SDK; passwords are at least 8 characters (the app and `minimum_password_length` agree) |
+| Sign in with Apple | Native only: the app sends a SHA-256 nonce to Apple, then `signInWithIdToken(provider: apple, idToken, nonce)`. No web flow, so no Apple client secret or redirect URL is needed |
+| Session | The SDK keeps the access and refresh tokens in the iOS Keychain and refreshes them (refresh-token rotation is on); it survives restarts. Sign out removes them on the device and revokes them on the server |
+
+- **Accounts don't need an email or a name.** Apple may return a "Hide My Email" relay address or none, and sends the name only on the first sign-in. `email_optional = true`; `member.display_name` is null until the app asks for one. `supabase/tests/database/auth.test.sql` proves such accounts still create and join households.
+- **Linking:** one person who signs in with both methods and the same verified email gets one account (Supabase links by verified email).
+- **Email confirmation is off** (`enable_confirmations = false`). The app handles both outcomes ("check your email" when a session isn't returned), but turning it on needs a deep link back into the app and a real SMTP server, because Supabase's built-in sender is limited to a few emails an hour. Decide before other households sign up.
+
+### Hosted project checklist
+
+Needs the paid Apple Developer Program ([#25](https://github.com/traista-eugen/merinde/issues/25)); until then email sign-in works and the Apple button fails with a message.
+
+1. Supabase dashboard → Authentication → Providers → **Email**: enabled, minimum password length 8.
+2. Providers → **Apple**: enabled; **Client IDs** = the app's bundle ID (placeholder `app.merinde.ios`; use the real one once the Team exists). Leave the secret empty. Keep "Skip nonce checks" off, and allow users without an email.
+3. In Apple's developer portal, the App ID needs the Sign in with Apple capability (the app's entitlement is already in `ios/`).
+4. Put the project URL and **publishable (anon)** key in `ios/Config/Local.xcconfig` (never the secret key).
+5. Try it on a real iPhone: Apple sign-in, email sign-up and sign-in, force-quit and reopen (still signed in), sign out.
+
 ## AI functions
 
 Each is an edge function that calls Muse Spark and returns JSON validated against a schema. Every function also takes the app's `locale` and answers in that language ([0006](decisions/0006-app-languages.md)).
