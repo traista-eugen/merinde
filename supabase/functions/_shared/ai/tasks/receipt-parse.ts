@@ -3,8 +3,10 @@
 // (issues #16 and #41, "Ingredient matching" in docs/architecture.md).
 //
 // A receipt carries card digits, loyalty numbers and names. The schema has no
-// field for them, the prompt forbids them, and scrubPersonalData removes
-// anything that still slips into a string before the result leaves this file.
+// field for them and the prompt forbids them. As a second defence, only a
+// line with a price is kept as a product, a card-terminal, loyalty, staff or
+// contact line returned as one is dropped whole (nonItemReason), and the few
+// free-text fields are scrubbed (scrubFreeText). See personal-data.ts.
 import {
   type AiCall,
   type AiDeps,
@@ -15,7 +17,11 @@ import {
   type JsonSchema,
   TEXT_MODEL,
 } from "../mod.ts";
-import { scrubFreeText, scrubPersonalData } from "./personal-data.ts";
+import {
+  type FreeTextField,
+  nonItemReason,
+  scrubFreeText,
+} from "./personal-data.ts";
 import {
   type ImagePart,
   isCalendarDate,
@@ -308,8 +314,10 @@ export interface NormaliseContext {
 /**
  * Makes the model's receipt safe and consistent before it leaves the AI
  * layer:
- * - personal data is removed from every string, and a line that carried any
- *   (a card or loyalty line, a cashier) is dropped, as it isn't a product;
+ * - a line is a product only if it has a price; one without, or one that is
+ *   really a card, loyalty, staff or contact line, is dropped whole. A
+ *   product line keeps its text as printed, barcodes and brand words included;
+ * - personal data is removed from the shop, discount labels and names;
  * - a product id the model made up is replaced by a proposed new product;
  * - money is rounded to cents, a purchase date in the future is dropped;
  * - a line whose prices don't add up (regular - discount != paid) or whose
@@ -343,8 +351,8 @@ export function normaliseReceipt(
   return {
     is_receipt: true,
     shop: {
-      chain: cleanText(receipt.shop.chain),
-      branch: cleanText(receipt.shop.branch),
+      chain: cleanText(receipt.shop.chain, "chain"),
+      branch: cleanText(receipt.shop.branch, "branch"),
     },
     date: isCalendarDate(receipt.date) && receipt.date <= today
       ? receipt.date
@@ -362,10 +370,13 @@ function normaliseLine(
   line: ReceiptLine,
   candidateIds: ReadonlySet<string>,
 ): ReceiptLine | null {
-  const raw = scrubPersonalData(line.raw_text);
-  const name = scrubPersonalData(line.name);
-  // Personal data in a line means it is about a person or a payment card.
-  if (raw.found.length > 0 || name.found.length > 0) return null;
+  // Role first: a purchased item has a price. A line without one (a loyalty,
+  // staff or contact line the model returned anyway) is not stored at all.
+  if (!(line.paid_price > 0 || (line.regular_price ?? 0) > 0)) return null;
+  // Guard: a priced line that is really a card-terminal or label line.
+  if (nonItemReason(line.raw_text) || nonItemReason(line.name)) return null;
+  const raw = { text: tidy(line.raw_text) };
+  const name = { text: scrubFreeText(line.name, "name") };
   if (!raw.text || !name.text) return null;
 
   const regular = optionalMoney(line.regular_price);
@@ -394,7 +405,7 @@ function normaliseLine(
     else uncertain = true; // The model invented an id.
   }
   const newProductName = productId === null
-    ? scrubFreeText(line.new_product_name ?? "").text || name.text
+    ? scrubFreeText(line.new_product_name ?? "", "name") || name.text
     : null;
 
   return {
@@ -407,7 +418,9 @@ function normaliseLine(
     regular_price: regular,
     paid_price: paid,
     discount,
-    discount_label: discount === null ? null : cleanText(line.discount_label),
+    discount_label: discount === null
+      ? null
+      : cleanText(line.discount_label, "label"),
     loyalty_card_needed: line.loyalty_card_needed,
     pack_size: packAmount === null
       ? null
@@ -434,7 +447,10 @@ function positiveOrNull(value: number | null, digits: number): number | null {
  * Scrubbed text, or null if nothing is left. For the shop and the discount
  * label, which never hold a number of their own, so long digit runs go too.
  */
-function cleanText(text: string | null): string | null {
+function cleanText(
+  text: string | null,
+  field: FreeTextField,
+): string | null {
   if (text === null) return null;
-  return scrubFreeText(text).text || null;
+  return scrubFreeText(text, field) || null;
 }

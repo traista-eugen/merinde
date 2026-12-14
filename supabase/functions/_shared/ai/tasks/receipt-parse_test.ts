@@ -12,6 +12,11 @@ import {
 } from "../mod.ts";
 import { completion, memorySink, mockFetch } from "../testing.ts";
 import {
+  NON_ITEM_LINES,
+  PRODUCT_LINES,
+  UNPRICED_ONLY_LINES,
+} from "./personal-data_cases.ts";
+import {
   buildReceiptParseCall,
   type CandidateProduct,
   MAX_CANDIDATES,
@@ -296,12 +301,56 @@ Deno.test("schema rejection: wrong shapes twice end in invalid_output", async ()
   }
 });
 
+const CTX = { today: TODAY, candidateIds: new Set(["p-garlic", "p-cream"]) };
+
+/** The raw_text of the lines that survive, given `texts` as model lines. */
+function survivors(texts: string[], price: number): string[] {
+  const lines = texts.map((raw_text) =>
+    line({
+      raw_text,
+      name: "Something",
+      paid_price: price,
+      regular_price: price === 0 ? null : price,
+      unit_price: null,
+      product_id: null,
+      new_product_name: null,
+    })
+  );
+  return normaliseReceipt(receipt({ lines }), CTX).lines.map((l) => l.raw_text);
+}
+
+Deno.test("role: every non-item line from the reviews is dropped, with or without a price", () => {
+  const texts = Object.values(NON_ITEM_LINES).flat();
+  assertEquals(survivors(texts, 0), []);
+  assertEquals(survivors(texts, 4.99), []);
+  // With no price nothing is an item, whatever its words.
+  assertEquals(survivors(UNPRICED_ONLY_LINES, 0), []);
+  assertEquals(survivors(PRODUCT_LINES, 0), []);
+});
+
+Deno.test("role: every product line from the reviews is kept as printed when it has a price", () => {
+  assertEquals(survivors(PRODUCT_LINES, 4.99), PRODUCT_LINES);
+  // A fully discounted item is still an item.
+  const free = normaliseReceipt(
+    receipt({
+      total: null,
+      lines: [line({ paid_price: 0, regular_price: 4.99, discount: 4.99 })],
+    }),
+    CTX,
+  );
+  assertEquals(free.lines.length, 1);
+});
+
 Deno.test("personal data in the model's reply never reaches the result", async () => {
   const dirty = receipt({
-    shop: { chain: "Mega Image", branch: "Dorobanți, tel 0721 234 567" },
+    shop: {
+      chain: "Mega Image 0721.23.45.67",
+      branch: "Dorobanți 12 010573, tel 0721 234 567, Casier: Ioana Popescu",
+    },
     lines: [
       line(),
-      // Lines about the payment card, the loyalty card, the cashier and a person.
+      // Lines about the payment card, the loyalty card, the cashier and a
+      // person, returned as items with and without a price.
       line({
         raw_text: "CARD 4111 1111 1111 1111 49,98",
         name: "Card payment",
@@ -309,30 +358,38 @@ Deno.test("personal data in the model's reply never reaches the result", async (
         product_id: null,
         new_product_name: "Card payment",
       }),
+      line({ raw_text: "VISA CLASSIC 4321", name: "Card", paid_price: 4.99 }),
+      line({ raw_text: "APPLE PAY ...8765", name: "Pay", paid_price: 4.99 }),
       line({
         raw_text: "Card client: 9876 5432 1098",
         name: "Loyalty card",
         paid_price: 0,
+        regular_price: null,
         product_id: null,
+      }),
+      line({
+        raw_text: "KAUFLAND CARD XTRA 2700012345678",
+        name: "Loyalty card",
+        paid_price: 4.99,
       }),
       line({
         raw_text: "Casier: Ioana Popescu",
         name: "Ioana Popescu",
-        paid_price: 0,
-        product_id: null,
+        paid_price: 4.99,
       }),
-      // A product line that mentions the program but not its number is kept,
-      // and personal bits in its other fields are cleaned.
+      // The guard also reads the name the model gave the line.
+      line({ raw_text: "LAPTE 1L", name: "Card nr.5566", paid_price: 4.99 }),
+      // A product line keeps its text; personal bits in its other fields go.
       line({
         raw_text: "SMANTANA 20% 400G 8,29 A",
         name: "Sour cream",
         regular_price: 8.29,
         paid_price: 5.29,
         discount: 3,
-        discount_label: "Lidl Plus 123456789",
+        discount_label: "Lidl Plus 12.345.678",
         loyalty_card_needed: true,
         product_id: null,
-        new_product_name: "Smântână ana.pop@example.com",
+        new_product_name: "Smântână ana.pop@example.com AB12CD34EF",
       }),
     ],
   });
@@ -344,143 +401,54 @@ Deno.test("personal data in the model's reply never reaches the result", async (
     "GARL 250G 4,99 B",
     "SMANTANA 20% 400G 8,29 A",
   ]);
-  assertEquals(result.data.shop.branch, "Dorobanți, tel");
+  assertEquals(result.data.shop, {
+    chain: "Mega Image",
+    branch: "Dorobanți 12 010573",
+  });
   const cream = result.data.lines[1];
-  assertEquals(cream.discount_label, null);
+  assertEquals(cream.discount_label, "Lidl Plus");
   assertEquals(cream.new_product_name, "Smântână");
   const everything = JSON.stringify(result.data);
   for (
     const secret of [
       "4111",
+      "4321",
+      "8765",
       "9876",
+      "2700012345678",
+      "5566",
       "Popescu",
       "Ioana",
       "0721",
       "ana.pop",
-      "123456789",
-    ]
-  ) {
-    assert(!everything.includes(secret), `${secret} leaked: ${everything}`);
-  }
-});
-
-Deno.test("card last digits and letter-and-digit loyalty ids never reach the result", async () => {
-  const drop = (raw_text: string, name: string) =>
-    line({
-      raw_text,
-      name,
-      paid_price: 0,
-      regular_price: null,
-      product_id: null,
-      new_product_name: name,
-    });
-  const dirty = receipt({
-    shop: { chain: "Lidl", branch: "Militari, card Lidl Plus LP77AB12CD" },
-    lines: [
-      line(),
-      drop("PLATA CARD VISA 1234", "Card payment"),
-      drop("Mastercard ...5678", "Card payment"),
-      drop("CARD: 9012", "Card"),
-      drop("CARD BANCAR ....3456 15,27", "Plată card"),
-      drop("Lidl Plus ID AB12CD34EF", "Lidl Plus"),
-      drop("CARD FIDELITATE: MG12345678", "Card fidelitate"),
-      drop("Bon emis de Ioana Popescu", "Bon"),
-      // The id sits in another field of a real product line.
-      line({
-        raw_text: "SMANTANA 20% 400G 8,29 A",
-        name: "Sour cream",
-        regular_price: 8.29,
-        paid_price: 5.29,
-        discount: 3,
-        discount_label: "Lidl Plus ID AB12CD34EF",
-        loyalty_card_needed: true,
-        product_id: "p-cream",
-      }),
-      // Unmasked digit groups that aren't a card: the product line is kept.
-      line({
-        raw_text: "OUA M 10BUC 2026 1028 1200 5",
-        name: "Eggs",
-        paid_price: 12.5,
-        regular_price: 12.5,
-        product_id: null,
-        new_product_name: "Ouă M 10 buc",
-      }),
-    ],
-  });
-  const { deps } = setup(completion(JSON.stringify(dirty)));
-
-  const result = await runReceiptParse(INPUT, deps);
-
-  assertEquals(result.data.lines.map((l) => l.raw_text), [
-    "GARL 250G 4,99 B",
-    "SMANTANA 20% 400G 8,29 A",
-    "OUA M 10BUC 2026 1028 1200 5",
-  ]);
-  assertEquals(result.data.lines[1].discount_label, null);
-  assertEquals(result.data.shop.branch, "Militari,");
-  const everything = JSON.stringify(result.data);
-  for (
-    const secret of [
-      "1234",
-      "5678",
-      "9012",
-      "3456",
+      "345",
       "AB12CD34EF",
-      "MG12345678",
-      "LP77AB12CD",
-      "Popescu",
-      "Ioana",
     ]
   ) {
     assert(!everything.includes(secret), `${secret} leaked: ${everything}`);
   }
 });
 
-Deno.test("loyalty numbers after any programme name never reach the result, in a line or a free-text field", async () => {
-  const drop = (raw_text: string) =>
-    line({
-      raw_text,
-      name: "Loyalty card",
-      paid_price: 0,
-      regular_price: null,
-      product_id: null,
-      new_product_name: null,
-    });
-  const dirty = receipt({
-    shop: { chain: "Kaufland 2700012345678", branch: "Militari 5941355000688" },
-    lines: [
-      line(),
-      drop("KAUFLAND CARD XTRA 2700012345678"),
-      drop("MEGA CONNECT 2090012345678"),
-      drop("Auchan MyCLUB 1234567890123"),
-      drop("Membru 2700012345679"),
-      drop("VISA CLASSIC 4321"),
-      drop("APPLE PAY ...8765"),
-      line({
-        raw_text: "SMANTANA 20% 400G 8,29 A",
-        name: "Sour cream",
-        regular_price: 8.29,
-        paid_price: 5.29,
-        discount: 3,
-        discount_label: "Kaufland Card XTRA 2700012345678",
-        loyalty_card_needed: true,
-        product_id: null,
-        new_product_name: "Smântână 9134001234567",
-      }),
-    ],
-  });
-  const { deps } = setup(completion(JSON.stringify(dirty)));
-
-  const result = await runReceiptParse(INPUT, deps);
-
-  assertEquals(result.data.lines.map((l) => l.raw_text), [
-    "GARL 250G 4,99 B",
-    "SMANTANA 20% 400G 8,29 A",
-  ]);
-  assertEquals(result.data.lines[1].discount_label, null);
-  assertEquals(result.data.lines[1].new_product_name, "Smântână");
-  assertEquals(result.data.shop, { chain: null, branch: "Militari" });
-  assertEquals(/\d{6}|4321|8765/.test(JSON.stringify(result.data)), false);
+Deno.test("free-text fields: a discount label or product name that is only a number becomes null or the plain name", () => {
+  const out = normaliseReceipt(
+    receipt({
+      shop: { chain: "0721 234 567", branch: "2700012345678" },
+      lines: [
+        line({
+          regular_price: 8.29,
+          paid_price: 5.29,
+          discount: 3,
+          discount_label: "2700012345678",
+          product_id: null,
+          new_product_name: "5941355000688",
+        }),
+      ],
+    }),
+    CTX,
+  );
+  assertEquals(out.shop, { chain: null, branch: null });
+  assertEquals(out.lines[0].discount_label, null);
+  assertEquals(out.lines[0].new_product_name, "Garlic");
 });
 
 Deno.test("units are the database's: pc for pieces, also as the default for a bare count", () => {

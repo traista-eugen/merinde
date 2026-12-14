@@ -1,13 +1,18 @@
-// Strips personal data from text the model read off a receipt. The prompt
-// already forbids it; this is the second line of defence, because a receipt
-// photo carries card digits, loyalty numbers and names (issue #16, decision
-// 0005). Anything matched is removed, never masked, so nothing recoverable is
-// left in a stored line.
+// Keeps personal data from a receipt out of what receipt-parse returns (issue
+// #16, decision 0005). The prompt already forbids it; this is the second line
+// of defence. It works by the role of a line, not by scanning every line for
+// keywords:
 //
-// Card last digits and loyalty IDs have no shape of their own, so they are
-// found by context: once a payment or loyalty word is on a line, every later
-// token that looks like card digits or an ID is personal, whatever words sit
-// in between, unless it is clearly an amount or a product size.
+// - A line the parse ties to a purchased item (receipt-parse checks it has a
+//   price) is a product line. Its text is kept as printed. Brand words such
+//   as MEGA, XTRA, CLUB, PLATA, PAN or VISA, shop own-brand names, barcodes
+//   and article numbers on it are not personal data.
+// - `nonItemReason` guards that decision: a line the model labelled as an
+//   item but that is really a card-terminal, loyalty, staff, customer or
+//   contact line is dropped whole. Nothing of it is stored.
+// - Header and footer lines are never returned as text. The few free-text
+//   fields that remain (shop chain and branch, discount label, product names)
+//   go through `scrubFreeText`, a small strict scrubber.
 
 export type PersonalDataKind =
   | "card"
@@ -18,87 +23,39 @@ export type PersonalDataKind =
   | "loyalty"
   | "staff";
 
-/** One pass over the text. Order matters: earlier steps consume first. */
-type Step =
-  | {
-    kind: PersonalDataKind;
-    pattern: RegExp;
-    /**
-     * For patterns that over-match: the leading part of the match to remove,
-     * or null to leave it alone. Without it the whole match is removed.
-     */
-    take?: (match: string) => string | null;
-  }
-  | {
-    kind: PersonalDataKind;
-    /** The line without its personal data, or null if it has none. */
-    line: (line: string) => string | null;
-  };
+const LETTER = "a-zăâîșşțţ";
+const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
 
-const whole = (ok: (match: string) => boolean) => (match: string) =>
-  ok(match) ? match : null;
+// Staff and customer labels: the rest of the line is a name.
+const STAFF: RegExp[] = [
+  // "Casier: Ioana P.", "CASIERITEI ANA", "Operatoare: Ana", "Operator 12",
+  // "Vânzătoare: Elena", "VANZ: ION", "LUCRATOR COMERCIAL: ANA", "OP: Maria".
+  new RegExp(
+    String
+      .raw`(?<![${LETTER}0-9])(?:(?:casier(?:a|ă|ul|ului|i[tțţ](?:a|ă|ei))?|cashier|operato(?:r|rul|are|area)|v[aâ]nz[aă]to(?:r|are)(?:ul|ea)?|lucr[aă]to(?:r|are)(?:\s+comercial[aă]?)?)(?![${LETTER}0-9])|(?:op|v[aâ]nz)\s*[:.]).*$`,
+    "gim",
+  ),
+  // "Bon emis de Ioana Popescu", "Ati fost servit de Dan", "Servit: Dan",
+  // "V-a servit: Ana", "Served by Ana".
+  /\b(?:emis|eliberat|[iî]ntocmit|operat|(?:de)?servi[tț][aăie]?)\s+de(?![a-z]).*$|\b(?:de)?servi[tț][aăie]?\s*:.*$|\bv-?\s?a\s+servit(?![a-z]).*$|\b(?:served|issued)\s+by(?![a-z]).*$/gim,
+  /\b(?:client|customer|nume|name|titular|cump[aă]r[aă]tor)\s*:.*$/gim,
+  // "Client Popescu Ion", "Client fidel Popescu Ion": a line that opens with
+  // the customer, no colon. "Client fidel -2,00" has no name.
+  new RegExp(
+    String
+      .raw`^\s*(?:client|customer|cump[aă]r[aă]tor)(?:ul)?\s+(?:fidel\s+)?(?!(?:fidel|card|nr|cod|id)(?![${LETTER}]))[${LETTER}]{2,}.*$`,
+    "gim",
+  ),
+];
 
-// A letter after a word, where `\b` fails on Romanian diacritics.
-const NO_LETTER = String.raw`(?![a-zăâîșşțţ0-9])`;
-const NO_LETTER_BEFORE = String.raw`(?<![a-zăâîșşțţ0-9])`;
-// "Nr. card", "Cod client", "ID client": removed together with the word.
-const LABEL_PREFIX = String.raw`(?:(?:nr\.?|num[aă]r|cod|id)\s*)?`;
-
-const SHOP = String
-  .raw`(?:kaufland|lidl|mega(?:\s+image)?|carrefour|auchan|profi|penny|cora|selgros|metro)`;
-
-// Words after which digits are a payment card's. "Maestro" is also a brand
-// of coffee and wine, so on its own it gets a narrower rule (see cardTokens).
-const PAY_STRONG = String
-  .raw`(?:card(?:ul)?|visa|master\s?card|amex|american\s+express|pl[aă]t[aă]|payment|contactless|pay|pan)`;
-const PAY_TRIGGER = new RegExp(
-  `${NO_LETTER_BEFORE}${LABEL_PREFIX}(?:${PAY_STRONG}|maestro)${NO_LETTER}`,
-  "i",
-);
-const PAY_STRONG_WORD = new RegExp(
-  `${NO_LETTER_BEFORE}${PAY_STRONG}${NO_LETTER}`,
-  "i",
-);
-
-// Words after which a long number or a letter-and-digit token is a loyalty
-// or customer ID. Shop names count, so a programme this list has never heard
-// of ("Kaufland Card XTRA", "Mega Connect", "Auchan MyCLUB") is still covered.
-const LOYALTY_TRIGGER = new RegExp(
-  `${NO_LETTER_BEFORE}${LABEL_PREFIX}(?:card(?:ul)?|client(?:ul)?|customer|fidel[a-z]*|loial[a-z]*|loyal[a-z]*|membr[a-z]*|member|(?:my)?club[a-z]*|connect|xtra|act\\s+for\\s+good|${SHOP})${NO_LETTER}`,
-  "i",
-);
-
-const STEPS: Step[] = [
-  {
-    // "Casier: Ioana P." / "Operator 12" / "OP: Maria": the rest of the line
-    // is a name.
-    kind: "staff",
-    pattern: new RegExp(
-      String
-        .raw`${NO_LETTER_BEFORE}(?:(?:casier(?:a|ă|ul|i[tțţ][aă])?|cashier|operator(?:ul)?|v[aâ]nz[aă]to(?:r|are)(?:ul|ea)?)${NO_LETTER}|op\s*[:.]).*$`,
-      "gim",
-    ),
-  },
-  {
-    // "Bon emis de Ioana Popescu", "Ati fost servit de Dan", "V-a servit:
-    // Ana", "Served by Ana".
-    kind: "staff",
-    pattern:
-      /\b(?:emis|eliberat|[iî]ntocmit|operat|(?:de)?servi[tț][aăie]?)\s+de(?![a-z]).*$|\bv-?\s?a\s+servit(?![a-z]).*$|\b(?:served|issued)\s+by(?![a-z]).*$/gim,
-  },
-  { kind: "loyalty", line: scrubLoyaltyLine },
-  {
-    kind: "staff",
-    pattern:
-      /\b(?:client|customer|nume|name|titular|cump[aă]r[aă]tor)\s*:.*$/gim,
-  },
-  {
-    // "Client Popescu Ion": a line that opens with the customer, no colon.
-    kind: "staff",
-    pattern:
-      /^\s*(?:client|customer|cump[aă]r[aă]tor)(?:ul)?\s+(?!(?:fidel|card|nr|cod|id)(?![a-z]))[a-zăâîșşțţ]{2,}.*$/gim,
-  },
-  { kind: "email", pattern: /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g },
+/** Shapes that are personal wherever they stand, in the order they are cut. */
+const SHAPES: {
+  kind: PersonalDataKind;
+  pattern: RegExp;
+  /** The leading part of the match that is personal, or null for none. */
+  take?: (match: string) => string | null;
+}[] = [
+  { kind: "email", pattern: EMAIL },
   {
     // The shape alone also fits product text ("XL40 SPAL AUTO COLOR"), so the
     // IBAN check digits must be right.
@@ -114,207 +71,236 @@ const STEPS: Step[] = [
     kind: "card",
     pattern:
       /(?<![\w*#•])(?:[0-9Xx*#•]{4}[ -]){2,3}[0-9Xx*#•]{1,4}(?![\w*#•])/g,
-    take: whole((match) => /[^\d -]/.test(match) || isCardNumber(match)),
+    take: (match) =>
+      /[^\d -]/.test(match) || isCardNumber(match) ? match : null,
   },
   {
-    // Amex: 4-6-5.
+    // Amex 4-6-5, and a bare run of card length.
     kind: "card",
-    pattern: /(?<!\d)\d{4}[ -]\d{6}[ -]\d{5}(?!\d)/g,
-    take: whole(isCardNumber),
+    pattern: /(?<!\d)(?:\d{4}[ -]\d{6}[ -]\d{5}|\d{15,19})(?!\d)/g,
+    take: (match) => isCardNumber(match) ? match : null,
   },
   {
-    // "************1111", "411111******1111", "XXXXXXXXXXXX1111", "**** 1234".
+    // A mask and the digits it leaves: "************1111", "411111******1111",
+    // "***1234", "**34", "xxxx5678", "...1234", "**** 1234".
     kind: "card",
     pattern:
-      /(?<![\w])(?:\d{4,6})?(?:[*#•]{4,}|X{4,})(?:[ -]?\d{1,4}(?![\w.,]))?(?!\w)/g,
+      /(?<![\w*#•.])(?:\d{4,6})?(?:[*•]+|#{2,}|x{2,}|\.{2,})[*#•x]*(?:[ -]?\d{2,4})(?![\w*#•]|[.,]\d)/gi,
   },
   {
-    // A bare 15 to 19 digit run. 13 and 14 digits are left alone: those are
-    // EAN-13 and GTIN-14 product barcodes, which are not personal.
+    // A mask with no digits left at all: "****", "XXXXXXXX".
     kind: "card",
-    pattern: /(?<!\d)\d{15,19}(?!\d)/g,
-  },
-  { kind: "card", line: scrubPaymentLine },
-  {
-    kind: "phone",
-    pattern:
-      /(?<![\d+])(?:(?:\+|00)40[ .-]?|0)7\d{2}[ .-]?\d{3}[ .-]?\d{3}(?!\d)/g,
+    pattern: /(?<![\w*#•])(?:[*#•]{4,}|X{4,})(?![\w*#•])/g,
   },
   {
-    kind: "phone",
-    pattern: /(?<![\d+])0[23]\d{1,2}[ .-]?\d{3}[ .-]?\d{3,4}(?!\d)/g,
-  },
-  {
-    kind: "phone",
-    pattern: /(?<![\w+])\+\d{1,3}[ .-]?\d{2,4}[ .-]?\d{3}[ .-]?\d{3,4}(?!\d)/g,
-  },
-  {
-    // Romanian personal ID (CNP); also a 13-digit run, so check its structure
-    // and control digit, and leave genuine EAN-13 barcodes alone.
+    // Romanian personal ID (CNP): a 13-digit run with the right structure and
+    // control digit that is not a valid EAN-13 barcode.
     kind: "national_id",
     pattern: /(?<!\d)\d{13}(?!\d)/g,
-    take: whole(isCnp),
+    take: (match) => isCnp(match) ? match : null,
   },
 ];
 
-export interface ScrubResult {
-  text: string;
-  /** What was removed, so a caller can drop a line that is about a person. */
-  found: PersonalDataKind[];
+// On a product line a 10-digit article number looks like a phone number, so
+// there a phone needs its label or its country code.
+const LABELLED_PHONE =
+  /(?<![a-z])(?:tel(?:efon)?|mobil|fax)(?![a-z])[\s.:]*[+(]?\d|(?<![\d+])(?:\+|00)40[ .\-\/(]*[237]\d/i;
+const CONTACT_LINE = /^\s*(?:tel(?:efon)?|mobil|fax|e-?mail|www)(?![a-z])/i;
+
+/**
+ * Why a line the model returned as an item is not one: it carries personal
+ * data in a shape of its own, or it is a staff, customer, contact,
+ * card-terminal or loyalty line. Null for a product line. Brand words on a
+ * product line ("APA PLATA", "MEGA PACK", "SALAM VISA") never count.
+ */
+export function nonItemReason(text: string): PersonalDataKind | null {
+  for (const line of text.split("\n")) {
+    const words = lineWords(line);
+    if (isLoyaltyLine(words)) return "loyalty";
+    if (isTerminalLine(words)) return "card";
+  }
+  for (const pattern of STAFF) if (matches(pattern, text)) return "staff";
+  for (const { kind, pattern, take } of SHAPES) {
+    for (const match of text.matchAll(pattern)) {
+      if (!take || take(match[0]) !== null) return kind;
+    }
+  }
+  if (LABELLED_PHONE.test(text) || CONTACT_LINE.test(text)) return "phone";
+  return null;
 }
 
-/** Removes personal data from `text` and tidies the spaces it leaves. */
-export function scrubPersonalData(text: string): ScrubResult {
-  const found = new Set<PersonalDataKind>();
-  let out = text;
-  for (const step of STEPS) {
-    if ("line" in step) {
-      out = out.split("\n").map((line) => {
-        const clean = step.line(line);
-        if (clean === null) return line;
-        found.add(step.kind);
-        return clean;
-      }).join("\n");
+function matches(pattern: RegExp, text: string): boolean {
+  pattern.lastIndex = 0;
+  return pattern.test(text);
+}
+
+const AMOUNT = "amount\u0001";
+const UNIT = String
+  .raw`(?:g|gr|kg|ml|l|cl|buc|bucati|buc[aă][tț]i|pcs|lei|ron|eur|euro|%)`;
+/** "1000ML", "0.75L", "6X330ML", "100LEI", "1000 G" once joined. */
+const SIZE = new RegExp(`^(?:\\d+x)?\\d+(?:[.,]\\d+)?${UNIT}$`, "i");
+const UNIT_WORD = new RegExp(`^(?:${UNIT}|x)$`, "i");
+
+/**
+ * The line as lower-case words, split on spaces and on punctuation, so
+ * digits glued to a label ("CARD NR.1234", "VISA/1234", "ID:AB12/CD34",
+ * "<2700012345678>") stand alone. Amounts become one placeholder word, and
+ * sizes stay whole.
+ */
+function lineWords(line: string): string[] {
+  return line.toLowerCase()
+    .replace(/\d+[.,]\d+(?=\s?[a-z%])/g, (size) => size.replace(/[.,]/, "_"))
+    .replace(/[-+]?\d+[.,]\d{2}(?!\d)/g, ` ${AMOUNT} `)
+    .split(/[\s.:;,\/#()\[\]<>{}"'`=*•|]+/)
+    .filter((word) => word !== "" && word !== "-");
+}
+
+const PAY_WORD =
+  /^(?:card(?:ul|ului)?|visa|master|mastercard|mc|maestro|amex|american|express|debit|credit|pl[aă]t[aă]|payment|contactless|pay|pan)$/;
+// A line that opens with one of these is about the card, whatever follows.
+const PAY_OPENER =
+  /^(?:card(?:ul|ului)?|visa|master|mastercard|mc|amex|debit|credit)$/;
+const PAY_FILLER =
+  /^(?:nr|no|num[aă]r|tip|cu|de|bancar|electron|apple|google|samsung|garmin|pos|aprobat[aă]?|suma|total|lei|ron|eur)$/;
+const DIGITS = /^\d+$/;
+
+/**
+ * A card-terminal line with last digits and no mask: "PLATA CARD VISA 1234",
+ * "VISA CLASSIC 1234", "CARD NR.1234", "PAN: 1234", "1234 VISA". Either the
+ * line is made only of payment words, numbers and amounts, or it opens with a
+ * card word and has no product size on it. "SALAM VISA 1234", "PAN CARRE 500G
+ * 1234" and "APA PLATA DORNA 2L 1234" are neither.
+ */
+function isTerminalLine(words: string[]): boolean {
+  const lastDigits = words.some((word, i) =>
+    /^\d{4,}$/.test(word) && !UNIT_WORD.test(words[i + 1] ?? "")
+  );
+  if (!lastDigits || !words.some((word) => PAY_WORD.test(word))) return false;
+  const onlyPayment = words.every((word) =>
+    PAY_WORD.test(word) || PAY_FILLER.test(word) || DIGITS.test(word) ||
+    word === AMOUNT
+  );
+  if (onlyPayment) return true;
+  const opener = words.find((word) => !PAY_FILLER.test(word)) ?? "";
+  const hasSize = words.some((word, i) =>
+    SIZE.test(word) || (DIGITS.test(word) && UNIT_WORD.test(words[i + 1] ?? ""))
+  );
+  return PAY_OPENER.test(opener) && !hasSize;
+}
+
+const SHOP_WORD =
+  /^(?:kaufland|lidl|mega|image|carrefour|auchan|profi|penny|cora|selgros|metro)$/;
+const LOYALTY_LABEL =
+  /^(?:card(?:ul|ului)?|client(?:ul|ului)?|customer|fidel[a-z]*|loial[a-z]*|loyal[a-z]*|membr[a-z]*|member|(?:my)?club[a-z]*|clubcard|connect|xtra|plus)$/;
+const LOYALTY_FILLER =
+  /^(?:nr|no|num[aă]r|cod|id|de|al|a|cu|act|for|good|puncte|points)$/;
+
+/**
+ * A loyalty or customer line: "Card client: 9876 5432 1098", "KAUFLAND CARD
+ * XTRA 2700012345678", "CLIENT NR.12345678", "Lidl Plus ID AB12CD34EF". It
+ * has a loyalty label, an ID, and nothing else but shop and label words. A
+ * product word anywhere ("CARREFOUR BIO OUA … 5941355000688", "ARIEL XTRA
+ * 40SPAL") makes it a product line.
+ */
+function isLoyaltyLine(words: string[]): boolean {
+  // "Carrefour Act for Good" is a programme with no label word in it.
+  let label = words.join(" ").includes("act for good");
+  let digits = 0;
+  let mixedId = false;
+  for (const word of words) {
+    if (word === AMOUNT || SHOP_WORD.test(word) || LOYALTY_FILLER.test(word)) {
       continue;
     }
-    out = out.replace(step.pattern, (match) => {
-      const taken = step.take ? step.take(match) : match;
-      if (taken === null) return match;
-      found.add(step.kind);
-      return " " + match.slice(taken.length);
-    });
-  }
-  return { text: out.replace(/\s+/g, " ").trim(), found: [...found] };
-}
-
-/**
- * For fields that never hold a number of their own (a shop branch, a
- * discount label, a product name): personal data is removed, and so is any
- * run of 6 or more digits, labelled or not.
- */
-export function scrubFreeText(text: string): ScrubResult {
-  const { text: scrubbed, found } = scrubPersonalData(text);
-  return {
-    text: scrubbed.replace(/\d(?:[ \-]?\d){5,}/g, " ").replace(/\s+/g, " ")
-      .trim(),
-    found,
-  };
-}
-
-interface Token {
-  /** The token without the punctuation around it. */
-  core: string;
-  /** Where it ends in the line. */
-  end: number;
-}
-
-/**
- * Removes from the trigger word to the last token `pick` marks as personal;
- * null when the line has no trigger or nothing personal follows it.
- */
-function scrubAfter(
-  line: string,
-  trigger: RegExp,
-  pick: (tokens: Token[]) => number,
-): string | null {
-  const match = trigger.exec(line);
-  if (!match) return null;
-  const start = match.index + match[0].length;
-  const tokens: Token[] = [];
-  for (const found of line.slice(start).matchAll(/\S+/g)) {
-    tokens.push({
-      core: found[0].replace(/^[:#(\[\-=]+/, "").replace(/[)\],;:.]+$/, ""),
-      end: start + found.index + found[0].length,
-    });
-  }
-  const last = pick(tokens);
-  if (last < 0) return null;
-  return `${line.slice(0, match.index)} ${line.slice(tokens[last].end)}`;
-}
-
-const UNIT = String.raw`(?:g|gr|kg|ml|l|cl|buc|bucati|buc[aă][tț]i|pcs)`;
-const CURRENCY = String.raw`(?:lei|ron|eur|euro)`;
-/** "1000ML", "0.75L", "6X330ML", "100LEI": a size or an amount, not an ID. */
-const SIZE = new RegExp(
-  `^(?:\\d+x)?\\d+(?:[.,]\\d+)?(?:${UNIT}|${CURRENCY}|%)$`,
-  "i",
-);
-/** A unit, currency or multiplier standing after a number: "1000 GR". */
-const AFTER_NUMBER = new RegExp(`^(?:${UNIT}|${CURRENCY}|x|%)$`, "i");
-const DIGITS = /^\d+$/;
-/** Masked card digits: "****1234", "xxxx5678", "**34", "411111******1111". */
-const MASKED = /^\.*\d{0,6}(?:[*#•]+|x{2,})[\d*#•x]*$/i;
-/** Last digits after dots: "...1234", "..34", ".1234". */
-const DOTTED = /^(?:\.{2,}\d{2,}|\.\d{3,})$/;
-
-/**
- * "PLATA CARD VISA 1234", "VISA CLASSIC 1234", "APPLE PAY ...1234", "Card
- * .1234": after a payment word, masked digits and any group of 4 or more
- * digits are card digits. Amounts ("CARD 49,98") and sizes ("1000 G") stay.
- */
-function scrubPaymentLine(line: string): string | null {
-  const strong = PAY_STRONG_WORD.test(line);
-  return scrubAfter(line, PAY_TRIGGER, (tokens) => {
-    let last = -1;
-    tokens.forEach(({ core }, i) => {
-      const next = tokens[i + 1]?.core ?? "";
-      if (MASKED.test(core) && (/\d/.test(core) || core.length >= 4)) last = i;
-      else if (DOTTED.test(core)) last = i;
-      else if (/^\d{4,}$/.test(core) && !AFTER_NUMBER.test(next)) {
-        // "CAFEA MAESTRO 1000 BOABE", "VIN MAESTRO 2019 0.75L": with no other
-        // payment word, a number followed by product text is not a card.
-        const productText = /^\p{L}/u.test(next) || SIZE.test(next);
-        if (strong || !productText) last = i;
-      }
-    });
-    return last;
-  });
-}
-
-/**
- * "Card client: 9876 5432", "KAUFLAND CARD XTRA 2700012345678", "Membru
- * 2700012345678", "Lidl Plus ID AB12CD34EF": after a loyalty word, 6 or more
- * digits (in one run or in groups) and any token of 6 or more letters and
- * digits with at least 2 digits are an ID.
- */
-function scrubLoyaltyLine(line: string): string | null {
-  return scrubAfter(line, LOYALTY_TRIGGER, (tokens) => {
-    let last = -1;
-    const cores = tokens.map((token) => token.core.replace(/^\.+/, ""));
-    for (let i = 0; i < cores.length; i++) {
-      const core = cores[i];
-      if (DIGITS.test(core)) {
-        // "9876 5432 1098": neighbouring digit groups are one number.
-        let end = i;
-        let digits = 0;
-        while (end < cores.length && DIGITS.test(cores[end])) {
-          digits += cores[end].length;
-          end++;
-        }
-        if (digits >= 6) last = end - 1;
-        i = end - 1;
-      } else if (isIdToken(core)) {
-        last = i;
-      }
+    if (LOYALTY_LABEL.test(word)) {
+      label = true;
+    } else if (/\d/.test(word) && /^[a-z0-9\-_]+$/.test(word)) {
+      const count = word.replace(/\D/g, "").length;
+      digits += count;
+      if (!DIGITS.test(word) && count >= 2 && word.length >= 4) mixedId = true;
+    } else {
+      return false;
     }
-    return last;
-  });
+  }
+  return label && (digits >= 6 || mixedId);
 }
 
-function isIdToken(core: string): boolean {
-  if (!/^[a-z0-9](?:-?[a-z0-9]){5,}$/i.test(core)) return false;
-  if ((core.match(/\d/g) ?? []).length < 2) return false;
-  // Masked card digits are the payment step's; sizes and dates are neither.
-  if (/^[\dx]+$/i.test(core) && /x/i.test(core)) return false;
-  if (SIZE.test(core)) return false;
-  if (/^\d{1,4}-\d{1,2}-\d{1,4}$/.test(core)) return false;
-  return true;
+export type FreeTextField = "chain" | "branch" | "label" | "name";
+
+// What a removed number leaves behind: "tel", "nr.", "ID".
+const DANGLING =
+  /[\s,;:.\-#\/(<'"]*(?<![a-z])(?:tel(?:efon)?|mobil|fax|e-?mail|nr|no|id|cod|num[aă]r)?[\s,;:.\-#\/(<'"]*$/i;
+
+/**
+ * For the free-text fields receipt-parse still returns, none of which holds a
+ * number of its own: removes names after a staff label, emails, IBANs, card
+ * numbers and masks, phone numbers in any grouping, and ID-like numbers and
+ * letter-and-digit codes, whatever punctuation joins them. A branch keeps its
+ * street numbers and postcode. May return an empty string.
+ */
+export function scrubFreeText(text: string, field: FreeTextField): string {
+  let out = text;
+  for (const pattern of STAFF) out = out.replace(pattern, " ");
+  for (const { pattern, take } of SHAPES) {
+    out = out.replace(pattern, (match) => {
+      const taken = take ? take(match) : match;
+      return taken === null ? match : " " + match.slice(taken.length);
+    });
+  }
+  // Digit groups joined by spaces, dots, slashes, hyphens or brackets.
+  out = out.replace(
+    /(?<![A-Za-z0-9])\+?\(?\d+(?:[ .\/\-()]{1,2}\d+)*(?![A-Za-z0-9])/g,
+    (match) => scrubDigitGroups(match, field),
+  );
+  // Letter-and-digit codes, also in parts: "AB12CD34EF", "AB12/CD34".
+  out = out.replace(
+    /(?<![A-Za-z0-9])[A-Za-z0-9]+(?:[\/\-][A-Za-z0-9]+)*(?![A-Za-z0-9])/g,
+    (match) => isCode(match, field) ? " " : match,
+  );
+  out = out.replace(/\s+/g, " ").replace(/[<('"]\s*[>)'"]/g, " ");
+  for (let before = ""; before !== out;) {
+    before = out;
+    out = out.replace(DANGLING, "").trim();
+  }
+  return out.replace(/^[\s,;:.\-#\/]+/, "");
 }
 
-/** 13 to 19 digits that pass the Luhn checksum every payment card has. */
+const DATE = /^\d{1,4}[.\/\-]\d{1,2}[.\/\-]\d{1,4}$/;
+
+function scrubDigitGroups(match: string, field: FreeTextField): string {
+  if (DATE.test(match)) return match;
+  const count = (part: string) => part.replace(/\D/g, "").length;
+  const total = count(match);
+  // Unbroken or punctuation-joined: an ID from 6 digits; a postcode has 6.
+  const longRun = field === "branch" ? 7 : 6;
+  if (!match.includes(" ")) return total >= longRun ? " " : match;
+  const phone = /^(?:\+|\(?0)/.test(match) && total >= 9 && total <= 13;
+  const parts = match.split(" ");
+  const grouped = field === "branch"
+    // "Str. Fabricii 12 400632" is a street number and a postcode.
+    ? parts.length >= 3 && total >= 9
+    : total >= 6;
+  if (phone || grouped) return " ";
+  return parts.map((part) => count(part) >= longRun ? "" : part).join(" ");
+}
+
+/** "100TABS", "16ROLE", "125GX4", "6X330ML", "11-16KG": sizes, not codes. */
+const SIZE_LIKE = /^(?:\d+x)?\d+(?:[.,\-]\d+)?[a-z%]+(?:x\d+)?$/i;
+
+function isCode(token: string, field: FreeTextField): boolean {
+  if (SIZE_LIKE.test(token)) return false;
+  const compact = token.replace(/[\/\-]/g, "");
+  const digits = compact.replace(/\D/g, "").length;
+  if (digits === compact.length || digits === 0) return false;
+  // An address has short codes of its own: "Bl.A12", "DN1-km12".
+  return field === "branch"
+    ? compact.length >= 8 && digits >= 4
+    : compact.length >= 6 && digits >= 2;
+}
+
+/** 15 to 19 digits that pass the Luhn checksum every payment card has. */
 function isCardNumber(text: string): boolean {
   const digits = text.replace(/\D/g, "");
-  if (digits.length < 13 || digits.length > 19) return false;
+  if (digits.length < 15 || digits.length > 19) return false;
   let sum = 0;
   for (let i = 0; i < digits.length; i++) {
     let d = Number(digits[digits.length - 1 - i]);
