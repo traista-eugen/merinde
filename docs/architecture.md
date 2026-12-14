@@ -64,9 +64,10 @@ Each is an edge function that calls Muse Spark and returns JSON validated agains
 **Allergy check:** before any recipe, variant or plan is saved, code checks its ingredients and steps against the allergies of everyone eating (`supabase/functions/_shared/allergy.ts`). The prompt alone isn't trusted for safety.
 
 - **Ingredients:** flagged by the model's allergen tag or by a Romanian or English keyword in the name. Keywords match singular, plural, articled and genitive forms, with or without diacritics ("brânză", "branzeturi", "brânzei").
-- **Steps:** keyword only, for allergens no ingredient already flagged ("Serve with grated parmesan").
+- **Steps:** keyword only, for allergens no ingredient already flagged ("Serve with grated parmesan"). Only words for what the recipe itself makes are excused (aluat, tort, clătite), plus "peste" meaning "over": "pește" is always fish, and "peste" counts as fish too when the recipe is typed without diacritics.
+- **When unsure, it warns:** an unknown "pastă de …" counts as pasta, bare "alune" as peanuts and tree nuts, a composite food as everything it usually contains (clătite: gluten, eggs, milk).
 - **Result:** every AI function returns `allergyConflicts` and `uncheckedAllergies`. A dish is safe to save without a warning only when both are empty.
-- **Fails safe:** an allergy that maps to no EU allergen (the text under "Other", e.g. "kiwi") is still matched by its own words, but always comes back in `uncheckedAllergies`, and the app must tell the cook to check it themselves.
+- **Fails safe:** an allergy, or any part of one, that no EU allergen accounts for (the text under "Other", e.g. "kiwi") is still matched by its own words, but always comes back in `uncheckedAllergies`, and the app must tell the cook to check it themselves.
 - **Shopping units:** `meal-plan` returns `missing` items in `g`, `kg`, `ml`, `l` or `pc` only, so they fit `shopping_list_item.unit`. Recipe content may also use `tsp`, `tbsp`, `cup`, `pinch`, `bunch`, `clove` and `slice`.
 
 ### Allergy codes
@@ -90,7 +91,8 @@ Each is an edge function that calls Muse Spark and returns JSON validated agains
 
 - **No chip yet:** `sulphites` and `lupin` are valid codes without a chip.
 - **Other wordings** still work, as a safety net rather than a contract: the backend maps chip labels and common names by keyword ("Lactose intolerance", "lapte de vacă", "Gluten (celiac)", "shellfish"). "alune" alone counts as both `peanuts` and `nuts`.
-- **Anything unmapped** is treated as free text and reported in `uncheckedAllergies`.
+- **Several allergies in one text** are split on commas, `;`, `/`, "și" and "and", and each part is handled on its own: "kiwi și nuci" checks `nuts` and reports "kiwi".
+- **Anything unmapped** is treated as free text and reported in `uncheckedAllergies`. An allergy counts as fully checked only when every word of it is an EU allergen or a filler word ("allergy", "la", "de").
 
 ## Data model
 

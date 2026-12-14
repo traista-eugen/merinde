@@ -201,3 +201,14 @@ Deno.test("recipe-generate: nothing is unchecked when every allergy maps to an E
   assertEquals(result.allergyConflicts, []);
   assertEquals(result.uncheckedAllergies, []);
 });
+
+Deno.test("recipe-generate: the prompt tells the model to avoid every part of an allergy text", () => {
+  const { call } = buildRecipeGeneratePrompt({
+    ...INPUT,
+    eaters: [{ name: "Ana", allergies: ["kiwi și nuci", "lactose"] }],
+  });
+  assertStringIncludes(
+    call.input as string,
+    "Never use anything containing: nuts, kiwi, milk.",
+  );
+});

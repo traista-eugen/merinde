@@ -4,6 +4,7 @@ import {
   type Allergen,
   allergensFor,
   allergensInName,
+  allergyItems,
   type Eater,
   EU_ALLERGENS,
   normalize,
@@ -243,7 +244,10 @@ export function describeEaters(eaters: readonly Eater[]): string {
       (allergy) => {
         const allergens = allergensFor(allergy);
         allergens.forEach((a) => avoid.add(a));
-        if (allergens.length === 0) avoid.add(allergy);
+        // The parts no EU allergen covers go in as typed ("kiwi").
+        allergyItems(allergy).filter((item) => item.unchecked).forEach(
+          (item) => avoid.add(item.text),
+        );
         return allergens.length === 0 || allergens.join() === normalize(allergy)
           ? allergy
           : `${allergy} (${allergens.join(", ")})`;
