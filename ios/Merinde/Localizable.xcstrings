@@ -1,0 +1,346 @@
+{
+  "sourceLanguage": "en",
+  "version": "1.0",
+  "strings": {
+    "Plan": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan"
+          }
+        }
+      }
+    },
+    "Recipes": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rețete"
+          }
+        }
+      }
+    },
+    "List": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listă"
+          }
+        }
+      }
+    },
+    "Pantry": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cămară"
+          }
+        }
+      }
+    },
+    "Spending": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cheltuieli"
+          }
+        }
+      }
+    },
+    "No plan yet": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niciun plan încă"
+          }
+        }
+      }
+    },
+    "Your meal plan will show up here.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planul de mese va apărea aici."
+          }
+        }
+      }
+    },
+    "No recipes yet": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicio rețetă încă"
+          }
+        }
+      }
+    },
+    "Your recipes will show up here.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rețetele tale vor apărea aici."
+          }
+        }
+      }
+    },
+    "Your list is empty": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lista este goală"
+          }
+        }
+      }
+    },
+    "Things to buy will show up here.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce ai de cumpărat va apărea aici."
+          }
+        }
+      }
+    },
+    "Your pantry is empty": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cămara este goală"
+          }
+        }
+      }
+    },
+    "Food you have at home will show up here.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mâncarea pe care o ai acasă va apărea aici."
+          }
+        }
+      }
+    },
+    "No spending yet": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicio cheltuială încă"
+          }
+        }
+      }
+    },
+    "Receipts and prices will show up here.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bonurile și prețurile vor apărea aici."
+          }
+        }
+      }
+    },
+    "Food packed for the road": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mâncare pregătită de drum"
+          }
+        }
+      }
+    },
+    "Sign in": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autentificare"
+          }
+        }
+      }
+    },
+    "Create account": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creează cont"
+          }
+        }
+      }
+    },
+    "Email": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E-mail"
+          }
+        }
+      }
+    },
+    "Password": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parolă"
+          }
+        }
+      }
+    },
+    "or": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sau"
+          }
+        }
+      }
+    },
+    "Account": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cont"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gata"
+          }
+        }
+      }
+    },
+    "Sign out": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deconectare"
+          }
+        }
+      }
+    },
+    "Signed in as %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autentificat ca %@"
+          }
+        }
+      }
+    },
+    "Needs internet. Check your connection and try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Necesită internet. Verifică conexiunea și încearcă din nou."
+          }
+        }
+      }
+    },
+    "Couldn't sign in. Check your email and password.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu te-am putut autentifica. Verifică e-mailul și parola."
+          }
+        }
+      }
+    },
+    "Couldn't create the account. Try a different email or a longer password.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu am putut crea contul. Încearcă alt e-mail sau o parolă mai lungă."
+          }
+        }
+      }
+    },
+    "Couldn't sign in with Apple. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu te-am putut autentifica cu Apple. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Couldn't sign out. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu te-am putut deconecta. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Check your email to confirm your account, then sign in.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifică-ți e-mailul pentru a confirma contul, apoi autentifică-te."
+          }
+        }
+      }
+    },
+    "Password needs at least 8 characters.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parola trebuie să aibă cel puțin 8 caractere."
+          }
+        }
+      }
+    },
+    "Backend not configured": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serverul nu este configurat"
+          }
+        }
+      }
+    },
+    "Copy ios/Config/Local.xcconfig.example to Local.xcconfig and fill in the Supabase URL and key.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiază ios/Config/Local.xcconfig.example în Local.xcconfig și completează adresa și cheia Supabase."
+          }
+        }
+      }
+    }
+  }
+}

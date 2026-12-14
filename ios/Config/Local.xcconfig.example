@@ -1,0 +1,8 @@
+// Copy to Local.xcconfig (git-ignored) and fill in the values from the Supabase dashboard
+// (Project settings > API). Use the publishable / anon key, never the secret or service-role key.
+// "//" starts a comment in xcconfig, so write the URL with the $() trick.
+SUPABASE_URL = https:/$()/YOUR-PROJECT-REF.supabase.co
+SUPABASE_KEY = YOUR-PUBLISHABLE-KEY
+
+// Local Supabase (supabase start) from the simulator:
+// SUPABASE_URL = http:/$()/127.0.0.1:54321

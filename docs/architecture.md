@@ -24,6 +24,15 @@ supabase/    migrations (schema, RLS) and edge functions
 docs/        product and technical docs
 ```
 
+## iOS app
+
+Details and run instructions: [ios/README.md](../ios/README.md).
+
+- SwiftUI, iOS 17 or newer, iPhone only. Folder-synced Xcode project, so parallel branches don't collide on `project.pbxproj`.
+- Backend access through the Supabase Swift SDK (`supabase-swift`, Swift Package Manager). The app holds only the project URL and the publishable (anon) key, from the git-ignored `ios/Config/Local.xcconfig`.
+- Sign in with Apple or email and password (Supabase Auth). The UI talks to an `AuthService` protocol, so logic is unit-tested without the network.
+- Five tabs in the order of [decision 0007](decisions/0007-navigation.md); each tab root lives in `ios/Merinde/Features/<Tab>/`.
+
 ## Components
 
 ```mermaid

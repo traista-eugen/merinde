@@ -24,7 +24,7 @@ There are no GitHub Actions. Every check runs on our own machines and reports to
 
 | Status | Runs on | What it checks |
 |--------|---------|----------------|
-| `local/ios` | the Mac | `xcodebuild` build and tests on the iOS simulator |
+| `local/ios` | the Mac | `xcodebuild` build and tests on the iOS simulator (`scripts/check-ios.sh --post`) |
 | `local/backend` | the Windows PC | migrations and database tests (local Supabase in Docker), edge function tests |
 | `local/review` | the Windows PC | independent Claude code review; `success` only when no findings are open |
 
