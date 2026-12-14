@@ -436,6 +436,53 @@ Deno.test("card last digits and letter-and-digit loyalty ids never reach the res
   }
 });
 
+Deno.test("loyalty numbers after any programme name never reach the result, in a line or a free-text field", async () => {
+  const drop = (raw_text: string) =>
+    line({
+      raw_text,
+      name: "Loyalty card",
+      paid_price: 0,
+      regular_price: null,
+      product_id: null,
+      new_product_name: null,
+    });
+  const dirty = receipt({
+    shop: { chain: "Kaufland 2700012345678", branch: "Militari 5941355000688" },
+    lines: [
+      line(),
+      drop("KAUFLAND CARD XTRA 2700012345678"),
+      drop("MEGA CONNECT 2090012345678"),
+      drop("Auchan MyCLUB 1234567890123"),
+      drop("Membru 2700012345679"),
+      drop("VISA CLASSIC 4321"),
+      drop("APPLE PAY ...8765"),
+      line({
+        raw_text: "SMANTANA 20% 400G 8,29 A",
+        name: "Sour cream",
+        regular_price: 8.29,
+        paid_price: 5.29,
+        discount: 3,
+        discount_label: "Kaufland Card XTRA 2700012345678",
+        loyalty_card_needed: true,
+        product_id: null,
+        new_product_name: "Smântână 9134001234567",
+      }),
+    ],
+  });
+  const { deps } = setup(completion(JSON.stringify(dirty)));
+
+  const result = await runReceiptParse(INPUT, deps);
+
+  assertEquals(result.data.lines.map((l) => l.raw_text), [
+    "GARL 250G 4,99 B",
+    "SMANTANA 20% 400G 8,29 A",
+  ]);
+  assertEquals(result.data.lines[1].discount_label, null);
+  assertEquals(result.data.lines[1].new_product_name, "Smântână");
+  assertEquals(result.data.shop, { chain: null, branch: "Militari" });
+  assertEquals(/\d{6}|4321|8765/.test(JSON.stringify(result.data)), false);
+});
+
 Deno.test("units are the database's: pc for pieces, also as the default for a bare count", () => {
   assertEquals([...RECEIPT_UNITS].sort(), ["g", "kg", "l", "ml", "pc"]);
   assertStringIncludes(RECEIPT_PARSE_TASK.system, "unit pc");
@@ -454,6 +501,12 @@ Deno.test("quantity: 0 is no quantity, and the line is flagged for review", () =
         line({ quantity: 0, unit: "kg" }),
         line({ quantity: null, unit: "kg" }),
         line({ quantity: 1.2154, unit: "kg" }),
+        // Rounds to 0: no quantity either, and no pack size.
+        line({
+          quantity: 0.0004,
+          unit: "kg",
+          pack_size: { amount: 0.0004, unit: "kg" },
+        }),
       ],
     }),
     { today: TODAY, candidateIds: new Set(["p-garlic"]) },
@@ -462,6 +515,13 @@ Deno.test("quantity: 0 is no quantity, and the line is flagged for review", () =
     [null, null, true],
     [null, null, false],
     [1.215, "kg", false],
+    [null, null, true],
+  ]);
+  assertEquals(out.lines.map((l) => l.pack_size), [
+    { amount: 250, unit: "g" },
+    { amount: 250, unit: "g" },
+    { amount: 250, unit: "g" },
+    null,
   ]);
 });
 

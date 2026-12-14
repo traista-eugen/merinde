@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@^1";
-import { scrubPersonalData } from "./personal-data.ts";
+import { scrubFreeText, scrubPersonalData } from "./personal-data.ts";
 
 function scrub(text: string) {
   return scrubPersonalData(text);
@@ -60,6 +60,54 @@ Deno.test("card numbers: the last digits after a payment word are removed, maske
   });
 });
 
+Deno.test("card numbers: any words between the payment word and the digits, the digits still go", () => {
+  for (
+    const line of [
+      // Round 2 review: words the old filler list didn't know.
+      "VISA CLASSIC 1234",
+      "MASTERCARD GOLD 1234",
+      "CARD MASTERCARD GOLD 5678",
+      "CARD NUMAR 1234",
+      "CARD BT 1234",
+      "APPLE PAY ...1234",
+      "PAN: 1234",
+      "Card .1234",
+      "VISA DEBIT 1234",
+      "VISA CLASSIC ****1234",
+      // Words no list would have: bank names, products, several of them.
+      "VISA BANCA TRANSILVANIA PLATINUM 1234",
+      "CARD RAIFFEISEN PREMIUM WORLD ELITE xx34",
+      "Google Pay Mastercard virtual ..5678",
+      "PLATA CU CARDUL REVOLUT 9012 49,98",
+      "CARD:1234",
+      "MAESTRO 1234 49,98",
+      "BCR MAESTRO 1234",
+    ]
+  ) {
+    const result = scrub(line);
+    assertEquals(result.found, ["card"], line);
+    assertEquals(
+      /\d{3}|[*x.]\d/.test(result.text.replace(/\d+,\d\d/, "")),
+      false,
+      `${line} -> ${result.text}`,
+    );
+  }
+});
+
+Deno.test("card numbers: a brand that is also a payment word keeps its product line", () => {
+  for (
+    const line of [
+      "CAFEA MAESTRO 1000 GR 45,99",
+      "VIN MAESTRO 2019 0.75L",
+      "CAFEA MAESTRO 1000 BOABE",
+      "CAFEA MAESTRO 1000G 45,99",
+      "CARD CADOU 1000 LEI",
+    ]
+  ) {
+    assertEquals(scrub(line), { text: line, found: [] }, line);
+  }
+});
+
 Deno.test("card numbers: amounts, sizes and discounts after a payment word are kept", () => {
   for (
     const line of [
@@ -100,6 +148,28 @@ Deno.test("card numbers: unmasked digit groups that fail the card checksum are n
   }
   // 4-6-5 digits that aren't a card stay.
   assertEquals(scrub("3782 822463 10006").found, []);
+});
+
+Deno.test("iban: the check digits decide, so product text of the same shape is kept", () => {
+  for (
+    const line of [
+      "DETERGENT ARIEL XL40 SPAL AUTO COLOR",
+      "BATERII VARTA AA10 LONG LIFE PLUS 29,99",
+      "ROSII CHERRY NL24 500G CAL1 EXTRA",
+    ]
+  ) {
+    assertEquals(scrub(line), { text: line, found: [] }, line);
+  }
+  // A capital word after a real IBAN doesn't save it.
+  assertEquals(scrub("Cont RO49AAAA1B31007593840000 OK"), {
+    text: "Cont OK",
+    found: ["iban"],
+  });
+  assertEquals(scrub("IBAN RO49 AAAA 1B31 0075 9384 0000 BANCA BT"), {
+    text: "IBAN BANCA BT",
+    found: ["iban"],
+  });
+  assertEquals(scrub("DE89 3704 0044 0532 0130 00").found, ["iban"]);
 });
 
 Deno.test("iban, email and phone numbers are removed", () => {
@@ -159,9 +229,34 @@ Deno.test("loyalty ids are removed with their label, program names stay", () => 
     assertEquals(/\d/.test(result.text), false, `${line} -> ${result.text}`);
   }
   assertEquals(scrub("Cod client Lidl Plus: LP-48A7-22X9 puncte 12"), {
-    text: "Cod client puncte 12",
+    text: "puncte 12",
     found: ["loyalty"],
   });
+  // Round 2 review: programme names with extra words, or without "card".
+  for (
+    const line of [
+      "KAUFLAND CARD XTRA 2700012345678",
+      "Card Kaufland XTRA: 2700012345678",
+      "Kaufland Card XTRA nr. 2700012345678",
+      "MEGA CONNECT 2090012345678",
+      "MEGA IMAGE CONNECT 2090012345678",
+      "CARD CONNECT: 2090012345678",
+      "Carrefour Act for Good 9134001234567",
+      "Auchan MyCLUB 1234567890123",
+      "Membru 2700012345678",
+      "Cod membru: 12345678",
+      "ID CLIENT 12345678",
+      // Programmes and wordings no list knows, and a valid EAN-13 as the ID.
+      "PROFI CLUB SUPER PREMIUM 5941355000688",
+      "Penny Vip Gold Member no 7001 2345 6789",
+      "Selgros partener afaceri K7F3X91Q2",
+      "Card de fidelitate al clientului nostru 7001-2345-6789",
+    ]
+  ) {
+    const result = scrub(line);
+    assertEquals(result.found, ["loyalty"], line);
+    assertEquals(/\d/.test(result.text), false, `${line} -> ${result.text}`);
+  }
   // A discount line names the program but carries no ID.
   for (
     const line of [
@@ -170,6 +265,11 @@ Deno.test("loyalty ids are removed with their label, program names stay", () => 
       "REDUCERE CARD -2,00",
       "CARD CADOU 100",
       "Lidl Plus cupon 2LEI",
+      "Kaufland Card XTRA -1,50",
+      "MEGA CONNECT REDUCERE 10% -2,30",
+      "REDUCERE CARD KAUFLAND 6X330ML -3,00",
+      "Pret client 5,99",
+      "Oferta Lidl Plus pana la 28-10-2026",
       "REDUCERE CARD KAUFLAND -10%",
       "CARD CADOU 100LEI",
     ]
@@ -184,6 +284,27 @@ Deno.test("staff and customer names are removed from the label to the end of the
   assertEquals(scrub("Operator: 12").text, "");
   assertEquals(scrub("Client: Ion Vasilescu").found, ["staff"]);
   assertEquals(scrub("Vânzător: Dan").text, "");
+  // Round 2 review: feminine and articulated forms, short labels, no colon.
+  for (
+    const line of [
+      "VANZATOARE: ELENA POPA",
+      "Vânzătoare: Elena",
+      "VANZATOR: DAN",
+      "CASIERUL: POPESCU ION",
+      "CASIERITA: MARIA",
+      "Casieră: Maria",
+      "OP: MARIA",
+      "V-A SERVIT: ANA",
+      "Va servit Ana",
+      "Client Popescu Ion",
+    ]
+  ) {
+    assertEquals(scrub(line), { text: "", found: ["staff"] }, line);
+  }
+  // Not a customer's name.
+  for (const line of ["Client fidel -2,00", "TOP 10 OUA", "OPTIM 3"]) {
+    assertEquals(scrub(line), { text: line, found: [] }, line);
+  }
   // Without a label, after the usual phrasings.
   assertEquals(scrub("Bon emis de Ioana Popescu"), {
     text: "Bon",
@@ -222,4 +343,18 @@ Deno.test("ordinary receipt text is left untouched", () => {
   ) {
     assertEquals(scrub(line), { text: line, found: [] }, line);
   }
+});
+
+Deno.test("free text: a field that holds no number loses every long digit run", () => {
+  // The programme name stays readable when the number has no label of its own.
+  assertEquals(scrubFreeText("Reducere 2700012345678").text, "Reducere");
+  assertEquals(scrubFreeText("Promo 2700 0123 4567 8").text, "Promo");
+  assertEquals(scrubFreeText("Promo 20% 3+1 gratis"), {
+    text: "Promo 20% 3+1 gratis",
+    found: [],
+  });
+  assertEquals(scrubFreeText("Kaufland Card XTRA 2700012345678"), {
+    text: "",
+    found: ["loyalty"],
+  });
 });

@@ -15,7 +15,7 @@ import {
   type JsonSchema,
   TEXT_MODEL,
 } from "../mod.ts";
-import { scrubPersonalData } from "./personal-data.ts";
+import { scrubFreeText, scrubPersonalData } from "./personal-data.ts";
 import {
   type ImagePart,
   isCalendarDate,
@@ -382,10 +382,11 @@ function normaliseLine(
   }
 
   // The database wants a quantity above 0; "0 x" is a misread, not an amount.
-  const quantity = line.quantity !== null && line.quantity > 0
-    ? roundTo(line.quantity, 3)
-    : null;
+  // Rounded first: 0.0004 would pass a test for > 0 and still come out as 0.
+  const quantity = positiveOrNull(line.quantity, 3);
   if (line.quantity !== null && quantity === null) uncertain = true;
+
+  const packAmount = positiveOrNull(line.pack_size?.amount ?? null, 3);
 
   let productId: string | null = null;
   if (line.product_id !== null) {
@@ -393,7 +394,7 @@ function normaliseLine(
     else uncertain = true; // The model invented an id.
   }
   const newProductName = productId === null
-    ? scrubPersonalData(line.new_product_name ?? "").text || name.text
+    ? scrubFreeText(line.new_product_name ?? "").text || name.text
     : null;
 
   return {
@@ -408,9 +409,9 @@ function normaliseLine(
     discount,
     discount_label: discount === null ? null : cleanText(line.discount_label),
     loyalty_card_needed: line.loyalty_card_needed,
-    pack_size: line.pack_size && line.pack_size.amount > 0
-      ? { amount: roundTo(line.pack_size.amount, 3), unit: line.pack_size.unit }
-      : null,
+    pack_size: packAmount === null
+      ? null
+      : { amount: packAmount, unit: line.pack_size!.unit },
     is_food: line.is_food,
     product_id: productId,
     new_product_name: newProductName,
@@ -422,8 +423,18 @@ function optionalMoney(value: number | null): number | null {
   return value === null ? null : roundTo(value, 2);
 }
 
-/** Scrubbed text, or null if nothing is left. */
+/** `value` rounded, or null when it is missing or rounds to 0 or less. */
+function positiveOrNull(value: number | null, digits: number): number | null {
+  if (value === null) return null;
+  const rounded = roundTo(value, digits);
+  return rounded > 0 ? rounded : null;
+}
+
+/**
+ * Scrubbed text, or null if nothing is left. For the shop and the discount
+ * label, which never hold a number of their own, so long digit runs go too.
+ */
 function cleanText(text: string | null): string | null {
   if (text === null) return null;
-  return scrubPersonalData(text).text || null;
+  return scrubFreeText(text).text || null;
 }
