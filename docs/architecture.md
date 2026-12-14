@@ -49,7 +49,7 @@ flowchart LR
 
 ## Auth
 
-Supabase Auth ([0004](decisions/0004-backend.md)); the app side is `ios/Merinde/Auth/` (iOS PR [#49](https://github.com/traista-eugen/merinde/pull/49)). Config for local development is in `supabase/config.toml`; a hosted project has to be set to match, by hand or with `npx supabase config push`.
+Supabase Auth ([0004](decisions/0004-backend.md)); the app side is `ios/Merinde/Auth/` (iOS PR [#49](https://github.com/traista-eugen/merinde/pull/49)). Config for local development is in `supabase/config.toml`; a hosted project has to be set to match (checklist below).
 
 | Method | How it works |
 |--------|--------------|
@@ -57,19 +57,20 @@ Supabase Auth ([0004](decisions/0004-backend.md)); the app side is `ios/Merinde/
 | Sign in with Apple | Native only: the app sends a SHA-256 nonce to Apple, then `signInWithIdToken(provider: apple, idToken, nonce)`. No web flow, so no Apple client secret or redirect URL is needed |
 | Session | The SDK keeps the access and refresh tokens in the iOS Keychain and refreshes them (refresh-token rotation is on); it survives restarts. Sign out removes them on the device and revokes them on the server |
 
-- **Accounts don't need an email or a name.** Apple may return a "Hide My Email" relay address or none, and sends the name only on the first sign-in. `email_optional = true`; `member.display_name` is null until the app asks for one. `supabase/tests/database/auth.test.sql` proves such accounts still create and join households.
-- **Linking:** one person who signs in with both methods and the same verified email gets one account (Supabase links by verified email).
-- **Email confirmation is off** (`enable_confirmations = false`). The app handles both outcomes ("check your email" when a session isn't returned), but turning it on needs a deep link back into the app and a real SMTP server, because Supabase's built-in sender is limited to a few emails an hour. Decide before other households sign up.
+- **Accounts don't need an email or a name.** Apple may return a "Hide My Email" relay address or none, and sends the name only to the app (not in the ID token), so the app has to save it. It doesn't yet, so `member.display_name` is usually null until the app asks for one. `email_optional = true`. `supabase/tests/database/auth.test.sql` inserts such users straight into `auth.users` and shows the schema works without an email or a name (create a household, join with an invite). It does not exercise the Auth config.
+- **Email confirmation is on** (`enable_confirmations = true`). Supabase links one person's Apple and email sign-ins into one account when the email matches, which is only safe if the password account's email was confirmed; otherwise someone could sign up with another person's address and later share the account when the owner uses Apple. The app already shows "check your email"; the link is opened in the browser, then the user signs in in the app, so no deep link is needed yet. Supabase's built-in email sender only reaches the project team and is limited to a few emails an hour, so **set up custom SMTP before anyone outside the team signs up** (until then, test with team addresses).
 
 ### Hosted project checklist
 
 Needs the paid Apple Developer Program ([#25](https://github.com/traista-eugen/merinde/issues/25)); until then email sign-in works and the Apple button fails with a message.
 
-1. Supabase dashboard → Authentication → Providers → **Email**: enabled, minimum password length 8.
+1. Supabase dashboard → Authentication → Providers → **Email**: enabled, **Confirm email on**, minimum password length 8. Under Authentication → URL configuration, set the **Site URL** to a real page (the confirmation link lands there).
 2. Providers → **Apple**: enabled; **Client IDs** = the app's bundle ID (placeholder `app.merinde.ios`; use the real one once the Team exists). Leave the secret empty. Keep "Skip nonce checks" off, and allow users without an email.
-3. In Apple's developer portal, the App ID needs the Sign in with Apple capability (the app's entitlement is already in `ios/`).
+3. In Apple's developer portal, the App ID needs the Sign in with Apple capability (the app's entitlement is already in `ios/` once PR #49 is merged).
 4. Put the project URL and **publishable (anon)** key in `ios/Config/Local.xcconfig` (never the secret key).
-5. Try it on a real iPhone: Apple sign-in, email sign-up and sign-in, force-quit and reopen (still signed in), sign out.
+5. Try it on a real iPhone: Apple sign-in, email sign-up (confirm the email, then sign in), force-quit and reopen (still signed in), sign out.
+
+Set the hosted project in the dashboard rather than with `npx supabase config push`: that pushes the whole local `config.toml` (local `site_url`, the placeholder bundle ID, and the literal `env(...)` text as the Apple secret if the variable is unset). If you do use it, read the diff it prints first.
 
 ## AI functions
 
