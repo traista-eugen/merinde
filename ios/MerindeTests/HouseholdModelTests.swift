@@ -45,6 +45,48 @@ final class HouseholdModelTests: XCTestCase {
         XCTAssertEqual(model.invite, invite)
     }
 
+    func testReloadingShowsNewMembersAndUsedPlaces() async throws {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .owner)
+        let code = try XCTUnwrap(InviteCode("K7M2QX9P"))
+        fake.invite = InviteInfo(code: code, expiresAt: .distantFuture, uses: 0, maxUses: 5)
+        await model.load()
+        XCTAssertEqual(model.household?.members.count, 1)
+        XCTAssertEqual(model.invite?.uses, 0)
+
+        // Bogdan joins from another phone.
+        var members = try XCTUnwrap(fake.household).members
+        members.append(HouseholdMember(userID: UUID(), displayName: "Bogdan", role: .member))
+        fake.household = HouseholdInfo(id: UUID(), name: "Popescu", members: members, currentUserID: FakeHouseholdService.me)
+        fake.invite = InviteInfo(code: code, expiresAt: .distantFuture, uses: 1, maxUses: 5)
+        await model.load()
+        XCTAssertEqual(model.household?.members.count, 2)
+        XCTAssertEqual(model.invite?.uses, 1)
+    }
+
+    func testReloadDropsAnExpiredCode() async throws {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .owner)
+        fake.invite = InviteInfo(code: try XCTUnwrap(InviteCode("K7M2QX9P")), expiresAt: .distantFuture, uses: 0, maxUses: 5)
+        await model.load()
+        XCTAssertNotNil(model.invite)
+        fake.invite = nil
+        await model.load()
+        XCTAssertNil(model.invite)
+    }
+
+    func testFailedInviteRefreshKeepsTheOldCodeAndShowsNoError() async throws {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .owner)
+        let invite = InviteInfo(code: try XCTUnwrap(InviteCode("K7M2QX9P")), expiresAt: .distantFuture, uses: 0, maxUses: 5)
+        fake.invite = invite
+        await model.load()
+        fake.activeInviteError = URLError(.timedOut)
+        await model.load()
+        XCTAssertEqual(model.invite, invite)
+        XCTAssertNil(model.errorMessage)
+    }
+
     func testFailedFirstLoadCanBeRetried() async {
         let (model, fake) = makeModel()
         fake.currentError = URLError(.notConnectedToInternet)

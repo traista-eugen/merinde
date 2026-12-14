@@ -18,6 +18,7 @@ struct HouseholdSheet: View {
                 }
                 accountSection
             }
+            .refreshable { await household.load() }
             .scrollContentBackground(.hidden)
             .background(Color.paper)
             .navigationTitle(household.household?.name ?? String(localized: "Household"))
@@ -33,6 +34,8 @@ struct HouseholdSheet: View {
             auth.clearMessages()
             household.clearError()
         }
+        // Others may have joined, or the code may have expired, since the household was last read.
+        .task { await household.load() }
     }
 
     private func membersSection(_ info: HouseholdInfo) -> some View {

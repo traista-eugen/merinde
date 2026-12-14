@@ -35,21 +35,28 @@ final class HouseholdModel {
         return nil
     }
 
-    /// Reads the household. Run it when the person signs in, and to retry after a failure.
+    /// Reads the household and, for the owner, the invite code. Run it when the person signs in, whenever the
+    /// Household sheet opens or is pulled down (members join and codes expire while the app is open), and to
+    /// retry after a failure. A failed refresh keeps what is on screen.
     func load() async {
         do {
             let info = try await service.current()
-            invite = nil
             guard let info else {
                 state = .none
+                invite = nil
                 return
             }
             state = .member(info)
             pendingInviteCode = nil
-            if info.isOwner {
-                // A missing code is not worth an error; the owner can make a new one.
-                invite = try? await service.activeInvite()
+            guard info.isOwner else {
+                invite = nil
+                return
             }
+            // Assigned only once it is known, so a refresh never flashes "Invite someone". If reading the
+            // code fails, the old one stays and no error is shown; the owner can make a new one.
+            do {
+                invite = try await service.activeInvite()
+            } catch {}
         } catch {
             guard !Self.isCancellation(error) else { return }
             let message = HouseholdFailure.message(for: error, action: .load)

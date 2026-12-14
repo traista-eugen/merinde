@@ -10,6 +10,7 @@ final class FakeHouseholdService: HouseholdService, @unchecked Sendable {
     var error: Error?
     var currentError: Error?
     var setNameError: Error?
+    var activeInviteError: Error?
     private(set) var calls: [String] = []
 
     func current() async throws -> HouseholdInfo? {
@@ -52,6 +53,7 @@ final class FakeHouseholdService: HouseholdService, @unchecked Sendable {
 
     func activeInvite() async throws -> InviteInfo? {
         calls.append("activeInvite")
+        if let activeInviteError { throw activeInviteError }
         return invite
     }
 
