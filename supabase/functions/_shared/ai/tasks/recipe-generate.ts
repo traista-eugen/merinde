@@ -1,8 +1,9 @@
 // recipe-generate (#3): a new recipe from the cook's request, using the pantry.
 import {
   type AllergyConflict,
+  checkAllergies,
   type Eater,
-  findAllergyConflicts,
+  type UncheckedAllergy,
 } from "../../allergy.ts";
 import {
   type AiCall,
@@ -46,8 +47,10 @@ export interface RecipeGenerateInput {
 
 export interface RecipeGenerateResult {
   recipe: NewRecipe;
-  /** Not empty: don't save it as safe; show the allergy card. */
+  /** Not empty: don't save it as safe; show the allergy card. Covers ingredients and steps. */
   allergyConflicts: AllergyConflict[];
+  /** Allergies the code check can't cover ("kiwi"): show them, don't treat as passed. */
+  uncheckedAllergies: UncheckedAllergy[];
   model: string;
   attempts: number;
   usage: AiResult<unknown>["usage"];
@@ -105,9 +108,11 @@ export async function runRecipeGenerate(
   const { call, pantryRefs } = buildRecipeGeneratePrompt(input);
   const result = await callAi<Output>(RECIPE_GENERATE_TASK, call, deps);
   const { title, cover, ...content } = result.data;
+  const allergies = checkAllergies(content, input.eaters);
   return {
     recipe: { title, cover, content: toStoredContent(content, pantryRefs) },
-    allergyConflicts: findAllergyConflicts(content.ingredients, input.eaters),
+    allergyConflicts: allergies.conflicts,
+    uncheckedAllergies: allergies.unchecked,
     model: result.model,
     attempts: result.attempts,
     usage: result.usage,

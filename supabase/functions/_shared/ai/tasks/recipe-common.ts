@@ -27,6 +27,13 @@ export const UNITS = [
 ] as const;
 export type Unit = typeof UNITS[number];
 
+/**
+ * The units a shopping list row can hold: the `measure_unit` domain of
+ * `shopping_list_item.unit`. Recipe content may use every unit in UNITS.
+ */
+export const SHOPPING_UNITS = ["g", "kg", "ml", "l", "pc"] as const;
+export type ShoppingUnit = typeof SHOPPING_UNITS[number];
+
 /** A pantry row with its product's name; items marked "out" are skipped. */
 export interface PantryItem {
   productId: string;
@@ -94,6 +101,11 @@ const MAX_PANTRY_ITEMS = 100;
 export const UNIT_SCHEMA: JsonSchema = {
   type: ["string", "null"],
   enum: [...UNITS, null],
+};
+
+export const SHOPPING_UNIT_SCHEMA: JsonSchema = {
+  type: ["string", "null"],
+  enum: [...SHOPPING_UNITS, null],
 };
 
 export const INGREDIENT_SCHEMA: JsonSchema = {

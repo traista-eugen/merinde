@@ -173,3 +173,31 @@ Deno.test("recipe-generate: bad input is refused before any request", async () =
   }
   assertEquals(requests.length, 0);
 });
+
+Deno.test("recipe-generate: a differently worded allergy is still checked, steps too, and free text is reported unchecked", async () => {
+  const served = {
+    ...PIE,
+    steps: [...PIE.steps, "Servește cu parmezan ras."],
+  };
+  const { deps } = aiDeps(served);
+
+  const result = await runRecipeGenerate({
+    ...INPUT,
+    eaters: [{ name: "Ana", allergies: ["Lactose intolerance", "kiwi"] }],
+  }, deps);
+
+  assertEquals(
+    result.allergyConflicts.map((
+      c,
+    ) => [c.person, c.allergen, c.ingredient, c.foundBy]),
+    [["Ana", "milk", "Servește cu parmezan ras.", ["step"]]],
+  );
+  assertEquals(result.uncheckedAllergies, [{ person: "Ana", allergy: "kiwi" }]);
+});
+
+Deno.test("recipe-generate: nothing is unchecked when every allergy maps to an EU allergen", async () => {
+  const { deps } = aiDeps(PIE);
+  const result = await runRecipeGenerate(INPUT, deps);
+  assertEquals(result.allergyConflicts, []);
+  assertEquals(result.uncheckedAllergies, []);
+});

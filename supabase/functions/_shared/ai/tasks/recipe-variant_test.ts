@@ -111,3 +111,22 @@ Deno.test("recipe-variant: needs a request or missing items", async () => {
   }
   assertEquals(requests.length, 0);
 });
+
+Deno.test("recipe-variant: checks steps and reports allergies it can't check", async () => {
+  const glazed = {
+    ...NO_EGGS,
+    steps: [...NO_EGGS.steps, "Presară nuci tocate."],
+  };
+  const { deps } = aiDeps(glazed);
+
+  const result = await runRecipeVariant({
+    ...INPUT,
+    eaters: [{ name: "Dan", allergies: ["fructe cu coajă lemnoasă", "kiwi"] }],
+  }, deps);
+
+  assertEquals(
+    result.allergyConflicts.map((c) => [c.allergen, c.ingredient, c.foundBy]),
+    [["nuts", "Presară nuci tocate.", ["step"]]],
+  );
+  assertEquals(result.uncheckedAllergies, [{ person: "Dan", allergy: "kiwi" }]);
+});

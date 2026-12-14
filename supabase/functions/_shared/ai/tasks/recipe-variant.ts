@@ -2,8 +2,9 @@
 // e.g. "No eggs" or "Chicken instead of tofu". The source stays as it is.
 import {
   type AllergyConflict,
+  checkAllergies,
   type Eater,
-  findAllergyConflicts,
+  type UncheckedAllergy,
 } from "../../allergy.ts";
 import {
   type AiCall,
@@ -54,6 +55,8 @@ export interface RecipeVariantResult {
   /** Version 1 of the new variant. */
   content: RecipeContent;
   allergyConflicts: AllergyConflict[];
+  /** Allergies the code check can't cover ("kiwi"): show them, don't treat as passed. */
+  uncheckedAllergies: UncheckedAllergy[];
   model: string;
   attempts: number;
   usage: AiResult<unknown>["usage"];
@@ -128,11 +131,13 @@ export async function runRecipeVariant(
   const { call, pantryRefs } = buildRecipeVariantPrompt(input);
   const result = await callAi<Output>(RECIPE_VARIANT_TASK, call, deps);
   const { variant_name, change_note, ...content } = result.data;
+  const allergies = checkAllergies(content, input.eaters);
   return {
     variantName: variant_name,
     changeNote: change_note,
     content: toStoredContent(content, pantryRefs, input.recipe.content),
-    allergyConflicts: findAllergyConflicts(content.ingredients, input.eaters),
+    allergyConflicts: allergies.conflicts,
+    uncheckedAllergies: allergies.unchecked,
     model: result.model,
     attempts: result.attempts,
     usage: result.usage,

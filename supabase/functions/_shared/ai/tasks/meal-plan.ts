@@ -5,7 +5,9 @@ import {
   type AllergyConflict,
   type Eater,
   findAllergyConflicts,
+  findUncheckedAllergies,
   type IngredientToCheck,
+  type UncheckedAllergy,
 } from "../../allergy.ts";
 import {
   type AiCall,
@@ -31,10 +33,10 @@ import {
   requireDate,
   requireEaters,
   requireServings,
+  SHOPPING_UNIT_SCHEMA,
+  type ShoppingUnit,
   TITLE_SCHEMA,
   toStoredContent,
-  type Unit,
-  UNIT_SCHEMA,
 } from "./recipe-common.ts";
 
 export const MEALS = ["breakfast", "lunch", "dinner", "snack"] as const;
@@ -55,6 +57,8 @@ export interface SavedRecipe {
   favourite?: boolean;
   /** Its current ingredients, so the model knows what it uses and code can check allergies. */
   ingredients: IngredientToCheck[];
+  /** Its current steps, if at hand; they're checked for allergens too. */
+  steps?: string[];
 }
 
 export interface MealPlanInput {
@@ -87,7 +91,8 @@ export interface PlannedMeal {
 export interface MissingItem {
   name: string;
   quantity: number | null;
-  unit: Unit | null;
+  /** Only units a shopping list row can hold, never tsp, cup or clove. */
+  unit: ShoppingUnit | null;
 }
 
 export interface MealPlanResult {
@@ -97,6 +102,8 @@ export interface MealPlanResult {
   missing: MissingItem[];
   /** With `where` set to "<date> <meal>". */
   allergyConflicts: AllergyConflict[];
+  /** Allergies the code check can't cover ("kiwi"): show them, don't treat as passed. */
+  uncheckedAllergies: UncheckedAllergy[];
   model: string;
   attempts: number;
   usage: AiResult<unknown>["usage"];
@@ -175,7 +182,7 @@ const SCHEMA: JsonSchema = {
         properties: {
           name: { type: "string", minLength: 1, maxLength: 80 },
           quantity: { type: ["number", "null"], minimum: 0 },
-          unit: UNIT_SCHEMA,
+          unit: SHOPPING_UNIT_SCHEMA,
         },
         required: ["name", "quantity", "unit"],
         additionalProperties: false,
@@ -199,7 +206,7 @@ export const MEAL_PLAN_TASK: AiTask = {
 - Never reuse a saved recipe with an ingredient that contains an allergen of anyone eating.
 - Don't plan the same dish twice.
 - uses_pantry: the [p…] references of the pantry items the meal uses.
-- missing: what to buy: ingredients the meals need that the pantry lacks or has too little of, summed over the plan, one entry per ingredient.
+- missing: what to buy: ingredients the meals need that the pantry lacks or has too little of, summed over the plan, one entry per ingredient. Give them as you'd buy them: unit g, kg, ml, l or pc only, never tsp, tbsp, cup, pinch, bunch, clove or slice (a bunch of dill is 1 pc, 3 cloves of garlic are 1 pc of garlic); quantity and unit null when the amount doesn't matter.
 - Breakfasts take at most 20 minutes. Keep new recipes to at most 8 steps.
 
 New recipes follow these rules.
@@ -296,7 +303,12 @@ export async function runMealPlan(
           );
         }
         allergyConflicts.push(
-          ...findAllergyConflicts(saved.ingredients, input.eaters, where),
+          ...findAllergyConflicts(
+            saved.ingredients,
+            input.eaters,
+            where,
+            saved.steps,
+          ),
         );
         meals.push({
           date: day.date,
@@ -308,7 +320,12 @@ export async function runMealPlan(
       } else {
         const { title, cover, ...content } = output.recipe!;
         allergyConflicts.push(
-          ...findAllergyConflicts(content.ingredients, input.eaters, where),
+          ...findAllergyConflicts(
+            content.ingredients,
+            input.eaters,
+            where,
+            content.steps,
+          ),
         );
         meals.push({
           date: day.date,
@@ -328,6 +345,7 @@ export async function runMealPlan(
     meals,
     missing: result.data.missing,
     allergyConflicts,
+    uncheckedAllergies: findUncheckedAllergies(input.eaters),
     model: result.model,
     attempts: result.attempts,
     usage: result.usage,
@@ -343,7 +361,10 @@ function requireSavedRecipes(value: unknown): SavedRecipe[] {
       Array.isArray(r.ingredients) &&
       r.ingredients.every((i: unknown) =>
         typeof (i as { name?: unknown })?.name === "string"
-      )
+      ) &&
+      (r.steps === undefined ||
+        (Array.isArray(r.steps) &&
+          r.steps.every((s: unknown) => typeof s === "string")))
     )
   ) {
     throw new AiError(

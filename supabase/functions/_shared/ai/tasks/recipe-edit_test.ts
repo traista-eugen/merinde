@@ -141,3 +141,28 @@ Deno.test("recipe-edit: bad input is refused before any request", async () => {
   }
   assertEquals(requests.length, 0);
 });
+
+Deno.test("recipe-edit: checks steps and reports allergies it can't check", async () => {
+  const brushed = { ...NEXT, steps: [...NEXT.steps, "Unge cu unt topit."] };
+  const { deps } = aiDeps(brushed);
+
+  const result = await runRecipeEdit({
+    ...INPUT,
+    eaters: [{ name: "Ana", allergies: ["intoleranță la lactoză", "Other"] }],
+  }, deps);
+
+  assertEquals(
+    result.allergyConflicts.filter((c) => c.foundBy.includes("step")),
+    [],
+    "milk is already a conflict through an ingredient, so the step adds none",
+  );
+  assertEquals(
+    result.allergyConflicts.every((c) => c.allergen === "milk"),
+    true,
+  );
+  assertEquals(result.allergyConflicts.length > 0, true);
+  assertEquals(result.uncheckedAllergies, [{
+    person: "Ana",
+    allergy: "Other",
+  }]);
+});

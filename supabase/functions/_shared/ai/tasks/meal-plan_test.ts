@@ -258,3 +258,56 @@ Deno.test("meal-plan: Spark gets EATERS' allergies in the prompt", () => {
     .input as string;
   assertStringIncludes(text, "Never use anything containing: nuts, milk.");
 });
+
+Deno.test("meal-plan: missing items only use units a shopping list row can hold", async () => {
+  const cloves = structuredClone(PLAN);
+  cloves.missing = [{ name: "usturoi", quantity: 3, unit: "clove" }];
+  const pieces = structuredClone(PLAN);
+  pieces.missing = [
+    { name: "usturoi", quantity: 1, unit: "pc" },
+    { name: "sare", quantity: null, unit: null },
+  ];
+  const { deps, requests } = aiDeps(cloves, pieces);
+
+  const result = await runMealPlan(INPUT, deps);
+
+  assertEquals(result.attempts, 2);
+  assertEquals(requests.length, 2);
+  assertEquals(result.missing, pieces.missing);
+  assertStringIncludes(MEAL_PLAN_TASK.system, "unit g, kg, ml, l or pc only");
+});
+
+Deno.test("meal-plan: checks steps of new and saved recipes and reports allergies it can't check", async () => {
+  const plan = structuredClone(PLAN);
+  const omelette = plan.days[1].meals[0].recipe as { steps: string[] };
+  omelette.steps.push("Servește cu parmezan ras.");
+  const { deps } = aiDeps(plan);
+
+  const result = await runMealPlan({
+    ...INPUT,
+    eaters: [{ name: "Ana", allergies: ["Lactose intolerance", "kiwi"] }],
+    savedRecipes: INPUT.savedRecipes!.map((recipe) => ({
+      ...recipe,
+      steps: ["Fierbe legumele.", "Drege cu smântână."],
+    })),
+  }, deps);
+
+  assertEquals(
+    result.allergyConflicts.map((c) => [c.where, c.ingredient, c.foundBy]),
+    [
+      ["2026-10-30 lunch", "Drege cu smântână.", ["step"]],
+      ["2026-10-31 dinner", "Servește cu parmezan ras.", ["step"]],
+    ],
+  );
+  assertEquals(result.uncheckedAllergies, [{ person: "Ana", allergy: "kiwi" }]);
+
+  const err = await assertRejects(
+    () =>
+      runMealPlan({
+        ...INPUT,
+        savedRecipes: [{ ...INPUT.savedRecipes![0], steps: [1] as never }],
+      }, deps),
+    AiError,
+  );
+  assertEquals(err.code, "bad_request");
+});
