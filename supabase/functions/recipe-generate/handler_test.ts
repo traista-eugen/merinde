@@ -326,3 +326,23 @@ Deno.test("a failed save is a 500, and the error text stays out of the reply", a
   assertEquals(res.status, 500);
   assertEquals(await res.json(), { error: "database" });
 });
+
+Deno.test("a long request is cut by code point in the change note, never mid-emoji", async () => {
+  const long = "a".repeat(285) + "🥘🥘";
+  const t = setup([Response.json(MEMBERS), Response.json(SAVED)], PIE);
+
+  const res = await t.call(request({ request: long, usePantry: false }));
+
+  assertEquals(res.status, 200);
+  const note = (t.db[1].body as { p_change_note: string }).p_change_note;
+  assertEquals(note, `Written from "${"a".repeat(280)}…"`);
+  // Valid text: no lone surrogate, which Postgres would refuse.
+  assertEquals(note.isWellFormed(), true);
+
+  const emoji = "a".repeat(279) + "🥘🥘";
+  const t2 = setup([Response.json(MEMBERS), Response.json(SAVED)], PIE);
+  await t2.call(request({ request: emoji, usePantry: false }));
+  const note2 = (t2.db[1].body as { p_change_note: string }).p_change_note;
+  assertEquals(note2, `Written from "${"a".repeat(279)}🥘…"`);
+  assertEquals(note2.isWellFormed(), true);
+});

@@ -121,7 +121,7 @@ export async function handleRecipeGenerate(
         p_title: result.recipe.title,
         p_cover_colour: result.recipe.cover,
         p_content: result.recipe.content,
-        p_change_note: `Written from "${body.request}"`.slice(0, 300),
+        p_change_note: changeNote(body.request),
       });
       saved = rows[0];
     }
@@ -151,6 +151,17 @@ export async function handleRecipeGenerate(
     }
     return errorResponse(err);
   }
+}
+
+const NOTE_REQUEST_MAX = 280;
+
+/** The history line for version 1. Cuts the request by code point, so an emoji is never split. */
+function changeNote(request: string): string {
+  const chars = [...request];
+  const text = chars.length > NOTE_REQUEST_MAX
+    ? `${chars.slice(0, NOTE_REQUEST_MAX).join("")}…`
+    : request;
+  return `Written from "${text}"`;
 }
 
 function parseBody(text: string, now: () => Date): Body {
