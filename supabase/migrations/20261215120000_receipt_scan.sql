@@ -64,6 +64,10 @@ declare
   country_in text := coalesce(nullif(btrim(shop_in ->> 'country'), ''), 'RO');
   currency_in text := coalesce(nullif(receipt ->> 'currency', ''), 'RON');
   the_shop public.shop;
+  demo boolean;
+  -- New catalogue rows get the day, not the moment: a transaction's now() would let anyone group the
+  -- products one receipt added, and join their prices to rebuild the basket (see the price_observation notes).
+  today timestamptz := date_trunc('day', now());
   line jsonb;
   line_no integer := 0;
   product uuid;
@@ -79,6 +83,7 @@ begin
   ) then
     raise exception 'not a member of this household' using errcode = '42501';
   end if;
+  select h.is_demo into demo from public.household h where h.id = save_receipt.household;
   if chain_in is null or (receipt ->> 'purchased_on') is null then
     raise exception 'the receipt needs a shop and a date' using errcode = '22023';
   end if;
@@ -92,8 +97,8 @@ begin
     and lower(s.branch) is not distinct from lower(branch_in)
     and s.country = country_in;
   if not found then
-    insert into public.shop (chain, branch, country, currency)
-    values (chain_in, branch_in, country_in, currency_in)
+    insert into public.shop (chain, branch, country, currency, created_at)
+    values (chain_in, branch_in, country_in, currency_in, today)
     on conflict (chain, branch, country) do update set chain = public.shop.chain
     returning * into the_shop;
   end if;
@@ -120,10 +125,11 @@ begin
         where lower(p.canonical_name) = lower(btrim(line ->> 'new_product_name'))
         order by p.created_at limit 1;
         if product is null then
-          insert into public.product (canonical_name, default_unit)
+          insert into public.product (canonical_name, default_unit, created_at)
           values (
             btrim(line ->> 'new_product_name'),
-            coalesce(line -> 'stock' ->> 'unit', line ->> 'unit', 'pc')::public.measure_unit
+            coalesce(line -> 'stock' ->> 'unit', line ->> 'unit', 'pc')::public.measure_unit,
+            today
           )
           returning id into product;
         end if;
@@ -158,9 +164,10 @@ begin
     end if;
 
     -- A fix made on the review screen teaches everyone; the last fix wins.
-    if nullif(line ->> 'alias_key', '') is not null then
-      insert into public.product_alias (chain, raw_text, product_id)
-      values (lower(btrim(the_shop.chain)), line ->> 'alias_key', product)
+    -- A demo household's fixes stay its own: anyone can open the demo, and aliases are shared.
+    if nullif(line ->> 'alias_key', '') is not null and not demo then
+      insert into public.product_alias (chain, raw_text, product_id, created_at)
+      values (lower(btrim(the_shop.chain)), line ->> 'alias_key', product, today)
       on conflict (chain, raw_text) do update set product_id = excluded.product_id;
       aliases_saved := aliases_saved + 1;
     end if;
@@ -181,6 +188,14 @@ begin
   );
 end;
 $$;
+
+-- The catalogue is read column by column, like price_observation: rows added by one receipt share an xmin and
+-- sit next to each other by ctid, which would group them. Add new columns to these lists.
+revoke select on public.product, public.shop, public.product_alias from authenticated;
+grant select (id, canonical_name, category, default_unit, barcode, nutrition, allergens, created_at)
+  on public.product to authenticated;
+grant select (id, chain, branch, country, currency, created_at) on public.shop to authenticated;
+grant select (id, chain, raw_text, product_id, created_at) on public.product_alias to authenticated;
 
 revoke all on function
   public.receipt_candidates(integer),

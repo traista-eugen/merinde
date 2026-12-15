@@ -30,6 +30,7 @@ const line = (extra: Record<string, unknown> = {}) => ({
 
 const receipt = (extra: Record<string, unknown> = {}) => ({
   household_id: HOUSEHOLD,
+  receipt_id: "dddddddd-dddd-dddd-dddd-dddddddddddd",
   shop: { chain: "Lidl", branch: "Calea Moșilor" },
   date: "2026-11-03",
   currency: "RON",
@@ -243,6 +244,84 @@ Deno.test("priceOf: a free line says nothing about the shop's prices", () => {
       discount: 4,
       quantity: 1,
       unit: "pc",
+      pack: null,
+    }),
+    null,
+  );
+});
+
+Deno.test("buildSavePayload: a new product name is checked like the AI's names before it joins the shared catalogue", () => {
+  const named = (new_product_name: unknown) =>
+    receipt({ lines: [line({ product_id: null, new_product_name })] });
+  rejects(named("x".repeat(101)), /at most 100/);
+  rejects(named({ a: 1 }), /must be text/);
+  rejects(named(["Usturoi"]), /must be text/);
+  rejects(named("VISA 4242"), /personal data/);
+  rejects(named("Card Lidl Plus 1234567890123"), /personal data/);
+  rejects(named("   "), /no usable text/);
+  const ok = buildSavePayload(named("x".repeat(100)), TODAY);
+  assertEquals(ok.receipt.lines[0].new_product_name, "x".repeat(100));
+});
+
+Deno.test("buildSavePayload: the shop's currency is decided by its country, not by the first saver", () => {
+  rejects(
+    receipt({ shop: { chain: "Lidl", country: "ZZ" } }),
+    /ZZ aren't supported/,
+  );
+  rejects(receipt({ currency: "EUR" }), /in RON, not EUR/);
+  rejects(receipt({ currency: "XXX" }), /in RON, not XXX/);
+  rejects(
+    receipt({ shop: { chain: "Lidl", country: "DE" } }),
+    /in EUR, not RON/,
+  );
+  const de = buildSavePayload(
+    receipt({ shop: { chain: "Lidl", country: "DE" }, currency: "EUR" }),
+    TODAY,
+  );
+  assertEquals(de.receipt.shop.country, "DE");
+});
+
+Deno.test("buildSavePayload: a receipt id from the app is required, so a retry is always recognised", () => {
+  rejects(receipt({ receipt_id: undefined }), /receipt_id/);
+  rejects(receipt({ receipt_id: "not-a-uuid" }), /receipt_id/);
+  assertEquals(
+    buildSavePayload(receipt(), TODAY).receipt.id,
+    "dddddddd-dddd-dddd-dddd-dddddddddddd",
+  );
+});
+
+Deno.test("buildSavePayload: amounts that would overflow a column are refused", () => {
+  rejects(
+    receipt({
+      lines: [
+        line({ quantity: 100000, pack_size: { amount: 100000, unit: "g" } }),
+      ],
+    }),
+    /too large/,
+  );
+});
+
+Deno.test("priceOf: a price that rounds to 0 or overflows is not pooled", () => {
+  // 100000 packs of 250 g for 10.98: each piece costs a thousandth of a cent.
+  assertEquals(
+    priceOf({
+      paid: 10.98,
+      regular: 10.98,
+      discount: 0,
+      quantity: 100000,
+      unit: "pc",
+      pack: { amount: 250, unit: "g" },
+    }),
+    null,
+  );
+  // 1,000,000 for 0.001 g is 1e12 per kg.
+  assertEquals(
+    priceOf({
+      paid: 1_000_000,
+      regular: 1_000_000,
+      discount: 0,
+      quantity: 0.001,
+      unit: "g",
       pack: null,
     }),
     null,

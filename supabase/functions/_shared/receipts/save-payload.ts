@@ -14,6 +14,25 @@ import { RECEIPT_UNITS, type ReceiptUnit } from "../ai/tasks/receipt-parse.ts";
 import { aliasKey } from "./alias.ts";
 
 export const MAX_SAVE_LINES = 120;
+/** As long as receipt-parse's schema allows a new product name. */
+const MAX_PRODUCT_NAME = 100;
+/** Pantry quantities are numeric(12, 3), prices numeric(12, 2) and unit prices numeric(12, 4). */
+const MAX_STOCK = 1e9;
+const MAX_PRICE = 1e10;
+const MAX_UNIT_PRICE = 1e8;
+
+/**
+ * The currency each supported country's shops sell in, decided here and not by whoever saves first:
+ * a shop is shared by every household, and prices are only compared within one currency and country
+ * (decision 0005). Romania is RON; the euro countries are EUR. Add a country here to open it up.
+ */
+export const COUNTRY_CURRENCY: Readonly<Record<string, string>> = {
+  RO: "RON",
+  ...Object.fromEntries(
+    "AT BE BG CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK".split(" ")
+      .map((country) => [country, "EUR"]),
+  ),
+};
 const MAX_MONEY = 1_000_000;
 const MAX_QUANTITY = 100_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -43,7 +62,7 @@ export interface ReviewedLine {
 export interface ReviewedReceipt {
   household_id: string;
   /** Made by the app, so a retried save is recognised instead of saved twice. */
-  receipt_id?: string | null;
+  receipt_id: string;
   /** In the receipts bucket: `<household_id>/<file>`. */
   photo_path?: string | null;
   shop: { chain: string; branch: string | null; country?: string | null };
@@ -63,7 +82,7 @@ export interface PriceForPool {
 
 /** The argument of `save_receipt`. */
 export interface SavePayload {
-  id: string | null;
+  id: string;
   photo_path: string | null;
   purchased_on: string;
   total: number | null;
@@ -104,9 +123,8 @@ export function buildSavePayload(
   if (photoPath && !photoInFolder(photoPath, household)) {
     throw bad("photo_path must be a file in the household's folder");
   }
-  const receiptId = r.receipt_id == null
-    ? null
-    : uuid(r.receipt_id, "receipt_id");
+  // Made by the app, so a double tap or a retried request is the 409 path, never a second receipt.
+  const receiptId = uuid(r.receipt_id, "receipt_id");
 
   const shop = obj(r.shop, "shop");
   const chain = scrubbed(shop.chain, "chain", "The shop's chain");
@@ -116,8 +134,9 @@ export function buildSavePayload(
     ? scrubFreeText(tidy(branchText), "branch") || null
     : null;
   const country = shop.country == null ? "RO" : String(shop.country);
-  if (!/^[A-Z]{2}$/.test(country)) {
-    throw bad("The shop's country must be like RO");
+  const expectedCurrency = COUNTRY_CURRENCY[country];
+  if (!expectedCurrency) {
+    throw bad(`Receipts from ${country} aren't supported yet`);
   }
 
   if (!isCalendarDate(r.date)) throw bad("date must be like 2026-11-04");
@@ -126,6 +145,11 @@ export function buildSavePayload(
   }
   if (typeof r.currency !== "string" || !/^[A-Z]{3}$/.test(r.currency)) {
     throw bad("currency must be a code like RON");
+  }
+  if (r.currency !== expectedCurrency) {
+    throw bad(
+      `A receipt from a shop in ${country} is in ${expectedCurrency}, not ${r.currency}`,
+    );
   }
   const total = r.total == null ? null : money(r.total, "total");
 
@@ -185,12 +209,26 @@ function buildLine(input: unknown, no: number): SaveLine {
   const productId = l.product_id == null
     ? null
     : uuid(l.product_id, `${where}: product_id`);
-  const nameText = l.new_product_name == null
-    ? null
-    : String(l.new_product_name);
+  if (l.new_product_name != null && typeof l.new_product_name !== "string") {
+    throw bad(`${where}: new_product_name must be text`);
+  }
+  const nameText = l.new_product_name == null ? null : tidy(l.new_product_name);
+  // The name joins the shared catalogue, so it gets the checks receipt-parse gives the AI's names.
+  if (nameText !== null) {
+    if ([...nameText].length > MAX_PRODUCT_NAME) {
+      throw bad(
+        `${where}: new_product_name can be at most ${MAX_PRODUCT_NAME} characters`,
+      );
+    }
+    if (nonItemReason(nameText)) {
+      throw bad(
+        `${where}: new_product_name looks like personal data (a card, loyalty or contact line)`,
+      );
+    }
+  }
   const newName = nameText === null
     ? null
-    : scrubFreeText(tidy(nameText), "name") || null;
+    : scrubFreeText(nameText, "name") || null;
   if (nameText !== null && newName === null && productId === null && isFood) {
     throw bad(`${where}: new_product_name has no usable text`);
   }
@@ -203,6 +241,10 @@ function buildLine(input: unknown, no: number): SaveLine {
     }
   }
 
+  const stock = isFood ? stockOf(quantity, unit, pack) : null;
+  if (stock && stock.quantity >= MAX_STOCK) {
+    throw bad(`${where}: the amount bought is too large`);
+  }
   const unitPrice = printedUnitPrice ?? roundTo(regular / quantity, 2);
   const corrected = isFood && l.corrected === true;
   return {
@@ -216,7 +258,7 @@ function buildLine(input: unknown, no: number): SaveLine {
     product_id: isFood ? productId : null,
     new_product_name: isFood ? newName : null,
     alias_key: corrected ? aliasKey(rawText) : null,
-    stock: isFood ? stockOf(quantity, unit, pack) : null,
+    stock,
     price: isFood
       ? priceOf({ paid, regular, discount, quantity, unit, pack })
       : null,
@@ -252,15 +294,22 @@ interface PriceSource {
 export function priceOf(s: PriceSource): PriceForPool | null {
   if (s.paid <= 0 || s.quantity <= 0) return null;
   const paid = per(s.paid, s);
+  // A price that rounds to 0 or overflows its column is a misread, and must not be pooled as real.
+  if (!inRange(paid)) return null;
   const regular = s.discount > 0 && s.regular > s.paid
     ? per(s.regular, s)
     : null;
   return {
     price_paid: paid.price,
-    regular_price: regular ? regular.price : null,
+    regular_price: regular && inRange(regular) ? regular.price : null,
     unit_price: paid.unitPrice,
     price_unit: paid.unit,
   };
+}
+
+function inRange(p: { price: number; unitPrice: number }): boolean {
+  return p.price > 0 && p.unitPrice > 0 && p.price < MAX_PRICE &&
+    p.unitPrice < MAX_UNIT_PRICE;
 }
 
 function per(

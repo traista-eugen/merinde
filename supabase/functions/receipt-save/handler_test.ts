@@ -10,6 +10,7 @@ const GARLIC = "cccccccc-cccc-cccc-cccc-cccccccccccc";
 
 const RECEIPT = {
   household_id: HOUSEHOLD,
+  receipt_id: "dddddddd-dddd-dddd-dddd-dddddddddddd",
   shop: { chain: "Lidl", branch: "Cluj" },
   date: "2026-11-03",
   currency: "RON",

@@ -1,7 +1,7 @@
 -- Saving a reviewed receipt (#16): pantry, spending, shared aliases and anonymous prices in one step.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(36);
+select plan(47);
 
 insert into auth.users (id, email) values
   ('11111111-1111-1111-1111-111111111111', 'ana@example.test'),
@@ -220,12 +220,17 @@ select is(
     {
       "purchased_on": "2026-11-11", "currency": "RON", "shop": {"chain": "Lidl", "branch": "Cluj"},
       "lines": [{"raw_text": "GARL 250G", "quantity": 1, "unit": "pc", "unit_price": 5, "is_food": true,
-                 "product_id": "cccccccc-cccc-cccc-cccc-cccccccccccc", "stock": {"quantity": 250, "unit": "g"},
+                 "product_id": "cccccccc-cccc-cccc-cccc-cccccccccccc", "alias_key": "demo garl",
+                 "stock": {"quantity": 250, "unit": "g"},
                  "price": {"price_paid": 5, "regular_price": null, "unit_price": 20, "price_unit": "kg"}}]
     }
   $$) - 'receipt_id',
   '{"pantry_items": 1, "aliases": 0, "prices": 0}'::jsonb,
-  'A demo household gets its pantry but adds no prices'
+  'A demo household gets its pantry but adds no prices or aliases'
+);
+select is(
+  (select count(*)::int from public.product_alias where raw_text = 'demo garl'), 0,
+  'A demo household''s fix does not become a shared alias'
 );
 select is((select count(*)::int from public.price_observation), 3, 'Still only the real households'' prices');
 
@@ -259,6 +264,29 @@ select results_eq(
   $$values ('cccccccc-cccc-cccc-cccc-000000000002')$$,
   'Lookup finds it whatever the case of the chain'
 );
+
+-- Rows added by one save can't be grouped back into a basket: they carry the day, not the moment.
+select is(
+  (select count(*)::int from (
+     select created_at from public.product where canonical_name = 'Red onion'
+     union all select created_at from public.shop where chain in ('Lidl', 'LIDL')
+     union all select created_at from public.product_alias where chain = 'lidl'
+   ) c where c.created_at <> date_trunc('day', now())), 0,
+  'New products, shops and aliases are stamped with the day, not the transaction''s moment'
+);
+
+set local role authenticated;
+set local request.jwt.claims to '{"sub": "11111111-1111-1111-1111-111111111111", "role": "authenticated"}';
+
+select is((select count(*)::int from public.product), 4, 'A member still reads the catalogue');
+select is((select count(*)::int from public.shop), 2, 'A member still reads shops');
+select is((select count(*)::int from public.product_alias), 4, 'A member still reads aliases');
+select throws_ok('select xmin from public.product', '42501', null, 'A member can''t read xmin of products');
+select throws_ok('select xmin from public.shop', '42501', null, 'A member can''t read xmin of shops');
+select throws_ok('select xmin from public.product_alias', '42501', null, 'A member can''t read xmin of aliases');
+select throws_ok('select ctid from public.product', '42501', null, 'A member can''t read ctid of products');
+select throws_ok('select id from public.product order by ctid', '42501', null, 'A member can''t sort products by ctid');
+select throws_ok('select ctid from public.product_alias', '42501', null, 'A member can''t read ctid of aliases');
 
 select * from finish();
 rollback;

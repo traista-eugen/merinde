@@ -184,6 +184,7 @@ export function rpcErrorResponse(err: unknown): Response | null {
       return Response.json({ error: "bad_request", message: err.message }, {
         status: 400,
       });
+    case "22003": // a number too large for its column
     case "22P02": // an invalid UUID, date or number
     case "23503": // a product that doesn't exist
     case "23514": // a check constraint
