@@ -100,6 +100,7 @@ as $$
 declare
   item jsonb;
   item_name text;
+  item_key text;
   item_product uuid;
   item_quantity numeric;
   item_unit public.measure_unit;
@@ -136,9 +137,15 @@ begin
       if item_name is null or item_name = '' or char_length(item_name) > 80 then
         raise exception 'every item needs a name of 1 to 80 characters' using errcode = '22023';
       end if;
+      item_key := private.normalise_name(item_name);
       select p.id into item_product
       from public.product p
-      where private.normalise_name(p.canonical_name) = private.normalise_name(item_name)
+      where case
+          -- Nothing left after normalising (emoji, Cyrillic, Greek ...): '' would equal every
+          -- other such name, so compare the names themselves.
+          when item_key = '' then lower(btrim(p.canonical_name)) = lower(item_name)
+          else private.normalise_name(p.canonical_name) = item_key
+        end
         and (p.household_id is null or p.household_id = p_household_id)
       -- A shared product wins over a private one with the same name.
       order by (p.household_id is null) desc, p.created_at, p.id

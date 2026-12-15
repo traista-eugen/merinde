@@ -1,7 +1,7 @@
 -- Quick-add pantry (issue #8): matching names to the catalogue, and saving reviewed items.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(45);
+select plan(49);
 
 insert into auth.users (id, email) values
   ('11111111-1111-1111-1111-111111111111', 'ana@example.test'),
@@ -175,6 +175,30 @@ select throws_ok(
   format($$select * from public.add_pantry_items('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', %L)$$,
     (select jsonb_agg(jsonb_build_object('name', 'item ' || n)) from generate_series(1, 61) n)),
   '22023', 'at most 60 items at a time', 'save: at most 60 items'
+);
+
+-- Names with no Latin letters or digits normalise to '' and must not be mistaken for each other.
+select is(
+  (select count(distinct product_id) from public.add_pantry_items('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    '[{"name": "🍞"}, {"name": "🥚"}, {"name": "мляко"}, {"name": "хляб"}]')),
+  4::bigint,
+  'save: names that normalise to nothing each get their own product'
+);
+select is(
+  (select count(distinct product_id) from public.add_pantry_items('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    '[{"name": "🍞"}, {"name": "МЛЯКО"}]')),
+  2::bigint,
+  'save: and the same such name again (any case) reuses its product'
+);
+select is(
+  (select count(*) from public.product where household_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+     and canonical_name in ('🍞', '🥚', 'мляко', 'хляб')),
+  4::bigint,
+  'save: so only four products exist for them'
+);
+select is_empty(
+  $$select * from public.match_products(array['🍞', 'мляко', '---'])$$,
+  'match: names that normalise to nothing match nothing'
 );
 
 -- Other households
