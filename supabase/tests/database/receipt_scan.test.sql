@@ -1,7 +1,7 @@
 -- Saving a reviewed receipt (#16): pantry, spending, shared aliases and anonymous prices in one step.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(50);
+select plan(55);
 
 insert into auth.users (id, email) values
   ('11111111-1111-1111-1111-111111111111', 'ana@example.test'),
@@ -24,7 +24,8 @@ insert into public.product (id, canonical_name, default_unit, household_id) valu
 -- Milk is the best-known product: two aliases.
 insert into public.product_alias (chain, raw_text, product_id) values
   ('kaufland', 'lapte uht', 'cccccccc-cccc-cccc-cccc-000000000002'),
-  ('mega image', 'lapte 1l', 'cccccccc-cccc-cccc-cccc-000000000002');
+  ('mega image', 'lapte 1l', 'cccccccc-cccc-cccc-cccc-000000000002'),
+  ('kaufland', 'privat', 'cccccccc-cccc-cccc-cccc-000000000005');
 
 ---------------------------------------------------------------------------------------------------
 -- The app reaches these only through the edge functions.
@@ -53,9 +54,9 @@ select results_eq(
 );
 select is((select count(*)::int from public.receipt_candidates()), 3, 'Candidates: all shared products when there are few, never a household''s private ones');
 select results_eq(
-  $$select raw_text::text, canonical_name::text from public.match_receipt_aliases(' KAUFLAND ', array['lapte uht', 'lapte 1l', 'nope'])$$,
+  $$select raw_text::text, canonical_name::text from public.match_receipt_aliases(' KAUFLAND ', array['lapte uht', 'lapte 1l', 'privat', 'nope'])$$,
   $$values ('lapte uht', 'milk')$$,
-  'Aliases are looked up for that chain, without regard to case, and only the keys asked for'
+  'Aliases are looked up for that chain, without regard to case, only for the keys asked for, never to a private product'
 );
 
 select throws_ok(
@@ -91,8 +92,8 @@ select is(
       ]
     }
   $$),
-  '{"receipt_id": "bbbbbbbb-0000-0000-0000-000000000001", "pantry_items": 2, "aliases": 1, "prices": 2}'::jsonb,
-  'A receipt saves its pantry items, one alias and two prices'
+  '{"receipt_id": "bbbbbbbb-0000-0000-0000-000000000001", "pantry_items": 2, "aliases": 1, "prices": 1}'::jsonb,
+  'A receipt saves its pantry items, one alias and the one price of a shared product'
 );
 
 select results_eq(
@@ -115,9 +116,9 @@ select results_eq(
   'Every line is kept for spending; the bag has no product'
 );
 select results_eq(
-  $$select canonical_name::text, default_unit::text from public.product where canonical_name = 'Red onion'$$,
-  $$values ('Red onion', 'kg')$$,
-  'A new product joins the shared catalogue'
+  $$select canonical_name::text, default_unit::text, household_id::text from public.product where canonical_name = 'Red onion'$$,
+  $$values ('Red onion', 'kg', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')$$,
+  'A new product is private to the household, not added to the shared catalogue'
 );
 select results_eq(
   $$select p.canonical_name::text, i.quantity, i.unit::text, i.expires_on is null
@@ -145,9 +146,8 @@ select results_eq(
   $$select o.price_paid, o.regular_price, o.loyalty_card_needed, o.unit_price, o.price_unit::text, o.currency::text,
            o.observed_on::text
     from public.price_observation o join public.product p on p.id = o.product_id order by p.canonical_name$$,
-  $$values (5.49, null, false, 21.9600, 'kg', 'RON', '2026-11-03'),
-           (6.60, 8.00, true, 6.6000, 'kg', 'RON', '2026-11-03')$$,
-  'Food lines become anonymous price observations, with the discount as the regular price'
+  $$values (5.49, null::numeric, false, 21.9600, 'kg', 'RON', '2026-11-03')$$,
+  'A shared product''s line becomes an anonymous price observation; the household''s new product is not pooled'
 );
 select isnt(
   (select prices_recorded_at from public.receipt where id = 'bbbbbbbb-0000-0000-0000-000000000001'), null,
@@ -182,20 +182,21 @@ select is(
       ]
     }
   $$) - 'receipt_id',
-  '{"pantry_items": 2, "aliases": 2, "prices": 1}'::jsonb,
-  'A second receipt'
+  '{"pantry_items": 2, "aliases": 1, "prices": 0}'::jsonb,
+  'A second receipt: no alias or price for the private product'
 );
 select is((select count(*)::int from public.shop), 1, 'The shop is found again, whatever the case');
 select is(
-  (select count(*)::int from public.product where household_id is null and lower(canonical_name) = 'red onion'), 1,
-  'A shared product with the same name is reused, not added again (another household''s private one is not)'
+  (select count(*)::int from public.product
+   where household_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and lower(canonical_name) = 'red onion'), 1,
+  'The household''s own product with the same name is reused, not added again (not another household''s)'
 );
 select results_eq(
   $$select product_id::text from public.product_alias where chain = 'lidl' and raw_text = 'garl 250g'$$,
   $$values ('cccccccc-cccc-cccc-cccc-000000000003')$$,
   'A newer fix replaces the older alias'
 );
-select is((select count(*)::int from public.product_alias where chain = 'lidl'), 2, 'Aliases stay one per chain and text');
+select is((select count(*)::int from public.product_alias where chain = 'lidl'), 1, 'Aliases stay one per chain and text');
 
 -- What can't be saved.
 select throws_ok(
@@ -240,6 +241,21 @@ select is(
   'A household''s own private product is stocked, but gets no shared alias and no pooled price'
 );
 
+-- A typed name that matches a shared product reuses it, so that line still feeds aliases and prices.
+select is(
+  public.save_receipt('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '11111111-1111-1111-1111-111111111111', $$
+    {
+      "purchased_on": "2026-11-13", "currency": "RON", "shop": {"chain": "Lidl", "branch": "Cluj"},
+      "lines": [{"raw_text": "USTUROI", "quantity": 1, "unit": "pc", "unit_price": 3, "is_food": true,
+                 "new_product_name": "GARLIC", "stock": {"quantity": 100, "unit": "g"},
+                 "price": {"price_paid": 3, "regular_price": null, "unit_price": 30, "price_unit": "kg"}}]
+    }
+  $$) - 'receipt_id',
+  '{"pantry_items": 1, "aliases": 0, "prices": 1}'::jsonb,
+  'A typed name that matches a shared product reuses it and is pooled'
+);
+select is((select count(*)::int from public.product where lower(canonical_name) = 'garlic'), 1, 'No second garlic');
+
 -- A demo household saves receipts, but they never feed the pool.
 select is(
   public.save_receipt('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', '55555555-5555-5555-5555-555555555555', $$
@@ -258,7 +274,7 @@ select is(
   (select count(*)::int from public.product_alias where raw_text = 'demo garl'), 0,
   'A demo household''s fix does not become a shared alias'
 );
-select is((select count(*)::int from public.price_observation), 3, 'Still only the real households'' prices');
+select is((select count(*)::int from public.price_observation), 2, 'Still only the real households'' prices of shared products');
 
 -- Pooled prices keep no link to the household.
 select is(
@@ -308,7 +324,10 @@ select is(
   (select count(*)::int from public.product), 5,
   'A member reads the shared catalogue and their own private products, not another household''s'
 );
-select is((select count(household_id)::int from public.product), 1, 'A member can read household_id');
+select is((select count(household_id)::int from public.product), 2, 'A member can read household_id');
+select lives_ok('select * from public.product', 'A member can select * from products');
+select lives_ok('select * from public.shop', 'A member can select * from shops');
+select lives_ok('select * from public.product_alias', 'A member can select * from aliases');
 select is((select count(*)::int from public.shop), 2, 'A member still reads shops');
 select is((select count(*)::int from public.product_alias), 4, 'A member still reads aliases');
 select throws_ok('select xmin from public.product', '42501', null, 'A member can''t read xmin of products');

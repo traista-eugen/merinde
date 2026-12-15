@@ -35,6 +35,7 @@ as $$
   join public.product p on p.id = a.product_id
   where a.chain = lower(btrim(match_receipt_aliases.chain_name))
     and a.raw_text = any (match_receipt_aliases.keys)
+    and p.household_id is null
 $$;
 
 -- Saves a reviewed receipt in one transaction: the shop, new products, the receipt and its lines, the pantry
@@ -51,6 +52,7 @@ $$;
 --   }]
 -- }
 -- Only food lines reach the pantry, the catalogue, aliases and prices; the others are spending only.
+-- A new product is private to the household; aliases and prices are written only for shared products.
 -- Returns {receipt_id, pantry_items, aliases, prices}. Errors: 42501 not a member, 23505 receipt id already
 -- saved (a retry), 22023 unusable input.
 create function public.save_receipt(household uuid, saved_by uuid, receipt jsonb) returns jsonb
@@ -133,19 +135,25 @@ begin
         end if;
         shared := product_owner is null;
       elsif nullif(btrim(line ->> 'new_product_name'), '') is not null then
-        -- A shared product someone already added under this name is reused, not duplicated.
-        select p.id into product from public.product p
-        where p.household_id is null and lower(p.canonical_name) = lower(btrim(line ->> 'new_product_name'))
-        order by p.created_at limit 1;
-        if product is null then
-          insert into public.product (canonical_name, default_unit, created_at)
+        -- The name was typed or edited by a member, and the shared catalogue never holds raw member input
+        -- (decision 0005). It matches a shared product with the same name, or this household's own
+        -- product, or becomes a new product private to the household; the backend can promote it later.
+        select p.id, p.household_id into product, product_owner from public.product p
+        where lower(p.canonical_name) = lower(btrim(line ->> 'new_product_name'))
+          and (p.household_id is null or p.household_id = save_receipt.household)
+        order by (p.household_id is null) desc, p.created_at, p.id
+        limit 1;
+        if not found then
+          insert into public.product (canonical_name, default_unit, household_id, created_at)
           values (
             btrim(line ->> 'new_product_name'),
             coalesce(line -> 'stock' ->> 'unit', line ->> 'unit', 'pc')::public.measure_unit,
+            save_receipt.household,
             today
           )
-          returning id into product;
+          returning id, household_id into product, product_owner;
         end if;
+        shared := product_owner is null;
       end if;
     end if;
 
