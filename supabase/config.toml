@@ -404,6 +404,14 @@ verify_jwt = false
 [functions.pantry-parse]
 verify_jwt = false
 
+# The receipt functions are called by signed-in users; each handler checks the token with the auth
+# server, then that the caller belongs to the household.
+[functions.receipt-parse]
+verify_jwt = false
+
+[functions.receipt-save]
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327
