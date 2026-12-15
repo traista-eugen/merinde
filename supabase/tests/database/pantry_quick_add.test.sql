@@ -1,7 +1,7 @@
 -- Quick-add pantry (issue #8): matching names to the catalogue, and saving reviewed items.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(34);
+select plan(45);
 
 insert into auth.users (id, email) values
   ('11111111-1111-1111-1111-111111111111', 'ana@example.test'),
@@ -87,6 +87,21 @@ select is(
 select is(
   (select default_unit::text from public.product where canonical_name = 'Spanac'), 'pc',
   'save: the new product takes the item''s unit as its default'
+);
+select is(
+  (select count(*) from public.product
+   where canonical_name in ('Spanac', 'sare') and household_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'),
+  2::bigint,
+  'save: new products are private to the household that typed them'
+);
+select is(
+  (select count(*) from public.product where household_id is null and canonical_name in ('Spanac', 'sare')),
+  0::bigint,
+  'save: nothing a member types goes into the shared catalogue'
+);
+select throws_ok(
+  $$insert into public.product (canonical_name) values ('Direct')$$,
+  '42501', null, 'members still can''t insert products themselves'
 );
 select results_eq(
   $$select p.canonical_name, i.quantity, i.unit::text, i.level, i.expires_on, i.expiry_estimated
@@ -176,7 +191,60 @@ reset role;
 select is((select count(*) from public.product where canonical_name = 'Intrus'), 0::bigint, 'save: the refused call created no product');
 select is((select count(*) from public.pantry_item where household_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'), 0::bigint, 'save: and added nothing to the other household');
 
+-- A household's private products stay private.
+select set_config('tests.ana_spanac',
+  (select id::text from public.product where canonical_name = 'Spanac'), true);
+reset role;
+set local role authenticated;
+set local request.jwt.claims to '{"sub": "22222222-2222-2222-2222-222222222222", "role": "authenticated"}';
+select is_empty(
+  $$select * from public.product where canonical_name in ('Spanac', 'sare')$$,
+  'private: another household can''t read them'
+);
+select is_empty(
+  $$select * from public.match_products(array['spanac', 'sare'])$$,
+  'private: and they are never offered as matches to it'
+);
+select throws_ok(
+  format($$select * from public.add_pantry_items('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+      '[{"name": "x", "product_id": "%s"}]')$$, current_setting('tests.ana_spanac')),
+  '23503', 'unknown product', 'private: nor can it save an item under another household''s product id'
+);
+select is(
+  (select count(*) from public.add_pantry_items('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '[{"name": "Spanac"}]')),
+  1::bigint,
+  'private: the same name in another household is saved'
+);
+select is(
+  (select count(*) from public.product where canonical_name = 'Spanac'), 1::bigint,
+  'private: as that household''s own product, which it alone sees'
+);
+
+reset role;
+select is(
+  (select count(*) from public.product where canonical_name = 'Spanac'), 2::bigint,
+  'private: two households, two separate products'
+);
+select is(
+  (select count(distinct product_id) from public.pantry_item
+   where product_id in (select id from public.product where canonical_name = 'Spanac')),
+  2::bigint,
+  'private: and each pantry uses its own'
+);
+
+-- A shared product wins over a private one with the same name, once the catalogue gets it.
+insert into public.product (id, canonical_name, default_unit) values
+  ('00000000-0000-0000-0000-0000000000b1', 'Sare', 'g');
+set local role authenticated;
+set local request.jwt.claims to '{"sub": "11111111-1111-1111-1111-111111111111", "role": "authenticated"}';
+select is(
+  (select product_id from public.add_pantry_items('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '[{"name": "SARE"}]')),
+  '00000000-0000-0000-0000-0000000000b1'::uuid,
+  'private: a shared product with the same name is preferred over the household''s own'
+);
+
 -- Not for anonymous callers
+reset role;
 set local role anon;
 select throws_ok($$select * from public.match_products(array['lapte'])$$, '42501', null, 'anon cannot match products');
 select throws_ok(

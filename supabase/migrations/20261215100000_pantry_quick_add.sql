@@ -1,10 +1,11 @@
--- Quick-add pantry items (issue #8): match what the user typed or said to the shared catalogue,
+-- Quick-add pantry items (issue #8): match what the user typed or said to the catalogue,
 -- and save the reviewed items.
 --   match_products()    read-only lookup, used by the pantry-parse edge function.
 --   add_pantry_items()  the review screen's "Add" button: finds or creates each product, then adds
 --                       the pantry item and its 'bought' event.
--- Members can't insert products (the catalogue is backend-written, decision 0005), so saving goes
--- through add_pantry_items(), which creates a product only for a name the catalogue doesn't have.
+-- What a member types is private to the household (decision 0005), so a name the shared catalogue
+-- lacks becomes a household-private product (product.household_id), never a global one. Global
+-- products stay backend-written; members still can't insert into product themselves.
 
 create extension if not exists pg_trgm with schema extensions;
 create extension if not exists unaccent with schema extensions;
@@ -27,12 +28,25 @@ $$;
 revoke all on function private.normalise_name(text) from public, anon;
 grant execute on function private.normalise_name(text) to authenticated, service_role;
 
+-- Null: shared catalogue product. Set: made by that household's quick-add, visible only to it.
+alter table public.product
+  add column household_id uuid references public.household (id) on delete cascade;
+create index on public.product (household_id) where household_id is not null;
+
+comment on column public.product.household_id is 'Null for the shared catalogue; set for a product only that household can see (made from names its members typed).';
+
+drop policy "Signed-in users read products" on public.product;
+create policy "Read shared products and your household's own" on public.product
+  for select to authenticated
+  using (household_id is null or household_id in (select private.user_household_ids()));
+
 create index product_name_trgm on public.product
   using gin (private.normalise_name(canonical_name) extensions.gin_trgm_ops);
 
 -- The closest product for each name, if it is close enough. `ordinal` is the 1-based place in
 -- `names`; names without a match get no row. An exact match (ignoring case and diacritics) scores 1.
--- Runs as the caller, so it sees what the caller may read: every signed-in user reads the catalogue.
+-- Runs as the caller, so it sees what the caller may read: the shared catalogue and their own
+-- household's private products, never another household's.
 create function public.match_products(names text[])
 returns table (
   ordinal integer,
@@ -65,17 +79,18 @@ as $$
 $$;
 
 comment on function public.match_products(text[]) is
-  'Closest catalogue product per name (trigram similarity >= 0.5 on normalised names); one row per matched name.';
+  'Closest product per name that the caller can see (trigram similarity >= 0.5 on normalised names); one row per matched name.';
 
 revoke all on function public.match_products(text[]) from public, anon;
 grant execute on function public.match_products(text[]) to authenticated, service_role;
 
 -- Adds reviewed items to a household's pantry. `items` is a JSON array of
 --   { name, product_id?, quantity?, unit?, level?, expires_on?, expiry_estimated? }
--- With product_id the item uses that product. Without it the name is looked up in the catalogue
--- (exact, ignoring case and diacritics) and a product is created when there is none. An item with
--- no quantity is tracked by level, "have" unless given. Returns the new pantry rows in order.
--- Security definer: it writes the catalogue; it checks membership itself.
+-- With product_id the item uses that product, which must be a shared one or the household's own.
+-- Without it the name is looked up among those (exact, ignoring case and diacritics), and a
+-- product private to this household is created when there is none. An item with no quantity is
+-- tracked by level, "have" unless given. Returns the new pantry rows in order.
+-- Security definer: members can't insert products; it checks membership itself.
 create function public.add_pantry_items(p_household_id uuid, items jsonb)
 returns setof public.pantry_item
 language plpgsql
@@ -124,14 +139,19 @@ begin
       select p.id into item_product
       from public.product p
       where private.normalise_name(p.canonical_name) = private.normalise_name(item_name)
-      order by p.created_at, p.id
+        and (p.household_id is null or p.household_id = p_household_id)
+      -- A shared product wins over a private one with the same name.
+      order by (p.household_id is null) desc, p.created_at, p.id
       limit 1;
       if item_product is null then
-        insert into public.product (canonical_name, default_unit)
-        values (item_name, coalesce(item_unit, 'pc'))
+        insert into public.product (canonical_name, default_unit, household_id)
+        values (item_name, coalesce(item_unit, 'pc'), p_household_id)
         returning id into item_product;
       end if;
-    elsif not exists (select 1 from public.product p where p.id = item_product) then
+    elsif not exists (
+      select 1 from public.product p
+      where p.id = item_product and (p.household_id is null or p.household_id = p_household_id)
+    ) then
       raise exception 'unknown product' using errcode = '23503';
     end if;
 
@@ -159,7 +179,7 @@ end;
 $$;
 
 comment on function public.add_pantry_items(uuid, jsonb) is
-  'Saves reviewed quick-add items: finds or creates each product, adds the pantry item and a bought event.';
+  'Saves reviewed quick-add items: finds or creates (household-private) each product, adds the pantry item and a bought event.';
 
 revoke all on function public.add_pantry_items(uuid, jsonb) from public, anon;
 grant execute on function public.add_pantry_items(uuid, jsonb) to authenticated, service_role;
