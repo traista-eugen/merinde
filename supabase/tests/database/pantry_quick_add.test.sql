@@ -1,7 +1,7 @@
 -- Quick-add pantry (issue #8): matching names to the catalogue, and saving reviewed items.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(56);
+select plan(60);
 
 insert into auth.users (id, email) values
   ('11111111-1111-1111-1111-111111111111', 'ana@example.test'),
@@ -70,7 +70,7 @@ select is(
     'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
     '[
       {"name": "ouă", "quantity": 6, "unit": "pc", "expires_on": "2026-12-10", "expiry_estimated": true},
-      {"name": "Spanac", "quantity": 1, "unit": "pc", "expires_on": "2026-12-20", "expiry_estimated": true},
+      {"name": "Spanac", "quantity": 300, "unit": "g", "expires_on": "2026-12-20", "expiry_estimated": true},
       {"name": "lapte", "level": "low"},
       {"name": "sare"},
       {"name": "orez", "product_id": "00000000-0000-0000-0000-0000000000a3", "quantity": 500, "unit": "g"}
@@ -88,7 +88,7 @@ select is(
   'save: a name the catalogue lacks becomes a new product'
 );
 select is(
-  (select default_unit::text from public.product where canonical_name = 'Spanac'), 'pc',
+  (select default_unit::text from public.product where canonical_name = 'Spanac'), 'g',
   'save: the new product takes the item''s unit as its default'
 );
 select is(
@@ -116,7 +116,7 @@ select results_eq(
     ('Orez', 500::numeric, 'g', null, null, false),
     ('Ouă', 6::numeric, 'pc', null, date '2026-12-10', true),
     ('sare', null, null, 'have', null, false),
-    ('Spanac', 1, 'pc', null, date '2026-12-20', true)$$,
+    ('Spanac', 300, 'g', null, date '2026-12-20', true)$$,
   'save: amounts, levels (default "have") and estimated expiry are stored as given'
 );
 select is(
@@ -144,6 +144,24 @@ select results_eq(
       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '[{"name": "Mere", "quantity": 3}]')$$,
   $$values (3::numeric, 'pc')$$,
   'save: a count with no unit is pieces'
+);
+select results_eq(
+  $$select quantity, unit::text, level from public.add_pantry_items(
+      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '[{"name": "Zahar", "unit": "kg"}]')$$,
+  $$values (null::numeric, null::text, 'have')$$,
+  'save: an item with a unit but no amount is stored by level'
+);
+select is(
+  (select default_unit::text from public.product where canonical_name = 'Zahar'), 'kg',
+  'save: and its new product still takes the unit that was sent'
+);
+select throws_ok(
+  format($$select * from public.match_products(%L::text[])$$, (select array_agg('n' || i) from generate_series(1, 61) i)),
+  '22023', 'at most 60 names at a time', 'match: at most 60 names'
+);
+select throws_ok(
+  format($$select * from public.match_products(array[%L])$$, repeat('x', 81)),
+  '22023', 'names are at most 80 characters', 'match: names are at most 80 characters'
 );
 select is(
   (select count(*) from public.add_pantry_items('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '[]')), 0::bigint,

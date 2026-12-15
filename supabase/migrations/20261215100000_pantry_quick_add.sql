@@ -49,8 +49,11 @@ create index product_name_trgm on public.product
 
 -- The closest product for each name, if it is close enough. `ordinal` is the 1-based place in
 -- `names`; names without a match get no row. An exact match (ignoring case and diacritics) scores 1.
--- Runs as the caller, so it sees what the caller may read: the shared catalogue and their own
--- household's private products, never another household's.
+-- At most 60 names of 80 characters, like add_pantry_items().
+-- Sees the shared catalogue and the caller's own household's private products, never another
+-- household's. That filter is written out here and the function is security definer, instead of
+-- relying on row-level security as the caller: with RLS the planner won't put the non-leakproof
+-- `%` ahead of the policy, so it can't use the trigram index and scans every product per name.
 create function public.match_products(names text[])
 returns table (
   ordinal integer,
@@ -59,10 +62,21 @@ returns table (
   default_unit public.measure_unit,
   score real
 )
-language sql
+language plpgsql
 stable
+security definer
 set search_path = ''
 as $$
+#variable_conflict use_column
+begin
+  if cardinality(names) > 60 then
+    raise exception 'at most 60 names at a time' using errcode = '22023';
+  end if;
+  if exists (select 1 from unnest(names) as n(name) where char_length(n.name) > 80) then
+    raise exception 'names are at most 80 characters' using errcode = '22023';
+  end if;
+
+  return query
   select n.ordinal::integer, m.id, m.canonical_name, m.default_unit, m.score
   from unnest(names) with ordinality as n(name, ordinal)
   cross join lateral (
@@ -76,10 +90,12 @@ as $$
     from public.product p
     -- The index narrows candidates (pg_trgm's default threshold, 0.3); the cut-off below decides.
     where private.normalise_name(p.canonical_name) operator(extensions.%) private.normalise_name(n.name)
+      and (p.household_id is null or p.household_id in (select private.user_household_ids()))
     order by score desc, p.canonical_name, p.id
     limit 1
   ) m
-  where m.score >= 0.5
+  where m.score >= 0.5;
+end;
 $$;
 
 comment on function public.match_products(text[]) is
@@ -108,6 +124,7 @@ declare
   item_product uuid;
   item_quantity numeric;
   item_unit public.measure_unit;
+  sent_unit public.measure_unit;
   item_level text;
   row_ public.pantry_item;
 begin
@@ -125,7 +142,8 @@ begin
   for item in select value from jsonb_array_elements(items) loop
     item_name := btrim(item ->> 'name');
     item_quantity := nullif(item ->> 'quantity', '')::numeric;
-    item_unit := nullif(item ->> 'unit', '')::public.measure_unit;
+    sent_unit := nullif(item ->> 'unit', '')::public.measure_unit;
+    item_unit := sent_unit;
     item_product := nullif(item ->> 'product_id', '')::uuid;
 
     if item_quantity is not null and item_quantity > 0 then
@@ -156,7 +174,7 @@ begin
       limit 1;
       if item_product is null then
         insert into public.product (canonical_name, default_unit, household_id)
-        values (item_name, coalesce(item_unit, 'pc'), p_household_id)
+        values (item_name, coalesce(sent_unit, 'pc'), p_household_id)
         returning id into item_product;
       end if;
     elsif not exists (
