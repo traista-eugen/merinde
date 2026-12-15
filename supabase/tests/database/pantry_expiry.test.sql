@@ -2,7 +2,7 @@
 -- become stated dates when edited, and edit_pantry_item().
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(39);
+select plan(41);
 
 insert into auth.users (id, email) values
   ('11111111-1111-1111-1111-111111111111', 'ana@example.test'),
@@ -106,6 +106,21 @@ select results_eq(
   $$select expires_on, expiry_estimated from public.pantry_item where id = 'c0000000-0000-0000-0000-000000000005'$$,
   $$values (current_date + 7, true)$$,
   'update: clearing the date brings the estimate back'
+);
+
+-- An estimate counts from the day the item was added, even when it is redone later
+insert into public.pantry_item (id, household_id, product_id, quantity, unit, created_at) values
+  ('c0000000-0000-0000-0000-000000000020', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '00000000-0000-0000-0000-0000000000b1', 1, 'l', now() - interval '10 days');
+select is(
+  (select expires_on from public.pantry_item where id = 'c0000000-0000-0000-0000-000000000020'),
+  (current_date - 10) + 7,
+  'insert: the estimate counts from created_at'
+);
+update public.pantry_item set expires_on = null where id = 'c0000000-0000-0000-0000-000000000020';
+select results_eq(
+  $$select expires_on, expiry_estimated from public.pantry_item where id = 'c0000000-0000-0000-0000-000000000020'$$,
+  $$values (current_date - 3, true)$$,
+  'update: clearing the date of an item added 10 days ago stays expired, not a fresh estimate'
 );
 
 -- edit_pantry_item, as a signed-in member

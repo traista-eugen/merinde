@@ -60,8 +60,9 @@ grant execute on function private.estimate_expiry(uuid, date) to service_role;
 --   no date            -> estimate from the category and mark it; no category means no date, no mark
 --   date changed       -> now a stated date, unless the writer flips the flag itself (false to true)
 --   mark without date  -> cleared (an estimate needs a date)
--- The estimate counts from the server's date (UTC), up to a day behind a phone in Romania just
--- after midnight, which errs on the early side.
+-- The estimate counts from the day the item was added (created_at, in UTC), not from today, so
+-- clearing the date of an item bought days ago can't push a spoiled item's date into the future.
+-- UTC can be a day behind a phone in Romania just after midnight, which errs on the early side.
 create function private.set_pantry_expiry() returns trigger
 language plpgsql
 security definer
@@ -69,7 +70,7 @@ set search_path = ''
 as $$
 begin
   if new.expires_on is null then
-    new.expires_on := private.estimate_expiry(new.product_id, current_date);
+    new.expires_on := private.estimate_expiry(new.product_id, (new.created_at at time zone 'UTC')::date);
     new.expiry_estimated := new.expires_on is not null;
   elsif tg_op = 'UPDATE'
         and new.expires_on is distinct from old.expires_on
