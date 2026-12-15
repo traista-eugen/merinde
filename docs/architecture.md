@@ -106,6 +106,17 @@ Story [#8](https://github.com/traista-eugen/merinde/issues/8); flow in [design/f
 4. **Review**, then **`add_pantry_items(household_id, items jsonb)`** (RPC): all or nothing, at most 60 items. Per item it uses the given `product_id`, else finds a product by exact normalised name, else creates one **private to the household** (default unit from the item's unit, even when it has no amount; `pc` if none). Only shared products and the household's own are visible to it, so one household's typed names never reach another's matches. A shared product with the same name wins over a private one. Then it adds the `pantry_item` and a `bought` `pantry_event`. Items with no quantity are stored by level, "have" unless given. The function is security definer and checks membership; names are 1 to 80 characters. Promoting a private product to the shared catalogue is a backend job, not built yet. A private product has no price pooling: `record_price_observations` doesn't check for it yet, so the receipt flow should pass only shared products.
 5. **Not built yet:** the iOS screens (add sheet, dictation, review).
 
+### Pantry quantities and expiry
+
+Story [#9](https://github.com/traista-eugen/merinde/issues/9); screens in [design/pantry-plan-list.md](design/pantry-plan-list.md#pantry-tab-root).
+
+- **Every item has an amount** (`quantity` + `unit`, or a rough `level`: have / low / out) and may have `expires_on`; `expiry_estimated` says the date is a guess.
+- **Estimates, two sources:** `pantry-parse` estimates from the food when the user states no date. For every other way in (list ticks, receipts, barcodes) and when the model gave none, the trigger `set_pantry_expiry` fills a missing `expires_on` on insert or update from `category_shelf_life` (product category → typical days from today) and sets `expiry_estimated`. A product with no category, or a category with no row, gets no date and no mark. The backend maintains `category_shelf_life` (members only read it); categories are slugs such as `dairy_fresh`, `meat_fresh`, `eggs`, `dry_goods`.
+- **Server date:** the trigger counts from the server's date (UTC), so for a phone in Romania just after midnight it is a day early, which errs on the safe side. `pantry-parse` uses the phone's local date.
+- **Hand edits:** `edit_pantry_item(item_id, changes jsonb)` (RPC, runs as the member). Keys: `quantity` (≥ 0, with optional `unit`), `unit`, `level` (switches to rough tracking), `expires_on` (a date, which is then a stated date, not an estimate; `null` goes back to the estimate). A change of amount or level adds a `corrected` event (the difference when the unit is unchanged, else the new amount); an expiry-only edit adds none. Unknown keys, negative amounts and a unit on an item with no amount are `22023`; an item that isn't the caller's household's is `P0002`. A plain `update` of `expires_on` also clears the estimate mark, via the trigger.
+- **Sorting and "use soon"** are the app's job, on the phone's local date: order by `expires_on` ascending, items without a date last; **Use soon** is expired or within 2 days ([design](design/pantry-plan-list.md#pantry-tab-root)). Realtime keeps every member's list current.
+- **Not built yet:** the iOS screens (Pantry list, Item edit); `pantry-parse` doesn't return a category yet, so quick-add products made by a household have none and rely on the model's estimate.
+
 ### Allergy codes
 
 `member.allergies` is a `text[]`. The app stores **EU allergen codes**, one per selected chip, plus the text typed under "Other". The codes are the 14 allergens of EU Regulation 1169/2011, Annex II, and are also the tags on recipe ingredients.
@@ -158,6 +169,7 @@ Migrations live in `supabase/migrations/`; the tests that prove the access rules
 |--------|------------|
 | `household`, `member`, `invite` | who belongs to which household (owner or member); 8-character invite code, valid 48 hours and for 5 people; each member's diets and allergies; demo flag (demo households never feed pooled prices) |
 | `pantry_item` | product, quantity and unit (or rough level: have / low / out), expires_on, whether the expiry is estimated |
+| `category_shelf_life` | product category → typical shelf life in days, for expiry estimates; read-only for members |
 | `pantry_event` | item, product, change, reason (bought, cooked, used, thrown away, corrected), member, time; feeds waste stats |
 | `recipe` → `recipe_variant` → `recipe_version` | recipe title, cover colour, favourite flag; variant name ("Original", "No eggs"); version content (servings, ingredients, steps) and change note |
 | `meal_plan_entry` | date, meal, recipe variant, servings |
