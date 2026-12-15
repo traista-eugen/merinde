@@ -1,10 +1,10 @@
-// The app calls this with the signed-in user's token, so the platform's JWT
-// check stays on (the default); the handler then reads and writes as that user.
+// Writes a recipe from the cook's request. See docs/architecture.md#recipe-generate-3.
+// verify_jwt is off (config.toml): handleRecipeGenerate checks the user's token itself.
 import { handleRecipeGenerate } from "./handler.ts";
 
 Deno.serve((req) =>
   handleRecipeGenerate(req, {
     supabaseUrl: Deno.env.get("SUPABASE_URL") ?? "",
-    anonKey: Deno.env.get("SUPABASE_ANON_KEY"),
+    publicKey: Deno.env.get("SUPABASE_ANON_KEY"),
   })
 );

@@ -9,13 +9,13 @@ import {
   requireText,
 } from "../_shared/ai/tasks/recipe-common.ts";
 import { runRecipeGenerate } from "../_shared/ai/tasks/recipe-generate.ts";
+import {
+  authenticateUser,
+  type Caller,
+  type UserDeps,
+} from "../_shared/user.ts";
 
-export interface RecipeGenerateDeps {
-  /** The project URL, e.g. http://127.0.0.1:54321. */
-  supabaseUrl: string;
-  /** Used when the request carries no `apikey` header. */
-  anonKey?: string;
-  fetch?: typeof fetch;
+export interface RecipeGenerateDeps extends UserDeps {
   ai?: AiDeps;
   now?: () => Date;
 }
@@ -33,6 +33,7 @@ interface Body {
 
 const DEFAULT_SERVINGS = 4;
 const PANTRY_LIMIT = 500;
+const DB_TIMEOUT_MS = 10_000;
 
 interface MemberRow {
   household_id: string;
@@ -65,7 +66,8 @@ class DatabaseError extends Error {
 }
 
 /**
- * POST with the signed-in user's token. The household, its members' diets and
+ * POST with the signed-in user's token, which is checked against Supabase Auth
+ * (`verify_jwt` is off in config.toml). The household, its members' diets and
  * allergies and its pantry are read here with that token (so Row Level
  * Security applies), and the app can't leave an allergy out.
  *
@@ -82,24 +84,24 @@ export async function handleRecipeGenerate(
   if (req.method !== "POST") {
     return Response.json({ error: "method_not_allowed" }, { status: 405 });
   }
-  const token = /^Bearer\s+(\S+)$/i.exec(req.headers.get("authorization") ?? "")
-    ?.[1];
-  if (!token) return Response.json({ error: "unauthorized" }, { status: 401 });
-
   try {
+    const caller = await authenticateUser(req, deps);
+    if (!caller) {
+      return Response.json({ error: "unauthorized" }, { status: 401 });
+    }
     const body = parseBody(await req.text(), deps.now ?? (() => new Date()));
-    const db = database(req, token, deps);
+    const db = database(caller, deps);
 
     const rows = await db.get<MemberRow[]>(
       "member?select=household_id,user_id,display_name,diets,allergies&order=joined_at",
     );
-    // Row Level Security hides other households from a user token, but a token
-    // that skips it would show them all: only the caller's own household counts.
-    const caller = rows.find((m) => m.user_id === tokenSubject(token));
-    if (!caller) {
+    // Row Level Security hides other households from the user, but a household
+    // is only trusted through the caller's own member row.
+    const own = rows.find((m) => m.user_id === caller.userId);
+    if (!own) {
       return Response.json({ error: "no_household" }, { status: 403 });
     }
-    const householdId = caller.household_id;
+    const householdId = own.household_id;
     const members = rows.filter((m) => m.household_id === householdId);
     const eaters = chooseEaters(members, body.eaters);
 
@@ -237,20 +239,6 @@ function chooseEaters(members: MemberRow[], chosen?: string[]): Eating[] {
   });
 }
 
-/** The `sub` claim. PostgREST has already verified the token by the time this is used. */
-function tokenSubject(token: string): string | undefined {
-  try {
-    const payload = token.split(".")[1].replaceAll("-", "+").replaceAll(
-      "_",
-      "/",
-    );
-    const sub = JSON.parse(atob(payload)).sub;
-    return typeof sub === "string" ? sub : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 async function loadPantry(
   db: Database,
   householdId: string,
@@ -279,24 +267,15 @@ interface Database {
 }
 
 /** PostgREST calls made as the signed-in user. */
-function database(
-  req: Request,
-  token: string,
-  deps: RecipeGenerateDeps,
-): Database {
+function database(caller: Caller, deps: RecipeGenerateDeps): Database {
   const base = `${deps.supabaseUrl.replace(/\/+$/, "")}/rest/v1`;
-  const headers: Record<string, string> = {
-    authorization: `Bearer ${token}`,
-    "content-type": "application/json",
-  };
-  const apikey = req.headers.get("apikey") ?? deps.anonKey;
-  if (apikey) headers.apikey = apikey;
   const doFetch = deps.fetch ?? fetch;
 
   async function send<T>(path: string, init: RequestInit): Promise<T> {
     const res = await doFetch(`${base}/${path}`, {
       ...init,
-      headers: { ...headers, ...init.headers },
+      headers: { ...caller.headers, "content-type": "application/json" },
+      signal: AbortSignal.timeout(DB_TIMEOUT_MS),
     });
     if (!res.ok) {
       throw new DatabaseError(

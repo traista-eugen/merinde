@@ -71,36 +71,44 @@ const SAVED = [{
 
 const PIE = { title: "Plăcintă cu spanac", cover: 2, ...SPINACH_PIE };
 
-/** A token like the ones Supabase Auth issues; the signature isn't checked here. */
-function tokenFor(claims: Record<string, unknown>): string {
-  const part = (value: unknown) =>
-    btoa(JSON.stringify(value)).replaceAll("+", "-").replaceAll("/", "_")
-      .replaceAll("=", "");
-  return `${part({ alg: "HS256" })}.${part(claims)}.signature`;
-}
-const ANA_TOKEN = tokenFor({ sub: ANA, role: "authenticated" });
-
 function request(body: unknown, headers: Record<string, string> = {}) {
   return new Request("http://localhost/recipe-generate", {
     method: "POST",
-    headers: { authorization: `Bearer ${ANA_TOKEN}`, ...headers },
+    headers: { authorization: "Bearer user-token", ...headers },
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
 }
 
-/** A database that answers with these replies in order, and an AI that answers with `outputs`. */
-function setup(replies: Response[], ...outputs: unknown[]) {
-  const db = mockFetch(replies);
+/**
+ * Supabase Auth answers first (`auth`, the caller by default), then the database
+ * answers with `replies` in order, and the AI with `outputs`. `db` lists the
+ * database requests only.
+ */
+function setupAs(auth: Response, replies: Response[], ...outputs: unknown[]) {
+  const mock = mockFetch([auth, ...replies]);
   const ai = aiDeps(...outputs);
   const call = (req: Request) =>
     handleRecipeGenerate(req, {
       supabaseUrl: "http://db.test/",
-      anonKey: "anon-key",
-      fetch: db.fetch,
+      publicKey: "anon-key",
+      fetch: mock.fetch,
       ai: ai.deps,
       now: () => new Date("2026-10-28T10:00:00Z"),
     });
-  return { call, db: db.requests, ai };
+  return {
+    call,
+    get auth() {
+      return mock.requests[0];
+    },
+    get db() {
+      return mock.requests.slice(1);
+    },
+    ai,
+  };
+}
+
+function setup(replies: Response[], ...outputs: unknown[]) {
+  return setupAs(Response.json({ id: ANA }), replies, ...outputs);
 }
 
 Deno.test("generates, checks allergies and saves the Original variant, version 1", async () => {
@@ -146,7 +154,7 @@ Deno.test("generates, checks allergies and saves the Original variant, version 1
     members.url,
     "http://db.test/rest/v1/member?select=household_id,user_id,display_name,diets,allergies&order=joined_at",
   );
-  assertEquals(members.headers.get("authorization"), `Bearer ${ANA_TOKEN}`);
+  assertEquals(members.headers.get("authorization"), "Bearer user-token");
   assertEquals(members.headers.get("apikey"), "anon-key");
   assertStringIncludes(pantry.url, `household_id=eq.${HOUSEHOLD}`);
   assertEquals(save.url, "http://db.test/rest/v1/rpc/create_recipe");
@@ -253,20 +261,46 @@ Deno.test("a caller without a household gets 403 and nothing is generated", asyn
   assertEquals(t.ai.requests.length, 0);
 });
 
-Deno.test("no token is 401; a token the database refuses is 401", async () => {
-  const t = setup([new Response("{}", { status: 401 })]);
-
-  const none = await t.call(
+Deno.test("no token is 401 without asking Auth; a token Auth refuses is 401", async () => {
+  const none = setup([]);
+  const res = await none.call(
     new Request("http://localhost/", {
       method: "POST",
       body: JSON.stringify({ request: "soup" }),
     }),
   );
-  assertEquals(none.status, 401);
-  assertEquals(t.db.length, 0);
+  assertEquals(res.status, 401);
+  assertEquals(none.db.length, 0);
 
-  const bad = await t.call(request({ request: "soup" }));
+  const refused = setupAs(new Response("{}", { status: 401 }), []);
+  const bad = await refused.call(request({ request: "soup" }));
   assertEquals(bad.status, 401);
+  assertEquals(refused.auth.url, "http://db.test/auth/v1/user");
+  assertEquals(refused.auth.headers.get("authorization"), "Bearer user-token");
+  assertEquals(refused.db.length, 0);
+  assertEquals(refused.ai.requests.length, 0);
+});
+
+Deno.test("a secret key has no user behind it, so it is 401 and nothing is read", async () => {
+  const t = setupAs(Response.json({ role: "service_role" }), []);
+
+  const res = await t.call(request({ request: "soup" }));
+
+  assertEquals(res.status, 401);
+  assertEquals(t.db.length, 0);
+  assertEquals(t.ai.requests.length, 0);
+});
+
+Deno.test("a user with no member row gets 403 and no AI call", async () => {
+  const t = setupAs(
+    Response.json({ id: "99999999-9999-9999-9999-999999999999" }),
+    [Response.json(MEMBERS)],
+  );
+
+  const res = await t.call(request({ request: "soup" }));
+
+  assertEquals(res.status, 403);
+  assertEquals((await res.json()).error, "no_household");
   assertEquals(t.ai.requests.length, 0);
 });
 
@@ -395,23 +429,6 @@ Deno.test("only the caller's household counts, even when the token sees every ho
     MIHAI,
   ]);
   assertEquals(t.ai.rows[0].household_id, HOUSEHOLD);
-});
-
-Deno.test("a token with no user, or a user with no member row, gets 403 and no AI call", async () => {
-  for (
-    const token of [
-      tokenFor({ role: "service_role" }),
-      "not-a-jwt",
-      tokenFor({ sub: "99999999-9999-9999-9999-999999999999" }),
-    ]
-  ) {
-    const t = setup([Response.json(MEMBERS)]);
-    const res = await t.call(
-      request({ request: "soup" }, { authorization: `Bearer ${token}` }),
-    );
-    assertEquals(res.status, 403, token);
-    assertEquals(t.ai.requests.length, 0);
-  }
 });
 
 Deno.test("an unnamed member keeps the same label whoever else is eating", async () => {
