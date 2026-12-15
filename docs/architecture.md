@@ -100,10 +100,10 @@ Each is an edge function that calls Muse Spark and returns JSON validated agains
 | `eaters` | everyone | User ids of the members eating; all must be in the caller's household |
 | `today` | server date (UTC) | The household's date, for expiry; the app should send its own |
 
-- **The backend loads the context, not the app.** It reads the caller's household, every member's diets and allergies, and the pantry with the caller's token (Row Level Security applies; no secret key). So the app can't leave an allergy out. The household comes from the caller's membership.
+- **The backend loads the context, not the app.** It reads the caller's household, every member's diets and allergies, and the pantry with the caller's token (Row Level Security applies; no secret key). So the app can't leave an allergy out. The household is the one the token's user belongs to (the function reads `sub` from the token and keeps only that household's rows, so it also holds for a token that skips RLS).
 - **Saved as "Original", version 1** through `create_recipe(...)`, a Postgres function that inserts the recipe, its variant and version 1 in one transaction, with the caller's rights. The change note is `Written from "<request>"` (the history shows it).
 - **Allergy conflict:** the recipe is returned but not saved (`saved: false`, `recipe.id: null`) with `allergyConflicts`, so the app shows the allergy card and offers another try. `uncheckedAllergies` come back on a saved recipe too.
-- **Reply:** `{ saved, recipe: { id, variantId, versionId, variantName, version, title, cover, content }, allergyConflicts, uncheckedAllergies }`.
+- **Reply:** `{ saved, recipe: { id, variantId, versionId, variantName, version, title, cover, content }, eaters: [{ userId, name }], allergyConflicts, uncheckedAllergies }`. `eaters` are the people the check was for, with the names the conflicts use; a member without a name is "Member n" by their place in the household, whoever else is eating. The "isn't eating" button sends the `userId`s back in `eaters`.
 - **Errors, retry-safe (nothing is saved):** `400 bad_request` (with a `message`), `401 unauthorized`, `403 no_household`, `502 upstream` / `invalid_output`, `504 timeout`, `500 database`. A lost connection after the save can still leave a recipe the app never saw, so after a retry the list may show it twice.
 - **Progress** is the app's: it shows the working state while the request runs and "Try again" on any error, keeping the typed request ([recipes.md](design/recipes.md#working-state-generating)).
 

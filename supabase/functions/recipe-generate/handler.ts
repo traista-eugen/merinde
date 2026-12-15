@@ -90,13 +90,17 @@ export async function handleRecipeGenerate(
     const body = parseBody(await req.text(), deps.now ?? (() => new Date()));
     const db = database(req, token, deps);
 
-    const members = await db.get<MemberRow[]>(
+    const rows = await db.get<MemberRow[]>(
       "member?select=household_id,user_id,display_name,diets,allergies&order=joined_at",
     );
-    if (members.length === 0) {
+    // Row Level Security hides other households from a user token, but a token
+    // that skips it would show them all: only the caller's own household counts.
+    const caller = rows.find((m) => m.user_id === tokenSubject(token));
+    if (!caller) {
       return Response.json({ error: "no_household" }, { status: 403 });
     }
-    const householdId = members[0].household_id;
+    const householdId = caller.household_id;
+    const members = rows.filter((m) => m.household_id === householdId);
     const eaters = chooseEaters(members, body.eaters);
 
     const pantry = body.usePantry
@@ -138,6 +142,8 @@ export async function handleRecipeGenerate(
         cover: result.recipe.cover,
         content: result.recipe.content,
       },
+      // Who the check was for, with the names the conflicts use.
+      eaters: eaters.map(({ userId, name }) => ({ userId, name })),
       allergyConflicts: result.allergyConflicts,
       uncheckedAllergies: result.uncheckedAllergies,
     });
@@ -201,10 +207,26 @@ function parseBody(text: string, now: () => Date): Body {
   };
 }
 
-/** Everyone in the household, or the chosen members, who must belong to it. */
-function chooseEaters(members: MemberRow[], chosen?: string[]): Eater[] {
-  const eating = chosen === undefined ? members : chosen.map((id) => {
-    const member = members.find((m) => m.user_id === id);
+/** A member as the check and the reply name them. */
+interface Eating extends Eater {
+  userId: string;
+}
+
+/**
+ * Everyone in the household, or the chosen members, who must belong to it.
+ * A member without a name is numbered by their place in the household, so the
+ * same member has the same label whoever else is eating.
+ */
+function chooseEaters(members: MemberRow[], chosen?: string[]): Eating[] {
+  const named = members.map((m, i) => ({
+    userId: m.user_id,
+    name: m.display_name?.trim() || `Member ${i + 1}`,
+    diets: m.diets,
+    allergies: m.allergies,
+  }));
+  if (chosen === undefined) return named;
+  return chosen.map((id) => {
+    const member = named.find((m) => m.userId === id);
     if (!member) {
       throw new AiError(
         "bad_request",
@@ -213,11 +235,20 @@ function chooseEaters(members: MemberRow[], chosen?: string[]): Eater[] {
     }
     return member;
   });
-  return eating.map((m, i) => ({
-    name: m.display_name?.trim() || `Member ${i + 1}`,
-    diets: m.diets,
-    allergies: m.allergies,
-  }));
+}
+
+/** The `sub` claim. PostgREST has already verified the token by the time this is used. */
+function tokenSubject(token: string): string | undefined {
+  try {
+    const payload = token.split(".")[1].replaceAll("-", "+").replaceAll(
+      "_",
+      "/",
+    );
+    const sub = JSON.parse(atob(payload)).sub;
+    return typeof sub === "string" ? sub : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 async function loadPantry(

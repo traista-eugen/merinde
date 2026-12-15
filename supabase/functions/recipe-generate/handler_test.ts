@@ -71,10 +71,19 @@ const SAVED = [{
 
 const PIE = { title: "Plăcintă cu spanac", cover: 2, ...SPINACH_PIE };
 
+/** A token like the ones Supabase Auth issues; the signature isn't checked here. */
+function tokenFor(claims: Record<string, unknown>): string {
+  const part = (value: unknown) =>
+    btoa(JSON.stringify(value)).replaceAll("+", "-").replaceAll("/", "_")
+      .replaceAll("=", "");
+  return `${part({ alg: "HS256" })}.${part(claims)}.signature`;
+}
+const ANA_TOKEN = tokenFor({ sub: ANA, role: "authenticated" });
+
 function request(body: unknown, headers: Record<string, string> = {}) {
   return new Request("http://localhost/recipe-generate", {
     method: "POST",
-    headers: { authorization: "Bearer user-token", ...headers },
+    headers: { authorization: `Bearer ${ANA_TOKEN}`, ...headers },
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
 }
@@ -126,6 +135,10 @@ Deno.test("generates, checks allergies and saves the Original variant, version 1
   );
   assertEquals(body.allergyConflicts, []);
   assertEquals(body.uncheckedAllergies, []);
+  assertEquals(body.eaters, [
+    { userId: ANA, name: "Ioana" },
+    { userId: MIHAI, name: "Member 2" },
+  ]);
 
   // Read as the user, with the app's key (here the fallback), never a secret key.
   const [members, pantry, save] = t.db;
@@ -133,7 +146,7 @@ Deno.test("generates, checks allergies and saves the Original variant, version 1
     members.url,
     "http://db.test/rest/v1/member?select=household_id,user_id,display_name,diets,allergies&order=joined_at",
   );
-  assertEquals(members.headers.get("authorization"), "Bearer user-token");
+  assertEquals(members.headers.get("authorization"), `Bearer ${ANA_TOKEN}`);
   assertEquals(members.headers.get("apikey"), "anon-key");
   assertStringIncludes(pantry.url, `household_id=eq.${HOUSEHOLD}`);
   assertEquals(save.url, "http://db.test/rest/v1/rpc/create_recipe");
@@ -345,4 +358,73 @@ Deno.test("a long request is cut by code point in the change note, never mid-emo
   const note2 = (t2.db[1].body as { p_change_note: string }).p_change_note;
   assertEquals(note2, `Written from "${"a".repeat(279)}🥘…"`);
   assertEquals(note2.isWellFormed(), true);
+});
+
+Deno.test("only the caller's household counts, even when the token sees every household", async () => {
+  const other = {
+    household_id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+    user_id: "33333333-3333-3333-3333-333333333333",
+    display_name: "Străin",
+    diets: [],
+    allergies: ["peanuts"],
+  };
+  // The other household joined first, as it would for a token that skips RLS.
+  const t = setup(
+    [
+      Response.json([other, ...MEMBERS]),
+      Response.json([]),
+      Response.json(SAVED),
+    ],
+    PIE,
+  );
+
+  const res = await t.call(request({ request: "soup" }));
+  const body = await res.json();
+
+  assertEquals(res.status, 200);
+  assertStringIncludes(t.db[1].url, `household_id=eq.${HOUSEHOLD}`);
+  assertEquals(
+    (t.db[2].body as { p_household_id: string }).p_household_id,
+    HOUSEHOLD,
+  );
+  const { user } = messages(t.ai.requests[0]);
+  assertStringIncludes(user, "Who's eating (2):");
+  assert(!user.includes("Străin") && !user.includes("peanuts"));
+  assertEquals(body.eaters.map((e: { userId: string }) => e.userId), [
+    ANA,
+    MIHAI,
+  ]);
+  assertEquals(t.ai.rows[0].household_id, HOUSEHOLD);
+});
+
+Deno.test("a token with no user, or a user with no member row, gets 403 and no AI call", async () => {
+  for (
+    const token of [
+      tokenFor({ role: "service_role" }),
+      "not-a-jwt",
+      tokenFor({ sub: "99999999-9999-9999-9999-999999999999" }),
+    ]
+  ) {
+    const t = setup([Response.json(MEMBERS)]);
+    const res = await t.call(
+      request({ request: "soup" }, { authorization: `Bearer ${token}` }),
+    );
+    assertEquals(res.status, 403, token);
+    assertEquals(t.ai.requests.length, 0);
+  }
+});
+
+Deno.test("an unnamed member keeps the same label whoever else is eating", async () => {
+  const t = setup([Response.json(MEMBERS), Response.json(SAVED)], PIE);
+
+  const res = await t.call(
+    request({ request: "soup", usePantry: false, eaters: [MIHAI] }),
+  );
+  const body = await res.json();
+
+  assertEquals(body.eaters, [{ userId: MIHAI, name: "Member 2" }]);
+  assertStringIncludes(
+    messages(t.ai.requests[0]).user,
+    "- Member 2: allergic to",
+  );
 });
