@@ -197,6 +197,25 @@ The same food shows up as "2 cloves garlic" (recipe), "GARL 250G" (receipt) and 
 4. Units convert through a small table (g/kg, ml/l, pieces), plus per-product rules where needed (1 clove of garlic ≈ 5 g).
 5. When a user corrects a wrong match, it's saved as an alias, so every household benefits.
 
+## Receipt scanning
+
+[#16](https://github.com/traista-eugen/merinde/issues/16). Two edge functions; both need a signed-in member of the household (the handler checks the token with the auth server, then `member`), so both set `verify_jwt = false`.
+
+| Step | Function | What happens |
+|------|----------|--------------|
+| 1. Upload | app | Photos (JPEG, PNG or WebP; at most 4) go to the `receipts` bucket, `<household_id>/<file>` |
+| 2. Read | `receipt-parse` (`{household_id, photo_paths, locale, today}`) | The backend reads the photos itself, gives `receipt-parse` the best-known products as candidates, then looks up the aliases for the chain it read. A line with an alias takes the alias's product (`match: "alias"`); the others keep the AI's pick (`"ai"`) or a proposed new product (`"new"`). Nothing is saved |
+| 3. Review | app | The user fixes matches, marks lines "spending only", picks a shop and date. A changed match is sent with `corrected: true` |
+| 4. Save | `receipt-save` (the reviewed receipt, with a `receipt_id` the app made) | `save_receipt()` does it all in one transaction |
+
+- **The AI always reads the receipt**; aliases decide the *match*. An alias beats the AI's pick, so what households corrected before is never overruled by a guess.
+- **Alias key:** the line's text lowercased, without diacritics, prices, quantities, VAT letters and codes (`GARL 250G 2 x 5,49 10,98 B` is `garl 250g`), so the same product at the same chain matches next time. Card, loyalty, staff and contact lines never become aliases.
+- **`save_receipt()` stores:** the shop (found without regard to case, or created); new products (a product with the same name is reused); the `receipt` and every `receipt_line`, for spending; for each **food** line with a product, a `pantry_item` (2 pieces of 250 g is 500 g) and a `bought` `pantry_event`; an alias for each line the user corrected (the last fix wins); and the anonymous price observations through `record_price_observations`. A non-food line is spending only. Expiry dates are left empty.
+- **Retries:** a repeated `receipt_id` answers 409 `already_saved` and adds nothing.
+- **Prices:** `price_paid` is per piece, or per kg / litre when sold by weight; `unit_price` is per kg, litre or piece, so pack sizes compare. A discount makes the pre-discount price the `regular_price`. A demo household adds none.
+- **Personal data:** the schema has no field for card digits, loyalty numbers or names, and `receipt-parse` drops such lines. `receipt-save` checks again, because the aliases and prices it writes are shared: a line that looks like card, loyalty, staff or contact data is refused (400), and the shop's chain, branch and new product names are scrubbed.
+- **Database functions** (`receipt_candidates`, `match_receipt_aliases`, `save_receipt`) are for the service role only.
+
 ## External services
 
 - Meta Model API: `https://api.meta.ai/v1`
