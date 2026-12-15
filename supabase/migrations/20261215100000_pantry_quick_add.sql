@@ -11,8 +11,12 @@ create extension if not exists pg_trgm with schema extensions;
 create extension if not exists unaccent with schema extensions;
 
 -- "Ouă", "OUA " and "ou-a" compare alike: lower case, no diacritics (ă â î ș ț ...), single spaces,
--- punctuation as a space. Immutable so it can back an index: unaccent is only marked stable because
--- its dictionary could change, but we name the dictionary and never change it.
+-- punctuation as a space. Letters of the Latin, Greek and Cyrillic scripts are kept, so "мляко
+-- Dobrogea" and "хляб Dobrogea" stay different. The letter ranges are written out, not [[:alpha:]],
+-- because those classes follow the database's collation and drop Cyrillic under a C collation.
+-- Only emoji and the like normalise to ''.
+-- Immutable so it can back an index: unaccent is only marked stable because its dictionary could
+-- change, but we name the dictionary and never change it.
 create function private.normalise_name(name text) returns text
 language sql
 immutable
@@ -21,7 +25,7 @@ set search_path = ''
 as $$
   select btrim(regexp_replace(
     lower(extensions.unaccent('extensions.unaccent'::regdictionary, name)),
-    '[^a-z0-9]+', ' ', 'g'
+    '[^a-z0-9\u00c0-\u024f\u0370-\u03ff\u0400-\u052f]+', ' ', 'g'
   ))
 $$;
 
@@ -141,8 +145,8 @@ begin
       select p.id into item_product
       from public.product p
       where case
-          -- Nothing left after normalising (emoji, Cyrillic, Greek ...): '' would equal every
-          -- other such name, so compare the names themselves.
+          -- Nothing left after normalising (emoji and the like): '' would equal every other
+          -- such name, so compare the names themselves.
           when item_key = '' then lower(btrim(p.canonical_name)) = lower(item_name)
           else private.normalise_name(p.canonical_name) = item_key
         end

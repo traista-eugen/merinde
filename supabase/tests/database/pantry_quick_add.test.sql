@@ -1,7 +1,7 @@
 -- Quick-add pantry (issue #8): matching names to the catalogue, and saving reviewed items.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(49);
+select plan(56);
 
 insert into auth.users (id, email) values
   ('11111111-1111-1111-1111-111111111111', 'ana@example.test'),
@@ -24,6 +24,9 @@ insert into public.product (id, canonical_name, default_unit) values
 select is(private.normalise_name('  Ouă  ȘI-Țuică! '), 'oua si tuica', 'normalise: lower case, no diacritics, single spaces');
 select is(private.normalise_name('Ţară'), 'tara', 'normalise: the cedilla spelling of ț works too');
 select is(private.normalise_name('---'), '', 'normalise: nothing left of pure punctuation');
+select is(private.normalise_name('Мляко, Dobrogea! 200g'), 'мляко dobrogea 200g', 'normalise: Cyrillic letters are kept');
+select is(private.normalise_name('Σοκολάτα-ΟΥΑ'), 'σοκολατα ουα', 'normalise: Greek letters are kept');
+select is(private.normalise_name('🍞'), '', 'normalise: an emoji is nothing');
 
 -- Matching, as a signed-in member
 set local role authenticated;
@@ -177,28 +180,53 @@ select throws_ok(
   '22023', 'at most 60 items at a time', 'save: at most 60 items'
 );
 
--- Names with no Latin letters or digits normalise to '' and must not be mistaken for each other.
+-- Names with no letters or digits (emoji) normalise to '' and must not be mistaken for each other.
 select is(
   (select count(distinct product_id) from public.add_pantry_items('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-    '[{"name": "🍞"}, {"name": "🥚"}, {"name": "мляко"}, {"name": "хляб"}]')),
-  4::bigint,
+    '[{"name": "🍞"}, {"name": "🥚"}, {"name": "☺"}]')),
+  3::bigint,
   'save: names that normalise to nothing each get their own product'
 );
 select is(
   (select count(distinct product_id) from public.add_pantry_items('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-    '[{"name": "🍞"}, {"name": "МЛЯКО"}]')),
+    '[{"name": "🍞"}, {"name": "🥚"}]')),
   2::bigint,
-  'save: and the same such name again (any case) reuses its product'
+  'save: and the same such name again reuses its product'
 );
 select is(
   (select count(*) from public.product where household_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
-     and canonical_name in ('🍞', '🥚', 'мляко', 'хляб')),
+     and canonical_name in ('🍞', '🥚', '☺')),
+  3::bigint,
+  'save: so only three products exist for them'
+);
+select is_empty(
+  $$select * from public.match_products(array['🍞', '---'])$$,
+  'match: names that normalise to nothing match nothing'
+);
+
+-- Mixed-script names that share their Latin or digit part are different foods.
+select is(
+  (select count(distinct product_id) from public.add_pantry_items('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    '[{"name": "мляко Dobrogea"}, {"name": "хляб Dobrogea"}, {"name": "Сыр 200g"}, {"name": "Масло 200g"}]')),
+  4::bigint,
+  'save: names that differ only in a non-Latin part get their own products'
+);
+select is(
+  (select count(distinct product_id) from public.add_pantry_items('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    '[{"name": "МЛЯКО DOBROGEA"}, {"name": "сыр 200G"}]')),
+  2::bigint,
+  'save: and the same name again, in any case, reuses its product'
+);
+select is(
+  (select count(*) from public.product where household_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+     and canonical_name in ('мляко Dobrogea', 'хляб Dobrogea', 'Сыр 200g', 'Масло 200g')),
   4::bigint,
   'save: so only four products exist for them'
 );
-select is_empty(
-  $$select * from public.match_products(array['🍞', 'мляко', '---'])$$,
-  'match: names that normalise to nothing match nothing'
+select results_eq(
+  $$select ordinal, canonical_name from public.match_products(array['хляб Dobrogea', 'масло 200g']) order by ordinal$$,
+  $$values (1, 'хляб Dobrogea'), (2, 'Масло 200g')$$,
+  'match: each finds its own product, not the one that shares its Latin part'
 );
 
 -- Other households
