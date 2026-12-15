@@ -1,7 +1,7 @@
 -- Saving a reviewed receipt (#16): pantry, spending, shared aliases and anonymous prices in one step.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(33);
+select plan(36);
 
 insert into auth.users (id, email) values
   ('11111111-1111-1111-1111-111111111111', 'ana@example.test'),
@@ -19,8 +19,8 @@ insert into public.product (id, canonical_name, default_unit) values
   ('cccccccc-cccc-cccc-cccc-000000000003', 'butter', 'g');
 -- Milk is the best-known product: two aliases.
 insert into public.product_alias (chain, raw_text, product_id) values
-  ('Kaufland', 'lapte uht', 'cccccccc-cccc-cccc-cccc-000000000002'),
-  ('Mega Image', 'lapte 1l', 'cccccccc-cccc-cccc-cccc-000000000002');
+  ('kaufland', 'lapte uht', 'cccccccc-cccc-cccc-cccc-000000000002'),
+  ('mega image', 'lapte 1l', 'cccccccc-cccc-cccc-cccc-000000000002');
 
 ---------------------------------------------------------------------------------------------------
 -- The app reaches these only through the edge functions.
@@ -130,11 +130,11 @@ select results_eq(
 );
 select results_eq(
   $$select chain::text, raw_text::text, product_id::text from public.product_alias where raw_text = 'garl 250g'$$,
-  $$values ('Lidl', 'garl 250g', 'cccccccc-cccc-cccc-cccc-cccccccccccc')$$,
-  'The fix became an alias at that chain'
+  $$values ('lidl', 'garl 250g', 'cccccccc-cccc-cccc-cccc-cccccccccccc')$$,
+  'The fix became an alias at that chain, stored in lower case'
 );
 select is(
-  (select count(*)::int from public.product_alias where chain = 'Lidl'), 1,
+  (select count(*)::int from public.product_alias where chain = 'lidl'), 1,
   'Only a fixed line becomes an alias'
 );
 select results_eq(
@@ -187,11 +187,11 @@ select is(
   'A product with the same name is reused, not added again'
 );
 select results_eq(
-  $$select product_id::text from public.product_alias where chain = 'Lidl' and raw_text = 'garl 250g'$$,
+  $$select product_id::text from public.product_alias where chain = 'lidl' and raw_text = 'garl 250g'$$,
   $$values ('cccccccc-cccc-cccc-cccc-000000000003')$$,
   'A newer fix replaces the older alias'
 );
-select is((select count(*)::int from public.product_alias where chain = 'Lidl'), 2, 'Aliases stay one per chain and text');
+select is((select count(*)::int from public.product_alias where chain = 'lidl'), 2, 'Aliases stay one per chain and text');
 
 -- What can't be saved.
 select throws_ok(
@@ -234,6 +234,30 @@ select is(
   (select count(*)::int from public.price_observation o
    where to_jsonb(o) ? 'household_id' or to_jsonb(o) ? 'receipt_id'), 0,
   'Prices carry no household or receipt'
+);
+
+-- Two branches of one chain, spelled differently on their receipts, share one alias; the newest fix wins.
+select is(
+  public.save_receipt('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '11111111-1111-1111-1111-111111111111', $$
+    {
+      "purchased_on": "2026-11-12", "currency": "RON", "shop": {"chain": "LIDL", "branch": "Brasov"},
+      "lines": [{"raw_text": "GARL 250G", "quantity": 1, "unit": "pc", "unit_price": 5, "is_food": true,
+                 "product_id": "cccccccc-cccc-cccc-cccc-000000000002", "alias_key": "garl 250g",
+                 "stock": {"quantity": 250, "unit": "g"}, "price": null}]
+    }
+  $$) - 'receipt_id',
+  '{"pantry_items": 1, "aliases": 1, "prices": 0}'::jsonb,
+  'A receipt from another branch, with the chain spelled in capitals'
+);
+select results_eq(
+  $$select chain::text, product_id::text from public.product_alias where raw_text = 'garl 250g'$$,
+  $$values ('lidl', 'cccccccc-cccc-cccc-cccc-000000000002')$$,
+  'Both spellings of the chain share one alias, and the newest fix replaced the older one'
+);
+select results_eq(
+  $$select product_id::text from public.match_receipt_aliases(' LiDL ', array['garl 250g'])$$,
+  $$values ('cccccccc-cccc-cccc-cccc-000000000002')$$,
+  'Lookup finds it whatever the case of the chain'
 );
 
 select * from finish();

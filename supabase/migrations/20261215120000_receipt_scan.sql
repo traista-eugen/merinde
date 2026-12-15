@@ -18,7 +18,8 @@ as $$
   limit greatest(least(coalesce(max_rows, 300), 1000), 0)
 $$;
 
--- Known aliases at a shop chain (the chain is compared without regard to case).
+-- Known aliases at a shop chain. Aliases are stored under the chain in lower case, trimmed, so
+-- "Lidl" and "LIDL" share them whatever the shop row's spelling.
 -- keys: normalised receipt texts, as the backend saved them.
 create function public.match_receipt_aliases(chain_name text, keys text[])
 returns table (raw_text text, product_id uuid, canonical_name text)
@@ -30,7 +31,7 @@ as $$
   select a.raw_text, a.product_id, p.canonical_name
   from public.product_alias a
   join public.product p on p.id = a.product_id
-  where lower(a.chain) = lower(btrim(match_receipt_aliases.chain_name))
+  where a.chain = lower(btrim(match_receipt_aliases.chain_name))
     and a.raw_text = any (match_receipt_aliases.keys)
 $$;
 
@@ -159,7 +160,7 @@ begin
     -- A fix made on the review screen teaches everyone; the last fix wins.
     if nullif(line ->> 'alias_key', '') is not null then
       insert into public.product_alias (chain, raw_text, product_id)
-      values (the_shop.chain, line ->> 'alias_key', product)
+      values (lower(btrim(the_shop.chain)), line ->> 'alias_key', product)
       on conflict (chain, raw_text) do update set product_id = excluded.product_id;
       aliases_saved := aliases_saved + 1;
     end if;
