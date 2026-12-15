@@ -214,6 +214,7 @@ The same food shows up as "2 cloves garlic" (recipe), "GARL 250G" (receipt) and 
 - **Retries:** the app makes the `receipt_id` (required); a repeated one answers 409 `already_saved` and adds nothing.
 - **Shop currency** is decided by the server from the shop's country (`RO` is RON, the euro countries are EUR; anything else is refused), never by whoever saves first, so a wrong read can't lock a shared shop to the wrong currency.
 - **No basket from the catalogue:** products, shops and aliases added by a save are stamped with the day, not the moment, and the app reads those three tables column by column (no `xmin` or `ctid`), like prices. Otherwise rows added by one receipt could be grouped and joined to its prices.
+- **Private products** (`product.household_id`, from quick-add) are never offered to the AI, reused by name or given aliases or pooled prices; a household can stock its own on a receipt, and another household's is refused.
 - **Demo households** save receipts and pantry items, but add no prices and no aliases.
 - **Limits:** a new product name is text of at most 100 characters and gets the same personal-data check as the AI's names; amounts that would overflow a column are refused (400), and a price that rounds to 0 is not pooled.
 - **Prices:** `price_paid` is per piece, or per kg / litre when sold by weight; `unit_price` is per kg, litre or piece, so pack sizes compare. A discount makes the pre-discount price the `regular_price`. A demo household adds none.

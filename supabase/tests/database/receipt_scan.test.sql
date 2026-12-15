@@ -1,7 +1,7 @@
 -- Saving a reviewed receipt (#16): pantry, spending, shared aliases and anonymous prices in one step.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(47);
+select plan(50);
 
 insert into auth.users (id, email) values
   ('11111111-1111-1111-1111-111111111111', 'ana@example.test'),
@@ -17,6 +17,10 @@ insert into public.product (id, canonical_name, default_unit) values
   ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'garlic', 'g'),
   ('cccccccc-cccc-cccc-cccc-000000000002', 'milk', 'l'),
   ('cccccccc-cccc-cccc-cccc-000000000003', 'butter', 'g');
+-- Household-private products (quick-add): one in the real household, one in the demo's.
+insert into public.product (id, canonical_name, default_unit, household_id) values
+  ('cccccccc-cccc-cccc-cccc-000000000004', 'my cheese', 'g', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'),
+  ('cccccccc-cccc-cccc-cccc-000000000005', 'red onion', 'g', 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee');
 -- Milk is the best-known product: two aliases.
 insert into public.product_alias (chain, raw_text, product_id) values
   ('kaufland', 'lapte uht', 'cccccccc-cccc-cccc-cccc-000000000002'),
@@ -47,7 +51,7 @@ select results_eq(
   $$values ('milk')$$,
   'Candidates: the product with the most aliases first, up to the limit'
 );
-select is((select count(*)::int from public.receipt_candidates()), 3, 'Candidates: all products when there are few');
+select is((select count(*)::int from public.receipt_candidates()), 3, 'Candidates: all shared products when there are few, never a household''s private ones');
 select results_eq(
   $$select raw_text::text, canonical_name::text from public.match_receipt_aliases(' KAUFLAND ', array['lapte uht', 'lapte 1l', 'nope'])$$,
   $$values ('lapte uht', 'milk')$$,
@@ -183,8 +187,8 @@ select is(
 );
 select is((select count(*)::int from public.shop), 1, 'The shop is found again, whatever the case');
 select is(
-  (select count(*)::int from public.product where lower(canonical_name) = 'red onion'), 1,
-  'A product with the same name is reused, not added again'
+  (select count(*)::int from public.product where household_id is null and lower(canonical_name) = 'red onion'), 1,
+  'A shared product with the same name is reused, not added again (another household''s private one is not)'
 );
 select results_eq(
   $$select product_id::text from public.product_alias where chain = 'lidl' and raw_text = 'garl 250g'$$,
@@ -213,6 +217,28 @@ select throws_ok(
   '23514', null, 'A photo outside the household''s folder is refused'
 );
 select is((select count(*)::int from public.receipt), 2, 'The refused receipts left nothing behind');
+
+-- Private products: a household's own can be stocked, but never shared; another household's can't be used.
+select throws_ok(
+  $$select public.save_receipt('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '11111111-1111-1111-1111-111111111111',
+      '{"purchased_on": "2026-11-13", "currency": "RON", "shop": {"chain": "Lidl", "branch": "Cluj"},
+        "lines": [{"raw_text": "SECRET", "is_food": true, "product_id": "cccccccc-cccc-cccc-cccc-000000000005",
+                   "stock": {"quantity": 1, "unit": "pc"}}]}')$$,
+  '23503', null, 'Another household''s private product can''t be used'
+);
+select is(
+  public.save_receipt('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '11111111-1111-1111-1111-111111111111', $$
+    {
+      "purchased_on": "2026-11-13", "currency": "RON", "shop": {"chain": "Lidl", "branch": "Cluj"},
+      "lines": [{"raw_text": "BRANZA CASEI", "quantity": 1, "unit": "pc", "unit_price": 8, "is_food": true,
+                 "product_id": "cccccccc-cccc-cccc-cccc-000000000004", "alias_key": "branza casei",
+                 "stock": {"quantity": 300, "unit": "g"},
+                 "price": {"price_paid": 8, "regular_price": null, "unit_price": 26.6667, "price_unit": "kg"}}]
+    }
+  $$) - 'receipt_id',
+  '{"pantry_items": 1, "aliases": 0, "prices": 0}'::jsonb,
+  'A household''s own private product is stocked, but gets no shared alias and no pooled price'
+);
 
 -- A demo household saves receipts, but they never feed the pool.
 select is(
@@ -278,7 +304,11 @@ select is(
 set local role authenticated;
 set local request.jwt.claims to '{"sub": "11111111-1111-1111-1111-111111111111", "role": "authenticated"}';
 
-select is((select count(*)::int from public.product), 4, 'A member still reads the catalogue');
+select is(
+  (select count(*)::int from public.product), 5,
+  'A member reads the shared catalogue and their own private products, not another household''s'
+);
+select is((select count(household_id)::int from public.product), 1, 'A member can read household_id');
 select is((select count(*)::int from public.shop), 2, 'A member still reads shops');
 select is((select count(*)::int from public.product_alias), 4, 'A member still reads aliases');
 select throws_ok('select xmin from public.product', '42501', null, 'A member can''t read xmin of products');
