@@ -400,6 +400,10 @@ deno_version = 2
 [functions.ai-ping]
 verify_jwt = false
 
+# pantry-parse is called by signed-in users; the handler verifies their token and household.
+[functions.pantry-parse]
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327

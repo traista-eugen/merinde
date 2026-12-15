@@ -96,6 +96,16 @@ Each is an edge function that calls Muse Spark and returns JSON validated agains
 - **Fails safe:** an allergy, or any part of one, that no EU allergen accounts for (the text under "Other", e.g. "kiwi") is still matched by its own words, but always comes back in `uncheckedAllergies`, and the app must tell the cook to check it themselves.
 - **Shopping units:** `meal-plan` returns `missing` items in `g`, `kg`, `ml`, `l` or `pc` only, so they fit `shopping_list_item.unit`. Recipe content may also use `tsp`, `tbsp`, `cup`, `pinch`, `bunch`, `clove` and `slice`.
 
+### Quick-add pantry by text or voice
+
+Story [#8](https://github.com/traista-eugen/merinde/issues/8); flow in [design/flows.md](design/flows.md#4-quick-add-to-the-pantry-by-text-or-voice).
+
+1. **Speech** is turned into text on the phone (on-device); `pantry-parse` only ever sees text, typed or dictated.
+2. **`pantry-parse`** (edge function, called as the signed-in user): `POST { household_id, text, locale, today }`, `today` being the user's local date. The handler checks the user's token and household membership, then runs the `pantry-parse` AI task, then matches each item to the catalogue. It answers `{ items, model, usage }`; each item is the task's item plus `product: { id, name, default_unit, score } | null`. `400` bad input, `401` no valid user, `403` not in that household, `502`/`504` model trouble.
+3. **Matching** is `match_products(names text[])`: trigram similarity on names without case, diacritics or punctuation (`private.normalise_name`), best product per name if the score is at least 0.5, tried as the user. A failed lookup returns the items unmatched, not an error. It doesn't handle plurals or synonyms ("ou" and "ouă" don't match), so the catalogue's names matter; the review screen lets the user pick another product.
+4. **Review**, then **`add_pantry_items(household_id, items jsonb)`** (RPC): all or nothing, at most 60 items. Per item it uses the given `product_id`, else finds a product by exact normalised name, else creates one (default unit from the item). Then it adds the `pantry_item` and a `bought` `pantry_event`. Items with no quantity are stored by level, "have" unless given. Members can't write the catalogue themselves, so this function (security definer, checks membership) is the only way a member adds a product; names are 1 to 80 characters.
+5. **Not built yet:** the iOS screens (add sheet, dictation, review).
+
 ### Allergy codes
 
 `member.allergies` is a `text[]`. The app stores **EU allergen codes**, one per selected chip, plus the text typed under "Other". The codes are the 14 allergens of EU Regulation 1169/2011, Annex II, and are also the tags on recipe ingredients.
@@ -175,7 +185,7 @@ Migrations live in `supabase/migrations/`; the tests that prove the access rules
 - **Pooled prices:** only the backend's `record_price_observations(receipt_id, prices)` adds them. It copies the receipt's shop, date and the shop's currency, keeps no link back, and adds nothing for a demo household. A receipt feeds the pool once (`receipt.prices_recorded_at`, which only the backend writes), so a retried parse adds nothing. The app never writes prices, and reads them column by column: the grant leaves out system columns such as `xmin` and `ctid`, which would group one receipt's rows.
 - **Trusted stamps:** for a signed-in user, triggers set `created_by`, `pantry_event.user_id`, `checked_by` and `checked_at` from the session, whatever the app sends, and later edits can't change them. The backend may set them.
 - **Receipt photo paths:** `receipt.photo_path` must sit in the household's own folder and use plain names only (letters, digits, `_`, `-`, `.`; a check constraint), because the backend reads photos with the service role.
-- **Catalogue writes** (new products, aliases from corrections) go through the backend.
+- **Catalogue writes** (new products, aliases from corrections) go through the backend. The one exception is `add_pantry_items()` (see [Quick-add](#quick-add-pantry-by-text-or-voice)), which lets a member's quick-add create a product for a name the catalogue lacks.
 
 ## Ingredient matching
 
