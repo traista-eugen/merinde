@@ -1,0 +1,48 @@
+import Foundation
+import Supabase
+
+struct SupabaseAuthService: AuthService {
+    private let client: SupabaseClient
+
+    init(config: AppConfig) {
+        client = SupabaseClient(supabaseURL: config.supabaseURL, supabaseKey: config.supabaseKey)
+    }
+
+    func stateChanges() -> AsyncStream<AuthUser?> {
+        // The SDK emits the stored session first, then every sign-in, refresh and sign-out.
+        let changes = client.auth.authStateChanges
+        return AsyncStream { continuation in
+            let task = Task {
+                for await (_, session) in changes {
+                    continuation.yield(session.map { AuthUser(id: $0.user.id, email: $0.user.email) })
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    func signIn(email: String, password: String) async throws {
+        try await client.auth.signIn(email: email, password: password)
+    }
+
+    func signUp(email: String, password: String) async throws -> SignUpOutcome {
+        let response = try await client.auth.signUp(email: email, password: password)
+        return response.session == nil ? .confirmationRequired : .signedIn
+    }
+
+    func signInWithApple(idToken: String, nonce: String) async throws {
+        try await client.auth.signInWithIdToken(
+            credentials: OpenIDConnectCredentials(provider: .apple, idToken: idToken, nonce: nonce)
+        )
+    }
+
+    func signOut() async throws {
+        do {
+            try await client.auth.signOut()
+        } catch _ where client.auth.currentSession == nil {
+            // The SDK removes the stored session before it calls /logout, so the user is signed
+            // out on this device even though revoking it on the server failed. Nothing to retry.
+        }
+    }
+}

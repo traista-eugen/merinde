@@ -6,3 +6,11 @@
 # OS files
 .DS_Store
 Thumbs.db
+
+# Xcode
+ios/Config/Local.xcconfig
+xcuserdata/
+DerivedData/
+build/
+.build/
+*.xcuserstate

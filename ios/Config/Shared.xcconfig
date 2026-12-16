@@ -1,0 +1,9 @@
+// Build settings shared by every configuration. Local values override these.
+//
+// Supabase project URL and publishable (anon) key. Never put a secret or service-role key here.
+// "//" starts a comment in xcconfig, so write URLs as https:/$()/example.supabase.co
+SUPABASE_URL =
+SUPABASE_KEY =
+
+// Git-ignored; copy Local.xcconfig.example to Local.xcconfig and fill it in.
+#include? "Local.xcconfig"
