@@ -87,6 +87,26 @@ Each is an edge function that calls Muse Spark and returns JSON validated agains
 | `receipt-parse` | receipt photo | shop, date, lines (name, quantity, price), matched products |
 | `label-read` | label photo | expiry date |
 
+### `recipe-generate` ([#3](https://github.com/traista-eugen/merinde/issues/3))
+
+`POST /functions/v1/recipe-generate` with the signed-in user's token. `verify_jwt` is off and the handler asks Supabase Auth who the token belongs to (`_shared/user.ts`, as in `pantry-parse`). The code is `supabase/functions/recipe-generate/`.
+
+| Body | Default | |
+|------|---------|--|
+| `request` | required | What the cook wants, up to 500 characters |
+| `locale` | `en` | Language of the recipe |
+| `servings` | 4 | 1–20 |
+| `usePantry` | `true` | The "Use what's in the pantry" toggle |
+| `eaters` | everyone | User ids of the members eating; all must be in the caller's household |
+| `today` | server date (UTC) | The household's date, for expiry; the app should send its own |
+
+- **The backend loads the context, not the app.** It reads the caller's household, every member's diets and allergies, and the pantry with the caller's token (Row Level Security applies; no secret key). So the app can't leave an allergy out. The household is the one the token's user belongs to (the function takes the user from Auth, needs that user's own member row, and keeps only that household's rows, so it also holds for a token that skips RLS; a secret key has no user and gets 401).
+- **Saved as "Original", version 1** through `create_recipe(...)`, a Postgres function that inserts the recipe, its variant and version 1 in one transaction, with the caller's rights. The change note is `Written from "<request>"` (the history shows it).
+- **Allergy conflict:** the recipe is returned but not saved (`saved: false`, `recipe.id: null`) with `allergyConflicts`, so the app shows the allergy card and offers another try. `uncheckedAllergies` come back on a saved recipe too.
+- **Reply:** `{ saved, recipe: { id, variantId, versionId, variantName, version, title, cover, content }, eaters: [{ userId, name }], allergyConflicts, uncheckedAllergies }`. `eaters` are the people the check was for, with the names the conflicts use; a member without a name is "Member n" by their place in the household, whoever else is eating. The "isn't eating" button sends the `userId`s back in `eaters`.
+- **Errors, retry-safe (nothing is saved):** `400 bad_request` (with a `message`), `401 unauthorized`, `403 no_household`, `502 upstream` / `invalid_output`, `504 timeout`, `500 database`. A lost connection after the save can still leave a recipe the app never saw, so after a retry the list may show it twice.
+- **Progress** is the app's: it shows the working state while the request runs and "Try again" on any error, keeping the typed request ([recipes.md](design/recipes.md#working-state-generating)).
+
 **Allergy check:** before any recipe, variant or plan is saved, code checks its ingredients and steps against the allergies of everyone eating (`supabase/functions/_shared/allergy.ts`). The prompt alone isn't trusted for safety.
 
 - **Ingredients:** flagged by the model's allergen tag or by a Romanian or English keyword in the name; either one is enough. Tags in other spellings count too (`en:milk`, `egg`, `dairy`). Keywords match singular, plural, articled and genitive forms, with or without diacritics ("brânză", "branzeturi", "brânzei").
@@ -185,6 +205,7 @@ Migrations live in `supabase/migrations/`; the tests that prove the access rules
 - **Pooled prices:** only the backend's `record_price_observations(receipt_id, prices)` adds them. It copies the receipt's shop, date and the shop's currency, keeps no link back, and adds nothing for a demo household. A receipt feeds the pool once (`receipt.prices_recorded_at`, which only the backend writes), so a retried parse adds nothing. The app never writes prices, and reads them column by column: the grant leaves out system columns such as `xmin` and `ctid`, which would group one receipt's rows.
 - **Trusted stamps:** for a signed-in user, triggers set `created_by`, `pantry_event.user_id`, `checked_by` and `checked_at` from the session, whatever the app sends, and later edits can't change them. The backend may set them.
 - **Receipt photo paths:** `receipt.photo_path` must sit in the household's own folder and use plain names only (letters, digits, `_`, `-`, `.`; a check constraint), because the backend reads photos with the service role.
+- **Saving a recipe:** `create_recipe(household, title, cover, content, note)` (members only, runs with their rights) adds the recipe, an "Original" variant and version 1 together, so a failure leaves nothing half-saved.
 - **Catalogue writes** (new products, aliases from corrections) go through the backend. Members never insert products. What they type goes into a **household-private product** (`product.household_id` set, readable only by that household), made by `add_pantry_items()` ([Quick-add](#quick-add-pantry-by-text-or-voice)); the shared catalogue (`household_id` null) only grows through the backend.
 
 ## Ingredient matching

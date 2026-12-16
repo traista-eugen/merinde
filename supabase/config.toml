@@ -404,6 +404,10 @@ verify_jwt = false
 [functions.pantry-parse]
 verify_jwt = false
 
+# recipe-generate is called by signed-in users; the handler verifies their token.
+[functions.recipe-generate]
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327
