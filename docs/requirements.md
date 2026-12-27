@@ -84,7 +84,7 @@ Each story becomes one GitHub issue; add the issue number once created.
 
 #### Admin
 
-A website, only for the person who runs Merinde; its settings apply to all users. Plan: [0008](decisions/0008-ai-providers.md), [0009](decisions/0009-web-admin.md); the page itself is [#76](https://github.com/traista-eugen/merinde/issues/76).
+A website, only for the person who runs Merinde; its settings apply to all users. How it works: [architecture.md](architecture.md#web-admin); the page itself is [#76](https://github.com/traista-eugen/merinde/issues/76).
 
 | ID | Story | Issue |
 |----|-------|-------|

@@ -26,9 +26,10 @@ There are no GitHub Actions. Every check runs on our own machines and reports to
 |--------|---------|----------------|
 | `local/ios` | the Mac | `xcodebuild` build and tests on the iOS simulator |
 | `local/backend` | the Windows PC | migrations and database tests (local Supabase in Docker), edge function tests |
+| `local/admin` | any computer | format, lint, types and tests of the admin website |
 | `local/review` | the Windows PC | independent Claude code review; `success` only when no findings are open |
 
-A PR needs `local/review` plus the status for each part it touches: `ios/` needs `local/ios`, and `supabase/` needs `local/backend`.
+A PR needs `local/review` plus the status for each part it touches: `ios/` needs `local/ios`, `supabase/` needs `local/backend`, and `admin/` needs `local/admin`.
 
 ### The loop
 
@@ -51,6 +52,10 @@ It posts to the checked-out commit, which must already be pushed.
 ```bash
 scripts/check-backend.sh --post
 ```
+
+**Admin website:** every PR that touches `admin/` runs `scripts/check-admin.sh --post` after pushing. It needs only Node, no Supabase stack.
+
+The backend check:
 
 - Starts the local Supabase stack if it isn't running (`npx supabase start`, needs Docker Desktop).
 - `npx supabase db reset`: applies every migration to a fresh database.

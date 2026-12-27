@@ -1,6 +1,6 @@
 # 0009: A small website for the admin
 
-- **Status:** accepted (website, settings for all users); how it's built is proposed
+- **Status:** accepted; the host is still to be chosen
 - **Date:** 2026-12-27
 - **Changes:** [0002](0002-native-mobile-apps.md): "no web app" stays true for households, not for the admin
 
@@ -20,7 +20,7 @@ Option 3 ([#70](https://github.com/traista-eugen/merinde/issues/70), [#76](https
 
 - **Global:** every setting there applies to all Merinde users.
 - **Admins only:** an `app_admin` row, added only from the Supabase dashboard, plus a code from an authenticator app at sign-in. Checked in the backend on every call.
-- **Static page** in `admin/`, on its own address. It holds the project URL and publishable key, nothing secret, and does everything through admin functions. (proposed)
+- **Static page** in `admin/`, on its own address. It holds the project URL and publishable key, nothing secret, and does everything through admin functions. Plain HTML, CSS and JavaScript, no dependencies: nothing to keep patched on a page that handles keys.
 - **No admin screens in the mobile apps.**
 
 ## Consequences
