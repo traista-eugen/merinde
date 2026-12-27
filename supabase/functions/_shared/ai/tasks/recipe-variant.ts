@@ -13,7 +13,7 @@ import {
   type AiResult,
   type AiTask,
   callAi,
-  TEXT_MODEL,
+  type Provider,
 } from "../mod.ts";
 import {
   CHANGE_NOTE_SCHEMA,
@@ -57,6 +57,7 @@ export interface RecipeVariantResult {
   allergyConflicts: AllergyConflict[];
   /** Allergies the code check can't cover ("kiwi"): show them, don't treat as passed. */
   uncheckedAllergies: UncheckedAllergy[];
+  provider: Provider;
   model: string;
   attempts: number;
   usage: AiResult<unknown>["usage"];
@@ -69,7 +70,6 @@ interface Output extends ModelContent {
 
 export const RECIPE_VARIANT_TASK: AiTask = {
   name: "recipe-variant",
-  model: TEXT_MODEL,
   reasoningEffort: "low",
   maxTokens: 6_000,
   system:
@@ -138,6 +138,7 @@ export async function runRecipeVariant(
     content: toStoredContent(content, pantryRefs, input.recipe.content),
     allergyConflicts: allergies.conflicts,
     uncheckedAllergies: allergies.unchecked,
+    provider: result.provider,
     model: result.model,
     attempts: result.attempts,
     usage: result.usage,

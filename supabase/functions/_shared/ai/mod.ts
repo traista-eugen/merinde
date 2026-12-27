@@ -1,4 +1,4 @@
-// The AI gateway: every AI edge function calls the Meta Model API through
+// The AI gateway: every AI edge function calls a provider through
 // callAi. Usage and rules: docs/ai-models.md#gateway.
 
 export {
@@ -9,16 +9,20 @@ export {
   type AiTask,
   callAi,
   type ImageType,
-  META_API_URL,
   type ReasoningEffort,
 } from "./client.ts";
 export { AiError, type AiErrorCode, errorResponse } from "./errors.ts";
 export {
-  assertAllowedModel,
-  AUDIO_MODEL,
+  CATALOGUE,
   defaultModel,
-  TEXT_MODEL,
+  isListedModel,
+  isProvider,
+  type Provider,
+  PROVIDERS,
+  TASK_GROUPS,
+  type TaskGroup,
 } from "./models.ts";
+export type { Target } from "./targets.ts";
 export { type JsonSchema, schemaProblems, validate } from "./schema.ts";
 export {
   type AiUsageRow,

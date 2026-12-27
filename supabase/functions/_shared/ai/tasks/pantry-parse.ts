@@ -9,7 +9,6 @@ import {
   type AiTask,
   callAi,
   type JsonSchema,
-  TEXT_MODEL,
 } from "../mod.ts";
 import { addDays, requireToday, strictObject, tidy } from "./scan-common.ts";
 
@@ -117,7 +116,6 @@ export const PANTRY_PARSE_TASK: AiTask = {
   name: "pantry-parse",
   system: SYSTEM,
   schema: PANTRY_PARSE_SCHEMA,
-  model: TEXT_MODEL,
   reasoningEffort: "low",
   // Reasoning shares this budget (docs/ai-models.md: about 800 out for a short list).
   maxTokens: 6000,

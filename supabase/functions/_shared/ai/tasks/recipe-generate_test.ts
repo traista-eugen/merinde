@@ -33,9 +33,8 @@ const INPUT: RecipeGenerateInput = {
 };
 const PIE = { title: "Plăcintă cu spanac", cover: 2, ...SPINACH_PIE };
 
-Deno.test("recipe-generate: a strict schema on muse-spark-1.3", () => {
+Deno.test("recipe-generate: a strict schema", () => {
   assertEquals(schemaProblems(RECIPE_GENERATE_TASK.schema), []);
-  assertEquals(RECIPE_GENERATE_TASK.model, "muse-spark-1.3");
 });
 
 Deno.test("recipe-generate: the prompt carries the request, eaters and pantry by expiry", () => {

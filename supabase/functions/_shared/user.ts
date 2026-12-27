@@ -52,6 +52,22 @@ export async function authenticateUser(
   return isUuid(user?.id) ? { userId: user.id, headers } : null;
 }
 
+/**
+ * True when the session behind the caller's token passed the second sign-in
+ * step. Only for a caller from authenticateUser(): Auth checked that token's
+ * signature, so its claims can be read as they are.
+ */
+export function passedSecondStep(caller: Caller): boolean {
+  try {
+    const payload = caller.headers.Authorization.split(".")[1]
+      .replaceAll("-", "+").replaceAll("_", "/");
+    const claims = JSON.parse(atob(payload));
+    return claims.sub === caller.userId && claims.aal === "aal2";
+  } catch {
+    return false;
+  }
+}
+
 /** True when the user is a member of the household. Asked as the user, so RLS decides. */
 export async function isHouseholdMember(
   caller: Caller,

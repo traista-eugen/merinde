@@ -5,15 +5,15 @@ import {
   assertStringIncludes,
   assertThrows,
 } from "jsr:@std/assert@^1";
-import {
-  type AiCall,
-  type AiDeps,
-  type AiTask,
-  callAi,
-  META_API_URL,
-} from "./client.ts";
+import { type AiDeps, type AiTask, callAi } from "./client.ts";
 import { AiError } from "./errors.ts";
-import { assertAllowedModel } from "./models.ts";
+import {
+  assertAllowedModel,
+  CATALOGUE,
+  type Provider,
+  PROVIDERS,
+} from "./models.ts";
+import { META_API_URL } from "./providers.ts";
 import { completion, memorySink, mockFetch } from "./testing.ts";
 
 const TASK: AiTask = {
@@ -175,7 +175,7 @@ Deno.test("invalid twice: fails with invalid_output and says why", async () => {
   assertStringIncludes(err.message, 'unexpected property "extra"');
 });
 
-Deno.test("contributor tier: refused in code, before any request", async () => {
+Deno.test("contributor tier: refused in code, before any request and without a backup", async () => {
   const { deps, requests } = setup(completion(VALID));
   for (
     const model of [
@@ -187,53 +187,57 @@ Deno.test("contributor tier: refused in code, before any request", async () => {
   ) {
     await rejectsWith(
       "model_refused",
-      () => callAi({ ...TASK, model }, CALL, deps),
+      () =>
+        callAi(TASK, CALL, {
+          ...deps,
+          targets: [
+            { provider: "meta", model, apiKey: "test-key" },
+            { provider: "openai", model: "gpt-6-luna", apiKey: "test-key" },
+          ],
+        }),
     );
-    for (const hasAudio of [false, true]) {
-      assertThrows(
-        () => assertAllowedModel(model, hasAudio),
-        AiError,
-        "contributor",
-      );
+    for (const provider of PROVIDERS) {
+      for (const hasAudio of [false, true]) {
+        assertThrows(
+          () => assertAllowedModel(provider, model, hasAudio),
+          AiError,
+          "contributor",
+        );
+      }
     }
   }
   assertEquals(requests.length, 0);
 });
 
-Deno.test("allowlist: only 1.3 for text and images and only 1.2 for audio; anything else is a config error", async () => {
-  const { deps, requests } = setup(completion(VALID), completion(VALID));
-  const audio = [{
-    type: "audio" as const,
-    base64: "UklGRg==",
-    format: "wav" as const,
-  }];
-  const image = [{ type: "image" as const, url: "https://example.com/r.jpg" }];
-  const refused: [string, AiCall["input"]][] = [
-    ["muse-spark-1.2", "Something warm"],
-    ["muse-spark-1.2", image],
-    ["muse-spark-1.3", audio],
-    ["muse-wonder-1.0", "Something warm"],
-    ["muse-image-1.0", image],
-    ["muse-spark-1.4", "Something warm"],
-    ["", "Something warm"],
+Deno.test("allowlist: only catalogue models, and audio only on Spark 1.2", async () => {
+  const { deps, requests } = setup();
+  const refused: [Provider, string, boolean][] = [
+    ["meta", "muse-spark-1.2", false],
+    ["meta", "muse-spark-1.3", true],
+    ["meta", "muse-spark-1.4", false],
+    ["meta", "gpt-6-luna", false],
+    ["openai", "gpt-6", false],
+    ["openai", "gpt-6-luna", true],
+    ["anthropic", "claude-haiku-4-5", false],
+    ["gemini", "", false],
   ];
-  for (const [model, input] of refused) {
-    await rejectsWith(
-      "config",
-      () => callAi({ ...TASK, model }, { ...CALL, input }, deps),
-    );
+  for (const [provider, model, hasAudio] of refused) {
+    assertThrows(() => assertAllowedModel(provider, model, hasAudio), AiError);
+    if (hasAudio) continue;
+    await rejectsWith("config", () =>
+      callAi(TASK, CALL, {
+        ...deps,
+        targets: [{ provider, model, apiKey: "test-key" }],
+      }));
   }
   assertEquals(requests.length, 0);
 
-  await callAi({ ...TASK, model: "muse-spark-1.3" }, CALL, deps);
-  await callAi(
-    { ...TASK, model: "muse-spark-1.2" },
-    { ...CALL, input: audio },
-    deps,
-  );
-  assertEquals(requests.length, 2);
-  assertAllowedModel("muse-spark-1.3", false);
-  assertAllowedModel("muse-spark-1.2", true);
+  assertAllowedModel("meta", "muse-spark-1.2", true);
+  for (const provider of PROVIDERS) {
+    for (const { id } of CATALOGUE[provider].models) {
+      assertAllowedModel(provider, id, false);
+    }
+  }
 });
 
 Deno.test("models: Spark 1.3 for text and images, 1.2 only when the input has audio", async () => {
@@ -322,18 +326,25 @@ Deno.test("usage: one ai_usage row per API call, retries included", async () => 
 
   const result = await callAi(TASK, CALL, deps);
 
-  assertEquals(rows, [
+  for (const row of rows) assert(row.duration_ms >= 0);
+  assertEquals(rows.map((row) => ({ ...row, duration_ms: 0 })), [
     {
       household_id: "hh-1",
       function: "test-dish",
+      provider: "meta",
       model: "muse-spark-1.3",
+      ok: false,
+      duration_ms: 0,
       prompt_tokens: 1200,
       completion_tokens: 300,
     },
     {
       household_id: "hh-1",
       function: "test-dish",
+      provider: "meta",
       model: "muse-spark-1.3",
+      ok: true,
+      duration_ms: 0,
       prompt_tokens: 1200,
       completion_tokens: 250,
     },
@@ -411,7 +422,7 @@ Deno.test("config: maxTokens must be a positive integer; 0 isn't treated as unse
   assertEquals(requests.length, 0);
 });
 
-Deno.test("config: a missing META_API_KEY fails before any request", async () => {
+Deno.test("config: no key at all fails before any request", async () => {
   const { deps, requests } = setup();
   await rejectsWith(
     "config",
@@ -444,14 +455,17 @@ Deno.test("request: reasoning effort and max_tokens are sent when the task sets 
   assertEquals(body.max_tokens, 4000);
 });
 
-Deno.test("upstream: an HTTP error isn't retried and isn't logged as usage", async () => {
+Deno.test("upstream: an HTTP error isn't retried, and is logged as a failed call", async () => {
   const { deps, requests, rows } = setup(
     new Response('{"error":{"message":"rate limited"}}', { status: 429 }),
   );
   const err = await rejectsWith("upstream", () => callAi(TASK, CALL, deps));
   assertStringIncludes(err.message, "429");
   assertEquals(requests.length, 1);
-  assertEquals(rows.length, 0);
+  assertEquals(
+    rows.map((row) => [row.ok, row.prompt_tokens, row.completion_tokens]),
+    [[false, null, null]],
+  );
 });
 
 Deno.test("timeout: a request that never answers fails with timeout", async () => {

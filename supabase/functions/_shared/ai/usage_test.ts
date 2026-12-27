@@ -6,7 +6,10 @@ import { type AiUsageRow, supabaseUsageSink } from "./usage.ts";
 const ROW: AiUsageRow = {
   household_id: "6f1c1d1e-0000-4000-8000-000000000001",
   function: "recipe-generate",
+  provider: "meta",
   model: "muse-spark-1.3",
+  ok: true,
+  duration_ms: 1200,
   prompt_tokens: 3000,
   completion_tokens: 2500,
 };
@@ -33,7 +36,10 @@ Deno.test("default sink: inserts exactly the ai_usage columns with a new secret 
   assertEquals(request.body, {
     household_id: "6f1c1d1e-0000-4000-8000-000000000001",
     function: "recipe-generate",
+    provider: "meta",
     model: "muse-spark-1.3",
+    ok: true,
+    duration_ms: 1200,
     prompt_tokens: 3000,
     completion_tokens: 2500,
   });

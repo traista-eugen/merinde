@@ -1,12 +1,12 @@
 # 0008: Several AI providers, a small model by default
 
-- **Status:** proposed
+- **Status:** accepted; the first primary is still to be set by the test in [#73](https://github.com/traista-eugen/merinde/issues/73)
 - **Date:** 2026-12-27
-- **Changes:** [0003](0003-meta-muse-models.md), once accepted. Its backend-only, JSON schema and no-`-contributor` rules stay
+- **Changes:** [0003](0003-meta-muse-models.md). Its backend-only, JSON schema and no-`-contributor` rules stay
 
 ## Context
 
-We want OpenAI, Anthropic and Gemini available from the first version, next to Meta. The gateway accepts only Muse Spark today. Small models now cost about a tenth of Spark, and most of our calls are short: parse a list, read a label, write a recipe.
+We want OpenAI, Anthropic and Gemini available from the first version, next to Meta. The gateway accepted only Muse Spark. Small models now cost about a tenth of Spark, and most of our calls are short: parse a list, read a label, write a recipe.
 
 ## Options considered
 
@@ -25,7 +25,7 @@ Option 3 ([#69](https://github.com/traista-eugen/merinde/issues/69)):
 - **Small model by default:** `claude-haiku-5-5` or `gpt-6-luna`, which cost the same. A test on Romanian recipes and receipts ([#73](https://github.com/traista-eugen/merinde/issues/73)) sets the first primary.
 - **A stronger model only where that test shows a need.** Likely candidates: 7-day plans and long receipts.
 - **The next provider in the list gets one try** when a reply is invalid twice or the primary is down.
-- **Gemini is built but stays off** until its age rule is settled: its terms exclude apps "likely to be accessed by individuals under the age of 18", and Merinde is for families.
+- **Gemini is built but stays off** until an admin confirms its age rule is settled: its terms exclude apps "likely to be accessed by individuals under the age of 18", and Merinde is for families.
 - **Paid tiers only.** Google may train on what we send to its free tier.
 - **The allergy check in code runs whatever the model.**
 

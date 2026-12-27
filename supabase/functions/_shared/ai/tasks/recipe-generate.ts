@@ -11,7 +11,7 @@ import {
   type AiResult,
   type AiTask,
   callAi,
-  TEXT_MODEL,
+  type Provider,
 } from "../mod.ts";
 import {
   COVER_RULE,
@@ -51,6 +51,7 @@ export interface RecipeGenerateResult {
   allergyConflicts: AllergyConflict[];
   /** Allergies the code check can't cover ("kiwi"): show them, don't treat as passed. */
   uncheckedAllergies: UncheckedAllergy[];
+  provider: Provider;
   model: string;
   attempts: number;
   usage: AiResult<unknown>["usage"];
@@ -63,7 +64,6 @@ interface Output extends ModelContent {
 
 export const RECIPE_GENERATE_TASK: AiTask = {
   name: "recipe-generate",
-  model: TEXT_MODEL,
   reasoningEffort: "medium",
   maxTokens: 8_000,
   system:
@@ -113,6 +113,7 @@ export async function runRecipeGenerate(
     recipe: { title, cover, content: toStoredContent(content, pantryRefs) },
     allergyConflicts: allergies.conflicts,
     uncheckedAllergies: allergies.unchecked,
+    provider: result.provider,
     model: result.model,
     attempts: result.attempts,
     usage: result.usage,

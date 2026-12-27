@@ -44,9 +44,8 @@ const NO_EGGS = {
   steps: ["Amestecă totul.", "Coace 40 de minute."],
 };
 
-Deno.test("recipe-variant: a strict schema on muse-spark-1.3", () => {
+Deno.test("recipe-variant: a strict schema", () => {
   assertEquals(schemaProblems(RECIPE_VARIANT_TASK.schema), []);
-  assertEquals(RECIPE_VARIANT_TASK.model, "muse-spark-1.3");
 });
 
 Deno.test("recipe-variant: returns a named variant and keeps known product ids", async () => {

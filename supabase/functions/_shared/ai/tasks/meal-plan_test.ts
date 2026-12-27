@@ -98,9 +98,8 @@ const PLAN: Plan = {
   missing: [{ name: "foi de plăcintă", quantity: 400, unit: "g" }],
 };
 
-Deno.test("meal-plan: a strict schema within Meta's nesting limit, on muse-spark-1.3", () => {
+Deno.test("meal-plan: a strict schema within Meta's nesting limit", () => {
   assertEquals(schemaProblems(MEAL_PLAN_TASK.schema), []);
-  assertEquals(MEAL_PLAN_TASK.model, "muse-spark-1.3");
 });
 
 Deno.test("meal-plan: the prompt lists the days, eaters, pantry by expiry and favourites first", () => {

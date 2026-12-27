@@ -17,7 +17,7 @@ import {
   type AiTask,
   callAi,
   type JsonSchema,
-  TEXT_MODEL,
+  type Provider,
 } from "../mod.ts";
 import {
   COVER_RULE,
@@ -104,6 +104,7 @@ export interface MealPlanResult {
   allergyConflicts: AllergyConflict[];
   /** Allergies the code check can't cover ("kiwi"): show them, don't treat as passed. */
   uncheckedAllergies: UncheckedAllergy[];
+  provider: Provider;
   model: string;
   attempts: number;
   usage: AiResult<unknown>["usage"];
@@ -195,7 +196,6 @@ const SCHEMA: JsonSchema = {
 
 export const MEAL_PLAN_TASK: AiTask = {
   name: "meal-plan",
-  model: TEXT_MODEL,
   reasoningEffort: "medium",
   // A full week of new recipes runs to ~10,000 tokens plus reasoning.
   maxTokens: 24_000,
@@ -346,6 +346,7 @@ export async function runMealPlan(
     missing: result.data.missing,
     allergyConflicts,
     uncheckedAllergies: findUncheckedAllergies(input.eaters),
+    provider: result.provider,
     model: result.model,
     attempts: result.attempts,
     usage: result.usage,

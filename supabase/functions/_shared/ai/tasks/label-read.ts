@@ -9,7 +9,6 @@ import {
   type AiTask,
   callAi,
   type JsonSchema,
-  TEXT_MODEL,
 } from "../mod.ts";
 import {
   addDays,
@@ -137,7 +136,6 @@ export const LABEL_READ_TASK: AiTask = {
   name: "label-read",
   system: SYSTEM,
   schema: LABEL_READ_SCHEMA,
-  model: TEXT_MODEL,
   reasoningEffort: "low",
   // Reasoning shares this budget (docs/ai-models.md: about 400 out).
   maxTokens: 3000,
