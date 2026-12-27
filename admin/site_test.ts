@@ -120,6 +120,10 @@ Deno.test("errors: 'nothing was changed' only when that's certain", () => {
   }
 });
 
+Deno.test("errors: no answer also points at ADMIN_ORIGIN, which looks the same from here", () => {
+  assert(errorText({ error: "offline" }, "OpenAI").includes("ADMIN_ORIGIN"));
+});
+
 // --- Calls to admin-ai ---
 
 /** Answers each call to admin-ai with the next reply; an Error means no connection. */

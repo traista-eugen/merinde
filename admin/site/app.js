@@ -19,6 +19,8 @@ const ui = {
   /** The settings, as admin-ai last sent them. */
   state: null,
   busy: false,
+  /** Counts sign-outs, to drop answers that arrive after one. */
+  signOuts: 0,
   /** { text, bad?, undo? } */
   notice: null,
 };
@@ -80,7 +82,10 @@ const api = createApi(config, session);
 
 /** Calls admin-ai. Returns null when it worked, or `{ error, reason? }`. */
 async function call(body) {
+  const { signOuts } = ui;
   const answer = await api(body);
+  // Signed out meanwhile: the sign-in form stays.
+  if (ui.signOuts !== signOuts) return { error: "unauthorized" };
   if (answer.state) ui.state = answer.state;
   if (answer.error === "unauthorized") {
     await session.signOut();
@@ -824,6 +829,7 @@ const codeInput = (props = {}) =>
 
 function signedOut(message = "Only for the person who runs Merinde.") {
   Object.assign(ui, {
+    signOuts: ui.signOuts + 1,
     state: null,
     busy: false,
     notice: null,

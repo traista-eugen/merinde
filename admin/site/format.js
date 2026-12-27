@@ -31,14 +31,15 @@ const ERRORS = {
   conflict: "Someone changed this meanwhile. You now see the current settings.",
   not_admin: "This account isn't an admin.",
   second_step_needed: "Sign in again with your authenticator code.",
-  wrong_origin: "The backend doesn't accept calls from this address.",
   unsure:
     "The backend didn't confirm this change. Check the settings before you try again.",
   unsure_stale:
     "The backend didn't confirm this change. Reload the page to see whether it was saved.",
   saved_not_read:
     "Your change was saved, but the new settings couldn't be loaded. Reload the page.",
-  offline: "Can't reach the backend. Check your connection and try again.",
+  // The browser hides a refusal for the wrong address, so it looks like this too.
+  offline:
+    "Can't reach the backend. Check your connection and try again. If this site is new, ADMIN_ORIGIN on the backend must be exactly its address.",
 };
 
 /** A sentence for an error answer from admin-ai: `{ error, reason? }`. */

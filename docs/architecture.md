@@ -99,7 +99,7 @@ A website where the admin sets the AI providers for all users ([0008](decisions/
 ### Turning it on for a hosted project
 
 1. Dashboard → Authentication → Multi-factor: turn on **TOTP (app authenticator)**.
-2. `supabase secrets set ADMIN_ORIGIN=https://<admin address>` and `supabase functions deploy admin-ai --no-verify-jwt`.
+2. `supabase secrets set ADMIN_ORIGIN=https://<admin address>` (exactly as the browser shows it, without a `/` at the end; otherwise the page says it can't reach the backend) and `supabase functions deploy admin-ai --no-verify-jwt`.
 3. Build with `admin/build.ts` (command at the top of the file) and upload `admin/dist` from a computer. The host must send the headers in `_headers`.
 4. Create the admin's account under Authentication → Users, sign in on the page and set up the authenticator.
 5. Only then, in the SQL editor: `insert into public.app_admin (user_id) values ('<user id>');`. In the other order, someone who knows the password could set up their own authenticator first.
