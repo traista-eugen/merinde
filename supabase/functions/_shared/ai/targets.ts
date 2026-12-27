@@ -29,6 +29,8 @@ interface Settings {
 
 /** A change on the admin website reaches every running function within this time. */
 export const SETTINGS_TTL_MS = 60_000;
+/** Until the first successful read, a failed one is tried again after this. */
+export const SETTINGS_RETRY_MS = 2_000;
 const SETTINGS_TIMEOUT_MS = 5_000;
 
 export interface TargetLoaderOptions {
@@ -41,7 +43,8 @@ export interface TargetLoaderOptions {
  * Makes the function that finds a task's providers. It keeps the settings for
  * a minute. When they can't be read it uses the last ones it had, however old,
  * and before the first successful read the environment's keys: a database
- * hiccup must not stop every AI feature.
+ * hiccup must not stop every AI feature. Without those keys there's nothing to
+ * fall back on, so every call tries to read the settings again.
  */
 export function targetLoader(
   options: TargetLoaderOptions = {},
@@ -49,16 +52,22 @@ export function targetLoader(
   const env = options.env ?? ((name: string) => Deno.env.get(name));
   const now = options.now ?? Date.now;
   let cached: Settings | null = null;
-  let checkedAt = -Infinity;
+  let nextRead = -Infinity;
 
   return async (taskName) => {
-    if (now() - checkedAt >= SETTINGS_TTL_MS) {
+    if (now() >= nextRead) {
       try {
         cached = await readSettings(options.fetch ?? fetch, env);
+        nextRead = now() + SETTINGS_TTL_MS;
       } catch (err) {
         console.error("[ai] couldn't read the AI settings", err);
+        nextRead = now() +
+          (cached
+            ? SETTINGS_TTL_MS
+            : envTargets(env).length > 0
+            ? SETTINGS_RETRY_MS
+            : 0);
       }
-      checkedAt = now();
     }
     if (!cached || cached.providers.length === 0) return envTargets(env);
     const group = taskGroup(taskName);

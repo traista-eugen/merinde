@@ -298,6 +298,13 @@ export function fixEnumCase(schema: JsonSchema, value: unknown): unknown {
     );
     return same.length === 1 ? same[0] : value;
   }
+  if (schema.anyOf && typeof value === "object" && value !== null) {
+    for (const option of schema.anyOf) {
+      const fixed = fixEnumCase(option, value);
+      if (validate(option, fixed).length === 0) return fixed;
+    }
+    return value;
+  }
   if (Array.isArray(value)) {
     const items = schema.items;
     return items ? value.map((item) => fixEnumCase(items, item)) : value;

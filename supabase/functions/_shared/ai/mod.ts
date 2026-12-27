@@ -9,6 +9,7 @@ export {
   type AiTask,
   callAi,
   type ImageType,
+  PRIMARY_BUDGET_MS,
   type ReasoningEffort,
 } from "./client.ts";
 export { AiError, type AiErrorCode, errorResponse } from "./errors.ts";

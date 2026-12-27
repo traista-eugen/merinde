@@ -32,6 +32,8 @@ const PRIMARY_ATTEMPTS = 2;
 const DEFAULT_TIMEOUT_MS = 120_000;
 /** A provider with another one behind it stops here, so the next has time to answer. */
 const SHARE_BEFORE_BACKUP = 0.6;
+/** What a primary with a backup gets for its answer, retry included. */
+export const PRIMARY_BUDGET_MS = DEFAULT_TIMEOUT_MS * SHARE_BEFORE_BACKUP;
 /** With less than this share of the time left, a backup isn't worth starting. */
 const MIN_SHARE_LEFT = 0.05;
 const MAX_IMAGES = 50;
@@ -194,12 +196,10 @@ export async function callAi<T>(
         usage,
       };
     } catch (err) {
-      // A bad request is bad for every provider, and a refused model must
-      // never be worked around quietly.
-      if (
-        !(err instanceof AiError) || err.code === "bad_request" ||
-        err.code === "model_refused"
-      ) throw err;
+      // A refused model must never be worked around quietly. Input that's bad
+      // for every provider was refused before the loop, so a `bad_request`
+      // here is about this provider only: Gemini and a photo we can't inline.
+      if (!(err instanceof AiError) || err.code === "model_refused") throw err;
       firstError ??= err;
       if (index < targets.length - 1) {
         console.warn(

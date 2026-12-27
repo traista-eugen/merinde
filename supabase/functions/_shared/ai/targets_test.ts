@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@^1";
-import { SETTINGS_TTL_MS, targetLoader } from "./targets.ts";
+import { SETTINGS_RETRY_MS, SETTINGS_TTL_MS, targetLoader } from "./targets.ts";
 import { mockFetch } from "./testing.ts";
 
 const BACKEND = {
@@ -93,6 +93,33 @@ Deno.test("settings: unreadable ones fall back to the last known, then to the en
     assertEquals(await never.load("ai-ping"), [
       { provider: "openai", model: "gpt-6-luna", apiKey: "env-o" },
       { provider: "meta", model: "muse-spark-1.3", apiKey: "env-m" },
+    ]);
+  });
+});
+
+Deno.test("settings: a failed first read is tried again soon, not a minute later", async () => {
+  await quietly(async () => {
+    const down = () => new Response("down", { status: 503 });
+    // The keys are only on the admin website: nothing else to go on.
+    const bare = setup([down(), Response.json(ROUTES)]);
+    assertEquals(await bare.order("ai-ping"), []);
+    assertEquals(await bare.order("ai-ping"), ["anthropic", "openai", "meta"]);
+    bare.clock.ms = SETTINGS_TTL_MS - 1;
+    await bare.order("ai-ping");
+    assertEquals(bare.requests.length, 2);
+
+    const backed = setup([down(), Response.json(ROUTES)], {
+      OPENAI_API_KEY: "env-o",
+    });
+    assertEquals(await backed.order("ai-ping"), ["openai"]);
+    backed.clock.ms = SETTINGS_RETRY_MS - 1;
+    assertEquals(await backed.order("ai-ping"), ["openai"]);
+    assertEquals(backed.requests.length, 1);
+    backed.clock.ms = SETTINGS_RETRY_MS;
+    assertEquals(await backed.order("ai-ping"), [
+      "anthropic",
+      "openai",
+      "meta",
     ]);
   });
 });

@@ -368,6 +368,34 @@ Deno.test("backup: a bad request isn't tried anywhere", async () => {
   assertEquals(requests.length, 0);
 });
 
+Deno.test("backup: a photo only Gemini can't take goes to the next provider", async () => {
+  const input = [{
+    type: "image" as const,
+    url: "https://example.supabase.co/r.jpg",
+  }];
+  const tooBig = () =>
+    new Response(new Uint8Array(10 * 1024 * 1024 + 1), {
+      headers: { "content-type": "image/jpeg" },
+    });
+  const { deps, requests } = setup(
+    ["anthropic", "gemini", "openai"],
+    new Response("down", { status: 503 }),
+    tooBig(),
+    completion(VALID),
+  );
+  const result = await callAi(TASK, { ...CALL, input }, deps);
+  assertEquals(result.provider, "openai");
+  assertEquals(requests.at(-1)!.url, OPENAI_API_URL);
+
+  // With nobody else to ask, the app still learns what's wrong.
+  const alone = setup(["gemini"], tooBig());
+  const err = await failure(() => callAi(TASK, { ...CALL, input }, alone.deps));
+  assertEquals([err.code, err.message], [
+    "bad_request",
+    "A photo is over 10 MB",
+  ]);
+});
+
 Deno.test("audio: goes to Meta wherever it is in the list; without Meta it's a config error", async () => {
   const input = [
     { type: "audio" as const, base64: "UklGRg==", format: "wav" as const },
