@@ -1,0 +1,91 @@
+import XCTest
+@testable import Merinde
+
+/// The shapes the backend sends and expects (supabase/functions/recipe-generate/handler.ts).
+final class RecipeCodingTests: XCTestCase {
+    private let ana = UUID(uuidString: "AAAAAAAA-1111-1111-1111-111111111111")!
+
+    func testTheRequestBody() throws {
+        var request = RecipeRequest(text: " pie \n", servings: 6, usePantry: false)
+        request.eaters = [ana]
+        let body = try json(GenerateBody(request, today: Day("2026-10-30")!, language: "ro"))
+        XCTAssertEqual(body as NSDictionary, [
+            "request": "pie", "locale": "ro", "servings": 6, "usePantry": false,
+            "eaters": ["aaaaaaaa-1111-1111-1111-111111111111"], "today": "2026-10-30",
+        ])
+    }
+
+    func testEveryoneEatingIsLeftOutOfTheBody() throws {
+        let body = try json(GenerateBody(RecipeRequest(text: "pie"), today: Day("2026-10-30")!, language: "en"))
+        XCTAssertNil(body["eaters"])
+    }
+
+    func testASavedReply() throws {
+        let reply = try decode(GenerateReply.self, """
+            {"saved":true,"recipe":{"id":"\(ana)","variantId":"\(ana)","versionId":"\(ana)","variantName":"Original","version":1,
+            "title":"Pie","cover":2,"content":{"servings":4,"total_minutes":50,"ingredients":[
+            {"name":"spinach","quantity":500,"unit":"g","allergens":[],"product_id":"\(ana)"},
+            {"name":"salt","quantity":null,"unit":null,"allergens":[],"product_id":null}],"steps":["Bake."]}},
+            "eaters":[{"userId":"\(ana)","name":"Ana"}],"allergyConflicts":[],"uncheckedAllergies":[{"person":"Ana","allergy":"kiwi"}]}
+            """).generated(by: ana, at: .distantPast)
+        XCTAssertEqual(reply.saved?.original?.current.number, 1)
+        XCTAssertEqual(reply.saved?.original?.current.createdBy, ana)
+        XCTAssertEqual(reply.content.ingredients[0].productID, ana)
+        XCTAssertNil(reply.content.ingredients[1].quantity)
+        XCTAssertEqual(reply.unchecked, [UncheckedAllergy(person: "Ana", allergy: "kiwi")])
+    }
+
+    func testAConflictingReplyIsNotSaved() throws {
+        let reply = try decode(GenerateReply.self, """
+            {"saved":false,"recipe":{"id":null,"variantId":null,"versionId":null,"variantName":"Original","version":1,
+            "title":"Trout","cover":5,"content":{"servings":4,"total_minutes":35,"ingredients":[],"steps":["Serve with almonds."]}},
+            "eaters":[],"allergyConflicts":[{"person":"Mihai","allergy":"nuts","allergen":"nuts","ingredient":"Serve with almonds.","foundBy":["step"]}],
+            "uncheckedAllergies":[]}
+            """).generated(by: ana, at: .distantPast)
+        XCTAssertNil(reply.saved)
+        XCTAssertTrue(reply.conflicts[0].isInStep)
+    }
+
+    func testARecipeRowKeepsTheNewestVersionAndSkipsEmptyVariants() throws {
+        let row = try decode(RecipeRow.self, """
+            {"id":"\(ana)","title":"Pie","cover_colour":2,"recipe_variant":[
+            {"id":"\(ana)","name":"Original","created_at":"2026-10-30T10:00:00+00:00","recipe_version":[
+            {"id":"\(ana)","version":2,"content":{"servings":2,"total_minutes":10,"ingredients":[],"steps":[]},"created_by":null,"created_at":"2026-10-30T10:00:00+00:00"}]},
+            {"id":"\(UUID())","name":"Empty","created_at":"2026-10-30T10:00:00+00:00","recipe_version":[]}]}
+            """)
+        XCTAssertEqual(row.recipe?.variants.map(\.name), ["Original"])
+        XCTAssertEqual(row.recipe?.original?.current.number, 2)
+    }
+
+    func testPantrySummarySkipsWhatIsOutAndSortsWhatExpires() throws {
+        let rows = try decode([PantryRow].self, """
+            [{"level":null,"expires_on":"2026-11-01","product":{"canonical_name":"dill"}},
+             {"level":null,"expires_on":"2026-10-30","product":{"canonical_name":"spinach"}},
+             {"level":"out","expires_on":"2026-10-30","product":{"canonical_name":"milk"}},
+             {"level":"have","expires_on":null,"product":{"canonical_name":"salt"}},
+             {"level":null,"expires_on":"2026-10-29","product":{"canonical_name":"old yogurt"}}]
+            """)
+        XCTAssertEqual(PantryRow.summary(of: rows, today: Day("2026-10-30")!), PantrySummary(itemCount: 4, expiringSoon: ["spinach", "dill"]))
+    }
+
+    func testFunctionErrors() {
+        XCTAssertEqual(RecipeFailure(status: 502, code: "invalid_output"), .unusableAnswer)
+        XCTAssertEqual(RecipeFailure(status: 502, code: "upstream"), .unavailable)
+        XCTAssertEqual(RecipeFailure(status: 504, code: "timeout"), .interrupted)
+        XCTAssertEqual(RecipeFailure(status: 400, code: "bad_request"), .refused)
+        XCTAssertEqual(RecipeFailure(status: 403, code: "no_household"), .signedOut)
+        XCTAssertEqual(RecipeFailure(status: 500, code: nil), .unavailable)
+        XCTAssertEqual(RecipeFailure(URLError(.notConnectedToInternet)), .offline)
+        XCTAssertEqual(RecipeFailure(URLError(.networkConnectionLost)), .interrupted)
+    }
+
+    private func json(_ value: some Encodable) throws -> [String: Any] {
+        try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(value)) as? [String: Any])
+    }
+
+    private func decode<T: Decodable>(_ type: T.Type, _ text: String) throws -> T {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(type, from: Data(text.utf8))
+    }
+}

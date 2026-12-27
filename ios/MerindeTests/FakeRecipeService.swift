@@ -1,0 +1,56 @@
+import Foundation
+@testable import Merinde
+
+/// Scripted stand-in for the backend's recipes.
+final class FakeRecipeService: RecipeService, @unchecked Sendable {
+    var saved: [Recipe] = []
+    var loadError: Error?
+    var deleteError: Error?
+    /// The answers to `generate`, in order; the last one repeats.
+    var answers: [Result<GeneratedRecipe, Error>] = []
+    /// Runs while a call is "waiting on the network", before it answers.
+    var whileWaiting: (@Sendable () async throws -> Void)?
+    private(set) var requests: [RecipeRequest] = []
+    private(set) var deleted: [UUID] = []
+
+    func recipes() async throws -> [Recipe] {
+        let answer = saved
+        try await whileWaiting?()
+        if let loadError { throw loadError }
+        return answer
+    }
+
+    func generate(_ request: RecipeRequest, today: Day, language: String) async throws -> GeneratedRecipe {
+        requests.append(request)
+        try await whileWaiting?()
+        return try (answers.count > 1 ? answers.removeFirst() : answers[0]).get()
+    }
+
+    func delete(recipe id: UUID) async throws {
+        if let deleteError { throw deleteError }
+        deleted.append(id)
+    }
+
+    func pantrySummary(today: Day) async throws -> PantrySummary { PantrySummary(itemCount: 3, expiringSoon: ["dill"]) }
+
+    static let content = RecipeContent(
+        servings: 4, totalMinutes: 50,
+        ingredients: [
+            Ingredient(name: "Spanac", quantity: 500, unit: "g", allergens: [], productID: UUID()),
+            Ingredient(name: "Brânză telemea", quantity: 250, unit: "g", allergens: ["milk"], productID: nil),
+        ],
+        steps: ["Coace."])
+
+    static func recipe(_ title: String, editedAt: Date = Date()) -> Recipe {
+        Recipe(id: UUID(), title: title, cover: 2, variants: [
+            RecipeVariant(id: UUID(), name: "Original", current: RecipeVersion(
+                id: UUID(), number: 1, content: content, createdBy: nil, createdAt: editedAt)),
+        ])
+    }
+
+    static func generated(_ recipe: Recipe?, conflicts: [AllergyConflict] = [], unchecked: [UncheckedAllergy] = []) -> GeneratedRecipe {
+        GeneratedRecipe(
+            title: recipe?.title ?? "Trout", cover: 2, content: content, saved: recipe,
+            eaters: [Eater(userID: UUID(), name: "Ana")], conflicts: conflicts, unchecked: unchecked)
+    }
+}

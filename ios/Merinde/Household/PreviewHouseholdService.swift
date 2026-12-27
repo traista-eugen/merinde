@@ -57,11 +57,17 @@ actor PreviewHouseholdService: HouseholdService {
 struct PreviewEnvironment: ViewModifier {
     @State private var auth = AuthModel(service: PreviewAuthService())
     @State private var household = HouseholdModel(service: PreviewHouseholdService())
+    @State private var recipes = RecipesModel(service: PreviewRecipeService())
+    @State private var connectivity = Connectivity(fixed: true)
+    @State private var toasts = ToastCenter()
 
     func body(content: Content) -> some View {
         content
             .environment(auth)
             .environment(household)
+            .environment(recipes)
+            .environment(connectivity)
+            .environment(toasts)
             .task { await auth.listen() }
             .task { await household.load() }
     }

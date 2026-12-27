@@ -1,0 +1,396 @@
+import SwiftUI
+
+/// A recipe, or the request it is being written from: the same screen from "Write recipe" to the result.
+struct RecipeScreen: View {
+    @Environment(RecipesModel.self) private var recipes
+    let route: RecipeRoute
+
+    @State private var editing: RecipeJob?
+
+    var body: some View {
+        Group {
+            switch route {
+            case .recipe(let id):
+                if let recipe = recipes.recipe(id) { saved(recipe) } else { gone }
+            case .job(let id):
+                if let job = recipes.job(id) { jobView(job) } else { gone }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.paper.ignoresSafeArea())
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
+        .onAppear { if case .job(let id) = route { recipes.jobAppeared(id) } }
+        .onDisappear { if case .job(let id) = route { recipes.jobDisappeared(id) } }
+        .sheet(item: $editing) { job in
+            NewRecipeSheet(request: job.request) { recipes.retry(job.id, with: $0) }
+        }
+    }
+
+    @ViewBuilder
+    private func jobView(_ job: RecipeJob) -> some View {
+        switch job.status {
+        case .writing:
+            RecipeWritingView(request: job.request, pantry: recipes.pantry)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Stop") { recipes.discard(job.id) }
+                    }
+                }
+        case .failed(let failure):
+            ContentUnavailableView {
+                Label(failure.title, systemImage: "exclamationmark.circle")
+            } description: {
+                Text(failure.explanation)
+                Text("“\(job.request.trimmedText)”").italic()
+            } actions: {
+                if failure != .refused {
+                    Button("Try again") { recipes.retry(job.id) }
+                        .buttonStyle(.borderedProminent)
+                }
+                Button("Edit request") { editing = job }
+                    .buttonStyle(.bordered)
+            }
+        case .done(let result):
+            if let id = result.saved?.id {
+                // The list's copy, so later changes show here too.
+                if let recipe = recipes.recipe(id) { saved(recipe) } else { gone }
+            } else {
+                conflicting(job, result)
+            }
+        }
+    }
+
+    private func saved(_ recipe: Recipe) -> some View {
+        RecipePage(title: recipe.title, cover: recipe.cover, variants: recipe.variants) {
+            if let unchecked = recipes.unchecked[recipe.id] { UncheckedAllergyCard(unchecked: unchecked) }
+        }
+    }
+
+    private func conflicting(_ job: RecipeJob, _ result: GeneratedRecipe) -> some View {
+        RecipePage(
+            title: result.title, cover: result.cover, content: result.content, conflicts: result.conflicts
+        ) {
+            AllergyCard(result: result) { ingredients in
+                recipes.retry(job.id, with: job.request.without(ingredients))
+            } onNotEating: { person in
+                var request = job.request
+                request.eaters = Set(result.eaters.map(\.userID)).subtracting([person.userID])
+                recipes.retry(job.id, with: request)
+            }
+            if !result.unchecked.isEmpty { UncheckedAllergyCard(unchecked: result.unchecked) }
+        }
+    }
+
+    private var gone: some View {
+        ContentUnavailableView(
+            "This recipe is gone", systemImage: "book.closed",
+            description: Text("Someone in your household may have deleted it."))
+    }
+}
+
+/// The recipe as a page: cover, cards, ingredients and steps
+/// ([Recipe](../../../../docs/design/recipes.md#recipe-pushed)).
+struct RecipePage<Cards: View>: View {
+    @Environment(HouseholdModel.self) private var household
+
+    let title: String
+    let cover: Int
+    /// Empty for a recipe that isn't saved.
+    let variants: [RecipeVariant]
+    private let unsaved: RecipeContent?
+    let conflicts: [AllergyConflict]
+    let cards: Cards
+
+    @State private var selectedVariant: RecipeVariant.ID?
+    @State private var isTitleHidden = false
+
+    init(title: String, cover: Int, variants: [RecipeVariant], @ViewBuilder cards: () -> Cards) {
+        self.title = title
+        self.cover = cover
+        self.variants = variants
+        unsaved = nil
+        conflicts = []
+        self.cards = cards()
+    }
+
+    init(title: String, cover: Int, content: RecipeContent, conflicts: [AllergyConflict], @ViewBuilder cards: () -> Cards) {
+        self.title = title
+        self.cover = cover
+        variants = []
+        unsaved = content
+        self.conflicts = conflicts
+        self.cards = cards()
+    }
+
+    private var variant: RecipeVariant? { variants.first { $0.id == selectedVariant } ?? variants.first }
+    private var content: RecipeContent? { variant?.current.content ?? unsaved }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                header
+                if let content {
+                    VStack(alignment: .leading, spacing: 24) {
+                        if variants.count > 1 { variantChips }
+                        cards
+                        ingredients(content)
+                        steps(content)
+                        if let variant { footer(variant) }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 32)
+                }
+            }
+        }
+        .ignoresSafeArea(edges: .top)
+        .clearTopEdge(!isTitleHidden)
+        .coordinateSpace(name: "page")
+        .onPreferenceChange(HeaderBottomKey.self) { bottom in isTitleHidden = bottom < 100 }
+        .toolbarBackground(isTitleHidden ? .visible : .hidden, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text(title)
+                    .font(.headline)
+                    .lineLimit(1)
+                    .opacity(isTitleHidden ? 1 : 0)
+                    .accessibilityHidden(!isTitleHidden)
+            }
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.largeTitle.bold())
+                .fontDesign(.serif)
+                .accessibilityAddTraits(.isHeader)
+            if let content {
+                Label(meta(content), systemImage: "clock")
+                    .font(.subheadline)
+                    .opacity(0.88)
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 20)
+        .padding(.top, 120)
+        .padding(.bottom, 18)
+        .frame(maxWidth: .infinity, minHeight: 268, alignment: .bottomLeading)
+        .background(alignment: .topTrailing) {
+            Text(CoverTile.initial(of: title))
+                .font(.system(size: 230, weight: .bold, design: .serif))
+                .foregroundStyle(.white.opacity(0.13))
+                .offset(x: 6, y: 10)
+                .accessibilityHidden(true)
+        }
+        .clipped()
+        .background(alignment: .bottom) {
+            // Taller than the header, so pulling down shows more cover, not paper.
+            Color.cover(cover).padding(.top, -1000)
+        }
+        .background {
+            GeometryReader { proxy in
+                Color.clear.preference(key: HeaderBottomKey.self, value: proxy.frame(in: .named("page")).maxY)
+            }
+        }
+    }
+
+    private func meta(_ content: RecipeContent) -> String {
+        let fromPantry = content.ingredients.filter { $0.productID != nil }.count
+        let parts = [
+            Amount.minutes(content.totalMinutes),
+            String(localized: "serves \(content.servings)"),
+            fromPantry > 0 ? String(localized: "uses \(fromPantry) from the pantry") : nil,
+        ]
+        return parts.compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private var variantChips: some View {
+        FlowLayout {
+            ForEach(variants) { option in
+                let isOn = option.id == variant?.id
+                Button(option.name) { selectedVariant = option.id }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(isOn ? .white : Color.ink)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 32)
+                    .background(isOn ? Color.accentColor : Color.fill, in: Capsule())
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isOn ? .isSelected : [])
+            }
+        }
+    }
+
+    private func ingredients(_ content: RecipeContent) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            heading("Ingredients")
+            ForEach(Array(content.ingredients.enumerated()), id: \.offset) { _, ingredient in
+                IngredientRow(ingredient: ingredient, conflicts: conflicts.filter { !$0.isInStep && $0.ingredient == ingredient.name })
+                Divider().overlay(Color.hairline)
+            }
+        }
+    }
+
+    private func steps(_ content: RecipeContent) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            heading("Steps")
+            ForEach(Array(content.steps.enumerated()), id: \.offset) { index, step in
+                HStack(alignment: .firstTextBaseline, spacing: 14) {
+                    Text(index + 1, format: .number)
+                        .font(.title2.bold())
+                        .fontDesign(.serif)
+                        .foregroundStyle(Color.accentColor)
+                        .frame(minWidth: 20, alignment: .leading)
+                    Text(step)
+                        .foregroundStyle(Color.ink)
+                        .textSelection(.enabled)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private func heading(_ text: LocalizedStringKey) -> some View {
+        Text(text)
+            .font(.title2.bold())
+            .fontDesign(.serif)
+            .foregroundStyle(Color.ink)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func footer(_ variant: RecipeVariant) -> some View {
+        let version = variant.current
+        let when = version.createdAt.formatted(date: .abbreviated, time: .shortened)
+        let author = household.household?.members.first { $0.userID == version.createdBy }?.displayName
+        return Group {
+            if let author {
+                Text("Version \(version.number) of \(variant.name) · by \(author), \(when)")
+            } else {
+                Text("Version \(version.number) of \(variant.name) · \(when)")
+            }
+        }
+        .font(.footnote)
+        .foregroundStyle(Color.inkSecondary)
+    }
+}
+
+private extension View {
+    /// iOS 26 fades content under the toolbar into the background, which washes out the cover.
+    @ViewBuilder
+    func clearTopEdge(_ isClear: Bool) -> some View {
+        if #available(iOS 26, *) { scrollEdgeEffectHidden(isClear, for: .top) } else { self }
+    }
+}
+
+private struct HeaderBottomKey: PreferenceKey {
+    static let defaultValue: CGFloat = .infinity
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = min(value, nextValue()) }
+}
+
+private struct IngredientRow: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric private var amountWidth: CGFloat = 92
+
+    let ingredient: Ingredient
+    let conflicts: [AllergyConflict]
+
+    var body: some View {
+        // Side by side, or stacked when the text is very large.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+        layout {
+            Text(Amount.text(ingredient.quantity, ingredient.unit) ?? "")
+                .fontWeight(.semibold)
+                .monospacedDigit()
+                .frame(width: typeSize.isAccessibilitySize ? nil : amountWidth, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(ingredient.name)
+                if ingredient.quantity == nil {
+                    Text("to taste").font(.footnote).foregroundStyle(Color.inkSecondary)
+                }
+                ForEach(Array(conflicts.enumerated()), id: \.offset) { _, conflict in
+                    Label("\(conflict.person): allergic to \(conflict.allergyName)", systemImage: "exclamationmark.triangle")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Color.beet)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(Color.ink)
+        .padding(.vertical, 11)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .background {
+            if !conflicts.isEmpty {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.beet.opacity(0.08))
+                    .padding(.horizontal, -8)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+    }
+
+    private var spoken: String {
+        let name = Amount.spoken(ingredient.quantity, ingredient.unit).map { "\($0) \(ingredient.name)" }
+            ?? "\(ingredient.name), \(String(localized: "to taste"))"
+        let warnings = conflicts.map { String(localized: "\($0.person): allergic to \($0.allergyName)") }
+        return ([name] + warnings).joined(separator: ", ")
+    }
+}
+
+/// The skeleton while a recipe is written.
+private struct RecipeWritingView: View {
+    let request: RecipeRequest
+    let pantry: PantrySummary?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("“\(request.trimmedText)”")
+                        .font(.title3.weight(.medium).italic())
+                        .fontDesign(.serif)
+                    HStack(spacing: 8) {
+                        ProgressView().accessibilityHidden(true)
+                        Text(RecipeStatus.writing(request, pantry: pantry)).font(.subheadline)
+                    }
+                }
+                .foregroundStyle(Color.inkSecondary)
+                .accessibilityElement(children: .combine)
+                skeleton
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var skeleton: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 10) {
+                bar(0.92, 30)
+                bar(0.58, 30)
+                bar(0.64, 14)
+            }
+            Text("Ingredients").font(.title2.bold()).fontDesign(.serif)
+            VStack(alignment: .leading, spacing: 26) {
+                ForEach([0.55, 0.65, 0.4, 0.6, 0.5], id: \.self) { bar($0, 14) }
+            }
+            Text("Steps").font(.title2.bold()).fontDesign(.serif)
+            VStack(alignment: .leading, spacing: 10) {
+                bar(1, 14)
+                bar(0.94, 14)
+                bar(0.6, 14)
+            }
+        }
+        .foregroundStyle(Color.ink)
+        .accessibilityHidden(true)
+    }
+
+    private func bar(_ share: CGFloat, _ height: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: 7, style: .continuous)
+            .fill(Color.fill)
+            .frame(height: height)
+            .containerRelativeFrame(.horizontal, alignment: .leading) { width, _ in (width - 40) * share }
+    }
+}

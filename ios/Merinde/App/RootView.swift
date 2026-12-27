@@ -3,6 +3,8 @@ import SwiftUI
 struct RootView: View {
     @Environment(AuthModel.self) private var auth
     @Environment(HouseholdModel.self) private var household
+    @Environment(RecipesModel.self) private var recipes
+    @Environment(ToastCenter.self) private var toasts
 
     var body: some View {
         switch auth.state {
@@ -10,7 +12,11 @@ struct RootView: View {
             progress
         case .signedOut:
             SignInView()
-                .onAppear { household.reset() }
+                .onAppear {
+                    household.reset()
+                    recipes.reset()
+                    toasts.dismiss()
+                }
         case .signedIn(let user):
             signedIn
                 // Reads the household when someone signs in, and again if a different person does.

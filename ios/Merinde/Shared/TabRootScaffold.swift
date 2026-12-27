@@ -2,16 +2,19 @@ import SwiftUI
 
 /// What every tab root shares: its own navigation stack, a large title, the Paper background and
 /// the household button at the top left. Feature views put their content inside.
-struct TabRootScaffold<Content: View>: View {
+struct TabRootScaffold<Route: Hashable, Content: View>: View {
     @Environment(AuthModel.self) private var auth
     @Environment(HouseholdModel.self) private var household
     @State private var showingHousehold = false
 
     private let title: LocalizedStringKey
+    private let path: Binding<[Route]>
     private let content: Content
 
-    init(title: LocalizedStringKey, @ViewBuilder content: () -> Content) {
+    /// `path` is the tab's navigation, for tabs that push screens by value.
+    init(title: LocalizedStringKey, path: Binding<[Route]>, @ViewBuilder content: () -> Content) {
         self.title = title
+        self.path = path
         self.content = content()
     }
 
@@ -22,7 +25,7 @@ struct TabRootScaffold<Content: View>: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: path) {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.paper)
@@ -43,5 +46,11 @@ struct TabRootScaffold<Content: View>: View {
         .sheet(isPresented: $showingHousehold) {
             HouseholdSheet()
         }
+    }
+}
+
+extension TabRootScaffold where Route == Never {
+    init(title: LocalizedStringKey, @ViewBuilder content: () -> Content) {
+        self.init(title: title, path: .constant([]), content: content)
     }
 }

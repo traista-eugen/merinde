@@ -25,7 +25,7 @@ Asset catalog colour sets with Any and Dark appearances. With asset symbol gener
 | `Ink` | Primary text | `#2B211B` | `#F4EEE6` |
 | `InkSecondary` | Secondary text, icons | `#6E5F52` | `#B3A899` |
 | `InkTertiary` | Placeholders, disabled | `#9C8D7E` | `#7A7066` |
-| `Separator` | Hairlines | `#E6D8C3` | `#3D3229` |
+| `Hairline` | Separators (not named `Separator`: UIKit already has that colour) | `#E6D8C3` | `#3D3229` |
 | `Herb` | Have, fresh, success | `#3D7548` | `#7DBE89` |
 | `Saffron` | Not enough, expires within 2 days | `#94600A` | `#E5AE4A` |
 | `Beet` | Missing, expired, destructive | `#A3264F` | `#EE7BA3` |
