@@ -5,7 +5,13 @@ struct SupabaseAuthService: AuthService {
     private let client: SupabaseClient
 
     init(config: AppConfig) {
-        client = SupabaseClient(supabaseURL: config.supabaseURL, supabaseKey: config.supabaseKey)
+        client = SupabaseClient(
+            supabaseURL: config.supabaseURL,
+            supabaseKey: config.supabaseKey,
+            // Opened offline with an expired token, the person stays signed in: the SDK hands over the
+            // stored session at once and refreshes it later. If the refresh is refused, it signs them out.
+            options: SupabaseClientOptions(auth: .init(emitLocalSessionAsInitialSession: true))
+        )
     }
 
     func stateChanges() -> AsyncStream<AuthUser?> {

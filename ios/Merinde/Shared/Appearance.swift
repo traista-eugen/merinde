@@ -7,7 +7,8 @@ enum Appearance {
         let base = UIFontDescriptor.preferredFontDescriptor(withTextStyle: .largeTitle)
         let serif = base.withDesign(.serif)?.withSymbolicTraits(.traitBold) ?? base
         UINavigationBar.appearance().largeTitleTextAttributes = [
-            .font: UIFont(descriptor: serif, size: 0)
+            .font: UIFont(descriptor: serif, size: 0),
+            .foregroundColor: UIColor.ink,
         ]
     }
 }
