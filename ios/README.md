@@ -9,8 +9,10 @@ SwiftUI, iOS 17 or newer, iPhone only. Built with Xcode 16.3 or newer (the Supab
 
 ```bash
 xcodebuild build -project ios/Merinde.xcodeproj -scheme Merinde \
-  -destination 'platform=iOS Simulator,name=iPhone 16' CODE_SIGNING_ALLOWED=NO
+  -destination 'platform=iOS Simulator,name=iPhone 16' CODE_SIGN_IDENTITY=-
 ```
+
+`CODE_SIGN_IDENTITY=-` signs it for this Mac only, no team needed. Don't run a build made with `CODE_SIGNING_ALLOWED=NO` (as the check script makes): it can't use the Keychain, so signing in seems to work and every request after it fails.
 
 To try the screens without a backend, start a debug build on made-up data (`SampleMode`), for example in Romanian:
 
