@@ -50,7 +50,9 @@ class Refusal extends Error {
 
 /**
  * POST `{ action, … }` from a signed-in admin who passed the second step.
- * Every action answers `{ state }`: the settings after it.
+ * Every action answers `{ state }`: the settings after it. `saved_not_read`
+ * means the change was saved but the settings after it couldn't be read; any
+ * other 5xx says nothing about whether it was saved.
  *
  * | action | also needs |
  * |---|---|
@@ -105,7 +107,15 @@ export async function handleAdminAi(
 
     const body = await readBody(req);
     await act(body, store, deps);
-    return answer(200, { state: describe(await store.state(), deps) });
+    let state: StoredState;
+    try {
+      state = await store.state();
+    } catch (err) {
+      if (body.action === "state") throw err;
+      console.error("[admin-ai] saved, but couldn't read the settings", err);
+      return answer(502, { error: "saved_not_read" });
+    }
+    return answer(200, { state: describe(state, deps) });
   } catch (err) {
     if (err instanceof Refusal) {
       return answer(err.status, { error: err.error, ...err.extra });

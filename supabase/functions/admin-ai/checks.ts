@@ -5,22 +5,28 @@ import {
   AiError,
   type AiTask,
   callAi,
+  PRIMARY_BUDGET_MS,
   type Target,
 } from "../_shared/ai/mod.ts";
+import { runLabelRead } from "../_shared/ai/tasks/label-read.ts";
 import { runMealPlan } from "../_shared/ai/tasks/meal-plan.ts";
 import { runPantryParse } from "../_shared/ai/tasks/pantry-parse.ts";
 import { runReceiptParse } from "../_shared/ai/tasks/receipt-parse.ts";
 import { runRecipeGenerate } from "../_shared/ai/tasks/recipe-generate.ts";
+import {
+  SAMPLE_LABEL,
+  SAMPLE_LABEL_TODAY,
+  SAMPLE_LABEL_VALUES,
+} from "./sample-label.ts";
 import { SAMPLE_RECEIPT, SAMPLE_RECEIPT_PAID } from "./sample-receipt.ts";
 import type { KeyTest, SampleTest } from "./store.ts";
 
 const KEY_TIMEOUT_MS = 25_000;
-/** They run side by side, inside an edge function's 150 s. */
-const SAMPLE_TIMEOUT_MS = 110_000;
 
 /** Why a key test failed. The page has a sentence for each. */
 export type KeyProblem =
   | "key_refused"
+  | "no_access"
   | "no_credit"
   | "rate_limited"
   | "model_unavailable"
@@ -71,7 +77,8 @@ export async function testKey(
 
 function keyProblem(err: AiError): KeyProblem {
   if (err.code === "timeout" || err.status === undefined) return "unreachable";
-  if (err.status === 401 || err.status === 403) return "key_refused";
+  if (err.status === 401) return "key_refused";
+  if (err.status === 403) return "no_access";
   // Providers disagree on the status for these, so look at the text too.
   const details = String(err.details ?? "");
   if (err.status === 402 || /credit|quota|billing/i.test(details)) {
@@ -85,7 +92,10 @@ function keyProblem(err: AiError): KeyProblem {
 
 const EATERS = [{ name: "Ana", allergies: ["peanuts"] }];
 
-/** Runs four tasks on one provider, without a backup. Costs about one meal plan. */
+/**
+ * Runs one task of each kind on one provider, side by side. There's no backup,
+ * but each gets only the time it would have as a primary with one.
+ */
 export async function testOnSamples(
   target: Target,
   deps: AiDeps = {},
@@ -93,7 +103,7 @@ export async function testOnSamples(
   const ai: AiDeps = {
     ...deps,
     targets: [target],
-    timeoutMs: SAMPLE_TIMEOUT_MS,
+    timeoutMs: PRIMARY_BUDGET_MS,
   };
   const today = new Date().toISOString().slice(0, 10);
   const inDays = (days: number) =>
@@ -176,6 +186,27 @@ export async function testOnSamples(
       }).length;
       const all = SAMPLE_RECEIPT_PAID.length;
       return { ok: right === all, note: `${right} of ${all} prices right` };
+    }),
+    run("Label", async () => {
+      const { data } = await runLabelRead({
+        ...base,
+        today: SAMPLE_LABEL_TODAY,
+        images: [{
+          type: "image",
+          base64: SAMPLE_LABEL,
+          mimeType: "image/jpeg",
+        }],
+      }, ai);
+      const read: Record<string, unknown> = {
+        ...data.nutrition,
+        expires_on: data.expiry?.expires_on,
+      };
+      const expected = Object.entries(SAMPLE_LABEL_VALUES);
+      const right = expected.filter(([name, value]) => read[name] === value);
+      return {
+        ok: right.length === expected.length,
+        note: `${right.length} of ${expected.length} values right`,
+      };
     }),
   ]);
   return { at: new Date().toISOString(), model: target.model, results };

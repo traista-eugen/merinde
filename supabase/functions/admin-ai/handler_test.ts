@@ -58,11 +58,14 @@ function storedState(): StoredState {
 function setup(options: {
   ai?: () => Response;
   rpcError?: { code: string; message: string };
+  /** From this read of the settings on, reading them fails. */
+  stateFailsFrom?: number;
   env?: Record<string, string>;
 } = {}) {
   const calls: { name: string; args: Record<string, unknown> }[] = [];
   const aiCalls: { url: string; headers: Headers }[] = [];
   const state = storedState();
+  let stateReads = 0;
   const env: Record<string, string> = {
     SUPABASE_URL: "https://ref.supabase.co",
     SUPABASE_SECRET_KEYS: '{"default":"sb_secret_backend"}',
@@ -90,6 +93,9 @@ function setup(options: {
       }
       assertEquals(actor, ADMIN);
       if (name === "ai_admin_state") {
+        if (++stateReads >= (options.stateFailsFrom ?? Infinity)) {
+          return Promise.resolve(new Response("down", { status: 503 }));
+        }
         return Promise.resolve(Response.json(state));
       }
       if (name === "ai_provider_key") {
@@ -263,6 +269,7 @@ Deno.test("save_key: a Gemini key doesn't turn Gemini on", async () => {
 Deno.test("save_key: a key that fails isn't saved, and the page learns why", async () => {
   const reasons: [Response, string][] = [
     [new Response("bad", { status: 401 }), "key_refused"],
+    [new Response("not allowed", { status: 403 }), "no_access"],
     [new Response("API key not valid", { status: 400 }), "key_refused"],
     [
       new Response("Your credit balance is too low", { status: 400 }),
@@ -468,6 +475,27 @@ Deno.test("changes refused by the database: 409 for a stale page, 400 for the re
   }]);
 });
 
+Deno.test("a change that was saved never answers as if it might not be", async () => {
+  const original = console.error;
+  console.error = () => {};
+  try {
+    const { deps, calls } = setup({ stateFailsFrom: 2 });
+    const res = await send(deps, {
+      action: "save_key",
+      provider: "meta",
+      key: NEW_KEY,
+    });
+    assertEquals(calls.map((c) => c.name), ["ai_save_key"]);
+    assertEquals([res.status, res.body], [502, { error: "saved_not_read" }]);
+
+    const reading = setup({ stateFailsFrom: 1 });
+    const failed = await send(reading.deps, { action: "state" });
+    assertEquals([failed.status, failed.body], [500, { error: "internal" }]);
+  } finally {
+    console.error = original;
+  }
+});
+
 Deno.test("bad requests: unknown actions, providers and bodies", async () => {
   const { deps } = setup();
   for (
@@ -499,7 +527,7 @@ Deno.test("test_samples: runs each task on that provider only and saves the outc
   // The fake provider answers {"ok": true} to everything.
   assertEquals(
     saved.results.map((r) => [r.name, r.ok, r.note]),
-    ["Recipe", "3-day plan", "Pantry text", "Receipt"].map((
+    ["Recipe", "3-day plan", "Pantry text", "Receipt", "Label"].map((
       name,
     ) => [name, false, "wrong answer format"]),
   );

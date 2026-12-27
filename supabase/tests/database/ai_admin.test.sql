@@ -2,7 +2,7 @@
 -- and a key is never readable outside ai_routes() and ai_provider_key().
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(57);
+select plan(59);
 
 -- Eva runs Merinde. Ana owns a household, Bogdan is a member of it.
 insert into auth.users (id, email) values
@@ -47,6 +47,15 @@ set local request.jwt.claims to '{"sub": "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
 select throws_ok($$select public.ai_routes()$$, '42501', null, 'Even an admin can''t read the keys with a user token');
 select throws_ok($$select public.ai_admin_state('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee')$$, '42501', null,
   'Nor call the database past admin-ai');
+
+-- Bogdan's household made a call; which provider answered isn't his business.
+set local request.jwt.claims to '{"sub": "22222222-2222-2222-2222-222222222222", "role": "authenticated"}';
+select is(
+  (select array_agg(column_name::text order by ordinal_position) from information_schema.columns
+   where table_schema = 'public' and table_name = 'ai_usage'
+     and has_column_privilege('authenticated', 'public.ai_usage', column_name, 'select')),
+  '{id,household_id,function,prompt_tokens,completion_tokens,created_at}', 'Members read only these columns of AI usage');
+select throws_ok('select provider from public.ai_usage', '42501', null, 'And not which provider answered');
 
 set local role service_role;
 select throws_ok(

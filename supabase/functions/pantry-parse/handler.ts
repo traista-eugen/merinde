@@ -44,7 +44,8 @@ interface MatchRow {
 
 /**
  * POST `{ household_id, text, locale, today }` with the signed-in user's token.
- * `today` is the user's local date (YYYY-MM-DD). Answers `{ items, model, usage }`.
+ * `today` is the user's local date (YYYY-MM-DD). Answers `{ items, usage }`,
+ * without the model: households don't see which provider answered (#69).
  */
 export async function handlePantryParse(
   req: Request,
@@ -83,7 +84,7 @@ export async function handlePantryParse(
       ...item,
       product: matches.get(index + 1) ?? null,
     }));
-    return Response.json({ items, model: result.model, usage: result.usage });
+    return Response.json({ items, usage: result.usage });
   } catch (err) {
     return errorResponse(err);
   }

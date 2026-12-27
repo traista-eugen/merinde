@@ -68,6 +68,10 @@ alter table public.ai_usage
 -- Meta was the only provider until now.
 update public.ai_usage set provider = 'meta';
 create index on public.ai_usage (created_at);
+-- Households don't see which provider answers, and the model or the speed gives it away.
+revoke select on public.ai_usage from authenticated;
+grant select (id, household_id, function, prompt_tokens, completion_tokens, created_at)
+  on public.ai_usage to authenticated;
 
 ---------------------------------------------------------------------------------------------------
 create function public.is_app_admin(actor uuid) returns boolean
