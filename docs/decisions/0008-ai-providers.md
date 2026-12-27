@@ -1,0 +1,36 @@
+# 0008: Several AI providers, a small model by default
+
+- **Status:** proposed
+- **Date:** 2026-12-27
+- **Changes:** [0003](0003-meta-muse-models.md), once accepted. Its backend-only, JSON schema and no-`-contributor` rules stay
+
+## Context
+
+We want OpenAI, Anthropic and Gemini available from the first version, next to Meta. The gateway accepts only Muse Spark today. Small models now cost about a tenth of Spark, and most of our calls are short: parse a list, read a label, write a recipe.
+
+## Options considered
+
+1. Keep Meta only.
+2. Move everything to one other provider.
+3. Several providers behind the same gateway, chosen per function.
+
+## Decision
+
+Option 3 ([#69](https://github.com/traista-eugen/merinde/issues/69)):
+
+- **Chosen in the backend, per function.** The apps don't know which provider answers, and users don't choose.
+- **Small model by default:** `claude-haiku-5-5` or `gpt-6-luna`, which cost the same. A test on Romanian recipes and receipts picks between them for each function.
+- **A stronger model only where that test shows a need.** Likely candidates: 7-day plans and long receipts.
+- **One backup** from another provider when a reply is invalid twice or the provider is down.
+- **Gemini is built but stays off** until its age rule is settled: its terms exclude apps "likely to be accessed by individuals under the age of 18", and Merinde is for families.
+- **Paid tiers only.** Google may train on what we send to its free tier.
+- **The allergy check in code runs whatever the model.**
+
+Prices, limits and sources: [ai-models.md](../ai-models.md#other-providers).
+
+## Consequences
+
+- One provider being down or raising prices doesn't stop the app.
+- One family costs about $0.45 a month in AI calls instead of about $4.30, before recipe photos (estimate).
+- Four keys, four bills and four sets of data terms to look after. The privacy notice has to name every provider we use.
+- Each provider needs its own adapter and schema clean-up, and prompts have to be tested on each model we use.

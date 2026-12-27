@@ -99,6 +99,34 @@ All calls go through Supabase edge functions with `response_format: json_schema`
 - Per-household AI limits (`new` in brainstorm) keep other households from using up the credit.
 - Contributor tier would be 12–20× cheaper, but Meta may train on what we send, so it's ruled out.
 
+## Other providers
+
+_Checked 2026-12-27. Proposed in [0008](decisions/0008-ai-providers.md), work in [#69](https://github.com/traista-eugen/merinde/issues/69). USD per 1M tokens, standard paid tier._
+
+| Model | ID | In / out | Reads | One family per month (est.) |
+|-------|----|----------|-------|-----------------------------|
+| Claude Haiku 5.5 | `claude-haiku-5-5` | $0.10 / $0.50 (prompts up to 100K) | text, images | $0.45 |
+| GPT-6 Luna | `gpt-6-luna` | $0.10 / $0.50 (up to 272K) | text, images | $0.45 |
+| Gemini 3.1 Flash-Lite | `gemini-3.1-flash-lite` | $0.25 / $1.50 | text, images, audio | $1.30 |
+| Gemini 3.5 Flash-Lite | `gemini-3.5-flash-lite` | $0.30 / $2.50 | text, images, audio | $2.05 |
+| Muse Spark 1.3 (today) | `muse-spark-1.3` | $1.25 / $4.25 | text, images | $4.30 |
+| Stronger: GPT-6.1 Terra | `gpt-6.1-terra` | $1 / $5 | — | $4.55 |
+| Stronger: Claude Sonnet 5.6 | `claude-sonnet-5-6` | $2 / $10 | — | $9.10 |
+
+- **Estimate:** the daily calls in [Budget](#budget-for-the-150-credit) without recipe photos, about 37,000 tokens in and 22,900 out. The same text gives different token counts on each model, so measure before trusting it.
+- **Small is likely enough** for pantry text, labels, nutrition gaps, single recipes and edits. **Test first:** 7-day plans, long or crumpled receipts, Romanian wording.
+- **Audio:** Haiku and Luna don't list it. Speech-to-text stays on the phone.
+
+| | OpenAI | Anthropic | Gemini |
+|---|--------|-----------|--------|
+| Trains on our data | No by default | No by default | Not on the paid tier; yes on the free tier |
+| Keeps it | Up to 30 days | Up to 30 days | A limited time, length not given |
+| Catch | Long prompts cost more | Refuses `minimum`, `maximum` and array limits above `minItems: 1` in a schema | Not for apps likely to be used by under-18s; paid tier required for users in the EEA |
+
+- **Schemas:** each adapter sends what its provider accepts; the gateway still checks the reply against the full schema.
+- **Not checked:** where each provider processes data, their data agreements for EU users, Meta's and the others' rules on minors, and quality in Romanian.
+- **Sources:** [OpenAI prices](https://developers.openai.com/api/docs/pricing.md), [Luna](https://developers.openai.com/api/docs/models/gpt-6-luna.md), [OpenAI data](https://developers.openai.com/api/docs/guides/your-data.md); [Haiku 5.5](https://platform.claude.com/docs/en/models/haiku-5-5/overview), [Claude schema rules](https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules), [Claude retention](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data), [Claude training](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training); [Gemini prices](https://aistudio.google.com/docs/pricing), [Gemini terms](https://aistudio.google.com/docs/terms)
+
 ## Integration notes
 
 - **Photos:** JPEG, PNG, WebP or GIF only; **no HEIC**, so convert on the iPhone. Send inline as base64 (≤ 50 MB, max 50 images per request). A ~1,280 px image costs ~1,300–1,500 input tokens. Measure exact counts with `POST /v1/responses/input_tokens`.
