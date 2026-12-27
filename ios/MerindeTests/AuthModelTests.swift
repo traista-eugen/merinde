@@ -59,6 +59,20 @@ final class AuthModelTests: XCTestCase {
         XCTAssertEqual(model.errorMessage, String(localized: "Needs internet. Check your connection and try again."))
     }
 
+    func testServerTroubleDoesNotBlameTheEmailOrPassword() async {
+        let (model, fake) = makeModel()
+        fake.error = AuthServiceError.unavailable
+        await model.signUp(email: "ana@example.com", password: "secret123")
+        XCTAssertEqual(model.errorMessage, String(localized: "Merinde isn't available right now. Try again in a moment."))
+    }
+
+    func testWhatTheBackendsRefusalsMean() {
+        XCTAssertEqual(AuthServiceError(status: 500, code: "unexpected_failure"), .unavailable)
+        XCTAssertEqual(AuthServiceError(status: 429, code: "over_email_send_rate_limit"), .unavailable)
+        XCTAssertEqual(AuthServiceError(status: 400, code: "email_not_confirmed"), .emailNotConfirmed)
+        XCTAssertNil(AuthServiceError(status: 400, code: "invalid_credentials"))
+    }
+
     func testNextAttemptClearsThePreviousError() async {
         let (model, fake) = makeModel()
         fake.error = NSError(domain: "test", code: 1)

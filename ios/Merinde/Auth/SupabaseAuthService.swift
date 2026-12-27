@@ -29,18 +29,22 @@ struct SupabaseAuthService: AuthService {
     }
 
     func signIn(email: String, password: String) async throws {
-        try await client.auth.signIn(email: email, password: password)
+        try await mapped { () -> Void in
+            _ = try await client.auth.signIn(email: email, password: password)
+        }
     }
 
     func signUp(email: String, password: String) async throws -> SignUpOutcome {
-        let response = try await client.auth.signUp(email: email, password: password)
+        let response = try await mapped { try await client.auth.signUp(email: email, password: password) }
         return response.session == nil ? .confirmationRequired : .signedIn
     }
 
     func signInWithApple(idToken: String, nonce: String) async throws {
-        try await client.auth.signInWithIdToken(
-            credentials: OpenIDConnectCredentials(provider: .apple, idToken: idToken, nonce: nonce)
-        )
+        try await mapped { () -> Void in
+            _ = try await client.auth.signInWithIdToken(
+                credentials: OpenIDConnectCredentials(provider: .apple, idToken: idToken, nonce: nonce)
+            )
+        }
     }
 
     func signOut() async throws {
@@ -49,6 +53,17 @@ struct SupabaseAuthService: AuthService {
         } catch _ where client.auth.currentSession == nil {
             // The SDK removes the stored session before it calls /logout, so the user is signed
             // out on this device even though revoking it on the server failed. Nothing to retry.
+        }
+    }
+
+    /// Turns the refusals that need their own words into `AuthServiceError`; anything else passes through.
+    private func mapped<T>(_ work: () async throws -> T) async throws -> T {
+        do {
+            return try await work()
+        } catch let error as AuthError {
+            if case .api(_, let code, _, let response) = error,
+               let refusal = AuthServiceError(status: response.statusCode, code: code.rawValue) { throw refusal }
+            throw error
         }
     }
 }
