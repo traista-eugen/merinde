@@ -57,6 +57,20 @@ final class RecipeCodingTests: XCTestCase {
         XCTAssertEqual(row.recipe?.original?.current.number, 2)
     }
 
+    /// Found on the real backend: one row in another shape made the whole list fail.
+    func testAnUnreadableRecipeDoesNotHideTheOthers() throws {
+        func row(_ content: String) -> String {
+            """
+            {"id":"\(UUID())","title":"Pie","cover_colour":2,"recipe_variant":[
+            {"id":"\(UUID())","name":"Original","created_at":"2026-10-30T10:00:00+00:00","recipe_version":[
+            {"id":"\(UUID())","version":1,"content":\(content),"created_by":null,"created_at":"2026-10-30T10:00:00+00:00"}]}]}
+            """
+        }
+        let good = #"{"servings":2,"total_minutes":10,"ingredients":[],"steps":[]}"#
+        let rows = try decode([RecipeRow].self, "[\(row(#"{"servings":2}"#)),\(row(good))]")
+        XCTAssertEqual(rows.map { $0.recipe != nil }, [false, true])
+    }
+
     func testPantrySummarySkipsWhatIsOutAndSortsWhatExpires() throws {
         let rows = try decode([PantryRow].self, """
             [{"level":null,"expires_on":"2026-11-01","product":{"canonical_name":"dill"}},

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the iOS app and runs its unit tests on a simulator. Mac only (needs Xcode 16.3 or newer).
+# Builds the iOS app, runs its unit tests on a simulator and checks that every string has a Romanian text. Mac only (needs Xcode 16.3 or newer).
 # Usage: scripts/check-ios.sh [--post]
 #   --post   after a pass or failure, post local/ios on the checked-out (pushed) commit
 # Env: IOS_SIMULATOR  simulator name; default is an iPhone on the newest iOS runtime (17+)
@@ -69,6 +69,11 @@ status=${PIPESTATUS[0]}
 if [ "$status" -eq 0 ]; then
   state=success
   summary="build and unit tests passed on $simulator"
+  if ! python3 scripts/check-ios-strings.py; then
+    status=1
+    state=failure
+    summary="strings without a Romanian translation"
+  fi
 else
   state=failure
   summary="xcodebuild failed on $simulator"

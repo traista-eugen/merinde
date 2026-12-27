@@ -12,7 +12,7 @@ struct RecipesView: View {
     var body: some View {
         @Bindable var recipes = recipes
         TabRootScaffold(title: "Recipes", path: $recipes.path) {
-            content
+            list
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("New recipe", systemImage: "plus") { showingNewRecipe = true }
@@ -34,8 +34,10 @@ struct RecipesView: View {
         }
     }
 
+    /// Loading, failed and empty go over the list instead of replacing it: a list that arrives later
+    /// starts with the large title collapsed.
     @ViewBuilder
-    private var content: some View {
+    private var placeholder: some View {
         switch recipes.state {
         case .loading where recipes.jobs.isEmpty:
             ProgressView()
@@ -59,7 +61,7 @@ struct RecipesView: View {
                     .controlSize(.large)
             }
         default:
-            list
+            if !search.isEmpty, recipes.search(search).isEmpty { ContentUnavailableView.search(text: search) }
         }
     }
 
@@ -97,9 +99,7 @@ struct RecipesView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .overlay {
-            if found.isEmpty, !search.isEmpty { ContentUnavailableView.search(text: search) }
-        }
+        .overlay { placeholder }
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search recipes")
         .refreshable { await recipes.load() }
     }

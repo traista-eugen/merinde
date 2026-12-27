@@ -74,6 +74,8 @@ Top to bottom, in one `ScrollView` on `Paper`:
 - Same layout, `.redacted(.placeholder)`: title, three chips, ingredient rows, step lines.
 - Above it: the request in italics, and one status line from real data: "Using 23 pantry items · 3 expire soon".
 - Stop in the toolbar. Change bar hidden.
+- A new recipe with an allergy conflict isn't saved yet, so its card says so and the first button is "Write it without almonds": it asks again with that added. "Mihai isn't eating" asks again for the others. Both save the result when nothing conflicts.
+- An allergy the app can't check (free text such as "kiwi") gets a Saffron card on the new recipe: check the ingredients yourself. Saved recipes get it with [#28](https://github.com/traista-eugen/merinde/issues/28).
 
 ### Errors
 

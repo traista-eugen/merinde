@@ -132,9 +132,23 @@ struct RecipeRow: Decodable {
     struct Version: Decodable {
         let id: UUID
         let version: Int
-        let content: RecipeContent
+        /// Nil when this version of the app can't read it, so one odd recipe doesn't hide all the others.
+        let content: RecipeContent?
         let created_by: UUID?
         let created_at: Date
+
+        enum CodingKeys: String, CodingKey {
+            case id, version, content, created_by, created_at
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            id = try container.decode(UUID.self, forKey: .id)
+            version = try container.decode(Int.self, forKey: .version)
+            content = try? container.decode(RecipeContent.self, forKey: .content)
+            created_by = try container.decodeIfPresent(UUID.self, forKey: .created_by)
+            created_at = try container.decode(Date.self, forKey: .created_at)
+        }
     }
 
     let id: UUID
@@ -142,16 +156,17 @@ struct RecipeRow: Decodable {
     let cover_colour: Int
     let recipe_variant: [Variant]
 
-    /// Nil for a recipe without any version, which there is nothing to show of.
+    /// Nil for a recipe without any readable version, which there is nothing to show of.
     var recipe: Recipe? {
-        let variants = recipe_variant.compactMap { variant in
-            variant.recipe_version.max { $0.version < $1.version }.map { version in
-                RecipeVariant(
-                    id: variant.id, name: variant.name,
-                    current: RecipeVersion(
-                        id: version.id, number: version.version, content: version.content,
-                        createdBy: version.created_by, createdAt: version.created_at))
-            }
+        let variants = recipe_variant.compactMap { variant -> RecipeVariant? in
+            guard let version = variant.recipe_version.max(by: { $0.version < $1.version }),
+                  let content = version.content
+            else { return nil }
+            return RecipeVariant(
+                id: variant.id, name: variant.name,
+                current: RecipeVersion(
+                    id: version.id, number: version.version, content: content,
+                    createdBy: version.created_by, createdAt: version.created_at))
         }
         guard !variants.isEmpty else { return nil }
         return Recipe(id: id, title: title, cover: cover_colour, variants: variants)

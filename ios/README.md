@@ -18,9 +18,17 @@ To try the screens without a backend, start a debug build on made-up data (`Samp
 xcrun simctl launch --terminate-running-process booted app.merinde.ios -sample signed-in -AppleLanguages "(ro)"
 ```
 
-`-sample` takes `signed-out`, `no-household` or `signed-in`.
+`-sample` takes `signed-out`, `no-household` or `signed-in`. On made-up data nothing is written by AI; words in a recipe request pick the outcome (`PreviewRecipeService`):
 
-Run the unit tests (and post `local/ios` on the pushed commit) with `scripts/check-ios.sh [--post]`.
+| Request contains | You get |
+|------------------|---------|
+| `nuts`, `nuci` | A recipe with an allergy conflict, not saved |
+| `kiwi` | A saved recipe with an allergy the app couldn't check |
+| `fail` | "Couldn't write this recipe" |
+| `garbled` | "That didn't come out right" |
+| anything else | A saved recipe |
+
+Run the unit tests and the check for missing Romanian texts (and post `local/ios` on the pushed commit) with `scripts/check-ios.sh [--post]`.
 
 ## Layout
 
@@ -31,7 +39,8 @@ Run the unit tests (and post `local/ios` on the pushed commit) with `scripts/che
 | `Merinde/Auth/` | Sign-in screen, `AuthModel`, `AuthService` (protocol) and its Supabase implementation |
 | `Merinde/Household/` | Create, join and invite: `HouseholdModel`, `HouseholdService` (protocol) and its Supabase implementation, `InviteCode` and `InviteLink`, the setup screen and the Household sheet |
 | `Merinde/Features/<Tab>/` | One folder per tab; each feature builds in its own folder |
-| `Merinde/Shared/` | Pieces every tab uses (`TabRootScaffold`, appearance) |
+| `Merinde/Features/Recipes/` | `RecipesModel` (list, and the recipes being written), `RecipeService` (protocol) and its Supabase and sample implementations, the list, the New recipe sheet and the recipe page |
+| `Merinde/Shared/` | Pieces every tab uses: `TabRootScaffold`, appearance, pills and initials (`Components`), toasts, `Connectivity`, amounts and units (`Amount`), `Allergen`, dates sent to the backend (`Day`) |
 | `Merinde/Assets.xcassets` | Colour sets from the [design system](../docs/design/design-system.md#colour) |
 | `Merinde/Localizable.xcstrings` | English and Romanian strings ([0006](../docs/decisions/0006-app-languages.md)); every user-facing string goes here |
 | `MerindeTests/` | Unit tests. Logic goes in plain Swift types (like `AuthModel`) so it can be tested without UI |
