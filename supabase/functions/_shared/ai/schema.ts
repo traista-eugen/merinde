@@ -275,3 +275,50 @@ function isDateTime(value: string): boolean {
     );
   return match !== null && isDate(match[1]) && !Number.isNaN(Date.parse(value));
 }
+
+/**
+ * Puts enum and const strings back in the schema's spelling when only their
+ * case differs: Claude models up to 5.5 don't guarantee it. Changes nothing
+ * else, and returns a copy.
+ */
+export function fixEnumCase(schema: JsonSchema, value: unknown): unknown {
+  if (typeof value === "string") {
+    const allowed = [
+      ...(schema.enum ?? []),
+      ...(schema.const === undefined ? [] : [schema.const]),
+      ...(schema.anyOf ?? []).flatMap((o) => [
+        ...(o.enum ?? []),
+        ...(o.const === undefined ? [] : [o.const]),
+      ]),
+    ];
+    if (allowed.includes(value)) return value;
+    const same = allowed.filter((option) =>
+      typeof option === "string" &&
+      option.toLowerCase() === value.toLowerCase()
+    );
+    return same.length === 1 ? same[0] : value;
+  }
+  if (schema.anyOf && typeof value === "object" && value !== null) {
+    for (const option of schema.anyOf) {
+      const fixed = fixEnumCase(option, value);
+      if (validate(option, fixed).length === 0) return fixed;
+    }
+    return value;
+  }
+  if (Array.isArray(value)) {
+    const items = schema.items;
+    return items ? value.map((item) => fixEnumCase(items, item)) : value;
+  }
+  if (typeof value === "object" && value !== null && schema.properties) {
+    const properties = schema.properties;
+    return Object.fromEntries(
+      Object.entries(value).map(([name, child]) => [
+        name,
+        Object.hasOwn(properties, name)
+          ? fixEnumCase(properties[name], child)
+          : child,
+      ]),
+    );
+  }
+  return value;
+}

@@ -2,6 +2,7 @@
 
 - **Status:** accepted
 - **Date:** 2026-10-28
+- **Changed by:** [0009](0009-web-admin.md): the admin, and only the admin, gets a website
 
 ## Context
 

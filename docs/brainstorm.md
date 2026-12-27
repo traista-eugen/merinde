@@ -27,6 +27,7 @@ flowchart LR
 - `mvp` Sign up, create a household, invite family members with a link or code.
 - `mvp` Pantry, meal plan, shopping list and expenses belong to the household and update live for everyone.
 - `mvp` Per-member dietary needs and allergies that every recipe and plan respects.
+- `new` Check diets in code too (meat, fish and pork words for vegetarian, vegan, pescatarian, no pork), shown as a warning. Today diets are only in the prompt; allergies are the only code check.
 - `new` Delete your account and data (Apple requires it for apps with sign-up; GDPR expects it).
 - `new` AI usage limits per household, to protect credits once other households join.
 
@@ -60,6 +61,7 @@ flowchart LR
 
 - `mvp` Plan meals and groceries for the next n days (you choose n), using items that expire soonest first.
 - `mvp` Turn the plan into a shopping list for whatever is missing.
+- `new` Plan a week in several AI calls (per day, or 2–3 days each) if one call for 7 days of new recipes is too slow for the 120 s gateway limit. Measure first.
 
 ### Shopping list
 

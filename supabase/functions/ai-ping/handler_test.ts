@@ -67,10 +67,13 @@ Deno.test("ai-ping: with a secret key it makes one minimal call and reports it",
   };
   assertEquals(body.reasoning_effort, "minimal");
   assertEquals(body.messages[0].content.includes("Romanian (ro)"), true);
-  assertEquals(rows, [{
+  assertEquals(rows.map((row) => ({ ...row, duration_ms: 0 })), [{
     household_id: null,
     function: "ai-ping",
+    provider: "meta",
     model: "muse-spark-1.3",
+    ok: true,
+    duration_ms: 0,
     prompt_tokens: 60,
     completion_tokens: 40,
   }]);

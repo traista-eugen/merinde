@@ -5,7 +5,7 @@ Merinde is a household food app: AI recipes with variants, pantry with expiry tr
 ## Where things live
 
 - `docs/`: product and technical docs (index in `README.md`, process in `docs/workflow.md`)
-- `ios/`, `android/`, `supabase/`: planned code layout (see `docs/architecture.md`)
+- `ios/`, `android/`, `supabase/`, `admin/`: planned code layout (see `docs/architecture.md`)
 - GitHub Issues: source of truth for work items; milestones mirror `docs/roadmap.md`
 
 ## Working agreements
@@ -14,7 +14,7 @@ Merinde is a household food app: AI recipes with variants, pantry with expiry tr
 - Hard-to-reverse choices get a decision record in `docs/decisions/` (copy `0000-template.md`, next number).
 - New ideas go in `docs/brainstorm.md` first, not straight into requirements.
 - Each MVP user story in `docs/requirements.md` maps to one GitHub issue; link the issue number back.
-- All AI calls go through the backend. Never put the Meta API key in an app, and never use the `-contributor` model tier (see decision 0003).
+- All AI calls go through the backend. Never put an AI provider's API key in an app or in the admin website's files, and never use the `-contributor` model tier (see decisions 0003 and 0008).
 - No GitHub Actions. Run your checks locally and post them as commit statuses with `scripts/status.sh` (see "Building in parallel" in `docs/workflow.md`).
 - Never merge your own PR. Only the coordinating session merges, and only when every required status is `success` and the review is clean.
 - Keep docs short: bullets and tables over prose.

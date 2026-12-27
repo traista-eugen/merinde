@@ -1,5 +1,10 @@
 import { assertEquals, assertStringIncludes } from "jsr:@std/assert@^1";
-import { type JsonSchema, schemaProblems, validate } from "./schema.ts";
+import {
+  fixEnumCase,
+  type JsonSchema,
+  schemaProblems,
+  validate,
+} from "./schema.ts";
 
 const RECIPE: JsonSchema = {
   type: "object",
@@ -153,4 +158,30 @@ Deno.test("schema: the root must be a plain object, nested at most 10 levels", (
     schemaProblems((deep.properties as Record<string, JsonSchema>).x),
     [],
   );
+});
+
+Deno.test("enum case: put right inside anyOf objects and arrays too, and nothing else changes", () => {
+  const shape = (kind: string): JsonSchema => ({
+    type: "object",
+    properties: {
+      kind: { type: "string", enum: [kind] },
+      tags: { type: "array", items: { type: "string", enum: ["eggs"] } },
+      title: { type: "string" },
+    },
+    required: ["kind", "tags", "title"],
+    additionalProperties: false,
+  });
+  const schema: JsonSchema = {
+    type: "array",
+    items: { anyOf: [shape("saved"), shape("new"), { type: "null" }] },
+  };
+  const fixed = fixEnumCase(schema, [
+    { kind: "New", tags: ["Eggs"], title: "Eggs" },
+    null,
+  ]);
+  assertEquals(fixed, [{ kind: "new", tags: ["eggs"], title: "Eggs" }, null]);
+  assertEquals(validate(schema, fixed), []);
+  // Wrong in another way: left as it was.
+  const wrong = [{ kind: "New", tags: ["Fish"], title: "x" }];
+  assertEquals(fixEnumCase(schema, wrong), wrong);
 });

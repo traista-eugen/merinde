@@ -28,6 +28,25 @@ export function secretKeys(env: Env = denoEnv): string[] {
   return keys;
 }
 
+/** The project's URL and the headers to call its APIs as the backend, past RLS. */
+export function backendAccess(
+  env: Env = denoEnv,
+): { url: string; headers: Record<string, string> } {
+  const url = env("SUPABASE_URL")?.replace(/\/+$/, "");
+  const [key] = secretKeys(env);
+  if (!url || !key) {
+    throw new Error("SUPABASE_URL or a secret key is missing");
+  }
+  const headers: Record<string, string> = {
+    apikey: key,
+    "Content-Type": "application/json",
+  };
+  // New sb_secret_ keys go only on apikey; the legacy key is a JWT and also
+  // needs to be the bearer token.
+  if (!key.startsWith("sb_")) headers.Authorization = `Bearer ${key}`;
+  return { url, headers };
+}
+
 /** True when the request carries one of the secret keys, on `apikey` or as a bearer token. */
 export function hasSecretKey(req: Request, keys: string[]): boolean {
   const presented: string[] = [];

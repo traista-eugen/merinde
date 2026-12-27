@@ -1,10 +1,15 @@
-import { type Env, secretKeys } from "../supabase-keys.ts";
+import type { Provider } from "./models.ts";
+import { backendAccess, type Env } from "../supabase-keys.ts";
 
 /** One row of the `ai_usage` table; `created_at` is set by the database. */
 export interface AiUsageRow {
   household_id: string | null;
   function: string;
+  provider: Provider;
   model: string;
+  /** False when the call gave no usable answer: an HTTP error, a timeout or an invalid reply. */
+  ok: boolean;
+  duration_ms: number;
   /** Null when the API response had no count. */
   prompt_tokens: number | null;
   completion_tokens: number | null;
@@ -31,19 +36,7 @@ export function supabaseUsageSink(
 ): UsageSink {
   return async (row) => {
     const env = options.env ?? ((name: string) => Deno.env.get(name));
-    const url = env("SUPABASE_URL")?.replace(/\/+$/, "");
-    const [key] = secretKeys(env);
-    if (!url || !key) {
-      throw new Error("SUPABASE_URL or a secret key is missing");
-    }
-    const headers: Record<string, string> = {
-      apikey: key,
-      "Content-Type": "application/json",
-      Prefer: "return=minimal",
-    };
-    // New sb_secret_ keys go only on apikey; the legacy key is a JWT and
-    // also needs to be the bearer token.
-    if (!key.startsWith("sb_")) headers.Authorization = `Bearer ${key}`;
+    const { url, headers } = backendAccess(env);
 
     const abort = new AbortController();
     const timer = setTimeout(
@@ -53,7 +46,7 @@ export function supabaseUsageSink(
     try {
       const res = await (options.fetch ?? fetch)(`${url}/rest/v1/ai_usage`, {
         method: "POST",
-        headers,
+        headers: { ...headers, Prefer: "return=minimal" },
         body: JSON.stringify(row),
         signal: abort.signal,
       });
