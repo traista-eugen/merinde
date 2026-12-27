@@ -9,6 +9,7 @@ struct SignInView: View {
     @State private var mode = SignInMode.signIn
     @State private var email = ""
     @State private var password = ""
+    @FocusState private var isTyping: Bool
     /// The raw nonce of the Apple request in flight; its SHA-256 went to Apple.
     @State private var appleNonce = ""
 
@@ -73,16 +74,19 @@ struct SignInView: View {
                 }
             }
             .pickerStyle(.segmented)
+            .onChange(of: mode) { auth.clearMessages() }
 
             TextField("Email", text: $email)
                 .textContentType(.emailAddress)
                 .keyboardType(.emailAddress)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
+                .focused($isTyping)
                 .fieldStyle()
 
             SecureField("Password", text: $password)
                 .textContentType(mode == .signUp ? .newPassword : .password)
+                .focused($isTyping)
                 .fieldStyle()
 
             if mode == .signUp {
@@ -127,6 +131,8 @@ struct SignInView: View {
     }
 
     private func submit() async {
+        // The keyboard would cover the message under the button.
+        isTyping = false
         switch mode {
         case .signIn: await auth.signIn(email: email, password: password)
         case .signUp: await auth.signUp(email: email, password: password)

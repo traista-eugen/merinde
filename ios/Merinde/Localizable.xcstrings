@@ -2095,6 +2095,26 @@
           }
         }
       }
+    },
+    "Confirm your email first: open the link we sent you, then sign in.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmă întâi adresa de email: deschide linkul pe care ți l-am trimis, apoi intră în cont."
+          }
+        }
+      }
+    },
+    "Merinde isn't available right now. Try again in a moment.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu e disponibil acum. Încearcă din nou în câteva momente."
+          }
+        }
+      }
     }
   }
 }
