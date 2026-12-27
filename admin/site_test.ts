@@ -12,6 +12,7 @@ import {
   usageRows,
   when,
 } from "./site/format.js";
+import { createApi } from "./site/api.js";
 import { AuthError, createSession, IDLE_LIMIT_MS } from "./site/session.js";
 
 const PROVIDERS = Object.entries(CATALOGUE).map(([id, p]) => ({ id, ...p }));
@@ -110,6 +111,92 @@ Deno.test("errors: a sentence with the provider's name, and one for anything unk
     errorText({ error: "???" }, "OpenAI"),
     "That didn't work. Nothing was changed.",
   );
+});
+
+Deno.test("errors: 'nothing was changed' only when that's certain", () => {
+  for (const error of ["unsure", "unsure_stale", "saved_not_read"]) {
+    const text = errorText({ error }, "OpenAI");
+    assertEquals(/nothing was changed|wasn't saved/i.test(text), false, text);
+  }
+});
+
+// --- Calls to admin-ai ---
+
+/** Answers each call to admin-ai with the next reply; an Error means no connection. */
+function api(...replies: (Response | Error)[]) {
+  const actions: string[] = [];
+  const call = createApi(
+    { adminAiUrl: "https://ref.supabase.co/x", publishableKey: "p" },
+    { token: () => Promise.resolve("t") },
+    (_url: string, init: { body: string }) => {
+      actions.push(JSON.parse(init.body).action);
+      const reply = replies.shift();
+      if (!reply) throw new Error("unexpected call");
+      return reply instanceof Error
+        ? Promise.reject(reply)
+        : Promise.resolve(reply);
+    },
+  );
+  return { call, actions };
+}
+const settings = (n: number) => Response.json({ state: { n } });
+const failed = (status: number, error?: string) =>
+  error
+    ? Response.json({ error }, { status })
+    : new Response("<html>", { status });
+const CHANGE = { action: "save_key" };
+
+Deno.test("api: a refused change says so, with the settings as they are now", async () => {
+  const { call, actions } = api(failed(409, "conflict"), settings(2));
+  assertEquals(await call(CHANGE), { error: "conflict", state: { n: 2 } });
+  assertEquals(actions, ["save_key", "state"]);
+});
+
+Deno.test("api: saved but not read back counts as saved", async () => {
+  const saved = () => failed(502, "saved_not_read");
+  assertEquals(await api(saved(), settings(2)).call(CHANGE), {
+    state: { n: 2 },
+  });
+  assertEquals(
+    (await api(saved(), new Error("offline")).call(CHANGE)).error,
+    "saved_not_read",
+  );
+});
+
+Deno.test("api: a lost or unclear answer to a change is never reported as 'not saved'", async () => {
+  const unclear = [
+    new Error("offline"),
+    failed(500, "internal"),
+    failed(504),
+    new Response("cut off"),
+  ];
+  for (const reply of unclear) {
+    assertEquals(await api(reply, settings(2)).call(CHANGE), {
+      error: "unsure",
+      state: { n: 2 },
+    });
+  }
+  assertEquals(
+    await api(new Error("offline"), new Error("offline")).call(CHANGE),
+    { error: "unsure_stale" },
+  );
+});
+
+Deno.test("api: loading the settings isn't a change, and a refused session ends it", async () => {
+  const load = { action: "state" };
+  assertEquals(await api(settings(1)).call(load), { state: { n: 1 } });
+  assertEquals(await api(new Error("offline")).call(load), {
+    error: "offline",
+  });
+  assertEquals(await api(failed(500, "internal")).call(load), {
+    error: "internal",
+  });
+  for (
+    const reply of [
+      failed(401, "unauthorized"),
+      failed(403, "second_step_needed"),
+    ]
+  ) assertEquals(await api(reply).call(CHANGE), { error: "unauthorized" });
 });
 
 // --- Session ---

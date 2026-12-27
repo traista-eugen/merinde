@@ -90,7 +90,8 @@ A website where the admin sets the AI providers for all users ([0008](decisions/
 
 - **`admin-ai` function:** on every call checks the token, that the session passed the second step (`aal2`) and `app_admin`; browsers only from `ADMIN_ORIGIN`. The database functions check `app_admin` again. Actions and errors: `supabase/functions/admin-ai/handler.ts`.
 - **Changing the order** is one transaction under a lock, so there is always exactly one primary. A page that shows an old order gets a 409 and reloads.
-- **Tests:** a key is tried with one minimal call before it's saved, and again before its provider is turned on or made primary (unless it passed in the last 10 minutes). "Test on sample data" runs a recipe, a 3-day plan, a pantry list and a made-up receipt.
+- **Tests:** a key is tried with one minimal call before it's saved, and again before its provider is turned on or made primary (unless it passed in the last 10 minutes). "Test on sample data" runs a recipe, a 3-day plan, a pantry list, a made-up receipt and a made-up label, each with the 72 s a primary with a backup gets.
+- **After a change** the page never says "not saved" unless the backend said so: when the answer is lost or unclear it loads the settings again and says what to check.
 - **Gemini** needs the age rule confirmed before it's turned on; saving its key isn't enough.
 - **Sessions** live in one browser tab and end after 30 minutes without activity. The page checks that, not the server; a copied access token works for up to an hour.
 - **Run it locally:** `npx supabase start`, then `npx deno run -A admin/dev.ts --fake-ai` and open <http://localhost:8788>. The test account is `LOCAL_ADMIN` in that file.
@@ -105,7 +106,7 @@ A website where the admin sets the AI providers for all users ([0008](decisions/
 
 ## AI functions
 
-Each is an edge function that calls Muse Spark and returns JSON validated against a schema. Every function also takes the app's `locale` and answers in that language ([0006](decisions/0006-app-languages.md)).
+Each is an edge function that calls the [AI gateway](ai-models.md#gateway) and returns JSON validated against a schema. Every function also takes the app's `locale` and answers in that language ([0006](decisions/0006-app-languages.md)).
 
 | Function | Input | Output |
 |----------|-------|--------|
@@ -151,7 +152,7 @@ Each is an edge function that calls Muse Spark and returns JSON validated agains
 Story [#8](https://github.com/traista-eugen/merinde/issues/8); flow in [design/flows.md](design/flows.md#4-quick-add-to-the-pantry-by-text-or-voice).
 
 1. **Speech** is turned into text on the phone (on-device); `pantry-parse` only ever sees text, typed or dictated.
-2. **`pantry-parse`** (edge function, called as the signed-in user): `POST { household_id, text, locale, today }`, `today` being the user's local date. The handler checks the user's token and household membership, then runs the `pantry-parse` AI task, then matches each item to the catalogue. It answers `{ items, model, usage }`; each item is the task's item plus `product: { id, name, default_unit, score } | null`. `400` bad input, `401` no valid user, `403` not in that household, `502`/`504` model trouble.
+2. **`pantry-parse`** (edge function, called as the signed-in user): `POST { household_id, text, locale, today }`, `today` being the user's local date. The handler checks the user's token and household membership, then runs the `pantry-parse` AI task, then matches each item to the catalogue. It answers `{ items, usage }`; each item is the task's item plus `product: { id, name, default_unit, score } | null`. `400` bad input, `401` no valid user, `403` not in that household, `502`/`504` model trouble.
 3. **Matching** is `match_products(names text[])`: trigram similarity on names without case, diacritics or punctuation (`private.normalise_name`; Latin, Greek and Cyrillic letters are kept, so "мляко Dobrogea" and "хляб Dobrogea" differ; emoji-only names normalise to nothing and match only an identical name), best product per name if the score is at least 0.5. At most 60 names of 80 characters. It is security definer and writes the household filter itself (shared products plus the caller's own household's), because with row-level security the planner can't use the trigram index: measured as `authenticated` on 30,000 products, 60 names took about 23 s that way and about 0.3 s now. A failed lookup returns the items unmatched, not an error. It doesn't handle plurals or synonyms ("ou" and "ouă" don't match), so the catalogue's names matter; the review screen lets the user pick another product.
 4. **Review**, then **`add_pantry_items(household_id, items jsonb)`** (RPC): all or nothing, at most 60 items. Per item it uses the given `product_id`, else finds a product by exact normalised name, else creates one **private to the household** (default unit from the item's unit, even when it has no amount; `pc` if none). Only shared products and the household's own are visible to it, so one household's typed names never reach another's matches. A shared product with the same name wins over a private one. Then it adds the `pantry_item` and a `bought` `pantry_event`. Items with no quantity are stored by level, "have" unless given. The function is security definer and checks membership; names are 1 to 80 characters. Promoting a private product to the shared catalogue is a backend job, not built yet. A private product has no price pooling: `record_price_observations` doesn't check for it yet, so the receipt flow should pass only shared products.
 5. **Not built yet:** the iOS screens (add sheet, dictation, review).
@@ -213,7 +214,7 @@ Migrations live in `supabase/migrations/`; the tests that prove the access rules
 | `meal_plan_entry` | date, meal, recipe variant, servings |
 | `shopping_list_item` | name, product (once matched), quantity, checked, checked_by, checked_at |
 | `receipt` → `receipt_line` | shop, date, total, currency, photo, when its prices were recorded; line: raw text, product, quantity, unit, unit price, discount, loyalty-card discount |
-| `ai_usage` | function, provider, model, whether the answer was usable, duration, prompt and completion tokens per AI call; household when known |
+| `ai_usage` | function, provider, model, whether the answer was usable, duration, prompt and completion tokens per AI call; household when known. Members can't read the provider, model, result or duration |
 
 - **Units:** `g`, `kg`, `ml`, `l`, `pc`. Money columns sit next to a currency code.
 - **Receipt photos:** private Storage bucket `receipts`, one folder per household (`<household_id>/<file>`).

@@ -11,6 +11,8 @@ export const TASKS = {
 const KEY_PROBLEMS = {
   key_refused: (name) =>
     `${name} refused this key. Check that you copied all of it and that it's still active.`,
+  no_access: (name) =>
+    `${name} doesn't give this key access. Check the key's permissions, and that the ${name} account can use the chosen model.`,
   no_credit: (name) =>
     `${name} says the account is out of credit or over its limit.`,
   rate_limited: (name) =>
@@ -30,6 +32,12 @@ const ERRORS = {
   not_admin: "This account isn't an admin.",
   second_step_needed: "Sign in again with your authenticator code.",
   wrong_origin: "The backend doesn't accept calls from this address.",
+  unsure:
+    "The backend didn't confirm this change. Check the settings before you try again.",
+  unsure_stale:
+    "The backend didn't confirm this change. Reload the page to see whether it was saved.",
+  saved_not_read:
+    "Your change was saved, but the new settings couldn't be loaded. Reload the page.",
   offline: "Can't reach the backend. Check your connection and try again.",
 };
 

@@ -3,8 +3,9 @@
 // a local admin account, LOCAL_ADMIN below; the first sign-in sets up its code.
 //
 //   npx deno run -A admin/dev.ts            uses `npx supabase functions serve`
-//   npx deno run -A admin/dev.ts --fake-ai  runs admin-ai here with made-up providers: any
-//                                           key works, unless it has "refused" or "nocredit" in it
+//   npx deno run -A admin/dev.ts --fake-ai  runs admin-ai here with made-up providers: any key
+//                                           works, unless it has "refused", "noaccess" or "nocredit"
+//                                           in it. Meta starts with a refused backend secret
 import type { JsonSchema } from "../supabase/functions/_shared/ai/schema.ts";
 import { handleAdminAi } from "../supabase/functions/admin-ai/handler.ts";
 import { buildSite } from "./build.ts";
@@ -57,6 +58,7 @@ if (fake) {
   const env: Record<string, string> = {
     SUPABASE_URL: local.API_URL,
     SUPABASE_SERVICE_ROLE_KEY: secretKey,
+    META_API_KEY: "made-up-refused-secret",
   };
   Deno.serve(
     { port: FUNCTION_PORT, hostname: "localhost" },
@@ -111,6 +113,7 @@ async function fakeProviders(
   const headers = new Headers(init.headers);
   const key = headers.get("x-api-key") ?? headers.get("authorization") ?? "";
   if (key.includes("refused")) return new Response("", { status: 401 });
+  if (key.includes("noaccess")) return new Response("", { status: 403 });
   if (key.includes("nocredit")) return new Response("", { status: 402 });
   const body = JSON.parse(String(init.body));
   const schema = body.output_config?.format.schema ??

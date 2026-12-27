@@ -1,3 +1,4 @@
+import { createApi } from "./api.js";
 import config from "./config.js";
 import {
   change,
@@ -75,38 +76,17 @@ function draw(...nodes) {
 
 // --- Backend ---
 
+const api = createApi(config, session);
+
 /** Calls admin-ai. Returns null when it worked, or `{ error, reason? }`. */
 async function call(body) {
-  let res;
-  try {
-    const token = await session.token();
-    if (!token) {
-      signedOut("Your session ended. Sign in again.");
-      return { error: "unauthorized" };
-    }
-    res = await fetch(config.adminAiUrl, {
-      method: "POST",
-      headers: {
-        apikey: config.publishableKey,
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
-    });
-  } catch {
-    return { error: "offline" };
-  }
-  const answer = await res.json().catch(() => ({ error: "internal" }));
-  if (res.ok) {
-    ui.state = answer.state;
-    return null;
-  }
-  if (res.status === 401 || answer.error === "second_step_needed") {
+  const answer = await api(body);
+  if (answer.state) ui.state = answer.state;
+  if (answer.error === "unauthorized") {
     await session.signOut();
     signedOut("Your session ended. Sign in again.");
-    return { error: "unauthorized" };
   }
-  return answer;
+  return answer.error ? answer : null;
 }
 
 /** Runs one change from the page and says how it went. */
@@ -116,11 +96,6 @@ async function save(body, done, { name = "The provider", undo } = {}) {
   drawPage();
   const problem = await call(body);
   if (problem?.error === "unauthorized") return;
-  if (problem) {
-    // Someone else's change, or a failed test: show what's true now.
-    const again = await call({ action: "state" });
-    if (again?.error === "unauthorized") return;
-  }
   ui.busy = false;
   ui.notice = problem
     ? { text: errorText(problem, name), bad: true }
@@ -430,6 +405,11 @@ function unusedRow(p) {
       id: `remove-${p.id}`,
       "aria-label": `Remove the ${p.label} key`,
     }),
+    // The backend secret can be wrong or revoked; a key saved here replaces it.
+    p.key && !saved && link("Add key", () => keyDialog(p), {
+      id: `key-${p.id}`,
+      "aria-label": `Add a key for ${p.label}`,
+    }),
     p.key
       ? button(
         ui.state.order.length > 0 ? "Use as backup" : "Use as primary",
@@ -636,14 +616,25 @@ function keyDialog(p) {
     working: "Testing…",
     submit: async () => {
       const { order } = ui.state;
+      const savedAt = provider(p.id).key?.saved_at;
       const problem = await call({
         action: "save_key",
         provider: p.id,
         key: input.value,
       });
       if (problem?.error === "unauthorized") return;
-      if (problem) {
-        return `${errorText(problem, p.label)} The key wasn't saved.`;
+      // The answer can get lost after the key was saved: go by the settings.
+      const now = provider(p.id).key?.saved_at;
+      const saved = !problem ||
+        (problem.error === "unsure" && now && now !== savedAt);
+      if (!saved) {
+        drawPage();
+        const text = errorText(problem, p.label);
+        return ["unsure", "unsure_stale", "saved_not_read"].includes(
+            problem.error,
+          )
+          ? text
+          : `${text} The key wasn't saved.`;
       }
       input.value = "";
       const { last4 } = provider(p.id).key;
@@ -708,7 +699,7 @@ function primaryDialog(p) {
   const results = h("div", { class: "box stack-s" });
   const run = button("Test on sample data", async () => {
     run.disabled = true;
-    run.textContent = "Testing, up to 2 minutes…";
+    run.textContent = "Testing, this can take over a minute…";
     const problem = await call({ action: "test_samples", provider: p.id });
     if (problem?.error === "unauthorized") return;
     run.disabled = false;
@@ -740,7 +731,7 @@ function primaryDialog(p) {
       h(
         "p",
         { class: "muted small" },
-        "Made-up data: a recipe, a 3-day plan, a pantry list and a receipt. These are real calls, billed to this key.",
+        "Made-up data: a recipe, a 3-day plan, a pantry list, a receipt and a food label. These are real calls, billed to this key.",
       ),
       h("p", { class: "error", role: "alert" }, problem),
       h("div", {}, run),

@@ -14,6 +14,7 @@ export const SITE_FILES = [
   "index.html",
   "styles.css",
   "app.js",
+  "api.js",
   "format.js",
   "session.js",
 ];
