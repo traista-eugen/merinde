@@ -55,6 +55,7 @@ struct HouseholdSheet: View {
                         .foregroundStyle(Color.ink)
                         .frame(width: 30, height: 30)
                         .background(Color.paper, in: Circle())
+                        .accessibilityHidden(true)
                     Text(name(of: member, in: info))
                         .foregroundStyle(Color.ink)
                     Spacer()
