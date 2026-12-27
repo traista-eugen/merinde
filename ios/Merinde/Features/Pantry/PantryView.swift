@@ -16,6 +16,6 @@ struct PantryView: View {
 #if DEBUG
 #Preview {
     PantryView()
-        .environment(AuthModel(service: PreviewAuthService()))
+        .previewEnvironment()
 }
 #endif

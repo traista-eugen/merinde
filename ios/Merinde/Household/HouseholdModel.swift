@@ -59,9 +59,11 @@ final class HouseholdModel {
             }
             // Assigned only once it is known, so a refresh never flashes "Invite someone". If reading the
             // code fails, the old one stays and no error is shown; the owner can make a new one.
+            // A code made while this was waiting is newer than the answer, so it stays.
+            let shown = invite
             do {
                 let latest = try await service.activeInvite()
-                if generation == resetCount { invite = latest }
+                if generation == resetCount, invite == shown { invite = latest }
             } catch {}
         } catch {
             guard !Self.isCancellation(error), generation == resetCount else { return }
@@ -94,10 +96,10 @@ final class HouseholdModel {
             errorMessage = String(localized: "Give your household a name.")
             return
         }
+        let generation = resetCount
         await perform(.create) {
             try await self.service.create(name: trimmed)
-            await self.saveDisplayName(yourName)
-            await self.load()
+            await self.showNewHousehold(yourName: yourName, generation: generation)
         }
     }
 
@@ -107,10 +109,10 @@ final class HouseholdModel {
             errorMessage = HouseholdFailure.message(for: HouseholdError.invalidInvite, action: .join)
             return
         }
+        let generation = resetCount
         await perform(.join) {
             try await self.service.join(code: code)
-            await self.saveDisplayName(yourName)
-            await self.load()
+            await self.showNewHousehold(yourName: yourName, generation: generation)
         }
     }
 
@@ -132,6 +134,14 @@ final class HouseholdModel {
 
     func clearError() {
         errorMessage = nil
+    }
+
+    /// After creating or joining. If the person signed out meanwhile, there is nobody to show it to.
+    private func showNewHousehold(yourName: String, generation: Int) async {
+        guard generation == resetCount else { return }
+        await saveDisplayName(yourName)
+        guard generation == resetCount else { return }
+        await load()
     }
 
     /// Best effort: a name that fails to save is not worth failing a household that was just made or joined.

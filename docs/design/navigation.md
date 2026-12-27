@@ -79,7 +79,7 @@ Solid arrows push; dotted arrows open a sheet; cameras open full screen.
 
 ## Household sheet
 
-- Household name and members (initials, "You"), each with a diet summary ("Vegetarian", "Allergic to nuts" in Beet). Tap → **Diets and allergies**: diet chips (Vegetarian, Vegan, Pescatarian, No pork, Halal, Low salt) and allergy chips (Nuts, Peanuts, Gluten, Lactose, Eggs, Fish, Shellfish, Soy, Sesame, Celery, Mustard, Other); selected allergies are Beet. Footnote: Merinde checks recipes against the list in code; still read labels.
+- Household name and members (initials, "You"), each with a diet summary ("Vegetarian", "Allergic to nuts" in Beet). Tap → **Diets and allergies**: diet chips (Vegetarian, Vegan, Pescatarian, No pork, Halal, Low salt) and allergy chips (Nuts, Peanuts, Gluten, Lactose, Eggs, Fish, Shellfish, Soy, Sesame, Celery, Mustard, Other); selected allergies are Beet. Footnote: Merinde checks recipes against the list in code; still read labels. Chips are stored as EU allergen codes and "Other" as the member's own text ([allergy codes](../architecture.md#allergy-codes)); an "Other" allergy can't be fully checked, so recipes and plans say so.
 - Invite (owner only): the 8-character code (shown as `ABCD-EFGH`), when it expires and how many places are used, a `ShareLink` with the code and the `merinde://join?code=…` link, and Make a new code. Members see no invite section.
 - **You:** Expiry reminders ("Day before, 18:00"), Language ("Follows your iPhone (English)", opens the app's page in Settings), How prices are shared ([0005](../decisions/0005-pooled-price-data.md)).
 - Sign out.

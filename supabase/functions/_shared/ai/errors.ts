@@ -1,8 +1,8 @@
 export type AiErrorCode =
   | "bad_request" // the caller's input is unusable (locale, images, empty input)
-  | "config" // missing API key or a task definition the gateway can't send
+  | "config" // no provider with a key, or a task definition the gateway can't send
   | "model_refused" // a -contributor model (decision 0003)
-  | "upstream" // the Meta API was unreachable or returned an HTTP error
+  | "upstream" // the provider was unreachable or returned an HTTP error
   | "timeout"
   | "invalid_output"; // the reply failed the task's schema twice
 
@@ -11,6 +11,8 @@ export class AiError extends Error {
     readonly code: AiErrorCode,
     message: string,
     readonly details?: unknown,
+    /** The provider's HTTP status, for `upstream`. */
+    readonly status?: number,
   ) {
     super(message);
     this.name = "AiError";

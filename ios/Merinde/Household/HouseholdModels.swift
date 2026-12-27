@@ -27,9 +27,8 @@ struct HouseholdInfo: Equatable, Sendable {
     let members: [HouseholdMember]
     let currentUserID: UUID
 
-    var isOwner: Bool {
-        members.contains { $0.userID == currentUserID && $0.role == .owner }
-    }
+    var me: HouseholdMember? { members.first { $0.userID == currentUserID } }
+    var isOwner: Bool { me?.role == .owner }
 }
 
 /// An invite code the owner can share. A code works for a short time and for a few people.

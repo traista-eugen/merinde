@@ -12,6 +12,14 @@ xcodebuild build -project ios/Merinde.xcodeproj -scheme Merinde \
   -destination 'platform=iOS Simulator,name=iPhone 16' CODE_SIGNING_ALLOWED=NO
 ```
 
+To try the screens without a backend, start a debug build on made-up data (`SampleMode`), for example in Romanian:
+
+```bash
+xcrun simctl launch --terminate-running-process booted app.merinde.ios -sample signed-in -AppleLanguages "(ro)"
+```
+
+`-sample` takes `signed-out`, `no-household` or `signed-in`.
+
 Run the unit tests (and post `local/ios` on the pushed commit) with `scripts/check-ios.sh [--post]`.
 
 ## Layout
@@ -34,4 +42,4 @@ Run the unit tests (and post `local/ios` on the pushed commit) with `scripts/che
 - **Email and password** through Supabase Auth; the SDK keeps the session in the Keychain, so it survives restarts.
 - **Sign in with Apple** gets an ID token from Apple (with a SHA-256 nonce) and exchanges it with `signInWithIdToken`. It needs the paid Apple Developer Program ([#25](https://github.com/traista-eugen/merinde/issues/25)), a real team in Signing, and the Apple provider enabled in Supabase; until then the button shows but sign-in fails with a message.
 - Bundle ID `app.merinde.ios` is a placeholder until the developer account exists. For a real device, pick a Team under Signing & Capabilities; simulator builds don't need one.
-- `Package.resolved` isn't committed yet: Xcode creates it on the first package resolve on the Mac.
+- `Package.resolved` pins the package versions; commit it when a package is updated.

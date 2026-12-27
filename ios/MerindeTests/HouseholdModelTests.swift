@@ -266,13 +266,32 @@ final class HouseholdModelTests: XCTestCase {
     }
 
     func testSignOutResetsButKeepsALinkedCode() async throws {
-        let (model, fake) = makeModel()
-        fake.household = household(role: .owner)
+        let (model, _) = makeModel()
         await model.load()
         model.receive(url: try XCTUnwrap(URL(string: "merinde://join?code=K7M2QX9P")))
         model.reset()
         XCTAssertEqual(model.state, .loading)
-        XCTAssertNil(model.invite)
+        XCTAssertEqual(model.pendingInviteCode?.rawValue, "K7M2QX9P")
+    }
+
+    func testSigningOutWhileJoiningDoesNotLoadForTheNextPerson() async {
+        let (model, fake) = makeModel()
+        fake.currentError = HouseholdError.notAllowed
+        fake.whileWaiting = { await MainActor.run { model.reset() } }
+        await model.join(code: "K7M2QX9P", yourName: "Bogdan")
+        XCTAssertEqual(fake.calls, ["join K7M2QX9P"])
+        XCTAssertEqual(model.state, .loading)
+    }
+
+    func testARefreshInFlightDoesNotReplaceACodeJustMade() async throws {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .owner)
+        await model.load()
+        // The refresh reads the invites (its second call) before the new code exists.
+        let calls = Counter()
+        fake.whileWaiting = { if await calls.next() == 2 { await model.createInvite() } }
+        await model.load()
+        XCTAssertEqual(model.invite?.code.rawValue, "ABCDEFGH")
     }
 }
 

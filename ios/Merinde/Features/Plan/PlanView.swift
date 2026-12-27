@@ -16,6 +16,6 @@ struct PlanView: View {
 #if DEBUG
 #Preview {
     PlanView()
-        .environment(AuthModel(service: PreviewAuthService()))
+        .previewEnvironment()
 }
 #endif

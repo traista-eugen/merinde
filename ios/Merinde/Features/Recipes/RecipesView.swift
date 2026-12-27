@@ -16,6 +16,6 @@ struct RecipesView: View {
 #if DEBUG
 #Preview {
     RecipesView()
-        .environment(AuthModel(service: PreviewAuthService()))
+        .previewEnvironment()
 }
 #endif

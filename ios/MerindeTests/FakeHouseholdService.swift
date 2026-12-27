@@ -11,7 +11,7 @@ final class FakeHouseholdService: HouseholdService, @unchecked Sendable {
     var currentError: Error?
     var setNameError: Error?
     var activeInviteError: Error?
-    /// Runs while `current` or `activeInvite` is "waiting on the network", before it answers.
+    /// Runs while `current`, `activeInvite`, `newInvite` or `join` is "waiting on the network", before it answers.
     var whileWaiting: (@Sendable () async -> Void)?
     private(set) var calls: [String] = []
 
@@ -33,6 +33,7 @@ final class FakeHouseholdService: HouseholdService, @unchecked Sendable {
 
     func join(code: InviteCode) async throws {
         calls.append("join \(code.rawValue)")
+        await whileWaiting?()
         if let error { throw error }
         household = HouseholdInfo(
             id: UUID(), name: "Popescu",

@@ -45,6 +45,7 @@ struct SignInView: View {
             Text("Food packed for the road")
                 .font(.subheadline)
                 .foregroundStyle(Color.inkSecondary)
+                .multilineTextAlignment(.center)
         }
         .padding(.top, 32)
         .accessibilityElement(children: .combine)
@@ -163,6 +164,6 @@ private extension View {
 #if DEBUG
 #Preview {
     SignInView()
-        .environment(AuthModel(service: PreviewAuthService()))
+        .previewEnvironment()
 }
 #endif

@@ -16,6 +16,6 @@ struct SpendingView: View {
 #if DEBUG
 #Preview {
     SpendingView()
-        .environment(AuthModel(service: PreviewAuthService()))
+        .previewEnvironment()
 }
 #endif
