@@ -82,6 +82,16 @@ Each story becomes one GitHub issue; add the issue number once created.
 |----|-------|-------|
 | US-30 | As a member, I want to see nutrition per recipe serving and per planned day so that we eat balanced meals. | [#37](https://github.com/traista-eugen/merinde/issues/37) |
 
+#### Admin
+
+Only for the person who runs Merinde. Plan: [0008](decisions/0008-ai-providers.md).
+
+| ID | Story | Issue |
+|----|-------|-------|
+| US-40 | As the admin, I want a role that only I have, so that app-wide settings are out of reach of households. | [#70](https://github.com/traista-eugen/merinde/issues/70) |
+| US-41 | As the admin, I want to add, test, replace and remove each AI provider's API key, so that I don't need a deploy. | [#71](https://github.com/traista-eugen/merinde/issues/71) |
+| US-42 | As the admin, I want to choose which AI provider and model is used, overall and per function, so that I can switch when one is cheaper, better or down. | [#72](https://github.com/traista-eugen/merinde/issues/72) |
+
 #### Demo
 
 | ID | Story | Issue |

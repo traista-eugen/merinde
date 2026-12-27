@@ -18,8 +18,10 @@ We want OpenAI, Anthropic and Gemini available from the first version, next to M
 
 Option 3 ([#69](https://github.com/traista-eugen/merinde/issues/69)):
 
-- **Chosen in the backend, per function.** The apps don't know which provider answers, and users don't choose.
-- **Small model by default:** `claude-haiku-5-5` or `gpt-6-luna`, which cost the same. A test on Romanian recipes and receipts picks between them for each function.
+- **An admin chooses in the app, without a deploy:** one default provider and model, a backup, and a different one per function if needed ([#72](https://github.com/traista-eugen/merinde/issues/72)). Households don't choose.
+- **Admin means whoever runs Merinde,** not a household owner. The role is given only from the Supabase dashboard ([#70](https://github.com/traista-eugen/merinde/issues/70)).
+- **The admin puts in the API keys** ([#71](https://github.com/traista-eugen/merinde/issues/71)). They're tested, stored encrypted in Supabase Vault and never shown again. The app sends a key once and never gets it back; every AI call still goes through the backend.
+- **Small model by default:** `claude-haiku-5-5` or `gpt-6-luna`, which cost the same. A test on Romanian recipes and receipts ([#73](https://github.com/traista-eugen/merinde/issues/73)) sets the default for each function.
 - **A stronger model only where that test shows a need.** Likely candidates: 7-day plans and long receipts.
 - **One backup** from another provider when a reply is invalid twice or the provider is down.
 - **Gemini is built but stays off** until its age rule is settled: its terms exclude apps "likely to be accessed by individuals under the age of 18", and Merinde is for families.
@@ -33,4 +35,5 @@ Prices, limits and sources: [ai-models.md](../ai-models.md#other-providers).
 - One provider being down or raising prices doesn't stop the app.
 - One family costs about $0.45 a month in AI calls instead of about $4.30, before recipe photos (estimate).
 - Four keys, four bills and four sets of data terms to look after. The privacy notice has to name every provider we use.
+- A stolen admin account could switch providers or replace keys, though not read them. So admin opens only with Face ID or the passcode, and every change is recorded.
 - Each provider needs its own adapter and schema clean-up, and prompts have to be tested on each model we use.

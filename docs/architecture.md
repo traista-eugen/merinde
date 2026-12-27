@@ -73,6 +73,21 @@ Needs the paid Apple Developer Program ([#25](https://github.com/traista-eugen/m
 
 Set the hosted project in the dashboard rather than with `npx supabase config push`: that pushes the whole local `config.toml` (local `site_url`, the placeholder bundle ID, and possibly the literal `env(...)` text as the Apple secret if the variable is unset; not tried). If you do use it, read the diff it prints first.
 
+## AI admin (proposed)
+
+Lets the admin change the AI provider and keys without a deploy ([0008](decisions/0008-ai-providers.md), [#69](https://github.com/traista-eugen/merinde/issues/69)–[#72](https://github.com/traista-eugen/merinde/issues/72)). Nothing here is built yet.
+
+| Piece | What it holds | Who can read it |
+|-------|---------------|-----------------|
+| `app_admin` | User ids of the admins; rows added only from the dashboard | Backend |
+| `ai_setting` | Provider and model per function, with a `default` and a `backup` row | Admin, through the function |
+| `ai_provider_key` | Provider, Vault secret id, last 4 characters, last test, who and when | Admin, except the secret id |
+| Supabase Vault | The keys, encrypted | Backend |
+| `ai_setting_history` | Every change: who, when, from, to; never a key | Admin |
+
+- **`admin-ai` function:** checks `app_admin` on every call, then reads or changes the settings, or tests and saves a key.
+- **Gateway:** reads the settings and key, caches them for up to a minute, and falls back to the default in the code if they can't be read.
+
 ## AI functions
 
 Each is an edge function that calls Muse Spark and returns JSON validated against a schema. Every function also takes the app's `locale` and answers in that language ([0006](decisions/0006-app-languages.md)).
