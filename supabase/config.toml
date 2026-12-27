@@ -306,9 +306,10 @@ auth_token = "env(SUPABASE_AUTH_SMS_TWILIO_AUTH_TOKEN)"
 max_enrolled_factors = 10
 
 # Control MFA via App Authenticator (TOTP)
+# The admin website asks for a code on every sign-in (decision 0009). The app doesn't use it.
 [auth.mfa.totp]
-enroll_enabled = false
-verify_enabled = false
+enroll_enabled = true
+verify_enabled = true
 
 # Configure MFA via Phone Messaging
 [auth.mfa.phone]
@@ -406,6 +407,10 @@ verify_jwt = false
 
 # recipe-generate is called by signed-in users; the handler verifies their token.
 [functions.recipe-generate]
+verify_jwt = false
+
+# admin-ai is called by the admin website; the handler verifies the token, the second step and the admin role.
+[functions.admin-ai]
 verify_jwt = false
 
 [analytics]
