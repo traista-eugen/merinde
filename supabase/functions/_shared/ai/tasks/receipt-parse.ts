@@ -15,7 +15,6 @@ import {
   type AiTask,
   callAi,
   type JsonSchema,
-  TEXT_MODEL,
 } from "../mod.ts";
 import {
   type FreeTextField,
@@ -235,7 +234,6 @@ export const RECEIPT_PARSE_TASK: AiTask = {
   name: "receipt-parse",
   system: SYSTEM,
   schema: RECEIPT_PARSE_SCHEMA,
-  model: TEXT_MODEL,
   reasoningEffort: "medium",
   // Reasoning shares this budget, and a reply cut off at it fails the whole
   // scan. A line is roughly 150 output tokens, so MAX_LINES lines need about

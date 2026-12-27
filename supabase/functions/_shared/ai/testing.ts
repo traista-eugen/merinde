@@ -39,7 +39,7 @@ export function mockFetch(replies: Reply[]) {
   return { fetch: fetchMock, requests };
 }
 
-/** A chat completion as the Meta API returns it. */
+/** A chat completion as Meta, OpenAI and Gemini return it. */
 export function completion(
   content: string,
   options: {
@@ -64,6 +64,25 @@ export function completion(
       completion_tokens: completionTokens,
       total_tokens: promptTokens + completionTokens,
     },
+  });
+}
+
+/** A Messages API response as Anthropic returns it, thinking block first. */
+export function message(
+  text: string,
+  options: { stopReason?: string } = {},
+): Response {
+  return Response.json({
+    id: "msg_test",
+    type: "message",
+    role: "assistant",
+    model: "claude-haiku-5-5",
+    content: [
+      { type: "thinking", thinking: "", signature: "c2ln" },
+      { type: "text", text },
+    ],
+    stop_reason: options.stopReason ?? "end_turn",
+    usage: { input_tokens: 100, output_tokens: 20 },
   });
 }
 

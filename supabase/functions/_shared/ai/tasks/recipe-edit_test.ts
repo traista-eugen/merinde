@@ -47,9 +47,8 @@ const NEXT = {
   steps: ["Amestecă totul.", "Gătește în tigaie 15 minute pe fiecare parte."],
 };
 
-Deno.test("recipe-edit: a strict schema on muse-spark-1.3", () => {
+Deno.test("recipe-edit: a strict schema", () => {
   assertEquals(schemaProblems(RECIPE_EDIT_TASK.schema), []);
-  assertEquals(RECIPE_EDIT_TASK.model, "muse-spark-1.3");
 });
 
 Deno.test("recipe-edit: sends only the current version and the change, in the app's language", async () => {

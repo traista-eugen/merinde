@@ -9,7 +9,7 @@ _Draft, 2026-10-28._
 | iOS app | Swift, SwiftUI; ships first | decided ([0002](decisions/0002-native-mobile-apps.md)) |
 | Android app | Kotlin, Jetpack Compose; after the hackathon | decided ([0002](decisions/0002-native-mobile-apps.md)) |
 | Backend | Supabase (EU, Frankfurt): Postgres, Auth, Realtime, Storage, Edge Functions | decided ([0004](decisions/0004-backend.md)) |
-| AI | Meta Model API, `muse-spark-1.3` for text and images (`muse-spark-1.2` only for audio), called only from the backend; details in [ai-models.md](ai-models.md) | decided ([0003](decisions/0003-meta-muse-models.md)) |
+| AI | Anthropic, OpenAI, Gemini or Meta, chosen on the admin website, called only from the backend; details in [ai-models.md](ai-models.md#gateway) | decided ([0008](decisions/0008-ai-providers.md)) |
 | Barcode scanning | On device: Apple VisionKit, Google ML Kit | proposed |
 | Product and nutrition data | Open Food Facts API | decided ([#24](https://github.com/traista-eugen/merinde/issues/24)) |
 | Voice input | On-device speech-to-text, then the same text parser as typed input | proposed |
@@ -21,6 +21,7 @@ _Draft, 2026-10-28._
 ios/         SwiftUI app
 android/     Kotlin / Compose app
 supabase/    migrations (schema, RLS) and edge functions
+admin/       admin website, static
 docs/        product and technical docs
 ```
 
@@ -30,6 +31,7 @@ docs/        product and technical docs
 flowchart LR
     iOS[iOS app] --> Supabase
     Android[Android app] --> Supabase
+    Admin[Admin website] --> Supabase
     subgraph Supabase
         Auth[Auth]
         DB[(Postgres + RLS)]
@@ -37,7 +39,7 @@ flowchart LR
         Store[Storage: photos]
         Fn[Edge functions]
     end
-    Fn -->|"text and images"| Meta[Meta Model API]
+    Fn -->|"text and images"| AI["Anthropic, OpenAI, Gemini, Meta"]
     iOS -->|"barcode lookup"| OFF[Open Food Facts]
     Android -->|"barcode lookup"| OFF
 ```
@@ -73,9 +75,38 @@ Needs the paid Apple Developer Program ([#25](https://github.com/traista-eugen/m
 
 Set the hosted project in the dashboard rather than with `npx supabase config push`: that pushes the whole local `config.toml` (local `site_url`, the placeholder bundle ID, and possibly the literal `env(...)` text as the Apple secret if the variable is unset; not tried). If you do use it, read the diff it prints first.
 
+## Web admin
+
+A website where the admin sets the AI providers for all users ([0008](decisions/0008-ai-providers.md), [0009](decisions/0009-web-admin.md)). Built, not deployed: the host is still to be chosen ([#76](https://github.com/traista-eugen/merinde/issues/76)).
+
+| Piece | What it holds | Who can read it |
+|-------|---------------|-----------------|
+| `admin/site/` | Static page: project URL and publishable key only | Anyone; useless without an admin sign-in |
+| `app_admin` | User ids of the admins; rows added only from the dashboard | Nobody through the API, not even with a secret key |
+| `ai_provider` | Per provider: place in the order (1 = primary, null = off), model, Vault secret id, last 4 characters, last tests | Admin through `admin-ai`, except the secret id |
+| `ai_task_provider` | Optional provider for one task | Admin through `admin-ai` |
+| Supabase Vault | The keys, encrypted | Backend, through `ai_routes()` and `ai_provider_key()` |
+| `ai_setting_history` | Every change: who, when, from, to; never a key | Admin through `admin-ai` |
+
+- **`admin-ai` function:** on every call checks the token, that the session passed the second step (`aal2`) and `app_admin`; browsers only from `ADMIN_ORIGIN`. The database functions check `app_admin` again. Actions and errors: `supabase/functions/admin-ai/handler.ts`.
+- **Changing the order** is one transaction under a lock, so there is always exactly one primary. A page that shows an old order gets a 409 and reloads.
+- **Tests:** a key is tried with one minimal call before it's saved, and again before its provider is turned on or made primary (unless it passed in the last 10 minutes). "Test on sample data" runs a recipe, a 3-day plan, a pantry list, a made-up receipt and a made-up label, each with the 72 s a primary with a backup gets.
+- **After a change** the page never says "not saved" unless the backend said so: when the answer is lost or unclear it loads the settings again and says what to check.
+- **Gemini** needs the age rule confirmed before it's turned on; saving its key isn't enough.
+- **Sessions** live in one browser tab and end after 30 minutes without activity. The page checks that, not the server; a copied access token works for up to an hour.
+- **Run it locally:** `npx supabase start`, then `npx deno run -A admin/dev.ts --fake-ai` and open <http://localhost:8788>. The test account is `LOCAL_ADMIN` in that file.
+
+### Turning it on for a hosted project
+
+1. Dashboard → Authentication → Multi-factor: turn on **TOTP (app authenticator)**.
+2. `supabase secrets set ADMIN_ORIGIN=https://<admin address>` (exactly as the browser shows it, without a `/` at the end; otherwise the page says it can't reach the backend) and `supabase functions deploy admin-ai --no-verify-jwt`.
+3. Build with `admin/build.ts` (command at the top of the file) and upload `admin/dist` from a computer. The host must send the headers in `_headers`.
+4. Create the admin's account under Authentication → Users, sign in on the page and set up the authenticator.
+5. Only then, in the SQL editor: `insert into public.app_admin (user_id) values ('<user id>');`. In the other order, someone who knows the password could set up their own authenticator first.
+
 ## AI functions
 
-Each is an edge function that calls Muse Spark and returns JSON validated against a schema. Every function also takes the app's `locale` and answers in that language ([0006](decisions/0006-app-languages.md)).
+Each is an edge function that calls the [AI gateway](ai-models.md#gateway) and returns JSON validated against a schema. Every function also takes the app's `locale` and answers in that language ([0006](decisions/0006-app-languages.md)).
 
 | Function | Input | Output |
 |----------|-------|--------|
@@ -121,7 +152,7 @@ Each is an edge function that calls Muse Spark and returns JSON validated agains
 Story [#8](https://github.com/traista-eugen/merinde/issues/8); flow in [design/flows.md](design/flows.md#4-quick-add-to-the-pantry-by-text-or-voice).
 
 1. **Speech** is turned into text on the phone (on-device); `pantry-parse` only ever sees text, typed or dictated.
-2. **`pantry-parse`** (edge function, called as the signed-in user): `POST { household_id, text, locale, today }`, `today` being the user's local date. The handler checks the user's token and household membership, then runs the `pantry-parse` AI task, then matches each item to the catalogue. It answers `{ items, model, usage }`; each item is the task's item plus `product: { id, name, default_unit, score } | null`. `400` bad input, `401` no valid user, `403` not in that household, `502`/`504` model trouble.
+2. **`pantry-parse`** (edge function, called as the signed-in user): `POST { household_id, text, locale, today }`, `today` being the user's local date. The handler checks the user's token and household membership, then runs the `pantry-parse` AI task, then matches each item to the catalogue. It answers `{ items, usage }`; each item is the task's item plus `product: { id, name, default_unit, score } | null`. `400` bad input, `401` no valid user, `403` not in that household, `502`/`504` model trouble.
 3. **Matching** is `match_products(names text[])`: trigram similarity on names without case, diacritics or punctuation (`private.normalise_name`; Latin, Greek and Cyrillic letters are kept, so "мляко Dobrogea" and "хляб Dobrogea" differ; emoji-only names normalise to nothing and match only an identical name), best product per name if the score is at least 0.5. At most 60 names of 80 characters. It is security definer and writes the household filter itself (shared products plus the caller's own household's), because with row-level security the planner can't use the trigram index: measured as `authenticated` on 30,000 products, 60 names took about 23 s that way and about 0.3 s now. A failed lookup returns the items unmatched, not an error. It doesn't handle plurals or synonyms ("ou" and "ouă" don't match), so the catalogue's names matter; the review screen lets the user pick another product.
 4. **Review**, then **`add_pantry_items(household_id, items jsonb)`** (RPC): all or nothing, at most 60 items. Per item it uses the given `product_id`, else finds a product by exact normalised name, else creates one **private to the household** (default unit from the item's unit, even when it has no amount; `pc` if none). Only shared products and the household's own are visible to it, so one household's typed names never reach another's matches. A shared product with the same name wins over a private one. Then it adds the `pantry_item` and a `bought` `pantry_event`. Items with no quantity are stored by level, "have" unless given. The function is security definer and checks membership; names are 1 to 80 characters. Promoting a private product to the shared catalogue is a backend job, not built yet. A private product has no price pooling: `record_price_observations` doesn't check for it yet, so the receipt flow should pass only shared products.
 5. **Not built yet:** the iOS screens (add sheet, dictation, review).
@@ -183,7 +214,7 @@ Migrations live in `supabase/migrations/`; the tests that prove the access rules
 | `meal_plan_entry` | date, meal, recipe variant, servings |
 | `shopping_list_item` | name, product (once matched), quantity, checked, checked_by, checked_at |
 | `receipt` → `receipt_line` | shop, date, total, currency, photo, when its prices were recorded; line: raw text, product, quantity, unit, unit price, discount, loyalty-card discount |
-| `ai_usage` | function, model, prompt and completion tokens per AI call; household when known |
+| `ai_usage` | function, provider, model, whether the answer was usable, duration, prompt and completion tokens per AI call; household when known. Members can't read the provider, model, result or duration |
 
 - **Units:** `g`, `kg`, `ml`, `l`, `pc`. Money columns sit next to a currency code.
 - **Receipt photos:** private Storage bucket `receipts`, one folder per household (`<household_id>/<file>`).
@@ -220,5 +251,5 @@ The same food shows up as "2 cloves garlic" (recipe), "GARL 250G" (receipt) and 
 
 ## External services
 
-- Meta Model API: `https://api.meta.ai/v1`
+- AI providers: addresses in `supabase/functions/_shared/ai/providers.ts`
 - Open Food Facts: barcode lookup and nutrition

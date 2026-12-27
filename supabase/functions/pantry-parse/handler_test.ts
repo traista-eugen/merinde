@@ -139,7 +139,6 @@ Deno.test("pantry-parse: parses the list and matches items to the catalogue", as
         product: null,
       },
     ],
-    model: "muse-spark-1.3",
     usage: { prompt_tokens: 900, completion_tokens: 300 },
   });
 

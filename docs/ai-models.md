@@ -99,6 +99,34 @@ All calls go through Supabase edge functions with `response_format: json_schema`
 - Per-household AI limits (`new` in brainstorm) keep other households from using up the credit.
 - Contributor tier would be 12–20× cheaper, but Meta may train on what we send, so it's ruled out.
 
+## Other providers
+
+_Checked 2026-12-27. Decided in [0008](decisions/0008-ai-providers.md). USD per 1M tokens, standard paid tier._
+
+| Model | ID | In / out | Reads | One family per month (est.) |
+|-------|----|----------|-------|-----------------------------|
+| Claude Haiku 5.5 | `claude-haiku-5-5` | $0.10 / $0.50 (prompts up to 100K) | text, images | $0.45 |
+| GPT-6 Luna | `gpt-6-luna` | $0.10 / $0.50 (up to 272K) | text, images | $0.45 |
+| Gemini 3.1 Flash-Lite | `gemini-3.1-flash-lite` | $0.25 / $1.50 | text, images, audio | $1.30 |
+| Gemini 3.5 Flash-Lite | `gemini-3.5-flash-lite` | $0.30 / $2.50 | text, images, audio | $2.05 |
+| Muse Spark 1.3 | `muse-spark-1.3` | $1.25 / $4.25 | text, images | $4.30 |
+| Stronger: GPT-6.1 Terra | `gpt-6.1-terra` | $1 / $5 | — | $4.55 |
+| Stronger: Claude Sonnet 5.6 | `claude-sonnet-5-6` | $2 / $10 | — | $9.10 |
+
+- **Estimate:** the daily calls in [Budget](#budget-for-the-150-credit) without recipe photos, about 37,000 tokens in and 22,900 out. The same text gives different token counts on each model, so measure before trusting it.
+- **Small is likely enough** for pantry text, labels, nutrition gaps, single recipes and edits. **Test first:** 7-day plans, long or crumpled receipts, Romanian wording.
+- **Audio:** Haiku and Luna don't list it. Speech-to-text stays on the phone.
+
+| | OpenAI | Anthropic | Gemini |
+|---|--------|-----------|--------|
+| Trains on our data | No by default | No by default | Not on the paid tier; yes on the free tier |
+| Keeps it | Up to 30 days | Up to 30 days | A limited time, length not given |
+| Catch | Long prompts cost more | Refuses `minimum`, `maximum` and array limits above `minItems: 1` in a schema | Not for apps likely to be used by under-18s; paid tier required for users in the EEA |
+
+- **Schemas:** each adapter sends what its provider accepts; the gateway still checks the reply against the full schema.
+- **Not checked:** where each provider processes data, their data agreements for EU users, Meta's and the others' rules on minors, and quality in Romanian.
+- **Sources:** [OpenAI prices](https://developers.openai.com/api/docs/pricing.md), [Luna](https://developers.openai.com/api/docs/models/gpt-6-luna.md), [OpenAI data](https://developers.openai.com/api/docs/guides/your-data.md); [Haiku 5.5](https://platform.claude.com/docs/en/models/haiku-5-5/overview), [Claude schema rules](https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules), [Claude retention](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data), [Claude training](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training); [Gemini prices](https://aistudio.google.com/docs/pricing), [Gemini terms](https://aistudio.google.com/docs/terms)
+
 ## Integration notes
 
 - **Photos:** JPEG, PNG, WebP or GIF only; **no HEIC**, so convert on the iPhone. Send inline as base64 (≤ 50 MB, max 50 images per request). A ~1,280 px image costs ~1,300–1,500 input tokens. Measure exact counts with `POST /v1/responses/input_tokens`.
@@ -114,19 +142,20 @@ Every AI edge function calls `callAi(task, { locale, input, householdId })` from
 
 | Rule | How |
 |------|-----|
-| Endpoint | `POST https://api.meta.ai/v1/chat/completions`, key from the `META_API_KEY` secret |
-| Model | Allowlist: `muse-spark-1.3` for text and images, `muse-spark-1.2` only when the input has audio. Any other `task.model` is a `config` error |
-| No `-contributor` | Any model ID containing `contributor` throws `model_refused` before a request is sent |
-| Input | Text, images (https URL or base64 JPEG/PNG/WebP/GIF, ≤ 50) and audio (base64 WAV/MP3) |
+| Providers | Anthropic, OpenAI, Gemini and Meta, one adapter each in `providers.ts`. The models an admin can choose are the catalogue in `models.ts`; anything else is a `config` error |
+| Order and keys | From the [admin website](architecture.md#web-admin), read at most once a minute. A task can have its own first provider. No key saved there: the backend secret. Nothing set there, or the settings can't be read before a first success: the providers with a backend secret, in the order Anthropic, OpenAI, Meta. After a failed first read it tries again within 2 s, or on the next call when there are no such secrets |
+| No `-contributor` | Any model ID containing `contributor` throws `model_refused` before a request is sent, and no backup is tried |
+| Input | Text, images (https URL or base64 JPEG/PNG/WebP/GIF, ≤ 50) and audio (base64 WAV/MP3). Audio goes only to Meta's `muse-spark-1.2`. Gemini can't fetch image URLs, so it gets the bytes |
 | Language | `locale` (`ro`, `en-GB`, `ro_RO`…) adds "write text values in Romanian (ro)" after the task's fixed system prompt |
-| Output | `response_format: json_schema` with `strict: true`; the reply is re-validated against the same schema |
-| Retry | Invalid JSON, schema mismatch, an empty reply or a refusal → one identical retry, then `invalid_output`. A reply cut off at `max_tokens` fails at once (raise the task's `maxTokens`). HTTP errors and timeouts (120 s for all attempts) aren't retried |
-| Usage | One `ai_usage` row per API call, retries included: `household_id`, `function`, `model`, `prompt_tokens`, `completion_tokens` (`null` when the response has no count). The sink is injectable; the default inserts through PostgREST with the project's secret key. The answer waits at most 5 s for it; a slow or failed insert is logged, never thrown |
-| Errors | `errorResponse(err)` maps codes to 400 / 500 / 502 / 504; only `bad_request` messages reach the app |
+| Output | Each provider's JSON schema mode; the reply is re-validated against the full schema. Anthropic refuses number and array limits, so they go in the description instead |
+| Retry | Invalid JSON, schema mismatch, an empty reply or a refusal → one identical retry on the primary (Anthropic refusals aren't retried). A reply cut off at `max_tokens` isn't retried either (raise the task's `maxTokens`) |
+| Backup | After that, or when the provider is down, too slow or refuses the key: one try on each next provider while time is left. 120 s for everything; a provider with another behind it gets 60% of what's left. If all fail, the primary's error is thrown. Input no provider can take is refused before the first call; a photo only Gemini can't take goes to the next provider |
+| Usage | One `ai_usage` row per API call, failed ones included: `household_id`, `function`, `provider`, `model`, `ok`, `duration_ms`, `prompt_tokens`, `completion_tokens` (`null` when the response has no count). Members can't read `provider`, `model`, `ok` or `duration_ms`. The sink is injectable; the default inserts through PostgREST with the project's secret key. The answer waits at most 5 s for it; a slow or failed insert is logged, never thrown |
+| Errors | `errorResponse(err)` maps codes to 400 / 500 / 502 / 504; only `bad_request` messages reach the app. Keys are cut out of provider errors before they're logged |
 
 - **Schemas:** a subset of JSON Schema (`type`, `properties`, `required`, `additionalProperties`, `items`, `enum`, `const`, `anyOf`, min/max for numbers, strings and arrays, `pattern`, `format: date | date-time`). Strict mode: root is an object, every object has `additionalProperties: false` and lists every property in `required`; optional fields use `type: ["string", "null"]`. Anything else is refused before sending.
-- **Key:** `supabase secrets set META_API_KEY=<key>`; locally, copy `supabase/functions/.env.example` to `.env`.
-- **`ai-ping`:** one minimal call (`reasoning_effort: minimal`) to check the key end to end. Needs a secret key, since each call spends credit. Secret keys aren't JWTs, so deploy with `supabase functions deploy ai-ping --no-verify-jwt` (`[functions.ai-ping] verify_jwt = false` goes in `config.toml` once #21 merges); the handler checks the key itself:
+- **Keys:** on the admin website, or `supabase secrets set ANTHROPIC_API_KEY=<key>` (also `OPENAI_API_KEY`, `META_API_KEY`, `GEMINI_API_KEY`); locally, copy `supabase/functions/.env.example` to `.env`.
+- **`ai-ping`:** one minimal call (`reasoning_effort: minimal`) to check the primary end to end. Needs a secret key, since each call spends credit. Secret keys aren't JWTs, so deploy with `supabase functions deploy ai-ping --no-verify-jwt` (`[functions.ai-ping] verify_jwt = false` goes in `config.toml` once #21 merges); the handler checks the key itself:
   `curl -X POST https://<ref>.supabase.co/functions/v1/ai-ping -H "apikey: <sb_secret_…>" -d '{"locale":"ro"}'` (or `-H "Authorization: Bearer <service_role key>"`). Returns the greeting, model and token counts, and writes an `ai_usage` row.
 - **Tests:** `npx deno test supabase/functions`. No permissions are granted, so a test can't reach the network.
 
@@ -134,6 +163,7 @@ Every AI edge function calls `callAi(task, { locale, input, householdId })` from
 
 - **$150 credit:** the amount and expiry aren't on the official hackathon page (third-party reports only). Partner credits for Baseten, Modal and Fireworks weren't found either.
 - **Costs:** all per-call token counts and costs are estimates. Check them against `usage` once we have a key.
+- **Other providers against the real APIs:** the OpenAI, Anthropic and Gemini adapters follow the docs and are tested only with a mocked `fetch`. With keys, run "Test on sample data" for each on the admin website.
 - **Gateway against the real API:** tested only with a mocked `fetch`. With a key, check that `ai-ping` works, that `completion_tokens` includes reasoning tokens, and whether strict mode accepts `minimum`, `pattern` and `format` (the gateway checks them either way).
 - **Romanian quality:** receipt reading (diacritics, discount and VAT lines) and Spark 1.2 audio in Romanian are untested.
 - **On-device speech:** Apple's on-device speech recognition for Romanian: check on a device.

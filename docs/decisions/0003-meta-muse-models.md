@@ -3,6 +3,7 @@
 - **Status:** accepted
 - **Date:** 2026-10-28
 - **Updated:** 2026-10-28: `muse-spark-1.2` → `muse-spark-1.3`, see [ai-models.md](../ai-models.md)
+- **Changed by:** [0008](0008-ai-providers.md): other providers next to Meta and a cheaper default model. The backend-only and no-`-contributor` rules stay
 
 ## Context
 

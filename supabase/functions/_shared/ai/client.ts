@@ -1,6 +1,24 @@
 import { AiError } from "./errors.ts";
-import { assertAllowedModel, defaultModel } from "./models.ts";
-import { type JsonSchema, schemaProblems, validate } from "./schema.ts";
+import {
+  assertAllowedModel,
+  CATALOGUE,
+  defaultModel,
+  modelForInput,
+  type Provider,
+} from "./models.ts";
+import {
+  ADAPTERS,
+  inlineImages,
+  type ModelRequest,
+  type ModelResponse,
+} from "./providers.ts";
+import {
+  fixEnumCase,
+  type JsonSchema,
+  schemaProblems,
+  validate,
+} from "./schema.ts";
+import { loadTargets, type Target } from "./targets.ts";
 import {
   type AiUsageRow,
   supabaseUsageSink,
@@ -8,12 +26,16 @@ import {
   type UsageSink,
 } from "./usage.ts";
 
-export const META_API_URL = "https://api.meta.ai/v1/chat/completions";
-
-/** The first try plus one retry when the reply doesn't match the schema. */
-const MAX_ATTEMPTS = 2;
+/** The primary's first try plus one retry when the reply doesn't match the schema. */
+const PRIMARY_ATTEMPTS = 2;
 /** For all attempts together: an edge function request gets about 150 s. */
 const DEFAULT_TIMEOUT_MS = 120_000;
+/** A provider with another one behind it stops here, so the next has time to answer. */
+const SHARE_BEFORE_BACKUP = 0.6;
+/** What a primary with a backup gets for its answer, retry included. */
+export const PRIMARY_BUDGET_MS = DEFAULT_TIMEOUT_MS * SHARE_BEFORE_BACKUP;
+/** With less than this share of the time left, a backup isn't worth starting. */
+const MIN_SHARE_LEFT = 0.05;
 const MAX_IMAGES = 50;
 const IMAGE_DATA_URL = /^data:image\/(jpeg|png|webp|gif);base64,./;
 
@@ -33,11 +55,6 @@ export interface AiTask {
   system: string;
   /** The reply's shape; see schema.ts for the keywords allowed. */
   schema: JsonSchema;
-  /**
-   * Defaults to muse-spark-1.3, or muse-spark-1.2 when the input has audio.
-   * Any other model is refused (models.ts).
-   */
-  model?: string;
   /** Omit to let the model choose. */
   reasoningEffort?: ReasoningEffort;
   /**
@@ -67,56 +84,38 @@ export interface AiCall {
 
 export interface AiDeps {
   fetch?: typeof fetch;
-  /** Defaults to the META_API_KEY secret. */
+  /**
+   * The providers to try, in order. Defaults to the admin's settings, then to
+   * the keys in the environment (targets.ts).
+   */
+  targets?: Target[];
+  /** Shorthand for tests: Meta's default model with this key, and no backup. */
   apiKey?: string;
   /** Defaults to inserting into `ai_usage`. */
   usageSink?: UsageSink;
   /** How long the answer waits for the usage sink before giving up on it. */
   usageTimeoutMs?: number;
   timeoutMs?: number;
+  /** 1 turns the primary's retry off, for testing a key. */
+  primaryAttempts?: number;
 }
 
 export interface AiResult<T> {
   data: T;
+  provider: Provider;
   model: string;
+  /** Over all providers. */
   attempts: number;
   /** Summed over all attempts; null if any attempt's response had no count. */
   usage: { prompt_tokens: number | null; completion_tokens: number | null };
 }
 
-type ContentPart =
-  | { type: "text"; text: string }
-  | { type: "image_url"; image_url: { url: string } }
-  | { type: "input_audio"; input_audio: { data: string; format: string } };
-
-interface ChatRequest {
-  model: string;
-  messages: { role: "system" | "user"; content: string | ContentPart[] }[];
-  response_format: {
-    type: "json_schema";
-    json_schema: { name: string; schema: JsonSchema; strict: true };
-  };
-  reasoning_effort?: ReasoningEffort;
-  max_tokens?: number;
-}
-
-interface ChatCompletion {
-  choices?: {
-    message?: { content?: unknown; refusal?: unknown };
-    finish_reason?: string;
-  }[];
-  usage?: { prompt_tokens?: unknown; completion_tokens?: unknown };
-}
-
-type Reply =
-  | { data: unknown }
-  | { problem: string; retry: boolean };
-
 /**
- * Calls Muse Spark for one task and returns the reply, checked against the
- * task's schema. Retries once if the reply doesn't match (but not if it was
- * cut off at max_tokens), then throws `invalid_output`. Logs token usage for
- * every API call, retries included.
+ * Runs one task on the primary provider and returns the reply, checked
+ * against the task's schema. The primary gets one retry when its reply doesn't
+ * match (but not when it was cut off at max_tokens). If it still has no valid
+ * answer, is down or refuses the key, each backup gets one try while time is
+ * left. Logs usage for every API call, failed ones included.
  *
  * The caller vouches that `T` matches `task.schema`.
  */
@@ -125,6 +124,98 @@ export async function callAi<T>(
   call: AiCall,
   deps: AiDeps = {},
 ): Promise<AiResult<T>> {
+  checkTask(task);
+  checkInput(call.input);
+  const hasAudio = Array.isArray(call.input) &&
+    call.input.some((part) => part.type === "audio");
+  const request: Omit<ModelRequest, "model"> = {
+    name: task.name,
+    // Fixed text first, so repeated calls pay the cached input rate.
+    system: `${task.system}\n\n${languageInstruction(call.locale)}`,
+    input: call.input,
+    schema: task.schema,
+    reasoningEffort: task.reasoningEffort,
+    maxTokens: task.maxTokens,
+  };
+
+  const targets = await usableTargets(task, hasAudio, deps);
+  const sink = deps.usageSink ?? supabaseUsageSink();
+  const usageTimeoutMs = deps.usageTimeoutMs ?? USAGE_TIMEOUT_MS;
+  const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const deadline = performance.now() + timeoutMs;
+  const usage: AiResult<T>["usage"] = {
+    prompt_tokens: 0,
+    completion_tokens: 0,
+  };
+  let attempts = 0;
+  let firstError: AiError | undefined;
+
+  for (const [index, target] of targets.entries()) {
+    const left = deadline - performance.now();
+    if (index > 0 && left < timeoutMs * MIN_SHARE_LEFT) break;
+    const budget = index < targets.length - 1
+      ? left * SHARE_BEFORE_BACKUP
+      : left;
+    try {
+      const data = await askProvider(
+        { ...request, model: target.model },
+        target,
+        {
+          hasAudio,
+          maxAttempts: index === 0
+            ? deps.primaryAttempts ?? PRIMARY_ATTEMPTS
+            : 1,
+          budgetMs: Math.max(1, Math.round(budget)),
+          fetch: deps.fetch ?? fetch,
+          onCall: async (made) => {
+            attempts++;
+            // A call without a response used no tokens we know of.
+            if (made.answered) {
+              usage.prompt_tokens = sum(
+                usage.prompt_tokens,
+                made.row.prompt_tokens,
+              );
+              usage.completion_tokens = sum(
+                usage.completion_tokens,
+                made.row.completion_tokens,
+              );
+            }
+            await logUsage(
+              sink,
+              { household_id: call.householdId ?? null, ...made.row },
+              usageTimeoutMs,
+            );
+          },
+        },
+      );
+      return {
+        data: data as T,
+        provider: target.provider,
+        model: target.model,
+        attempts,
+        usage,
+      };
+    } catch (err) {
+      // A refused model must never be worked around quietly. Input that's bad
+      // for every provider was refused before the loop, so a `bad_request`
+      // here is about this provider only: Gemini and a photo we can't inline.
+      if (!(err instanceof AiError) || err.code === "model_refused") throw err;
+      firstError ??= err;
+      if (index < targets.length - 1) {
+        console.warn(
+          `[ai] ${task.name}: ${target.provider} failed (${err.code}: ${err.message}); trying ${
+            targets[index + 1].provider
+          }`,
+        );
+      }
+    }
+  }
+  // The primary's error says why we needed a backup at all.
+  throw firstError!;
+}
+
+/** Throws `config` for a task the gateway can't send. */
+function checkTask(task: AiTask): void {
   const problems = schemaProblems(task.schema);
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(task.name)) {
     problems.unshift(
@@ -145,80 +236,101 @@ export async function callAi<T>(
       `Task ${task.name} can't be sent: ${problems.join("; ")}`,
     );
   }
+}
 
-  const content = toContent(call.input);
-  const hasAudio = Array.isArray(content) &&
-    content.some((part) => part.type === "input_audio");
-  const request: ChatRequest = {
-    model: task.model ?? defaultModel(hasAudio),
-    messages: [
-      // Fixed text first, so repeated calls pay the cached input rate.
-      {
-        role: "system",
-        content: `${task.system}\n\n${languageInstruction(call.locale)}`,
-      },
-      { role: "user", content },
-    ],
-    response_format: {
-      type: "json_schema",
-      json_schema: { name: task.name, schema: task.schema, strict: true },
-    },
-  };
-  if (task.reasoningEffort) request.reasoning_effort = task.reasoningEffort;
-  if (task.maxTokens !== undefined) request.max_tokens = task.maxTokens;
+/** The providers that have a key and can read this input, with the model each will use. */
+async function usableTargets(
+  task: AiTask,
+  hasAudio: boolean,
+  deps: AiDeps,
+): Promise<Target[]> {
+  const all = deps.targets ??
+    (deps.apiKey !== undefined
+      ? [{
+        provider: "meta" as const,
+        model: defaultModel("meta"),
+        apiKey: deps.apiKey,
+      }]
+      : await loadTargets(task.name));
+  const usable = all.flatMap((target) => {
+    const model = modelForInput(target.provider, target.model, hasAudio);
+    return target.apiKey && model ? [{ ...target, model }] : [];
+  });
+  if (usable.length === 0) {
+    throw new AiError(
+      "config",
+      hasAudio && all.some((target) => target.apiKey)
+        ? `Task ${task.name}: no AI provider in use takes audio`
+        : "No AI provider has a key",
+    );
+  }
+  return usable;
+}
 
-  const apiKey = deps.apiKey ?? Deno.env.get("META_API_KEY");
-  if (!apiKey) throw new AiError("config", "The META_API_KEY secret isn't set");
+interface CallMade {
+  row: Omit<AiUsageRow, "household_id">;
+  /** False when the provider never sent a usable HTTP response. */
+  answered: boolean;
+}
 
-  const sink = deps.usageSink ?? supabaseUsageSink();
-  const usageTimeoutMs = deps.usageTimeoutMs ?? USAGE_TIMEOUT_MS;
-  const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+/** Asks one provider, up to `maxAttempts` times, for a reply that fits the schema. */
+async function askProvider(
+  request: ModelRequest,
+  target: Target,
+  options: {
+    hasAudio: boolean;
+    maxAttempts: number;
+    budgetMs: number;
+    fetch: typeof fetch;
+    onCall: (made: CallMade) => Promise<void>;
+  },
+): Promise<unknown> {
+  // Before anything leaves, the photos of an inlined request included.
+  assertAllowedModel(target.provider, target.model, options.hasAudio);
+  const adapter = ADAPTERS[target.provider];
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), timeoutMs);
-  const usage: AiResult<T>["usage"] = {
-    prompt_tokens: 0,
-    completion_tokens: 0,
-  };
+  const timer = setTimeout(() => abort.abort(), options.budgetMs);
   try {
-    for (let attempt = 1;; attempt++) {
-      const completion = await post(
-        request,
-        hasAudio,
-        apiKey,
-        deps.fetch ?? fetch,
-        abort.signal,
-        timeoutMs,
-      );
-      const row: AiUsageRow = {
-        household_id: call.householdId ?? null,
-        function: task.name,
-        model: request.model,
-        prompt_tokens: tokenCount(completion.usage?.prompt_tokens),
-        completion_tokens: tokenCount(completion.usage?.completion_tokens),
+    if (adapter.inlineImages) {
+      request = {
+        ...request,
+        input: await readPhotos(request, options, abort.signal),
       };
-      usage.prompt_tokens = sum(usage.prompt_tokens, row.prompt_tokens);
-      usage.completion_tokens = sum(
-        usage.completion_tokens,
-        row.completion_tokens,
-      );
-      await logUsage(sink, row, usageTimeoutMs);
-
-      const reply = readReply(completion, task.schema);
-      if ("data" in reply) {
-        return {
-          data: reply.data as T,
+    }
+    for (let attempt = 1;; attempt++) {
+      const started = performance.now();
+      const row = (ok: boolean, response?: ModelResponse): CallMade => ({
+        row: {
+          function: request.name,
+          provider: target.provider,
           model: request.model,
-          attempts: attempt,
-          usage,
-        };
+          ok,
+          duration_ms: Math.round(performance.now() - started),
+          prompt_tokens: response?.promptTokens ?? null,
+          completion_tokens: response?.completionTokens ?? null,
+        },
+        answered: response !== undefined,
+      });
+      let response: ModelResponse;
+      try {
+        response = adapter.read(
+          await post(request, target, options, abort.signal),
+        );
+      } catch (err) {
+        await options.onCall(row(false));
+        throw err;
       }
+      const reply = checkReply(response, request.schema, adapter.fixEnumCase);
+      await options.onCall(row("data" in reply, response));
+      if ("data" in reply) return reply.data;
+
       console.warn(
-        `[ai] ${task.name}: invalid reply on attempt ${attempt}: ${reply.problem}`,
+        `[ai] ${request.name}: invalid reply from ${target.provider} on attempt ${attempt}: ${reply.problem}`,
       );
-      if (!reply.retry || attempt >= MAX_ATTEMPTS) {
+      if (!reply.retry || attempt >= options.maxAttempts) {
         throw new AiError(
           "invalid_output",
-          `${task.name}: invalid reply after ${attempt} ${
+          `${request.name}: invalid reply after ${attempt} ${
             attempt === 1 ? "attempt" : "attempts"
           }: ${reply.problem}`,
         );
@@ -229,85 +341,93 @@ export async function callAi<T>(
   }
 }
 
-/** Null when the response didn't say, so a gap in the counts stays visible. */
-function tokenCount(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
+async function readPhotos(
+  request: ModelRequest,
+  options: { fetch: typeof fetch },
+  signal: AbortSignal,
+): Promise<ModelRequest["input"]> {
+  try {
+    return await inlineImages(request.input, options.fetch, signal);
+  } catch (err) {
+    if (err instanceof AiError) throw err;
+    throw new AiError(
+      signal.aborted ? "timeout" : "upstream",
+      "Couldn't read a photo",
+    );
+  }
 }
 
 function sum(a: number | null, b: number | null): number | null {
   return a === null || b === null ? null : a + b;
 }
 
-/** The only place that sends a request to the Meta API. */
+/** The only place that sends a request to an AI provider. */
 async function post(
-  request: ChatRequest,
-  hasAudio: boolean,
-  apiKey: string,
-  fetchFn: typeof fetch,
+  request: ModelRequest,
+  target: Target,
+  options: { hasAudio: boolean; budgetMs: number; fetch: typeof fetch },
   signal: AbortSignal,
-  timeoutMs: number,
-): Promise<ChatCompletion> {
-  assertAllowedModel(request.model, hasAudio);
+): Promise<unknown> {
+  assertAllowedModel(target.provider, request.model, options.hasAudio);
+  const api = `The ${CATALOGUE[target.provider].label} API`;
   const timeout = () =>
-    new AiError("timeout", `The Meta API didn't answer within ${timeoutMs} ms`);
+    new AiError(
+      "timeout",
+      `${api} didn't answer within ${options.budgetMs} ms`,
+    );
+  const http = ADAPTERS[target.provider].build(request, target.apiKey);
   let res: Response;
   try {
-    res = await fetchFn(META_API_URL, {
+    res = await options.fetch(http.url, {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(request),
+      headers: { "Content-Type": "application/json", ...http.headers },
+      body: JSON.stringify(http.body),
       signal,
     });
   } catch (err) {
     if (signal.aborted) throw timeout();
-    throw new AiError("upstream", "Couldn't reach the Meta API", err);
+    throw new AiError("upstream", `Couldn't reach ${api}`, err);
   }
   if (!res.ok) {
     const body = await res.text().catch(() => "");
+    // A refused key can come back in the message, sometimes partly masked, and
+    // the details go to the logs.
+    const details = res.status === 401 || res.status === 403
+      ? undefined
+      : body.replaceAll(target.apiKey, "[key]").slice(0, 1000);
     throw new AiError(
       "upstream",
-      `The Meta API returned HTTP ${res.status}`,
-      body.slice(0, 1000),
+      `${api} returned HTTP ${res.status}`,
+      details,
+      res.status,
     );
   }
   try {
-    return await res.json() as ChatCompletion;
+    return await res.json();
   } catch (err) {
     if (signal.aborted) throw timeout();
     throw new AiError(
       "upstream",
-      "The Meta API returned a body that isn't JSON",
+      `${api} returned a body that isn't JSON`,
       err,
     );
   }
 }
 
-function readReply(completion: ChatCompletion, schema: JsonSchema): Reply {
-  const choice = completion.choices?.[0];
-  if (choice?.finish_reason === "length") {
-    // The same budget would most likely be cut off again.
-    return {
-      problem:
-        "the reply was cut off at max_tokens; raise the task's maxTokens",
-      retry: false,
-    };
-  }
-  const message = choice?.message;
-  if (typeof message?.refusal === "string" && message.refusal) {
-    return { problem: `the model refused: ${message.refusal}`, retry: true };
-  }
-  if (typeof message?.content !== "string" || !message.content.trim()) {
-    return { problem: "the reply is empty", retry: true };
-  }
+function checkReply(
+  response: ModelResponse,
+  schema: JsonSchema,
+  fixCase = false,
+): { data: unknown } | { problem: string; retry: boolean } {
+  const { reply } = response;
+  if ("problem" in reply) return reply;
   let data: unknown;
   try {
-    data = JSON.parse(message.content);
+    data = JSON.parse(reply.text);
   } catch {
     return { problem: "the reply isn't valid JSON", retry: true };
   }
+  if (fixCase) data = fixEnumCase(schema, data);
   const errors = validate(schema, data);
   if (errors.length > 0) {
     return { problem: errors.slice(0, 10).join("; "), retry: true };
@@ -340,24 +460,25 @@ async function logUsage(
   }
 }
 
-function toContent(input: string | AiInputPart[]): string | ContentPart[] {
-  if (typeof input === "string") {
-    if (!input.trim()) throw new AiError("bad_request", "The input is empty");
-    return input;
+/** Throws `bad_request` for input no provider can take. */
+function checkInput(input: string | AiInputPart[]): void {
+  if (typeof input === "string" ? !input.trim() : !input?.length) {
+    throw new AiError("bad_request", "The input is empty");
   }
-  if (!Array.isArray(input) || input.length === 0) {
+  if (typeof input === "string") return;
+  if (!Array.isArray(input)) {
     throw new AiError("bad_request", "The input is empty");
   }
   if (input.filter((part) => part.type === "image").length > MAX_IMAGES) {
     throw new AiError("bad_request", `At most ${MAX_IMAGES} images per call`);
   }
-  return input.map(toContentPart);
+  input.forEach(checkPart);
 }
 
-function toContentPart(part: AiInputPart): ContentPart {
+function checkPart(part: AiInputPart): void {
   switch (part.type) {
     case "text":
-      return { type: "text", text: part.text };
+      return;
     case "image": {
       const url = "url" in part
         ? part.url
@@ -368,16 +489,13 @@ function toContentPart(part: AiInputPart): ContentPart {
           "Images must be an https URL or base64 JPEG, PNG, WebP or GIF",
         );
       }
-      return { type: "image_url", image_url: { url } };
+      return;
     }
     case "audio":
       if (!part.base64 || !["wav", "mp3"].includes(part.format)) {
         throw new AiError("bad_request", "Audio must be base64 WAV or MP3");
       }
-      return {
-        type: "input_audio",
-        input_audio: { data: part.base64, format: part.format },
-      };
+      return;
     default:
       throw new AiError(
         "bad_request",
