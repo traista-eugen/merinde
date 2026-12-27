@@ -84,13 +84,13 @@ Each story becomes one GitHub issue; add the issue number once created.
 
 #### Admin
 
-Only for the person who runs Merinde. Plan: [0008](decisions/0008-ai-providers.md).
+A website, only for the person who runs Merinde; its settings apply to all users. Plan: [0008](decisions/0008-ai-providers.md), [0009](decisions/0009-web-admin.md); the page itself is [#76](https://github.com/traista-eugen/merinde/issues/76).
 
 | ID | Story | Issue |
 |----|-------|-------|
-| US-40 | As the admin, I want a role that only I have, so that app-wide settings are out of reach of households. | [#70](https://github.com/traista-eugen/merinde/issues/70) |
+| US-40 | As the admin, I want a website only I can enter, so that app-wide settings are out of reach of households. | [#70](https://github.com/traista-eugen/merinde/issues/70) |
 | US-41 | As the admin, I want to add, test, replace and remove each AI provider's API key, so that I don't need a deploy. | [#71](https://github.com/traista-eugen/merinde/issues/71) |
-| US-42 | As the admin, I want to choose which AI provider and model is used, overall and per function, so that I can switch when one is cheaper, better or down. | [#72](https://github.com/traista-eugen/merinde/issues/72) |
+| US-42 | As the admin, I want several AI providers on at once and to choose the primary one for all users, so that I can switch when one is cheaper, better or down. | [#72](https://github.com/traista-eugen/merinde/issues/72) |
 
 #### Demo
 
@@ -106,7 +106,7 @@ Only for the person who runs Merinde. Plan: [0008](decisions/0008-ai-providers.m
 
 ## Non-functional requirements
 
-- **Platforms:** native iOS for the hackathon, native Android after; no web or desktop.
+- **Platforms:** native iOS for the hackathon, native Android after; no web or desktop, except the admin website ([0009](decisions/0009-web-admin.md)).
 - **Market:** Romania first (RON), then Europe (EUR); money is always stored with its currency.
 - **Users:** accounts and households; pantry, plan, list, recipe and expense data is shared within a household and private to it.
 - **Performance:** every AI action shows progress; nothing blocks the app while the model works.

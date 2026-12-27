@@ -42,7 +42,7 @@ _Updated 2026-10-28. Items marked (proposed) need confirming._
 
 ## Non-goals
 
-- Web or desktop apps: mobile only, native iOS and Android. (decided, [0002](decisions/0002-native-mobile-apps.md))
+- Web or desktop apps: mobile only, native iOS and Android. (decided, [0002](decisions/0002-native-mobile-apps.md)) The one exception is a website for the admin ([0009](decisions/0009-web-admin.md)).
 - A general-purpose chatbot. (proposed)
 - A diet or calorie-coaching app: nutrition is shown, not coached. (proposed)
 - Grocery delivery or ordering from stores. (proposed)

@@ -21,6 +21,7 @@ _Draft, 2026-10-28._
 ios/         SwiftUI app
 android/     Kotlin / Compose app
 supabase/    migrations (schema, RLS) and edge functions
+admin/       admin website, static (proposed)
 docs/        product and technical docs
 ```
 
@@ -30,6 +31,7 @@ docs/        product and technical docs
 flowchart LR
     iOS[iOS app] --> Supabase
     Android[Android app] --> Supabase
+    Admin[Admin website, proposed] --> Supabase
     subgraph Supabase
         Auth[Auth]
         DB[(Postgres + RLS)]
@@ -73,20 +75,22 @@ Needs the paid Apple Developer Program ([#25](https://github.com/traista-eugen/m
 
 Set the hosted project in the dashboard rather than with `npx supabase config push`: that pushes the whole local `config.toml` (local `site_url`, the placeholder bundle ID, and possibly the literal `env(...)` text as the Apple secret if the variable is unset; not tried). If you do use it, read the diff it prints first.
 
-## AI admin (proposed)
+## Web admin (proposed)
 
-Lets the admin change the AI provider and keys without a deploy ([0008](decisions/0008-ai-providers.md), [#69](https://github.com/traista-eugen/merinde/issues/69)–[#72](https://github.com/traista-eugen/merinde/issues/72)). Nothing here is built yet.
+A website where the admin sets the AI providers for all users ([0008](decisions/0008-ai-providers.md), [0009](decisions/0009-web-admin.md), [#69](https://github.com/traista-eugen/merinde/issues/69)–[#72](https://github.com/traista-eugen/merinde/issues/72), [#76](https://github.com/traista-eugen/merinde/issues/76)). Nothing here is built yet.
 
 | Piece | What it holds | Who can read it |
 |-------|---------------|-----------------|
+| `admin/` | Static page: project URL and publishable key only | Anyone; useless without an admin sign-in |
 | `app_admin` | User ids of the admins; rows added only from the dashboard | Backend |
-| `ai_setting` | Provider and model per function, with a `default` and a `backup` row | Admin, through the function |
-| `ai_provider_key` | Provider, Vault secret id, last 4 characters, last test, who and when | Admin, except the secret id |
+| `ai_provider` | Per provider: on or off, place in the order (1 = primary), model, Vault secret id, last 4 characters, last test | Admin, except the secret id |
+| `ai_task_provider` | Optional provider for one task | Admin |
 | Supabase Vault | The keys, encrypted | Backend |
 | `ai_setting_history` | Every change: who, when, from, to; never a key | Admin |
 
-- **`admin-ai` function:** checks `app_admin` on every call, then reads or changes the settings, or tests and saves a key.
-- **Gateway:** reads the settings and key, caches them for up to a minute, and falls back to the default in the code if they can't be read.
+- **`admin-ai` function:** on every call checks `app_admin` and that the session passed the second step (`aal2`), then reads or changes the settings, or tests and saves a key. The page never reads these tables directly.
+- **Changing the primary** is one transaction, so there is always exactly one.
+- **Gateway:** reads the order and keys, caches them for up to a minute, and falls back to the default in the code if they can't be read.
 
 ## AI functions
 
