@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # For scripts/check-deploy.sh, as BASH_ENV: runs $DO once, just before server/deploy/merinde gets to the command
 # $AT, a pattern such as "cmd_update:swap_in" (function:command). /tmp/did says that it happened. merinde also runs
 # itself, so whoever uses this deletes that file first.
