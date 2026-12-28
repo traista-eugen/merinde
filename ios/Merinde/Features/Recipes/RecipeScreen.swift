@@ -6,6 +6,7 @@ struct RecipeScreen: View {
     let route: RecipeRoute
 
     @State private var editing: RecipeJob?
+    @State private var history: HistoryTarget?
 
     var body: some View {
         Group {
@@ -22,6 +23,7 @@ struct RecipeScreen: View {
         .toolbar(.hidden, for: .tabBar)
         .onAppear { if case .job(let id) = route { recipes.jobAppeared(id) } }
         .onDisappear { if case .job(let id) = route { recipes.jobDisappeared(id) } }
+        .sheet(item: $history) { HistorySheet(target: $0) }
         .sheet(item: $editing) { job in
             NewRecipeSheet(request: job.request) { recipes.retry(job.id, with: $0) }
         }
@@ -62,7 +64,9 @@ struct RecipeScreen: View {
     }
 
     private func saved(_ recipe: Recipe) -> some View {
-        RecipePage(title: recipe.title, cover: recipe.cover, variants: recipe.variants) {
+        RecipePage(title: recipe.title, cover: recipe.cover, variants: recipe.variants) { variant in
+            history = HistoryTarget(recipe: recipe.id, variant: variant)
+        } cards: {
             if let unchecked = recipes.unchecked[recipe.id] { UncheckedAllergyCard(unchecked: unchecked) }
         }
     }
@@ -100,17 +104,22 @@ struct RecipePage<Cards: View>: View {
     let variants: [RecipeVariant]
     private let unsaved: RecipeContent?
     let conflicts: [AllergyConflict]
+    private let onHistory: ((RecipeVariant.ID) -> Void)?
     let cards: Cards
 
     @State private var selectedVariant: RecipeVariant.ID?
     @State private var isTitleHidden = false
 
-    init(title: String, cover: Int, variants: [RecipeVariant], @ViewBuilder cards: () -> Cards) {
+    init(
+        title: String, cover: Int, variants: [RecipeVariant], onHistory: @escaping (RecipeVariant.ID) -> Void,
+        @ViewBuilder cards: () -> Cards
+    ) {
         self.title = title
         self.cover = cover
         self.variants = variants
         unsaved = nil
         conflicts = []
+        self.onHistory = onHistory
         self.cards = cards()
     }
 
@@ -120,6 +129,7 @@ struct RecipePage<Cards: View>: View {
         variants = []
         unsaved = content
         self.conflicts = conflicts
+        onHistory = nil
         self.cards = cards()
     }
 
@@ -134,8 +144,7 @@ struct RecipePage<Cards: View>: View {
                     VStack(alignment: .leading, spacing: 24) {
                         if variants.count > 1 { variantChips }
                         cards
-                        ingredients(content)
-                        steps(content)
+                        RecipeBody(content: content, conflicts: conflicts)
                         if let variant { footer(variant) }
                     }
                     .padding(.horizontal, 20)
@@ -155,6 +164,11 @@ struct RecipePage<Cards: View>: View {
                     .lineLimit(1)
                     .opacity(isTitleHidden ? 1 : 0)
                     .accessibilityHidden(!isTitleHidden)
+            }
+            if let variant, let onHistory {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("History", systemImage: "clock.arrow.circlepath") { onHistory(variant.id) }
+                }
             }
         }
     }
@@ -221,7 +235,43 @@ struct RecipePage<Cards: View>: View {
         }
     }
 
-    private func ingredients(_ content: RecipeContent) -> some View {
+    private func footer(_ variant: RecipeVariant) -> some View {
+        let version = variant.current
+        let when = version.createdAt.formatted(date: .abbreviated, time: .shortened)
+        let author = household.household?.members.first { $0.userID == version.createdBy }?.displayName
+        return Button { onHistory?(variant.id) } label: {
+            HStack(spacing: 6) {
+                if let author {
+                    Text("Version \(version.number) of \(variant.name) · by \(author), \(when)")
+                } else {
+                    Text("Version \(version.number) of \(variant.name) · \(when)")
+                }
+                Image(systemName: "chevron.right").imageScale(.small).accessibilityHidden(true)
+            }
+            .font(.footnote)
+            .foregroundStyle(Color.inkSecondary)
+            .multilineTextAlignment(.leading)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Shows the history")
+    }
+}
+
+/// Ingredients and steps, for the recipe itself and for its older versions.
+struct RecipeBody: View {
+    let content: RecipeContent
+    var conflicts: [AllergyConflict] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            ingredients
+            steps
+        }
+    }
+
+    private var ingredients: some View {
         VStack(alignment: .leading, spacing: 0) {
             heading("Ingredients")
             ForEach(Array(content.ingredients.enumerated()), id: \.offset) { _, ingredient in
@@ -231,7 +281,7 @@ struct RecipePage<Cards: View>: View {
         }
     }
 
-    private func steps(_ content: RecipeContent) -> some View {
+    private var steps: some View {
         VStack(alignment: .leading, spacing: 16) {
             heading("Steps")
             ForEach(Array(content.steps.enumerated()), id: \.offset) { index, step in
@@ -256,21 +306,6 @@ struct RecipePage<Cards: View>: View {
             .fontDesign(.serif)
             .foregroundStyle(Color.ink)
             .accessibilityAddTraits(.isHeader)
-    }
-
-    private func footer(_ variant: RecipeVariant) -> some View {
-        let version = variant.current
-        let when = version.createdAt.formatted(date: .abbreviated, time: .shortened)
-        let author = household.household?.members.first { $0.userID == version.createdBy }?.displayName
-        return Group {
-            if let author {
-                Text("Version \(version.number) of \(variant.name) · by \(author), \(when)")
-            } else {
-                Text("Version \(version.number) of \(variant.name) · \(when)")
-            }
-        }
-        .font(.footnote)
-        .foregroundStyle(Color.inkSecondary)
     }
 }
 

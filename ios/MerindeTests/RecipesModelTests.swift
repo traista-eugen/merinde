@@ -57,6 +57,44 @@ final class RecipesModelTests: XCTestCase {
         XCTAssertEqual(model.recipes.count, 1)
     }
 
+    func testRestoringAVersionMakesItCurrentAsANewVersion() async throws {
+        let old = FakeRecipeService.recipe("Old", editedAt: .distantPast), new = FakeRecipeService.recipe("New")
+        fake.saved = [old, new]
+        await model.load()
+        let variant = try XCTUnwrap(old.original)
+        let restored = try await model.restore(variant.current, in: variant.id)
+        XCTAssertEqual(model.recipe(old.id)?.original?.current, restored)
+        XCTAssertEqual(restored.number, 3)
+        XCTAssertEqual(model.recipe(new.id), new, "Other recipes stay as they were")
+        XCTAssertEqual(model.recipes.map(\.title), ["Old", "New"], "The one just changed goes first")
+    }
+
+    func testAFailedRestoreChangesNothing() async throws {
+        let pie = FakeRecipeService.recipe("Pie")
+        fake.saved = [pie]
+        await model.load()
+        fake.restoreError = URLError(.notConnectedToInternet)
+        let variant = try XCTUnwrap(pie.original)
+        do {
+            try await model.restore(variant.current, in: variant.id)
+            XCTFail("Expected an error")
+        } catch {}
+        XCTAssertEqual(model.recipes, [pie])
+    }
+
+    func testALoadThatStartedBeforeADeleteDoesNotBringTheRecipeBack() async {
+        let pie = FakeRecipeService.recipe("Pie"), fake = fake, model = model
+        fake.saved = [pie]
+        await model.load()
+        fake.whileWaiting = {
+            fake.whileWaiting = nil
+            await model.delete(pie)
+            fake.saved = []
+        }
+        await model.load()
+        XCTAssertTrue(model.recipes.isEmpty)
+    }
+
     func testAnAllergyConflictIsNotListedAsARecipe() async {
         fake.answers = [.success(FakeRecipeService.generated(nil, conflicts: [conflict]))]
         let id = model.write(RecipeRequest(text: "trout"))

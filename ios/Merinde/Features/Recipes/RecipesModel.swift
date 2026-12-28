@@ -53,6 +53,8 @@ final class RecipesModel {
     @ObservationIgnored private var visibleJob: UUID?
     /// Counts sign-outs, so answers that arrive after one are dropped.
     @ObservationIgnored private var resetCount = 0
+    /// Counts local changes, so a load that began before one doesn't undo it on screen.
+    @ObservationIgnored private var changeCount = 0
 
     init(service: any RecipeService) {
         self.service = service
@@ -91,11 +93,12 @@ final class RecipesModel {
 
     /// A failed refresh keeps the recipes on screen.
     func load() async {
-        let generation = resetCount
+        let (generation, changes) = (resetCount, changeCount)
         let writtenBefore = Set(savedByJobs.map(\.id))
         do {
             let latest = try await service.recipes()
             guard generation == resetCount else { return }
+            guard changes == changeCount else { return await load() }
             // One written while this was loading may be missing from the answer.
             let known = Set(latest.map(\.id)).union(writtenBefore)
             let justWritten = savedByJobs.filter { !known.contains($0.id) }
@@ -147,6 +150,7 @@ final class RecipesModel {
         do {
             try await service.delete(recipe: recipe.id)
             guard generation == resetCount else { return }
+            changeCount += 1
             recipes.removeAll { $0.id == recipe.id }
             jobs.removeAll { job in
                 if case .done(let result) = job.status { return result.saved?.id == recipe.id }
@@ -156,6 +160,25 @@ final class RecipesModel {
             guard generation == resetCount, !Self.isCancellation(error) else { return }
             errorMessage = String(localized: "Couldn't delete the recipe. Try again.")
         }
+    }
+
+    func versions(of variant: RecipeVariant.ID) async throws -> [RecipeVersion] {
+        try await service.versions(of: variant)
+    }
+
+    /// Makes an older version the current one again, as a new version.
+    @discardableResult
+    func restore(_ version: RecipeVersion, in variant: RecipeVariant.ID) async throws -> RecipeVersion {
+        let generation = resetCount
+        let restored = try await service.restore(version)
+        guard generation == resetCount else { return restored }
+        changeCount += 1
+        for index in recipes.indices {
+            guard let place = recipes[index].variants.firstIndex(where: { $0.id == variant }) else { continue }
+            recipes[index].variants[place].current = restored
+        }
+        recipes = Self.sorted(recipes)
+        return restored
     }
 
     func jobAppeared(_ id: RecipeJob.ID) { visibleJob = id }

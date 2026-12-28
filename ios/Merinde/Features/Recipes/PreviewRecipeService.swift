@@ -6,10 +6,13 @@ import Foundation
 /// or "fără"), "kiwi" can't be checked, "fail" and "garbled" fail. Debug builds only.
 actor PreviewRecipeService: RecipeService {
     private var saved: [Recipe]
+    /// Older versions, newest first, by variant.
+    private var older: [RecipeVariant.ID: [RecipeVersion]] = [:]
     private let delay: Duration
 
     init(empty: Bool = false, delay: Duration = .seconds(3)) {
         saved = empty ? [] : Self.samples
+        if !empty, let variant = Self.samples.first?.original { older[variant.id] = Self.olderVersions() }
         self.delay = delay
     }
 
@@ -50,6 +53,29 @@ actor PreviewRecipeService: RecipeService {
 
     func delete(recipe id: UUID) async throws { saved.removeAll { $0.id == id } }
 
+    func versions(of variant: RecipeVariant.ID) async throws -> [RecipeVersion] {
+        try await Task.sleep(for: .milliseconds(400))
+        let current = saved.flatMap(\.variants).first { $0.id == variant }.map { [$0.current] } ?? []
+        return current + (older[variant] ?? [])
+    }
+
+    func restore(_ version: RecipeVersion) async throws -> RecipeVersion {
+        try await Task.sleep(for: .milliseconds(400))
+        for index in saved.indices {
+            for place in saved[index].variants.indices {
+                let variant = saved[index].variants[place]
+                guard version == variant.current || older[variant.id]?.contains(version) == true else { continue }
+                let new = RecipeVersion(
+                    id: UUID(), number: variant.current.number + 1, content: version.content,
+                    createdBy: PreviewHouseholdService.me, createdAt: Date(), changeNote: ChangeNote.restored(version.number))
+                older[variant.id, default: []].insert(variant.current, at: 0)
+                saved[index].variants[place].current = new
+                return new
+            }
+        }
+        throw AIFailure.unavailable
+    }
+
     func pantrySummary(today: Day) async throws -> PantrySummary {
         PantrySummary(itemCount: 23, expiringSoon: ["spanac", "iaurt", "mărar"])
     }
@@ -58,21 +84,36 @@ actor PreviewRecipeService: RecipeService {
         let language = AppLocale.language
         let ro = language == "ro"
         return [
-            recipe(ro ? "Ciorbă de pui" : "Chicken ciorbă", 1, pie(language, servings: 6), hoursAgo: 5),
+            recipe(ro ? "Ciorbă de pui" : "Chicken ciorbă", 1, pie(language, servings: 6), hoursAgo: 5, number: 3, note: ro ? "Mai multe porții, pentru duminică" : "More servings, for Sunday"),
             recipe(ro ? "Iahnie de fasole" : "White bean stew", 3, pie(language, servings: 4), hoursAgo: 30),
             recipe(ro ? "Clătite cu gem de prune" : "Clătite with plum jam", 4, trout(language), hoursAgo: 60),
         ]
     }()
 
-    private static func recipe(_ title: String, _ cover: Int, _ content: RecipeContent, hoursAgo: Double = 0) -> Recipe {
+    private static func olderVersions() -> [RecipeVersion] {
+        let language = AppLocale.language
+        let ro = language == "ro"
+        return [
+            RecipeVersion(
+                id: UUID(), number: 2, content: pie(language, servings: 4), createdBy: PreviewHouseholdService.sample.members.last?.userID,
+                createdAt: Date().addingTimeInterval(-26 * 3600), changeNote: ro ? "Cu telemea în loc de smântână" : "Telemea instead of cream"),
+            RecipeVersion(
+                id: UUID(), number: 1, content: trout(language), createdBy: PreviewHouseholdService.me,
+                createdAt: Date().addingTimeInterval(-90 * 3600), changeNote: "Written from \"\(ro ? "ciorbă ca la mama" : "soup like my mum makes")\""),
+        ]
+    }
+
+    private static func recipe(
+        _ title: String, _ cover: Int, _ content: RecipeContent, hoursAgo: Double = 0, number: Int = 1, note: String? = nil
+    ) -> Recipe {
         Recipe(
             id: UUID(), title: title, cover: cover,
             variants: [
                 RecipeVariant(
                     id: UUID(), name: "Original",
                     current: RecipeVersion(
-                        id: UUID(), number: 1, content: content, createdBy: PreviewHouseholdService.me,
-                        createdAt: Date().addingTimeInterval(-hoursAgo * 3600)))
+                        id: UUID(), number: number, content: content, createdBy: PreviewHouseholdService.me,
+                        createdAt: Date().addingTimeInterval(-hoursAgo * 3600), changeNote: note))
             ])
     }
 

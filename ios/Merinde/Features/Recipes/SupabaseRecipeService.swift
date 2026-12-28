@@ -43,12 +43,75 @@ struct SupabaseRecipeService: RecipeService {
         try await client.from("recipe").delete().eq("id", value: id).execute()
     }
 
+    func versions(of variant: RecipeVariant.ID) async throws -> [RecipeVersion] {
+        let rows: [RecipeRow.Version] = try await client.from("recipe_version")
+            .select("id, version, content, change_note, created_by, created_at")
+            .eq("recipe_variant_id", value: variant)
+            .order("version", ascending: false)
+            .execute().value
+        return rows.compactMap(\.readable)
+    }
+
+    func restore(_ version: RecipeVersion) async throws -> RecipeVersion {
+        // Copied from the table, not from `version`: this app may not know every field of the content.
+        let old: StoredVersion = try await client.from("recipe_version")
+            .select("household_id, recipe_variant_id, content")
+            .eq("id", value: version.id)
+            .single().execute().value
+        do {
+            return try await add(old, note: ChangeNote.restored(version.number))
+        } catch let error as PostgrestError where error.code == "23505" {
+            // Someone else saved a version in between and took the number.
+            return try await add(old, note: ChangeNote.restored(version.number))
+        }
+    }
+
+    private func add(_ old: StoredVersion, note: String) async throws -> RecipeVersion {
+        let newest: VersionNumber = try await client.from("recipe_version")
+            .select("version")
+            .eq("recipe_variant_id", value: old.recipe_variant_id)
+            .order("version", ascending: false)
+            .limit(1).single().execute().value
+        let row: RecipeRow.Version = try await client.from("recipe_version")
+            .insert(NewVersion(old, number: newest.version + 1, note: note))
+            .select("id, version, content, change_note, created_by, created_at")
+            .single().execute().value
+        guard let saved = row.readable else { throw AIFailure.unusableAnswer }
+        return saved
+    }
+
     func pantrySummary(today: Day) async throws -> PantrySummary {
         let rows: [PantrySummaryRow] = try await client.from("pantry_item")
             .select("level, expires_on, product(canonical_name)")
             .order("expires_on", ascending: true)
             .execute().value
         return PantrySummaryRow.summary(of: rows, today: today)
+    }
+}
+
+private struct StoredVersion: Decodable {
+    let household_id: UUID
+    let recipe_variant_id: UUID
+    let content: AnyJSON
+}
+
+private struct VersionNumber: Decodable {
+    let version: Int
+}
+
+private struct NewVersion: Encodable {
+    let household_id: UUID
+    let recipe_variant_id: UUID
+    let version: Int
+    let content: AnyJSON
+    let change_note: String
+
+    init(_ old: StoredVersion, number: Int, note: String) {
+        household_id = old.household_id
+        recipe_variant_id = old.recipe_variant_id
+        version = number
+        content = old.content
+        change_note = note
     }
 }
 
@@ -130,11 +193,20 @@ struct RecipeRow: Decodable {
         let version: Int
         /// Nil when this version of the app can't read it, so one odd recipe doesn't hide all the others.
         let content: RecipeContent?
+        let change_note: String?
         let created_by: UUID?
         let created_at: Date
 
+        var readable: RecipeVersion? {
+            content.map {
+                RecipeVersion(
+                    id: id, number: version, content: $0, createdBy: created_by, createdAt: created_at,
+                    changeNote: change_note)
+            }
+        }
+
         enum CodingKeys: String, CodingKey {
-            case id, version, content, created_by, created_at
+            case id, version, content, change_note, created_by, created_at
         }
 
         init(from decoder: Decoder) throws {
@@ -142,6 +214,7 @@ struct RecipeRow: Decodable {
             id = try container.decode(UUID.self, forKey: .id)
             version = try container.decode(Int.self, forKey: .version)
             content = try? container.decode(RecipeContent.self, forKey: .content)
+            change_note = try container.decodeIfPresent(String.self, forKey: .change_note)
             created_by = try container.decodeIfPresent(UUID.self, forKey: .created_by)
             created_at = try container.decode(Date.self, forKey: .created_at)
         }
@@ -155,14 +228,8 @@ struct RecipeRow: Decodable {
     /// Nil for a recipe without any readable version, which there is nothing to show of.
     var recipe: Recipe? {
         let variants = recipe_variant.compactMap { variant -> RecipeVariant? in
-            guard let version = variant.recipe_version.max(by: { $0.version < $1.version }),
-                  let content = version.content
-            else { return nil }
-            return RecipeVariant(
-                id: variant.id, name: variant.name,
-                current: RecipeVersion(
-                    id: version.id, number: version.version, content: content,
-                    createdBy: version.created_by, createdAt: version.created_at))
+            variant.recipe_version.max { $0.version < $1.version }?.readable
+                .map { RecipeVariant(id: variant.id, name: variant.name, current: $0) }
         }
         guard !variants.isEmpty else { return nil }
         return Recipe(id: id, title: title, cover: cover_colour, variants: variants)

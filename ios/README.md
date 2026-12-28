@@ -52,7 +52,7 @@ Run the unit tests and the check for missing Romanian texts (and post `local/ios
 | `Merinde/Auth/` | Sign-in screen, `AuthModel`, `AuthService` (protocol) and its Supabase implementation |
 | `Merinde/Household/` | Create, join and invite: `HouseholdModel`, `HouseholdService` (protocol) and its Supabase implementation, `InviteCode` and `InviteLink`, the setup screen and the Household sheet |
 | `Merinde/Features/<Tab>/` | One folder per tab; each feature builds in its own folder |
-| `Merinde/Features/Recipes/` | `RecipesModel` (list, and the recipes being written), `RecipeService` (protocol) and its Supabase and sample implementations, the list, the New recipe sheet and the recipe page |
+| `Merinde/Features/Recipes/` | `RecipesModel` (list, and the recipes being written), `RecipeService` (protocol) and its Supabase and sample implementations, the list, the New recipe sheet, the recipe page and its history |
 | `Merinde/Features/Pantry/` | `PantryModel` (list, add, undo) and `QuickAddModel` (one Add food sheet), `PantryService` (protocol) and its Supabase and sample implementations, the list, the Add food sheet and the review screen |
 | `Merinde/Shared/Dictation/` | Speech to text on the phone: `Dictation` (state), `SpeechListener` (protocol) and the system one, `MicButton` |
 | `Merinde/Shared/` | Pieces every tab uses: `TabRootScaffold`, appearance, pills and initials (`Components`), toasts, `Connectivity`, amounts and units (`Amount`), AI failures (`AIFailure`), `Allergen`, dates sent to the backend (`Day`) |

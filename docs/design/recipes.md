@@ -94,8 +94,10 @@ Top to bottom, in one `ScrollView` on `Paper`:
 | Rows | Newest first: "Version 3", change note, who and when ("Ioana · Today 18:42"). Version 1 says "Written from 'spinach pie with telemea'" |
 | Current | Marked "Current" |
 | Tap | Push read-only Version: the recipe as it was, with "Restore this version" (creates a new version; history is never lost) |
-| Variant | Chips at the top switch whose history you see |
-| Undo | Same as restoring the previous version; also in the change bar right after an update |
+| Variant | A picker at the top switches whose history you see, when there is more than one |
+| Undo | "Undo the last change" under the versions: same as restoring the previous version; also in the change bar right after an update ([#4](https://github.com/traista-eugen/merinde/issues/4)) |
+| After restoring | The sheet closes; toast "Restored version 1 · Undo" |
+| Failed | "Couldn't restore this version. Your recipe hasn't changed." The sheet stays open |
 
 ## Cooked it (sheet, medium)
 

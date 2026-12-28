@@ -35,13 +35,15 @@ struct RecipeVersion: Equatable, Sendable, Identifiable {
     let content: RecipeContent
     let createdBy: UUID?
     let createdAt: Date
+    /// What changed, as stored; `ChangeNote.text` makes it readable. Only filled in for the history.
+    var changeNote: String?
 }
 
 struct RecipeVariant: Equatable, Sendable, Identifiable {
     let id: UUID
     let name: String
     /// The highest version, which is the one people cook from.
-    let current: RecipeVersion
+    var current: RecipeVersion
 }
 
 /// A saved recipe with its variants, oldest variant ("Original") first.
@@ -50,7 +52,7 @@ struct Recipe: Equatable, Sendable, Identifiable {
     let title: String
     /// 1 to 6, see the design system's recipe covers.
     let cover: Int
-    let variants: [RecipeVariant]
+    var variants: [RecipeVariant]
 
     var original: RecipeVariant? { variants.first }
     var editedAt: Date { variants.map(\.current.createdAt).max() ?? .distantPast }

@@ -6,12 +6,14 @@ final class FakeRecipeService: RecipeService, @unchecked Sendable {
     var saved: [Recipe] = []
     var loadError: Error?
     var deleteError: Error?
+    var restoreError: Error?
     /// The answers to `generate`, in order; the last one repeats.
     var answers: [Result<GeneratedRecipe, Error>] = []
     /// Runs while a call is "waiting on the network", before it answers.
     var whileWaiting: (@Sendable () async throws -> Void)?
     private(set) var requests: [RecipeRequest] = []
     private(set) var deleted: [UUID] = []
+    private(set) var restored: [RecipeVersion] = []
 
     func recipes() async throws -> [Recipe] {
         let answer = saved
@@ -29,6 +31,18 @@ final class FakeRecipeService: RecipeService, @unchecked Sendable {
     func delete(recipe id: UUID) async throws {
         if let deleteError { throw deleteError }
         deleted.append(id)
+    }
+
+    func versions(of variant: RecipeVariant.ID) async throws -> [RecipeVersion] {
+        saved.flatMap(\.variants).filter { $0.id == variant }.map(\.current)
+    }
+
+    func restore(_ version: RecipeVersion) async throws -> RecipeVersion {
+        if let restoreError { throw restoreError }
+        restored.append(version)
+        return RecipeVersion(
+            id: UUID(), number: version.number + restored.count + 1, content: version.content, createdBy: nil, createdAt: Date(),
+            changeNote: ChangeNote.restored(version.number))
     }
 
     func pantrySummary(today: Day) async throws -> PantrySummary { PantrySummary(itemCount: 3, expiringSoon: ["dill"]) }

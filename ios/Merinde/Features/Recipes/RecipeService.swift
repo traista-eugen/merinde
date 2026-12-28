@@ -9,6 +9,10 @@ protocol RecipeService: Sendable {
     /// Nothing is saved when it throws, so it is safe to try again.
     func generate(_ request: RecipeRequest, today: Day, language: String) async throws -> GeneratedRecipe
     func delete(recipe id: UUID) async throws
+    /// A variant's versions, newest first.
+    func versions(of variant: RecipeVariant.ID) async throws -> [RecipeVersion]
+    /// Saves an older version's content again as the variant's newest version. History only grows.
+    func restore(_ version: RecipeVersion) async throws -> RecipeVersion
     func pantrySummary(today: Day) async throws -> PantrySummary
 }
 

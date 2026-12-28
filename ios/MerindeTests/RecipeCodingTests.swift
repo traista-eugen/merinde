@@ -71,6 +71,14 @@ final class RecipeCodingTests: XCTestCase {
         XCTAssertEqual(rows.map { $0.recipe != nil }, [false, true])
     }
 
+    func testChangeNotesAreShownInTheReadersLanguage() {
+        XCTAssertEqual(ChangeNote.text("Written from \"a \"big\" pie\""), String(localized: "Written from “\("a \"big\" pie")”"))
+        XCTAssertEqual(ChangeNote.text(ChangeNote.restored(2)), String(localized: "Restored version \(2)"))
+        for other in ["Fără ouă", "Restored version of grandma's", "Written from \"", ""] {
+            XCTAssertEqual(ChangeNote.text(other), other)
+        }
+    }
+
     func testPantrySummarySkipsWhatIsOutAndSortsWhatExpires() throws {
         let rows = try decode([PantrySummaryRow].self, """
             [{"level":null,"expires_on":"2026-11-01","product":{"canonical_name":"dill"}},

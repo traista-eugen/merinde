@@ -3057,6 +3057,156 @@
           }
         }
       }
+    },
+    "History": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Istoric"
+          }
+        }
+      }
+    },
+    "History · %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Istoric · %@"
+          }
+        }
+      }
+    },
+    "Shows the history": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arată istoricul"
+          }
+        }
+      }
+    },
+    "Variant": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Variantă"
+          }
+        }
+      }
+    },
+    "Current": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actuală"
+          }
+        }
+      }
+    },
+    "Changes to this recipe will show up here.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modificările rețetei vor apărea aici."
+          }
+        }
+      }
+    },
+    "Undo the last change": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anulează ultima modificare"
+          }
+        }
+      }
+    },
+    "Brings back version %lld as a new version. Nothing is lost.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Readuce versiunea %lld ca versiune nouă. Nu se pierde nimic."
+          }
+        }
+      }
+    },
+    "Couldn't load the history. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Istoricul nu a putut fi încărcat. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Couldn't restore this version. Your recipe hasn't changed.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versiunea nu a putut fi readusă. Rețeta nu s-a schimbat."
+          }
+        }
+      }
+    },
+    "Couldn't undo.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut anula."
+          }
+        }
+      }
+    },
+    "Restored version %lld": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versiunea %lld readusă"
+          }
+        }
+      }
+    },
+    "Written from “%@”": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scrisă din „%@”"
+          }
+        }
+      }
+    },
+    "Version %lld": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versiunea %lld"
+          }
+        }
+      }
+    },
+    "Restore this version": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Readu versiunea asta"
+          }
+        }
+      }
     }
   }
 }
