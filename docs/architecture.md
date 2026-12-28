@@ -8,12 +8,14 @@ _Draft, 2026-10-28._
 |-------|--------|--------|
 | iOS app | Swift, SwiftUI; ships first | decided ([0002](decisions/0002-native-mobile-apps.md)) |
 | Android app | Kotlin, Jetpack Compose; after the hackathon | decided ([0002](decisions/0002-native-mobile-apps.md)) |
-| Backend | Supabase (EU, Frankfurt): Postgres, Auth, Realtime, Storage, Edge Functions | decided ([0004](decisions/0004-backend.md)) |
+| Backend | Our own: one Go program with Postgres, on a small EU server; plan in [backend.md](backend.md) | decided ([0010](decisions/0010-own-go-backend.md)), not built yet |
 | AI | Anthropic, OpenAI, Gemini or Meta, chosen on the admin website, called only from the backend; details in [ai-models.md](ai-models.md#gateway) | decided ([0008](decisions/0008-ai-providers.md)) |
 | Barcode scanning | On device: Apple VisionKit, Google ML Kit | proposed |
 | Product and nutrition data | Open Food Facts API | decided ([#24](https://github.com/traista-eugen/merinde/issues/24)) |
 | Voice input | On-device speech-to-text, then the same text parser as typed input | proposed |
 | Reminders | Local notifications, scheduled on the phone ([below](#ios-app)); push from a scheduled edge function can come once there is a paid Apple account ([#25](https://github.com/traista-eugen/merinde/issues/25)) | built |
+
+> **Being replaced:** the code still runs on Supabase, and the rest of this page describes that. Each part of [backend.md](backend.md) updates its section here when it lands. Don't add new Supabase features.
 
 ## Repo layout
 
