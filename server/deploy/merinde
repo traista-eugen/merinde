@@ -9,6 +9,7 @@
 #   sudo merinde restore FILE                  put a backup in place of what is here
 #   sudo merinde new-key                       a new key for the backups, when the old one is lost
 #   sudo merinde repair                        finish what was interrupted, and start everything
+#   sudo merinde confirm                       you know which data went aside, as status says; it may be deleted later
 #   sudo merinde logs                          the last messages
 #   sudo merinde install APP-NAME ADMIN-NAME   set everything up; again to change the names
 set -euo pipefail
@@ -21,9 +22,14 @@ BACKUPS=/var/backups/merinde   # encrypted, so anyone who signs in to this serve
 KEEP_DAYS=14
 CHANGE=$DATA/change # there while an update or a restore is under way: see "Changing over"
 DONE=$DATA/change.done
+UNUSED=$DATA/state/unused # there from the swap until the program answers someone: it removes this first
+CHECKOUT=$DATA/checkout   # there while files in SOURCE are replaced: see checkout
 
 self=$(readlink -f "$0")
-SOURCE=$(cd "$(dirname "$self")/../.." && pwd) # the git checkout this file is in
+case $self in
+  "$CHECKOUT"/*) SOURCE=$(cat "$CHECKOUT/source") ;;
+  *) SOURCE=$(cd "$(dirname "$self")/../.." && pwd) ;; # the git checkout this file is in
+esac
 
 # Nobody may be reading any more: that must not stop what is under way.
 say() { printf '%s\n' "$*" || true; }
@@ -50,13 +56,21 @@ take_turns() {
 }
 
 version() { git -C "$SOURCE" rev-parse --short=12 HEAD; }
-dc() { MERINDE_VERSION=$(version) docker compose --progress quiet --env-file "$SETTINGS" --file "$SOURCE/server/deploy/compose.yaml" "$@"; }
-in_postgres() { dc exec -T --user postgres postgres "$@"; }
+compose= # another file than this version's
+dc() {
+  MERINDE_VERSION=$(version) docker compose --progress quiet --env-file "$SETTINGS" --project-directory "$SOURCE/server/deploy" \
+    --file "${compose:-$SOURCE/server/deploy/compose.yaml}" "$@"
+}
+in_postgres() { dc exec -T --env PGCONNECT_TIMEOUT=10 --user postgres postgres "$@"; }
 # The superuser has no password and can only be reached this way.
 sql() { in_postgres psql --quiet --tuples-only --no-align --set ON_ERROR_STOP=1 --dbname "$1" --command 'set client_min_messages to warning' --command "$2" < /dev/null; }
-# An error here means "unknown", never "no" or "none".
-accounts() { sql "${1:-merinde}" "select count(*) from auth.users"; }
-databases() { sql postgres "select datname from pg_database where datname like 'merinde%' order by 1"; }
+# Only a question: a Postgres that hangs must not hold up everything. An error means "unknown", never "no" or "none".
+question() {
+  in_postgres env PGOPTIONS="-c statement_timeout=30s -c client_min_messages=warning" timeout --kill-after 5 45 \
+    psql --quiet --tuples-only --no-align --set ON_ERROR_STOP=1 --dbname "$1" --command "$2" < /dev/null
+}
+accounts() { question "${1:-merinde}" "select count(*) from auth.users"; }
+databases() { question postgres "select datname from pg_database where datname like 'merinde%' order by 1"; }
 has() { grep --quiet --line-regexp --fixed-strings -- "$2" <<< "$1"; } # <list> <name>
 drop() { sql postgres "drop database if exists $1 with (force)"; }
 start_postgres() { dc up --detach --wait --wait-timeout 180 postgres 2>&1; }
@@ -67,8 +81,65 @@ stop_program() {
   running=$(docker ps --quiet --filter label=com.docker.compose.project=merinde --filter label=com.docker.compose.service=merinde) || return 1
   [ -z "$running" ] || docker stop "$running" >/dev/null
 }
-# Files others must be able to read, such as the one Postgres starts with.
-checkout() { (umask 022 && git -C "$SOURCE" checkout --quiet --detach "$1"); }
+
+free_mb() { df --output=avail --block-size=1M "$1" | tail -n 1 | tr -d ' '; }
+# Less than it takes to write down what is under way and to replace the program's source; or it can't be found out.
+disk_full() { ! { [ "$(free_mb "$SOURCE")" -ge 100 ] && [ "$(free_mb "$DATA")" -ge 100 ]; }; }
+free_some="free some space, for example with: sudo docker builder prune --all --force"
+
+# Two more copies of the database: the one that gets changed and the one that may have to be saved. As much again for
+# what Postgres writes on the side.
+need_room() {
+  local size free
+  size=$(question postgres "select coalesce(max(pg_database_size(datname)) / 1048576, 0) from pg_database where datname in ('merinde', 'merinde_new')") \
+    || { say "The database doesn't answer."; return 1; }
+  free=$(free_mb "$DATA")
+  if disk_full || ! [ "$free" -ge $((3 * size + 200)) ]; then
+    say "The disk is too full: $free MB are free, and this needs $((3 * size + 200)). First $free_some"
+    return 1
+  fi
+}
+
+# Nobody else is at work in SOURCE, and no lock is left of a git that was killed. We have merinde's own lock.
+free_source() {
+  local one name at _
+  for _ in $(seq 60); do
+    at=
+    # git goes on for a while when only the one who started it is gone.
+    for one in /proc/[0-9]*; do
+      { read -r name < "$one/comm"; } 2>/dev/null || continue
+      if [[ $name == git* && $(readlink "$one/cwd" 2>/dev/null)/ == "$SOURCE"/* ]]; then at=${one#/proc/}; fi
+    done
+    if [ -z "$at" ]; then
+      find "$SOURCE/.git" -type f -name '*.lock' -delete
+      return
+    fi
+    sleep 1
+  done
+  say "git is still at work in $SOURCE, as process $at."
+  return 1
+}
+
+command_is() { ln -sfn "$1" /usr/local/bin/merinde.new && mv -T /usr/local/bin/merinde.new /usr/local/bin/merinde; }
+
+# A checkout that is cut off leaves half the files, perhaps half of this script. So as long as it goes on, "merinde" is
+# a copy outside. Starting over needs --force, which throws away edits made by hand: cmd_update looks for those first.
+checkout() { # <commit>
+  ! disk_full || { say "The disk is full: $free_some"; return 1; }
+  free_source || return 1
+  if [ "$self" != "$CHECKOUT/merinde" ]; then
+    rm -rf "$CHECKOUT" "$CHECKOUT.new"
+    { mkdir "$CHECKOUT.new" && cp "$self" "$CHECKOUT.new/merinde" && printf '%s\n' "$SOURCE" > "$CHECKOUT.new/source" \
+      && sync && mv "$CHECKOUT.new" "$CHECKOUT"; } || return 1
+  fi
+  command_is "$CHECKOUT/merinde" || return 1
+  # Files others must be able to read, such as the one Postgres starts with. New ones of a checkout that was cut off
+  # aren't git's yet.
+  (umask 022 && git -C "$SOURCE" checkout --quiet --force --detach "$1" && git -C "$SOURCE" clean --quiet -d --force) || return 1
+  sync
+  checked_out
+}
+checked_out() { command_is "$SOURCE/server/deploy/merinde" && rm -rf "$CHECKOUT"; }
 
 # --- The server around it ---
 
@@ -146,9 +217,10 @@ CONF
   install -d -m 0711 "$DATA"
   install -d -m 0700 -o 999 -g 999 "$DATA/postgres"         # as in the postgres image
   install -d -m 0700 -o 65532 -g 65532 "$DATA/certificates" # "nonroot" in ours
+  install -d -m 0700 -o 65532 -g 65532 "$DATA/state"
   install -d -m 0755 "$BACKUPS"
 
-  ln -sfn "$SOURCE/server/deploy/merinde" /usr/local/bin/merinde
+  command_is "$SOURCE/server/deploy/merinde"
   cat > /etc/systemd/system/merinde-backup.service <<'CONF'
 [Unit]
 Description=Backup of Merinde
@@ -210,7 +282,10 @@ cmd_install() {
     ask_for_old_backup
   fi
   [ -n "$(setting MERINDE_DB_PASSWORD)" ] || set_setting MERINDE_DB_PASSWORD "$(openssl rand -hex 32)"
-  [ -n "$(setting MERINDE_MASTER_KEY)" ] || set_setting MERINDE_MASTER_KEY "$(openssl rand -base64 32)"
+  if [ -z "$(setting MERINDE_MASTER_KEY)" ]; then
+    set_setting MERINDE_MASTER_KEY_SEEN no
+    set_setting MERINDE_MASTER_KEY "$(openssl rand -base64 32)"
+  fi
   set_setting MERINDE_HOST "$app"
   set_setting MERINDE_ADMIN_HOST "$admin"
 
@@ -233,6 +308,8 @@ cmd_install() {
 
   if [ -z "$(setting MERINDE_BACKUP_TO)" ]; then
     new_backup_key
+  elif [ "$(setting MERINDE_MASTER_KEY_SEEN)" = no ]; then
+    show_master_key
   fi
   cmd_backup
   say
@@ -283,8 +360,19 @@ ask_secret() { # <question>: one line, not shown
   printf '%s' "${answer//[[:space:]]/}"
 }
 
+# confirm_saved <which key> <the key> <what is so if nobody answers>
+confirm_saved() {
+  local again
+  while :; do
+    again=$(ask_secret "Copy the $1 from your password manager and paste it here (it stays hidden)") || die "$3"
+    [ "$again" != "$2" ] || return 0
+    say "That is another text. Look at the entry in your password manager."
+  done
+}
+
 new_backup_key() {
-  local key again
+  local key otherwise="the backup key wasn't confirmed, so it isn't used, and there are NO BACKUPS yet. Run the same command again for a new key"
+  [ -z "$(setting MERINDE_BACKUP_TO)" ] || otherwise="the new backup key wasn't confirmed, so it isn't used. The backups go on with the key from before"
   key=$(age-keygen 2>/dev/null | grep '^AGE-SECRET-KEY-')
   cat <<TEXT
 
@@ -299,14 +387,29 @@ Without the backup key no backup can ever be opened. It is shown only now.
 ----------------------------------------------------------------------------
 
 TEXT
-  while :; do
-    again=$(ask_secret "Copy the backup key from your password manager and paste it here (it stays hidden)") \
-      || die "the backup key wasn't confirmed, so it isn't used, and there are NO BACKUPS yet. Run the same command again for a new key"
-    [ "$again" != "$key" ] || break
-    say "That is another text. Look at the entry in your password manager."
-  done
+  confirm_saved "backup key" "$key" "$otherwise"
   set_setting MERINDE_BACKUP_TO "$(age-keygen -y <(printf '%s\n' "$key"))"
+  set_setting MERINDE_MASTER_KEY_SEEN yes
   say "Right. The server has forgotten it now."
+}
+
+# On a new server with an old backup, when its master key is lost: this server's own was never shown.
+show_master_key() {
+  local key
+  key=$(setting MERINDE_MASTER_KEY)
+  cat <<TEXT
+
+----------------------------------------------------------------------------
+This server has a new master key. Make a NEW entry in your password manager:
+"Merinde server, $(date +%F)", with this key and the backup key you typed.
+Keep every older entry too.
+
+Master key:  $key
+----------------------------------------------------------------------------
+
+TEXT
+  confirm_saved "master key" "$key" "the master key isn't saved yet. Run the same command again to see it"
+  set_setting MERINDE_MASTER_KEY_SEEN yes
 }
 
 cmd_new_key() {
@@ -372,49 +475,62 @@ nightly() {
   need_installed
   settle || runs=
   cmd_backup
-  [ -n "$runs" ] || die "the backup is made, but the program doesn't start: sudo merinde logs"
+  [ -n "$runs" ] || die "the backup is made, but the program doesn't start. Run: sudo merinde repair"
 }
+
+deleted_after() { date --date "@$(($(stat --format %Y "$1") + KEEP_DAYS * 86400))" +%F; } # <file>
 
 cmd_backup() {
   need_installed
-  local file
+  local file one
   # After a power cut Postgres may still be putting itself right.
   start_postgres || die "the database doesn't start: see above"
   [ -d "$CHANGE" ] || tidy
   file=$BACKUPS/merinde-$(date --utc +%Y%m%dT%H%M%SZ).tar.age
   save merinde "$file" "$(setting MERINDE_BACKUP_TO)" || die "there is no new backup: see above"
   # Only once there is a new one, so a server that can't make any keeps its last ones.
-  find "$BACKUPS" -maxdepth 1 -type f \( -name 'merinde-*.tar.age' -o -name 'aside-*.tar.age' \) -mtime "+$KEEP_DAYS" -delete
+  find "$BACKUPS" -maxdepth 1 -type f -name 'merinde-*.tar.age' -mtime "+$KEEP_DAYS" -delete
+  find "$BACKUPS" -maxdepth 1 -type f -name 'aside-*.tar.age' -mtime "+$KEEP_DAYS" | while read -r one; do
+    [ -e "${one%.tar.age}.unconfirmed" ] || rm -f "$one"
+  done
   say "Backup made: $file ($(du --human-readable "$file" | cut -f1))"
 }
 
 # --- Changing over, for an update and a restore ---
 #
-# Two rules: a question that isn't answered is never "no", and nothing that could be the only copy is deleted before
-# what replaces it is proven.
+# Three rules: a question that isn't answered is never "no"; nothing that could be the only copy is deleted before what
+# replaces it is proven; and once people could use the new one, only a person decides to go back.
 #
-# The new database is made next to the old one, as merinde_new. One transaction then swaps the names. So these two
-# say everything, also after a power cut:
+# The new database is made next to the old one, as merinde_new. One transaction then swaps the names. So these say
+# everything, also after a power cut:
 #
-#   $CHANGE, a folder that is there from the first step to the last. It has the settings and the version from before,
-#   the kind of change, and "back" once going back was decided. The images from before are tagged "before".
+#   $CHANGE, a folder that is there from the first step to the last. It has the settings, the version and the
+#   compose.yaml from before, the kind of change, and "back" once going back was decided. The images from before are
+#   tagged "before".
 #   merinde_before: the database from before is called that from the swap on.
+#   $UNUSED: made just before the swap. The program removes it before it answers for the first time.
 #
 #   $CHANGE    merinde_before   What runs or could run              settle
 #   none       no               The one version there is            Nothing to do
 #   there      no               Before the swap: old data           Goes back: settings, version, images, start
-#   there      yes              After it: new data, perhaps used    Starts the new one. Runs: done. If not: goes back
+#   there      yes              After it: new data                  Starts the new one. Runs: done. Doesn't:
+#                                 $UNUSED is there                    goes back
+#                                 $UNUSED is gone                     leaves everything so. Only repair, and only when
+#                                                                     someone types it, goes back
 #   "back"     yes              Going back, not swapped yet         Goes on going back
 #   "back"     no               Going back, swapped                 The same; what is done already stays done
 #   none       yes              Done, but not tidied up             tidy
 #
 # Every command that changes something begins with settle, then tidy. When settle can't find something out or do it, it
-# stops with nothing deleted, and the next command goes on from there.
+# stops with nothing deleted, and the next command goes on from there. A Postgres that doesn't start decides nothing:
+# the one from before is tried in its place.
 #
 # Going back renames the newer database to merinde_aside_<time>. tidy drops those, and the old database after a
-# restore, only once they are saved as $BACKUPS/aside-<time>.tar.age.
+# restore, only once they are saved as $BACKUPS/aside-<time>.tar.age. If people could have used the newer one, there is
+# also aside-<time>.unconfirmed: status shows it, and the file stays, until someone runs merinde confirm.
 
 stuck() {
+  ! disk_full || say "The disk is full: $free_some"
   die "$1
 Nothing was deleted. When that is put right, go on with: sudo merinde repair"
 }
@@ -422,6 +538,11 @@ has_image() { docker image inspect "$1" >/dev/null 2>&1; }
 
 open_change() { # update | restore, after settle and tidy
   local all pair
+  if [ -d "$CHANGE" ] && [ ! -e "$CHANGE/back" ]; then
+    # The new one was in use and doesn't start now, and someone goes on from there rather than back.
+    touch "$CHANGE/keep"
+    close_change
+  fi
   all=$(databases) || die "the database doesn't answer"
   ! has "$all" merinde_before || die "the last change isn't tidied up yet. Run: sudo merinde repair"
   for pair in "merinde:$(version) merinde:before" "postgres:17-bookworm merinde-postgres:before"; do
@@ -431,6 +552,7 @@ open_change() { # update | restore, after settle and tidy
   rm -rf "$CHANGE.new"
   mkdir "$CHANGE.new"
   cp -p "$SETTINGS" "$CHANGE.new/settings"
+  cp "$SOURCE/server/deploy/compose.yaml" "$CHANGE.new/compose.yaml"
   git -C "$SOURCE" rev-parse HEAD > "$CHANGE.new/version"
   echo "$1" > "$CHANGE.new/kind"
   sync
@@ -442,12 +564,15 @@ open_change() { # update | restore, after settle and tidy
 }
 
 swap_in() {
+  : > "$UNUSED"
+  sync
   sql postgres "begin; alter database merinde rename to merinde_before; alter database merinde_new rename to merinde; commit"
 }
 
 # Only when the program runs, with either the new or the old.
 close_change() {
   changing=
+  checked_out
   rm -rf "$DONE"
   mv "$CHANGE" "$DONE"
   sync
@@ -464,7 +589,7 @@ tidy() {
   ! has "$all" merinde_new || drop merinde_new || return 0
   if has "$all" merinde_before; then
     # After an update it is what the new one was copied from. After a restore it is something else.
-    if [ "$kind" = update ] || [ "$(accounts merinde_before)" = 0 ]; then
+    if { [ "$kind" = update ] && [ ! -e "$DONE/keep" ]; } || [ "$(accounts merinde_before)" = 0 ]; then
       drop merinde_before || return 0
     else
       sql postgres "alter database merinde_before rename to merinde_aside_$(date --utc +%Y%m%dt%H%M%Sz)" || return 0
@@ -475,7 +600,8 @@ tidy() {
     file=$BACKUPS/aside-${one#merinde_aside_}.tar.age
     # For both keys: after a restore from another server the person may have only the older one.
     if save "$one" "$file" "$(setting MERINDE_BACKUP_TO)" "$(setting MERINDE_BACKUP_TO_BEFORE)" && drop "$one"; then
-      say "$what is saved as $file"
+      say "$what is saved as $file, which is deleted after $(deleted_after "$file")."
+      [ ! -e "${file%.tar.age}.unconfirmed" ] || say "People may have used it. More about that: sudo merinde status"
     else
       say "$what is kept in Postgres, as the database $one."
     fi
@@ -489,19 +615,34 @@ tidy() {
   docker image rm merinde:before merinde-postgres:before >/dev/null 2>&1 || true
 }
 
+# While a change is under way: the new Postgres, or else the one from before. Both can read the data.
+start_any_postgres() {
+  ! start_postgres || return 0
+  step "Postgres doesn't start. Trying the one from before"
+  ! has_image merinde-postgres:before || docker tag merinde-postgres:before postgres:17-bookworm || return 1
+  compose=$CHANGE/compose.yaml
+  start_postgres
+}
+no_postgres="the database doesn't start: see above, and: sudo docker logs --tail 50 merinde-postgres-1"
+
 # Puts back what $CHANGE says. Every step may be repeated. Returns 1 when all is back but the program doesn't start.
 go_back() {
-  local old all
+  local old all aside
   changing=
-  # Before the decision is written down: without Docker nobody knows yet whether the new one works.
   docker info >/dev/null 2>&1 || stuck "Docker doesn't answer"
-  { touch "$CHANGE/back" && sync; } || stuck "the disk can't be written to"
+  # First, or people could go on using what is about to go aside.
   stop_program || stuck "the program can't be stopped"
+  start_any_postgres || stuck "$no_postgres"
+  databases >/dev/null || stuck "the database doesn't answer"
+  { touch "$CHANGE/back" && sync; } || stuck "the disk can't be written to"
   old=$(cat "$CHANGE/version") || stuck "$CHANGE can't be read"
   if ! cmp --silent "$CHANGE/settings" "$SETTINGS"; then
     { cp -p "$CHANGE/settings" "$SETTINGS.new" && mv "$SETTINGS.new" "$SETTINGS"; } || stuck "the settings can't be put back"
   fi
-  checkout "$old" || stuck "the old version can't be put back in $SOURCE"
+  if [ -d "$CHECKOUT" ] || [ "$(git -C "$SOURCE" rev-parse HEAD)" != "$old" ]; then
+    checkout "$old" || stuck "the old version can't be put back in $SOURCE"
+  fi
+  compose=
   if has_image merinde:before; then
     docker tag merinde:before "merinde:$(version)" || stuck "the old program can't be put back"
   elif ! has_image "merinde:$(version)"; then
@@ -514,12 +655,18 @@ go_back() {
     docker pull --quiet postgres:17-bookworm >/dev/null || stuck "Postgres can't be downloaded: see above"
   fi
   "$SOURCE/server/deploy/merinde" prepare || say "The system's own settings may still be those of the new version."
-  start_postgres || stuck "the database doesn't start: see above, and: sudo docker logs --tail 50 merinde-postgres-1"
+  start_postgres || stuck "$no_postgres"
   all=$(databases) || stuck "the database doesn't answer"
   if has "$all" merinde_before; then
     if has "$all" merinde; then
-      # The newer one may have been used, if only for a moment.
-      sql postgres "begin; alter database merinde rename to merinde_aside_$(date --utc +%Y%m%dt%H%M%Sz); alter database merinde_before rename to merinde; commit" \
+      # The same name when this is repeated.
+      [ -s "$CHANGE/aside" ] || date --utc +%Y%m%dt%H%M%Sz > "$CHANGE/aside" || stuck "the disk can't be written to"
+      aside=$(cat "$CHANGE/aside") || stuck "$CHANGE can't be read"
+      if [ ! -e "$UNUSED" ]; then
+        { echo "from $(date --reference "$CHANGE/kind" '+%F %H:%M') to $(date '+%F %H:%M')" > "$BACKUPS/aside-$aside.unconfirmed" && sync; } \
+          || stuck "the disk can't be written to"
+      fi
+      sql postgres "begin; alter database merinde rename to merinde_aside_$aside; alter database merinde_before rename to merinde; commit" \
         || stuck "the old database can't be put back"
     else
       sql postgres "alter database merinde_before rename to merinde" || stuck "the old database can't be put back"
@@ -534,19 +681,45 @@ go_back() {
   close_change
 }
 
-# Ends a change that was cut off: see the table. Returns 1 as go_back does.
+person= # set when someone may be asked whether to go back
+
+# The new one was in use, and doesn't start now. Returns 0 when someone wants to go back all the same.
+wants_back() {
+  local since answer=
+  since=$(date --reference "$CHANGE/kind" '+%F %H:%M')
+  say
+  say "The new one doesn't start now, but it did run, and people may have used it since $since."
+  if [ -n "$person" ] && [ -t 0 ]; then
+    dc logs --no-log-prefix --tail 20 merinde >&2 || true
+    say
+    say "You can go back to what was here before. Then EVERYTHING ANYONE ENTERED OR CHANGED SINCE $since IS MISSING"
+    say "in the app. It is saved in a file next to the backups, but can't be put together with the older data."
+    say "Without going back, a newer version may help: sudo merinde update"
+    read -rp 'To go back, type "go back". To leave everything as it is, only press Enter: ' answer || answer=
+    [ "$answer" != "go back" ] || return 0
+  fi
+  say "So nothing was changed. To decide, run: sudo merinde repair"
+  return 1
+}
+
+# Ends a change that was cut off: see the table. Returns 1 as go_back does, and 2 when it left everything as it is.
 settle() {
   local all
   changing=
   [ -d "$CHANGE" ] || return 0
   step "The last update or restore was interrupted. Finishing it"
-  # A Postgres that doesn't start may be the new version's fault. One that starts and doesn't answer says nothing.
-  if [ ! -e "$CHANGE/back" ] && start_postgres; then
+  if [ ! -e "$CHANGE/back" ]; then
+    docker info >/dev/null 2>&1 || stuck "Docker doesn't answer"
+    start_any_postgres || stuck "$no_postgres"
     all=$(databases) || stuck "the database doesn't answer"
-    if has "$all" merinde_before && start; then
-      close_change
-      say "It is done: the new one runs."
-      return
+    compose=
+    if has "$all" merinde_before; then
+      if start; then
+        close_change
+        say "It is done: the new one runs."
+        return
+      fi
+      [ -e "$UNUSED" ] || wants_back || return 2
     fi
   fi
   step "Going back to what was there before"
@@ -555,21 +728,43 @@ settle() {
 
 cmd_repair() {
   need_installed
-  settle || true
+  person=yes
+  settle || [ $? -ne 2 ] || exit 1
   has_image "merinde:$(version)" || build || die "the program is missing and can't be built: see above"
   start || { dc logs --no-log-prefix --tail 20 merinde >&2 || true; die "it doesn't start: see above"; }
   if [ -d "$CHANGE" ]; then close_change; else tidy; fi
   cmd_status
 }
 
+cmd_confirm() {
+  need_installed
+  local one file any=
+  for one in "$BACKUPS"/aside-*.unconfirmed; do
+    [ -e "$one" ] || continue
+    any=yes
+    file=${one%.unconfirmed}.tar.age
+    if [ -s "$file" ]; then
+      say "What people entered $(cat "$one") is in $file. It is deleted after $(deleted_after "$file"), so copy it before if you still need it."
+      rm -f "$one"
+    else
+      say "What people entered $(cat "$one") isn't saved as $file yet. Run: sudo merinde backup"
+    fi
+  done
+  [ -n "$any" ] || say "There is nothing to confirm."
+}
+
 # --- Update ---
 
 cmd_update() {
   need_installed
-  local old new
+  local old new edits
   # A program that doesn't start may be why someone updates.
   settle || true
-  [ -z "$(git -C "$SOURCE" status --porcelain)" ] || die "files in $SOURCE were changed by hand"
+  # What a checkout left that was cut off is gone by now.
+  free_source || die "try again later"
+  edits=$(git -C "$SOURCE" status --porcelain) || die "git can't read $SOURCE: see above"
+  [ -z "$edits" ] || die "files in $SOURCE were changed by hand, and an update would throw that away:
+$edits"
   old=$(version)
   step "Looking for a new version"
   git -C "$SOURCE" fetch --quiet origin || die "GitHub can't be reached; try again later"
@@ -577,14 +772,20 @@ cmd_update() {
 
   step "Making a backup"
   cmd_backup
+  need_room || die "nothing was changed"
   open_change update
 
   # Also without a new version of ours: there may be one of Postgres, or of what the program is built on.
   step "Building the new version (the old one keeps running)"
-  checkout "$new"
+  checkout "$new" || die "the new version can't be put in $SOURCE: see above"
   if ! { "$SOURCE/server/deploy/merinde" prepare && build; }; then
     go_back || die "the new version couldn't be built: see above"
     die "the new version couldn't be built: see above. The old one runs, with everything as it was"
+  fi
+
+  if ! need_room; then
+    go_back || die "building took too much of the disk: see above"
+    die "building took too much of the disk. The old version runs, with everything as it was"
   fi
 
   step "Changing over"
@@ -688,6 +889,7 @@ put_in_place() {
   step "Restoring"
   start_postgres || die "the database doesn't start: see above"
   [ -d "$CHANGE" ] || tidy
+  need_room || die "nothing was changed"
   in_postgres pg_restore --file=/dev/null < "$work/restore/database.dump" || die "the database in this backup is damaged. Nothing was changed"
   # Roles belong to the whole database server. Most are there already.
   sed -nE "/^(ALTER ROLE|GRANT) /p; s/^CREATE ROLE ([a-z_]+);\$/select 'create role \1' where not exists (select from pg_roles where rolname = '\1') \\\\gexec/p" \
@@ -699,6 +901,7 @@ put_in_place() {
     die "the database couldn't be restored; nothing was changed"
   fi
   check_master_key
+  need_room || { drop merinde_new; die "nothing was changed"; }
 
   open_change restore
   to_before=$(setting MERINDE_BACKUP_TO)
@@ -706,7 +909,10 @@ put_in_place() {
     set_setting MERINDE_BACKUP_TO_BEFORE "$to_before"
     set_setting MERINDE_BACKUP_TO "$backup_to"
   fi
-  [ -z "$master" ] || set_setting MERINDE_MASTER_KEY "$master"
+  if [ -n "$master" ]; then
+    set_setting MERINDE_MASTER_KEY "$master"
+    set_setting MERINDE_MASTER_KEY_SEEN yes
+  fi
   step "Changing over"
   stop_program
   swap_in
@@ -753,12 +959,25 @@ health() { dc exec -T merinde /merinde health < /dev/null 2>&1 || echo "PROBLEM:
 
 cmd_status() {
   need_installed
-  local newest kept
+  local newest kept one file
   health
   # The lock is free: nobody is at it right now.
   [ ! -d "$CHANGE" ] || ! flock --nonblock /run/merinde.lock true || say "PROBLEM: the last update or restore was interrupted. Run: sudo merinde repair"
   [ -n "$(setting MERINDE_BACKUP_TO)" ] || say "PROBLEM: there is no backup key, so there are no backups. Run: sudo merinde install"
-  kept=$(databases 2>/dev/null | grep '^merinde_aside_' || true)
+  [ -z "$(setting MERINDE_BACKUP_TO)" ] || [ "$(setting MERINDE_MASTER_KEY_SEEN)" != no ] \
+    || say "PROBLEM: nobody has saved the master key yet. To see it, run: sudo merinde install"
+  for one in "$BACKUPS"/aside-*.unconfirmed; do
+    [ -e "$one" ] || continue
+    file=${one%.unconfirmed}.tar.age
+    say "PROBLEM: what people entered $(cat "$one") isn't in the app: it went back to the data from before."
+    if [ -s "$file" ]; then
+      say "  It is in $file, which is deleted after $(deleted_after "$file"), but not before someone confirms: sudo merinde confirm"
+    else
+      say "  It isn't saved as $file yet. Run: sudo merinde backup"
+    fi
+  done
+  kept=$(databases 2>/dev/null) || say "PROBLEM: the database doesn't answer. Run: sudo merinde repair"
+  kept=$(grep '^merinde_aside_' <<< "$kept" || true)
   [ -z "$kept" ] || say "PROBLEM: older data isn't saved yet: ${kept//$'\n'/, }. Run: sudo merinde backup"
   newest=$(find "$BACKUPS" -maxdepth 1 -name 'merinde-*.tar.age' -size +0 | sort | tail -n 1)
   if [ -z "$newest" ]; then
@@ -783,7 +1002,7 @@ main() {
   local command=${1:-}
   [ $# -eq 0 ] || shift
   case $command in
-    install | update | user | admin | backup | restore | new-key | repair | status | logs | prepare)
+    install | update | user | admin | backup | restore | new-key | repair | confirm | status | logs | prepare)
       [ "$(id -u)" = 0 ] || die "start it with sudo: sudo merinde $command $*" ;;
     *) sed -n '2,/^set /{/^#/s/^# \{0,1\}//p;}' "$self"; exit 2 ;;
   esac
@@ -794,6 +1013,7 @@ main() {
     restore) take_turns; cmd_restore "$@" ;;
     new-key) take_turns; settle || true; cmd_new_key ;;
     repair) take_turns; cmd_repair ;;
+    confirm) take_turns; cmd_confirm ;;
     prepare) prepare ;; # called by an update, which has the turn
     user | admin) in_program "$command" "$@" ;;
     status) cmd_status ;;

@@ -117,6 +117,7 @@ On the server:
 | Read the last messages | `sudo merinde logs` |
 
 - **An update** makes a backup first. The app doesn't answer for up to a minute. If the new version doesn't work, the old one comes back by itself, with all data.
+- **Don't edit files in `/opt/merinde`.** An update stops when it finds such edits; going back after an interrupted one throws them away.
 - **Update once a month**, also when nothing new is in the app: it brings the security fixes of Postgres and Go. Ubuntu's own come by themselves, and may restart the server at 04:30 (server time).
 - **An update runs what is on `main` on GitHub, with all rights on the server.** So whoever gets into the GitHub account gets into the server: turn on two-step sign-in there.
 - The admin website warns when the last backup is too old or a certificate has a problem.
@@ -130,12 +131,13 @@ Start with `sudo merinde status` on the server. It names each problem.
 | A name "leads nowhere yet" or to "another server" | Check step 2: both names, both kinds of address. A change can take an hour. The server looks again by itself |
 | "port 80 doesn't answer" | The provider's own firewall: open ports 80 and 443. If the address isn't this server's: step 2 |
 | The app says there is no connection | Open `https://api.example.org/v1/health` on the phone. If it answers, the app has another address: step 6. If not: `sudo merinde status` |
-| The program doesn't run, or an update or restore was interrupted | `sudo merinde repair` finishes it or goes back, and starts everything. All data stays. If that doesn't help, `sudo merinde logs` says why |
+| The program doesn't run, or an update or restore was interrupted | `sudo merinde repair` finishes it or goes back, and starts everything. If people may have used the new version already, it first says what would be missing and asks. If that doesn't help, `sudo merinde logs` says why |
+| "what people entered … isn't in the app" | An update went back after people had used the new version. The data from that time is in the file it names. If you don't need it, or have copied it: `sudo merinde confirm`. Until then it is kept |
 | "Too many attempts" | Wait 10 minutes |
 | A forgotten password | `sudo merinde user password EMAIL` |
 | The phone with the authenticator is lost | `sudo merinde admin reset-code EMAIL`, then step 5 within an hour |
 | The AI doesn't answer | The admin website shows which key fails |
-| The disk is nearly full | First `sudo merinde status`; if it finds a problem, `sudo merinde repair`. Then `sudo docker system prune --all` deletes what old versions left behind |
+| The disk is full, or nearly | `sudo docker builder prune --all --force` makes some room. Then `sudo merinde status`; if it finds a problem, `sudo merinde repair`. After that `sudo docker system prune --all` deletes what old versions left behind |
 | Data was deleted by mistake | Restore a backup from before it (below). What was added since is gone too |
 | The server is gone or was broken into | [A new server for an old one](#a-new-server-for-an-old-one). After a break-in also make new AI keys at the provider and new passwords |
 | "REMOTE HOST IDENTIFICATION HAS CHANGED" | Expected only right after you rented a new server: step 2 [there](#a-new-server-for-an-old-one). At any other time someone may be in between: don't sign in, and ask the provider |
@@ -155,15 +157,15 @@ sudo merinde restore ~/merinde-20261228T031500Z.tar.age
 ```
 
 - It asks for the backup key and the master key: from the entry in your password manager **from the time of that backup**. Phones stay signed in and the AI keys work.
-- **Without the old master key** only press Enter there. Accounts and data come back. Then run `sudo merinde admin reset-code EMAIL` and do step 5 again.
-- What is on the server now is saved as `aside-….tar.age` in `/var/backups/merinde`. The server's own backup key opens it, and so does the one you just typed. If the restore fails, everything stays as it was.
+- **Without the old master key** only press Enter there. Accounts and data come back. Then run `sudo merinde admin reset-code EMAIL` and do step 5 again. A new server shows its own new master key and asks for it back, like the backup key: save it in a new entry with the date.
+- What is on the server now is saved as `aside-….tar.age` in `/var/backups/merinde`, and deleted after 14 days. The server's own backup key opens it, and so does the one you just typed. If the restore fails, everything stays as it was.
 - From then on the server uses the backup key you typed. Keep its former entry too, for as long as you keep backups from its time.
 
 ### A new server for an old one
 
 **Keep the "Merinde server" entry in your password manager as it is.** Without its backup key all data is lost.
 
-1. Rent a server (step 1). Change the addresses of both names to the new one (step 2), and wait until they lead there: `ping api.example.org` shows the address.
+1. Rent a server (step 1). Change the addresses of both names to the new one (step 2), and wait until they lead there: `ping -c 1 api.example.org` shows the address.
 2. The new server has the same name but isn't the same computer, so your Mac refuses it. Make the Mac forget the old one. Repeat it with `admin.example.org` or the IP address if you ever signed in with those:
 
 ```bash
@@ -171,7 +173,7 @@ ssh-keygen -R api.example.org
 ```
 
 3. Copy the newest backup to it, with the `scp` line above.
-4. Do step 3. When it asks whether you have a backup of an earlier server, type `yes`. It finds the file, and asks for the old keys. There are no new ones to save.
+4. Do step 3. When it asks whether you have a backup of an earlier server, type `yes`. It finds the file, and asks for the old keys. With both of them there are no new ones to save. Without the old master key it shows a new one: save it as it says.
 
 ## What is where
 

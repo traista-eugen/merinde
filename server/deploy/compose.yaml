@@ -52,9 +52,11 @@ services:
       MERINDE_ADMIN_HOST: ${MERINDE_ADMIN_HOST:?}
       MERINDE_ACME_URL: ${MERINDE_ACME_URL:-}
       MERINDE_BACKUPS: /backups
+      MERINDE_STATE: /state
     volumes:
       - /var/lib/merinde/certificates:/certificates
       - /var/backups/merinde:/backups:ro
+      - /var/lib/merinde/state:/state
     depends_on:
       postgres:
         condition: service_healthy

@@ -1,0 +1,9 @@
+# Answers the question of `merinde repair` whether to go back. Usage: repair.exp <answer>
+set timeout 900
+spawn merinde repair
+expect {
+  "only press Enter: " { send "[lindex $argv 0]\r"; exp_continue }
+  timeout { exit 99 }
+  eof
+}
+exit [lindex [wait] 3]

@@ -3,9 +3,15 @@
 # authority of its own, then uses it, updates it, breaks it at every step, and restores it. Needs Docker, Go, Node and
 # the internet. Run it after changing server/deploy, server/Dockerfile or internal/https.
 # Usage: scripts/check-deploy.sh [--keep] [part...]
-#   install, update, restore   the parts, each on servers of its own. All of them, one after the other, if none is
-#                              named. Two terminals can run two parts side by side
-#   --keep                     leave the made-up servers running afterwards, to look around
+#   No part depends on another: each has servers of its own. All of them if none is named, two at a time.
+#     install   installing, the admin website, ports, backups and their key
+#     update    good and bad versions, and going back while something else is broken
+#     cuts      an update that is cut off at every step
+#     used      a new version that was used for a day and then doesn't start
+#     disk      a full disk, and a git checkout that is cut off
+#     restore   a restore that is cut off at every step, and backups that don't work
+#     moving    a new server for an old one
+#   --keep    leave the made-up servers of one part running afterwards, to look around
 # shellcheck disable=SC2016 # much here is text for another shell
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -14,18 +20,26 @@ keep=false
 if [ "${1:-}" = --keep ]; then keep=true; shift; fi
 if [ $# -ne 1 ]; then
   started=$(date +%s)
-  for part in "${@:-install update restore}"; do
-    for one in $part; do "$0" "$one"; done
-  done
-  echo "deploy: every part passed in $((($(date +%s) - started) / 60)) minutes"
+  # Longest first. What a part says is shown when it ends.
+  [ $# -gt 0 ] || set -- moving cuts restore update used disk install
+  # shellcheck disable=SC2016
+  printf '%s\n' "$@" | xargs -P 2 -I '{}' bash -c '
+    log=$(mktemp); result=0
+    "$0" "$1" > "$log" 2>&1 || result=1
+    cat "$log"; rm -f "$log"; exit $result' "$0" '{}' || { echo "deploy: FAILED, see above" >&2; exit 1; }
+  echo "deploy: $# parts passed in $((($(date +%s) - started) / 60)) minutes"
   exit
 fi
 part=$1
 case $part in
   install) NET=213 ;;
   update) NET=214 ;;
-  restore) NET=215 ;;
-  *) echo "usage: $0 [--keep] [install|update|restore]" >&2; exit 2 ;;
+  cuts) NET=215 ;;
+  used) NET=216 ;;
+  disk) NET=217 ;;
+  restore) NET=218 ;;
+  moving) NET=219 ;;
+  *) echo "usage: $0 [--keep] [install|update|cuts|used|disk|restore|moving]" >&2; exit 2 ;;
 esac
 export NET
 
@@ -110,6 +124,12 @@ begin() {
     [ "$(on "$server" systemctl is-system-running 2>/dev/null || true)" != running ] || break
     sleep 1
   done
+  if [ "$part" = disk ]; then
+    # Everything of ours on a small disk of its own. Docker's images are elsewhere.
+    on "$server" sh -c 'truncate --size 700M /var/lib/docker/small.img && mkfs.ext4 -q -m 0 /var/lib/docker/small.img &&
+      mkdir /small && mount -o loop /var/lib/docker/small.img /small && mkdir -p /small/opt /small/data /var/lib/merinde &&
+      mount --bind /small/opt /opt && mount --bind /small/data /var/lib/merinde'
+  fi
   # As on a real one. Docker lowers it for its containers.
   on "$server" sysctl --quiet --write net.ipv4.ip_unprivileged_port_start=1024
   on "$server" sh -c '
@@ -312,6 +332,10 @@ part_install() {
 
   title "A new backup key"
   local old_key=$backup_key
+  same "one nobody confirms isn't used" "$(fails merinde new-key)" yes
+  has "and the old one stays" "$work/out" "The backups go on with the key from before"
+  must merinde backup
+  same "which is true" "$(opens "$old_key" "$(newest merinde)" ana@example.test)" yes
   must on one expect /origin/install.exp confirm merinde new-key
   backup_key=$(tr -d '\r' < "$work/out" | sed -n 's/^Backup key: *//p')
   same "opens the new backup" "$(opens "$backup_key" "$(newest merinde)" ana@example.test)" yes
@@ -327,6 +351,12 @@ next() {
   count=$((count + 1))
   publish "Good $count" "echo '// $count' >> server/cmd/merinde/main.go"
 }
+
+# A version that changes the data and then doesn't start.
+spoils='
+    echo "delete from public.household;" > server/migrations/20991231000000_bad.sql
+sed -i.bak "s/^\td, err := db.Open(ctx, c.DatabaseURL)/\tif err := errors.New(\"broken\"); err != nil { return err }; d, err := db.Open(ctx, c.DatabaseURL)/" server/cmd/merinde/main.go
+    grep -q broken server/cmd/merinde/main.go; rm server/cmd/merinde/main.go.bak'
 
 part_update() {
   install confirm
@@ -344,10 +374,6 @@ part_update() {
   same "the old one is back" "$(version_of)" "Good 1"
   all_right "one that doesn't build" "Acasă"
 
-  local spoils='
-    echo "delete from public.household;" > server/migrations/20991231000000_bad.sql
-sed -i.bak "s/^\td, err := db.Open(ctx, c.DatabaseURL)/\tif err := errors.New(\"broken\"); err != nil { return err }; d, err := db.Open(ctx, c.DatabaseURL)/" server/cmd/merinde/main.go
-    grep -q broken server/cmd/merinde/main.go; rm server/cmd/merinde/main.go.bak'
   publish "Spoils the database" "$spoils"
   same "one that spoils the database is refused" "$(fails merinde update)" yes
   same "the old one is back" "$(version_of)" "Good 1"
@@ -381,36 +407,8 @@ sed -i.bak "s/^\td, err := db.Open(ctx, c.DatabaseURL)/\tif err := errors.New(\"
   must merinde repair
   all_right "a power cut on the way back, after the swap" "Acasă"
 
-  title "A power cut at every step"
-  local step now=0 before
-  for step in 'open_change:mv "$CHANGE.new"*' 'cmd_update:checkout "$new"' 'cmd_update:stop_program' 'cmd_update:sql postgres*' \
-    'cmd_update:swap_in' 'cmd_update:start' 'cmd_update:close_change' 'tidy:drop merinde_before'; do
-    now=$((now + 1))
-    before=$(version_of)
-    call_home "Home $now"
-    next
-    at "$step" "$cut" update
-    must merinde repair
-    all_right "  repair" "Home $now"
-    case $step in
-      cmd_update:start | cmd_update:close_change | tidy:*) same "  the new version" "$(version_of)" "Good $count" ;;
-      *) same "  the old version" "$(version_of)" "$before" ;;
-    esac
-  done
-
-  title "Used for a day after a power cut"
-  next
-  at 'cmd_update:close_change' "$cut" update
-  call_home "A day later"
-  # The server starts again, and the backup it missed runs before the program answers.
-  on one systemctl restart docker.service
-  at 'settle:all=$(databases)' 'docker stop merinde-postgres-1 >/dev/null' repair
-  has "Postgres away: it stops" "$work/out" "Nothing was deleted"
-  must on one systemctl start merinde-backup.service
-  all_right "the nightly backup keeps that day" "A day later"
-  same "in the new version" "$(version_of)" "Good $count"
-
   title "Everything unused deleted in between"
+  local before
   next
   before=$(version_of)
   at 'cmd_update:swap_in' "$cut" update
@@ -432,14 +430,179 @@ sed -i.bak "s/^\td, err := db.Open(ctx, c.DatabaseURL)/\tif err := errors.New(\"
   all_right "and the next update works" "A day later"
 }
 
+part_cuts() {
+  install confirm
+  people
+
+  title "A power cut at every step"
+  local step now=0 before
+  for step in 'open_change:mv "$CHANGE.new"*' 'cmd_update:checkout "$new"' 'cmd_update:stop_program' 'cmd_update:sql postgres*' \
+    'cmd_update:swap_in' 'cmd_update:start' 'cmd_update:close_change' 'tidy:drop merinde_before'; do
+    now=$((now + 1))
+    before=$(version_of)
+    call_home "Home $now"
+    next
+    at "$step" "$cut" update
+    must merinde repair
+    all_right "  repair" "Home $now"
+    case $step in
+      cmd_update:start | cmd_update:close_change | tidy:*) same "  the new version" "$(version_of)" "Good $count" ;;
+      *) same "  the old version" "$(version_of)" "$before" ;;
+    esac
+  done
+}
+
+# taken <port>: something else has it, so a program that needs it can't start
+taken() {
+  on one systemd-run --quiet --unit taken python3 -c 'import socket, sys, time
+s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(("0.0.0.0", int(sys.argv[1]))); s.listen(); time.sleep(9999)' "$1"
+}
+free_again() { on one systemctl stop taken; }
+
+part_used() {
+  install confirm
+  people
+
+  title "Used for a day after a power cut"
+  local file
+  next
+  at 'cmd_update:close_change' "$cut" update
+  call_home "A day later"
+  # The server starts again, and the backup it missed runs before the program answers.
+  on one systemctl restart docker.service
+  at 'settle:all=$(databases)' 'docker stop merinde-postgres-1 >/dev/null' repair
+  has "Postgres away: it stops" "$work/out" "Nothing was deleted"
+
+  on one docker stop merinde-merinde-1 merinde-postgres-1 >/dev/null
+  taken 5432
+  same "a night without Postgres is reported" "$(fails on one systemctl start merinde-backup.service)" yes
+  same "  nothing was decided" "$(on one sh -c 'ls /var/lib/merinde/change/back 2>/dev/null' || true)" ""
+  free_again
+  on one docker stop merinde-merinde-1 >/dev/null
+  taken 80
+  same "a night without the program too" "$(fails on one systemctl start merinde-backup.service)" yes
+  same "  nothing was decided" "$(on one sh -c 'ls /var/lib/merinde/change/back 2>/dev/null' || true)" ""
+  same "  both databases are there" "$(all_databases)" "merinde merinde_before "
+  same "  that day is in the backup" "$(opens "$backup_key" "$(newest merinde)" "A day later")" yes
+  merinde status > "$work/status" 2>&1 || true
+  has "  status says what to do" "$work/status" "sudo merinde repair"
+  free_again
+  must on one systemctl start merinde-backup.service
+  all_right "the nightly backup keeps that day" "A day later"
+  same "in the new version" "$(version_of)" "Good $count"
+
+  title "Going back all the same"
+  next
+  at 'cmd_update:close_change' "$cut" update
+  call_home "Another day"
+  # From now on the new version can't start.
+  on one sh -c 'docker stop merinde-merinde-1 && image=$(docker inspect --format "{{.Config.Image}}" merinde-merinde-1) &&
+    printf "FROM %s\nENTRYPOINT [\"/nothing\"]\n" "$image" | docker build --quiet --tag "$image" -' >/dev/null
+  same "nobody to ask: it stays" "$(fails merinde repair)" yes
+  same "someone only presses Enter: it stays" "$(fails on one expect /origin/repair.exp "")" yes
+  has "  and heard what would be missing" "$work/out" "IS MISSING"
+  same "  both databases are there" "$(all_databases)" "merinde merinde_before "
+  must on one expect /origin/repair.exp "go back"
+  same "someone types it: the data from before is there" "$(home)" "A day later"
+  file=$(newest aside)
+  same "  what was entered since is saved" "$(opens "$backup_key" "$file" "Another day")" yes
+  merinde status > "$work/status" 2>&1 || true
+  has "  status names the file" "$work/status" "$file, which is deleted after $(on one date --date '14 days' +%F)"
+  site settings '{"action":"save_key","provider":"anthropic","key":"sk-ant-test-0123456789abcdefWXYZ"}' > "$work/state"
+  has "  so does the admin website" "$work/state" "\"aside\":[\"${file##*/}\"]"
+  on one touch --date '20 days ago' "$file"
+  must merinde backup
+  same "  the file stays" "$(newest aside)" "$file"
+  must merinde confirm
+  has "  until someone confirms" "$work/out" "$file"
+  must merinde backup
+  same "  then it goes" "$(newest aside)" ""
+  all_right "  and nothing is reported any more" "A day later"
+
+  title "Trying a newer version instead"
+  next
+  at 'cmd_update:close_change' "$cut" update
+  call_home "Yet another day"
+  on one sh -c 'docker stop merinde-merinde-1 && image=$(docker inspect --format "{{.Config.Image}}" merinde-merinde-1) &&
+    printf "FROM %s\nENTRYPOINT [\"/nothing\"]\n" "$image" | docker build --quiet --tag "$image" -' >/dev/null
+  next
+  must merinde update
+  all_right "it goes on with everything" "Yet another day"
+  same "in the newest version" "$(version_of)" "Good $count"
+  same "and saves what was there before" "$(opens "$backup_key" "$(newest aside)" "A day later")" yes
+
+  title "A Postgres that hangs"
+  on one sh -c 'kill -STOP "$(docker inspect --format "{{.State.Pid}}" merinde-postgres-1)"'
+  must on one timeout 100 merinde status
+  has "holds nothing up" "$work/out" "the database doesn't answer"
+  on one sh -c 'kill -CONT "$(docker inspect --format "{{.State.Pid}}" merinde-postgres-1)"'
+}
+
+part_disk() {
+  install confirm
+  people
+
+  title "A checkout that is cut off"
+  local before
+  next
+  before=$(version_of)
+  # As a kill leaves it: git's lock, files half written (this script too), and one that git doesn't know yet. Another
+  # git is still at it for a while.
+  at 'checkout:git -C "$SOURCE" checkout*' 'cd /opt/merinde
+    touch .git/index.lock .git/HEAD.lock
+    for file in server/deploy/merinde server/cmd/merinde/main.go; do git show "origin/HEAD:$file" | head -c 5000 > "$file"; done
+    echo "delete from public.household;" > server/migrations/29991231000000_new.sql
+    cp /bin/sleep /tmp/git-slow
+    systemd-run --quiet --working-directory=/opt/merinde /tmp/git-slow 45
+    kill -KILL $$' update
+  must on one systemctl start merinde-backup.service
+  all_right "the nightly backup puts it right" "Acasă"
+  same "in the old version" "$(version_of)" "$before"
+  same "with exactly its files" "$(on one git -C /opt/merinde status --porcelain)" ""
+  same "after the other git was done" "$(on one pgrep git-slow || true)" ""
+  must merinde update
+  all_right "the next update works" "Acasă"
+
+  title "Files changed by hand"
+  on one sh -c 'echo "# mine" >> /opt/merinde/server/README.md'
+  same "an update stops" "$(fails merinde update)" yes
+  has "and names them" "$work/out" "server/README.md"
+  same "they are still there" "$(on one tail -n 1 /opt/merinde/server/README.md)" "# mine"
+  on one git -C /opt/merinde checkout --quiet -- .
+
+  title "A full disk"
+  next
+  before=$(version_of)
+  on one sh -c 'fallocate --length $(($(df --output=avail --block-size=1 /small | tail -n 1) - 150000000)) /small/fill'
+  same "too little room: an update doesn't begin" "$(fails merinde update)" yes
+  has "and says so" "$work/out" "free some space"
+  all_right "nothing changed" "Acasă"
+  same "the version neither" "$(version_of)" "$before"
+  on one rm /small/fill
+  must merinde update
+
+  before=$(version_of)
+  publish "Spoils the database" "$spoils"
+  local step
+  for step in 'cmd_update:start' 'go_back:checkout "$old"'; do
+    at "$step" 'dd if=/dev/zero of=/small/fill bs=1M status=none || dd if=/dev/zero of=/small/fill2 bs=1k status=none || true' update
+    has "full while changing over: it stops" "$work/out" "Nothing was deleted"
+    has "and says why" "$work/out" "The disk is full: free some space"
+    same "repair stops too" "$(fails merinde repair)" yes
+    on one rm -f /small/fill /small/fill2
+    must merinde repair
+    all_right "with some space it goes back" "Acasă"
+    same "to the old version" "$(version_of)" "$before"
+    same "with exactly its files" "$(on one git -C /opt/merinde status --porcelain)" ""
+  done
+}
+
 # --- Restoring it ---
 
 part_restore() {
   install confirm
   people
-  local old_backup_key=$backup_key old_master_key=$master_key file now=0 step wrong
-  # shellcheck disable=SC2329 # fails and must call it
-  restore() { printf '%s\n%s\n' "$1" "$2" | lab exec -T "$server" merinde restore /origin/backup.tar.age > "$work/out" 2>&1; }
+  local file now=0 step
   must merinde backup
   file=$(newest merinde)
   on one cp "$file" /origin/backup.tar.age
@@ -475,6 +638,17 @@ part_restore() {
   has "and says so" "$work/out" "Everything is as it was before"
   all_right "nothing changed" "Now"
 
+}
+
+part_moving() {
+  install confirm
+  people
+  local old_backup_key=$backup_key old_master_key=$master_key file wrong
+  # shellcheck disable=SC2329 # fails and must call it
+  restore() { printf '%s\n%s\n' "$1" "$2" | lab exec -T "$server" merinde restore /origin/backup.tar.age > "$work/out" 2>&1; }
+  must merinde backup
+  on one cp "$(newest merinde)" /origin/backup.tar.age
+
   title "A new server for an old one"
   lab stop one
   begin two
@@ -503,6 +677,7 @@ part_restore() {
   must on two expect /origin/restore.exp "" "$old_backup_key" "$wrong,$old_master_key" merinde restore /origin/backup.tar.age
   has "typed wrong, it asks again" "$work/out" "The master key is the right one"
   has "it says to keep both entries" "$work/out" "keep both entries"
+  has "and how long the file with what was here stays" "$work/out" "which is deleted after $(on two date --date '14 days' +%F)"
   all_right "restored" "Acasă"
   same "the AI works with the saved key" "$(code_of shopping)" 200
   file=$(newest aside)
@@ -513,9 +688,16 @@ part_restore() {
   title "Without the old master key"
   lab rm --stop --force --volumes two >/dev/null 2>&1
   begin two
-  install confirm
-  must restore "$old_backup_key" ""
+  # shellcheck disable=SC2086
+  on two expect /origin/restore.exp /origin/backup.tar.age "$old_backup_key" "" $command install $names > "$work/out" 2>&1 || true
   has "it says what to do" "$work/out" "sudo merinde admin reset-code EMAIL"
+  has "and shows the new master key" "$work/out" "$(on two sed -n 's/^MERINDE_MASTER_KEY=//p' /etc/merinde/settings)"
+  merinde status > "$work/status" 2>&1 || true
+  has "nobody confirmed it: status says so" "$work/status" "PROBLEM: nobody has saved the master key yet"
+  install confirm
+  same "installing again shows it again" "$master_key" "$(on two sed -n 's/^MERINDE_MASTER_KEY=//p' /etc/merinde/settings)"
+  same "and only that one" "$backup_key" ""
+  has "for a new entry with a date" "$work/out" "\"Merinde server, $(on two date +%F)\""
   all_right "restored" "Acasă"
   # shellcheck disable=SC2119
   same "the AI is off" "$(shopping | json error.code)" ai_unavailable
