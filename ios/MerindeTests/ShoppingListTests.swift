@@ -49,6 +49,28 @@ final class ShoppingListModelTests: XCTestCase {
         XCTAssertEqual(toasts.toast?.message, String(localized: "Already on the list"))
     }
 
+    func testCoversWhatIsThereInTheSameAmount() async {
+        fake.saved = [
+            ListItem(id: UUID(), productID: nil, name: "Ouă", quantity: 6, unit: .pc),
+            ListItem(id: UUID(), productID: nil, name: "Lapte", quantity: 1, unit: .l),
+            ListItem(id: UUID(), productID: nil, name: "Orez", quantity: nil, unit: nil),
+        ]
+        await list.load()
+        XCTAssertTrue(list.covers(NeededFood(name: "ou", quantity: 6, unit: .pc)))
+        XCTAssertFalse(list.covers(NeededFood(name: "ou", quantity: 7, unit: .pc)))
+        XCTAssertTrue(list.covers(NeededFood(name: "lapte", quantity: 900, unit: .ml)))
+        XCTAssertTrue(list.covers(NeededFood(name: "orez", quantity: 2, unit: .kg)))
+        XCTAssertFalse(list.covers(NeededFood(name: "unt")))
+        // Sent by the name on the list, so the backend finds the row.
+        await list.add([NeededFood(name: "ou", quantity: 7, unit: .pc)], household: UUID(), toasts: toasts)
+        XCTAssertEqual(fake.added.last?.first?.name, "Ouă")
+    }
+
+    func testALongListGoesInParts() async {
+        await list.add((0..<130).map { NeededFood(name: "Aliment \($0)") }, household: UUID(), toasts: toasts)
+        XCTAssertEqual(fake.added.map(\.count), [60, 60, 10])
+    }
+
     func testAFailureCanBeTriedAgain() async {
         fake.error = URLError(.timedOut)
         await list.add([salt], household: UUID(), toasts: toasts)

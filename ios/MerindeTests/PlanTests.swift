@@ -241,6 +241,39 @@ final class PlanStockTests: XCTestCase {
         XCTAssertEqual(cooked.dishes[1].stock?.ingredients[0].state, .have)
     }
 
+    private func needs(_ meals: [[(String, Double?, String?)]], _ pantry: [PantryItem] = []) -> [NeededFood] {
+        let recipes = meals.map { ingredients in
+            var recipe = recipe("R", [])
+            let content = RecipeContent(
+                servings: 2, totalMinutes: 10,
+                ingredients: ingredients.map { Ingredient(name: $0.0, quantity: $0.1, unit: $0.2, allergens: [], productID: nil) }, steps: [])
+            recipe.variants[0].current = RecipeVersion(id: UUID(), number: 1, content: content, createdBy: nil, createdAt: Date())
+            return recipe
+        }
+        return PlanStock(recipes.enumerated().map { meal($1, $0) }, recipes: recipes, pantry: pantry, today: today).needs
+    }
+
+    func testNeedsAreAddedUpOverThePlanAndRoundedAfter() {
+        let half: [(String, Double?, String?)] = [("ceapă", 0.5, "pc"), ("faina", 400, "g")]
+        XCTAssertEqual(
+            needs([half, half, [("Ceapa", 0.5, nil), ("făină", 0.7, "kg")]]),
+            [NeededFood(name: "ceapă", quantity: 2, unit: .pc), NeededFood(name: "faina", quantity: 1.5, unit: .kg)])
+    }
+
+    func testNeedsCountThePantryOnce() {
+        let pie: [(String, Double?, String?)] = [("spanac", 300, "g")]
+        XCTAssertEqual(needs([pie, pie], [food("Spanac", .quantity(500, .g), 5)]), [NeededFood(name: "spanac", quantity: 100, unit: .g)])
+        XCTAssertEqual(needs([pie], [food("Spanac", .quantity(500, .g), 5)]), [])
+    }
+
+    func testNeedsInUnitsNobodyBuysOrCanCompare() {
+        XCTAssertEqual(needs([[("usturoi", 2, "clove")], [("usturoi", 1, "pc")]]), [NeededFood(name: "usturoi", quantity: 2, unit: .pc)])
+        XCTAssertEqual(needs([[("ulei", 2, "tbsp")], [("ulei", 1, "tbsp")]]), [NeededFood(name: "ulei")])
+        XCTAssertEqual(needs([[("ulei", 2, "tbsp")], [("ulei", 0.2, "l")]]), [NeededFood(name: "ulei", quantity: 230, unit: .ml)])
+        XCTAssertEqual(needs([[("fasole", 2, "can")], [("fasole", 200, "g")]]), [NeededFood(name: "fasole")])
+        XCTAssertEqual(needs([[("lapte", 1, "l"), ("lapte", 500, "ml")]]), [NeededFood(name: "lapte", quantity: 1.5, unit: .l)])
+    }
+
     func testADeletedRecipeAndAnUnknownPantry() {
         let pie = recipe("Pie", [("spanac", 300)])
         XCTAssertNil(PlanStock([meal(nil, 0)], recipes: [pie], pantry: [], today: today).dishes[0].recipe)

@@ -249,7 +249,8 @@ Stories [#33](https://github.com/traista-eugen/merinde/issues/33) and [#7](https
 - **`add_to_shopping_list(household_id, items jsonb)`** (RPC, runs as the member): up to 60 `{ name, product_id?, quantity?, unit? }`; no quantity means "some".
 - **Nothing twice:** a food on the list already (same product or name, not ticked) stays one row. Its amount only goes up, to what is needed, and only when the units convert. A lock per household covers two people tapping at once.
 - Returns the rows it added or raised with the amount before; the app's Undo deletes the new ones and puts the old amounts back.
-- In the app: `ShoppingListModel` (`ios/Merinde/Features/List/`). The List screen itself comes with [#12](https://github.com/traista-eugen/merinde/issues/12).
+- **A whole plan** ([#12](https://github.com/traista-eugen/merinde/issues/12)): because amounts are raised and not added, the phone first adds up what all planned meals still take (`PlanStock.needs`): per food, minus the pantry once, in one unit, rounded to what shops sell only after adding. Amounts nobody can compare, and spoons or cloves alone, become "some". So a second tap changes nothing. What someone wants for other reasons on top has to be raised by hand.
+- In the app: `ShoppingListModel` (`ios/Merinde/Features/List/`). It sends a food by the name it has on the list ("Ouă" for "ou"), so it stays one row.
 
 ### Allergy codes
 

@@ -6,6 +6,7 @@ struct PlanView: View {
     @Environment(PlanModel.self) private var plan
     @Environment(RecipesModel.self) private var recipes
     @Environment(PantryModel.self) private var pantry
+    @Environment(ShoppingListModel.self) private var shoppingList
     @Environment(HouseholdModel.self) private var household
     @Environment(Connectivity.self) private var connectivity
     @Environment(ToastCenter.self) private var toasts
@@ -49,8 +50,9 @@ struct PlanView: View {
         async let members: Void = household.load()
         async let stock: Void = pantry.load()
         async let known: Void = recipes.load()
+        async let list: Void = shoppingList.load()
         await plan.load()
-        _ = await (members, stock, known)
+        _ = await (members, stock, known, list)
     }
 
     private func open(_ meals: [PlannedMeal]) -> [PlannedMeal] { meals.filter { !$0.isCooked } }
@@ -83,6 +85,7 @@ struct PlanView: View {
             }
             if let job = plan.job, case .failed(let failure) = job.status { failed(job, failure) }
             ForEach(plan.blocked) { blocked($0) }
+            if !plan.isPlanning, !stock.needs.isEmpty { missing(stock) }
             if isPlanned {
                 days(stock)
             } else if plan.state == .loaded {
@@ -181,6 +184,33 @@ struct PlanView: View {
             }
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
+        }
+    }
+
+    /// What to buy for the whole plan, in one tap.
+    private func missing(_ stock: PlanStock) -> some View {
+        let days = Set(open(plan.meals).map(\.place.day)).count
+        let count = stock.needs.count, shown = count > 5 ? 4 : count
+        let names = stock.needs.prefix(shown).map(\.name) + (count > shown ? [String(localized: "\(count - shown) more")] : [])
+        let toBuy = stock.needs.filter { !shoppingList.covers($0) }
+        return Section {
+            PlanCard(
+                color: .accentColor, symbol: "cart",
+                title: "\(String(localized: "\(count) missing")) \(String(localized: "for \(days) days"))"
+            ) {
+                Text(names.formatted(.list(type: .and)))
+            } actions: {
+                if toBuy.isEmpty {
+                    Label("On the list", systemImage: "checkmark").foregroundStyle(Color.herb).padding(.vertical, 7)
+                } else {
+                    Button("Add to list") {
+                        guard let household = household.household else { return }
+                        Task { await shoppingList.add(toBuy, household: household.id, toasts: toasts) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!connectivity.isOnline)
+                }
+            }
         }
     }
 

@@ -27,6 +27,9 @@ struct IngredientStock: Equatable, Sendable {
     var isRough = false
     /// How much more it takes, for the shopping list; nil for "some".
     var lacking: PantryAmount?
+    /// The same in the recipe's unit and not rounded, to add up over a plan.
+    var lackingQuantity: Double?
+    var lackingUnit: String?
     /// The first to go bad of what would be used, and its date.
     var item: PantryItem.ID?
     var expiresOn: Day?
@@ -73,7 +76,9 @@ struct RecipeStock: Equatable, Sendable {
         let there = found.filter { !amount($0).isOut }
         guard let first = there.first else {
             if ingredient.quantity == nil, found.isEmpty { return IngredientStock(state: .untracked) }
-            return IngredientStock(state: .missing, lacking: ingredient.quantity.flatMap { shoppingAmount($0, ingredient.unit) })
+            return IngredientStock(
+                state: .missing, lacking: ingredient.quantity.flatMap { shoppingAmount($0, ingredient.unit) },
+                lackingQuantity: ingredient.quantity, lackingUnit: ingredient.unit)
         }
         var stock = IngredientStock(state: .have, item: first.id, expiresOn: first.expiresOn, isEstimated: first.isEstimated)
         let rough = there.filter { amount($0).isLevel }
@@ -110,6 +115,7 @@ struct RecipeStock: Equatable, Sendable {
             stock.state = .notEnough
             stock.available = .quantity(rounded(comparable.total), comparable.unit)
             stock.lacking = shoppingAmount(quantity * open, ingredient.unit)
+            (stock.lackingQuantity, stock.lackingUnit) = (quantity * open, ingredient.unit)
         }
         return stock
     }
@@ -118,11 +124,13 @@ struct RecipeStock: Equatable, Sendable {
     private static func rounded(_ value: Double) -> Double { (value * 1000).rounded() / 1000 }
 
     /// In a unit shops use. Spoons and cloves become "some": nobody buys 2 tablespoons of oil.
-    private static func shoppingAmount(_ quantity: Double, _ unit: String?) -> PantryAmount? {
-        switch unit {
-        case nil, "pc", "bunch": .quantity(quantity.rounded(.up), .pc)
-        case "g", "ml": .quantity(max(1, quantity.rounded(.up)), PantryUnit(rawValue: unit!)!)
-        case "kg", "l": .quantity((quantity * 100).rounded(.up) / 100, PantryUnit(rawValue: unit!)!)
+    static func shoppingAmount(_ quantity: Double, _ unit: String?) -> PantryAmount? {
+        // Not a whole gram more because 0.1 + 0.2 is a bit more than 0.3.
+        func up(_ value: Double) -> Double { (value - 0.000_001).rounded(.up) }
+        return switch unit {
+        case nil, "pc", "bunch": .quantity(max(1, up(quantity)), .pc)
+        case "g", "ml": .quantity(max(1, up(quantity)), PantryUnit(rawValue: unit!)!)
+        case "kg", "l": .quantity(max(0.01, up(quantity * 100) / 100), PantryUnit(rawValue: unit!)!)
         default: nil
         }
     }

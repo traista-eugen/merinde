@@ -11,7 +11,7 @@ struct ListItem: Identifiable, Equatable, Sendable {
 
 /// A food to put on the list. Without a quantity it means "some".
 struct NeededFood: Equatable, Sendable {
-    let name: String
+    var name: String
     var productID: UUID?
     var quantity: Double?
     var unit: PantryUnit?
