@@ -3,7 +3,7 @@
 -- later migrations add.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(28);
+select plan(29);
 
 ---------------------------------------------------------------------------------------------------
 -- What the roles are.
@@ -42,6 +42,12 @@ select is_empty(
       unnest(array['anon', 'authenticated', 'service_role', 'merinde_api', 'merinde_backend']) r
     where has_schema_privilege(r, n.oid, 'create') and n.nspname !~ '^pg_(temp|toast)'$$,
   'They can''t create anything');
+
+select is_empty(
+  $$select r, p from unnest(array['anon', 'authenticated', 'service_role', 'merinde_api', 'merinde_backend']) r,
+      unnest(array['create', 'temporary']) p
+    where has_database_privilege(r, current_database(), p)$$,
+  'Not even a schema or a temporary table');
 
 -- What the tables and functions are.
 select is_empty(

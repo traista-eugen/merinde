@@ -7,7 +7,8 @@
 --   merinde_api       logs in for requests; has no rights of its own and can only become `authenticated`
 --   merinde_backend   logs in for sign-in, sessions and the backend's own work; can become `service_role`
 -- The owner of the database runs these migrations and owns everything; it isn't used for requests.
--- `merinde migrate` sets the passwords of the two login roles (internal/db/roles.go).
+-- `merinde migrate` sets the passwords of the two login roles and the rights on the database itself
+-- (internal/db/roles.go).
 
 do $$
 declare
@@ -26,10 +27,6 @@ begin
       execute format('create role %I %s', wanted.name, wanted.options);
     end if;
   end loop;
-
-  -- Only these may connect, and none of them may make temporary tables.
-  execute format('revoke all on database %I from public', current_database());
-  execute format('grant connect on database %I to merinde_api, merinde_backend', current_database());
 end;
 $$;
 
