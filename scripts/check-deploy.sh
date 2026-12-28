@@ -1,22 +1,42 @@
 #!/usr/bin/env bash
 # Tries server/deploy for real: installs it on a made-up Ubuntu server in Docker, with names and a certificate
-# authority of its own, then updates it, breaks it, and restores it on a second, empty server. Needs Docker, Go and
-# Node, the internet, and about 6 minutes. Run it after changing server/deploy, server/Dockerfile or internal/https.
-# Usage: scripts/check-deploy.sh [--keep]
-#   --keep  leave the made-up servers running afterwards, to look around
+# authority of its own, then uses it, updates it, breaks it at every step, and restores it. Needs Docker, Go, Node and
+# the internet. Run it after changing server/deploy, server/Dockerfile or internal/https.
+# Usage: scripts/check-deploy.sh [--keep] [part...]
+#   install, update, restore   the parts, each on servers of its own. All of them, one after the other, if none is
+#                              named. Two terminals can run two parts side by side
+#   --keep                     leave the made-up servers running afterwards, to look around
+# shellcheck disable=SC2016 # much here is text for another shell
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 keep=false
-[ "${1:-}" != --keep ] || keep=true
+if [ "${1:-}" = --keep ]; then keep=true; shift; fi
+if [ $# -ne 1 ]; then
+  started=$(date +%s)
+  for part in "${@:-install update restore}"; do
+    for one in $part; do "$0" "$one"; done
+  done
+  echo "deploy: every part passed in $((($(date +%s) - started) / 60)) minutes"
+  exit
+fi
+part=$1
+case $part in
+  install) NET=213 ;;
+  update) NET=214 ;;
+  restore) NET=215 ;;
+  *) echo "usage: $0 [--keep] [install|update|restore]" >&2; exit 2 ;;
+esac
+export NET
+
 work=$(mktemp -d)
 export ORIGIN=$work/origin
 mkdir "$ORIGIN"
-lab() { docker compose --progress quiet --project-name merinde-check-deploy --file server/deploy/tests/compose.yaml --profile later "$@"; }
+lab() { docker compose --progress quiet --project-name "merinde-check-deploy-$part" --file server/deploy/tests/compose.yaml --profile later "$@"; }
 # shellcheck disable=SC2329 # the trap calls it
 cleanup() {
   if $keep; then
-    echo "still running: docker compose -p merinde-check-deploy ps    (source: $work)"
+    echo "still running: docker compose -p merinde-check-deploy-$part ps    (source: $work)"
   else
     lab down --volumes --timeout 1 >/dev/null 2>&1 || true
     rm -rf "$work"
@@ -46,6 +66,8 @@ hasnt() { same "$1" "$(found "$2" "$3")" no; }
 
 on() { local where=$1; shift; lab exec -T "$where" "$@" < /dev/null; }
 merinde() { on "$server" merinde "$@"; }
+# must <command...>: shows what it said when it fails
+must() { "$@" > "$work/out" 2>&1 || { tail -n 40 "$work/out"; echo "FAILED: $*" >&2; exit 1; }; }
 # fails <command...>: runs it, keeps its output in $work/out, and says whether it failed
 fails() { if "$@" > "$work/out" 2>&1; then echo no; else echo yes; fi; }
 
@@ -96,6 +118,28 @@ begin() {
     git clone --quiet file:///origin/merinde.git /opt/merinde
     systemd-run --quiet --unit fakeai /origin/fakeai -listen 127.0.0.1:8099 -wait 0s'
 }
+names="api.merinde.test admin.merinde.test"
+command=/opt/merinde/server/deploy/merinde
+# install <how>: with the answers of install.exp; sets the two keys
+install() {
+  # shellcheck disable=SC2086
+  must on "$server" expect /origin/install.exp "$1" $command install $names
+  backup_key=$(tr -d '\r' < "$work/out" | sed -n 's/^Backup key: *//p')
+  master_key=$(tr -d '\r' < "$work/out" | sed -n 's/^Master key: *//p')
+}
+# at <function:command> <what> <merinde's arguments...>: does something just before that step
+at() {
+  local where=$1 what=$2
+  shift 2
+  on "$server" rm -f /tmp/did
+  on "$server" env BASH_ENV=/origin/hook.sh "AT=$where" "DO=$what" merinde "$@" > "$work/out" 2>&1 || true
+  on "$server" test -e /tmp/did || { tail -n 40 "$work/out"; echo "FAILED: it never got to $where" >&2; exit 1; }
+  same "  it got to $where" yes yes
+}
+cut='kill -KILL $$'
+in_database() { on "$server" docker exec --user postgres merinde-postgres-1 psql -At --dbname "${2:-merinde}" --command "$1"; }
+all_databases() { in_database "select datname from pg_database where datname like 'merinde%' order by 1" postgres | tr '\n' ' '; }
+version_of() { on "$server" git -C /opt/merinde log -1 --format=%s; }
 
 # --- Visitors ---
 
@@ -131,175 +175,355 @@ shopping() {
   api "$token" /v1/ai/list --data "{\"request_id\":\"$(uuidgen | tr '[:upper:]' '[:lower:]')\",\"today\":\"$(date +%F)\",\"text\":\"lapte\"}" "$@"
 }
 
-# --- Here it begins ---
+home() { api "$token" /v1/household | json name; }
+call_home() { api "$token" /v1/household --request PATCH --data "{\"name\":\"$1\"}" >/dev/null; }
 
-title "Preparing"
+# people: two accounts, a household, an admin and a saved AI key
+people() {
+  local name
+  for name in ana bogdan; do
+    lab exec -T "$server" merinde user add "$name@example.test" <<< "$password" >/dev/null
+  done
+  merinde admin add ana@example.test >/dev/null
+  token=$(sign_in ana ana "$password" | json token)
+  api "$token" /v1/household --data '{"name":"Acasă"}' >/dev/null
+  same "a signed-in phone reads its household" "$(home)" "Acasă"
+  set_up_admin
+  same "the AI works with the saved key" "$(code_of shopping)" 200
+}
+set_up_admin() {
+  secret=$(site sign-in "{\"email\":\"ana@example.test\",\"password\":\"$password\",\"code\":\"\"}" | json setup.secret)
+  last_step=0
+  app_code "$secret"
+  site code "{\"code\":\"$shown\"}" >/dev/null
+  site settings '{"action":"save_key","provider":"anthropic","key":"sk-ant-test-0123456789abcdefWXYZ"}' > "$work/state"
+  has "the admin website saves an AI key" "$work/state" '"last4":"WXYZ"'
+}
+# all_right <what> <household's name>: the program runs on that data, and nothing is left over
+all_right() {
+  merinde status > "$work/status" 2>&1 || true
+  hasnt "$1: status finds no problem" "$work/status" PROBLEM
+  same "$1: with the right data" "$(home)" "$2"
+  same "$1: nothing is left over" "$(all_databases)$(on "$server" sh -c 'ls -d /var/lib/merinde/change* /var/lib/merinde/work.* /var/backups/merinde/*.part 2>/dev/null' || true)" "merinde "
+}
+# opens <key> <file on the server> <text>: whether the key opens the backup, and the text is in it
+opens() {
+  on "$server" bash -c 'age --decrypt --identity <(echo "$1") "$2" 2>/dev/null | tar --extract --to-stdout ./database.dump 2>/dev/null \
+    | docker exec --interactive --user postgres merinde-postgres-1 pg_restore --file=- 2>/dev/null | grep --quiet --fixed-strings -- "$3" && echo yes || echo no' \
+    - "$1" "$2" "$3"
+}
+newest() { on "$server" sh -c "ls /var/backups/merinde/$1-*.tar.age 2>/dev/null | tail -n 1"; }
+
+title "$part: preparing"
 git init --quiet --bare --initial-branch main "$ORIGIN/merinde.git"
 arch=$(docker version --format '{{.Server.Arch}}')
 (cd server && CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -o "$ORIGIN/fakeai" ./cmd/fakeai)
-lab build one
+cp server/deploy/tests/hook.sh server/deploy/tests/*.exp server/deploy/tests/busy.pl "$ORIGIN/"
+lab build one ana
 lab up --detach authority
 lab cp authority:/test/certs/pebble.minica.pem "$work/authority.pem"
 publish "The first version"
-
-title "Install"
 begin one
 lab up --detach ana bogdan
 trust ana
 trust bogdan
-install=/opt/merinde/server/deploy/merinde
-same "a name with https:// is refused" "$(fails on one $install install https://api.merinde.test admin.merinde.test)" yes
-started=$(date +%s)
-on one $install install api.merinde.test admin.merinde.test > "$work/install" 2>&1 || { tail -n 40 "$work/install"; exit 1; }
-echo "installed in $(($(date +%s) - started)) s"
-has "it says that it runs" "$work/install" "Merinde runs."
-backup_key=$(sed -n 's/^Backup key: *//p' "$work/install")
-master_key=$(sed -n 's/^Master key: *//p' "$work/install")
-on one $install install > "$work/again" 2>&1 || { tail -n 40 "$work/again"; exit 1; }
-hasnt "a second install changes nothing and shows no key" "$work/again" "$master_key"
-merinde status > "$work/status"
-hasnt "status finds no problem" "$work/status" PROBLEM
-same "only root reads the settings" "$(on one stat --format '%a %U' /etc/merinde/settings)" "600 root"
-same "the server doesn't keep the backup key" "$(on one grep -rlF -- "$backup_key" /etc /opt /var/lib/merinde /var/log /root || true)" ""
 
-title "Accounts"
-for name in ana bogdan; do
-  lab exec -T one merinde user add "$name@example.test" <<< "$password" >/dev/null
-done
-merinde admin add ana@example.test >/dev/null
-token=$(sign_in ana ana "$password" | json token)
-api "$token" /v1/household --data '{"name":"Acasă"}' >/dev/null
-same "a signed-in phone reads its household" "$(api "$token" /v1/household | json name)" "Acasă"
+# --- Using it ---
 
-title "The admin website"
-secret=$(site sign-in "{\"email\":\"ana@example.test\",\"password\":\"$password\",\"code\":\"\"}" | json setup.secret)
-app_code "$secret"
-site code "{\"code\":\"$shown\"}" >/dev/null
-site settings '{"action":"save_key","provider":"anthropic","key":"sk-ant-test-0123456789abcdefWXYZ"}' > "$work/state"
-has "it saves an AI key" "$work/state" '"last4":"WXYZ"'
-same "it shows the last backup" "$(json state.server.backup.at < "$work/state" | cut -c1-2)" 20
-same "and both certificates" "$(json state.server.certificates.length < "$work/state")" 2
-same "the AI works" "$(code_of shopping)" 200
+part_install() {
+  title "Installing, with everything in the way"
+  same "a name with https:// is refused" "$(fails on one $command install https://api.merinde.test admin.merinde.test)" yes
+  # SSH on another port, as systemd sets it. sshd's own settings still say 22.
+  on one systemctl stop ssh.socket ssh.service
+  # shellcheck disable=SC2086
+  same "without a port for SSH it stops" "$(fails on one $command install $names)" yes
+  has "and says why" "$work/out" "would lock you out"
+  same "the firewall is still off" "$(on one ufw status)" "Status: inactive"
+  on one sh -c 'mkdir -p /etc/systemd/system/ssh.socket.d
+    printf "[Socket]\nListenStream=\nListenStream=0.0.0.0:2222\nListenStream=[::]:2222\n" > /etc/systemd/system/ssh.socket.d/port.conf
+    systemctl daemon-reload && systemctl start ssh.socket
+    apt-get purge -y -qq age >/dev/null 2>&1'
+  # What Ubuntu does in a new server's first minutes.
+  on one systemd-run --quiet --unit busy perl /origin/busy.pl
+  install hang-up
+  has "it waited for Ubuntu's own updates" "$work/out" "Trying again in 30 seconds"
+  same "a window closed at the key: it isn't used" "$(on one grep -c MERINDE_BACKUP_TO /etc/merinde/settings || true)" 0
+  merinde status > "$work/status" || true
+  has "and status says so" "$work/status" "PROBLEM: there is no backup key"
+  lost=$backup_key
+  install confirm
+  same "the next install makes another key" "$([ -n "$backup_key" ] && [ "$backup_key" != "$lost" ] && echo yes)" yes
+  has "a wrong copy is noticed" "$work/out" "That is another text"
+  has "it says that it runs" "$work/out" "Merinde runs."
+  has "the entry has a date" "$work/out" "Merinde server, $(on one date +%F)"
+  must on one $command install
+  hasnt "a third one changes nothing and shows no key" "$work/out" "$master_key"
+  same "only root reads the settings" "$(on one stat --format '%a %U' /etc/merinde/settings)" "600 root"
+  same "the server doesn't keep the backup key" "$(on one grep -rlF -- "$backup_key" /etc /opt /var/lib/merinde /var/log /root || true)" ""
 
-title "Names, addresses and ports"
-same "HTTP leads to HTTPS" "$(code_of ask ana http://api.merinde.test/v1/household)" 301
-for version in -4 -6; do
-  for _ in $(seq 10); do sign_in ana nobody wrong $version >/dev/null; done
-  same "one home's wrong passwords ($version) are counted" "$(code_of sign_in ana nobody wrong $version)" 429
-  same "and don't count for another home" "$(code_of sign_in bogdan nobody wrong $version)" 401
-done
-one4=$(on ana getent ahostsv4 api.merinde.test | awk 'NR == 1 {print $1}')
-one6=$(on ana getent ahostsv6 api.merinde.test | awk 'NR == 1 {print $1}')
-on one systemd-run --quiet --unit stray python3 -m http.server 8000 2>/dev/null || true
-for address in "$one4" "$one6"; do
-  open=
-  # The rest of the well-known ones, and the databases'.
-  for port in 21 22 25 53 80 111 443 2375 2376 5432 8000 8080 9000; do
-    ! on ana timeout 1 bash -c "</dev/tcp/$address/$port" 2>/dev/null || open="$open $port"
+  title "People and the admin website"
+  people
+  same "it shows the last backup" "$(json state.server.backup.at < "$work/state" | cut -c1-2)" 20
+  same "and both certificates" "$(json state.server.certificates.length < "$work/state")" 2
+
+  title "Names, addresses and ports"
+  same "HTTP leads to HTTPS" "$(code_of ask ana http://api.merinde.test/v1/household)" 301
+  local version address port open private
+  for version in -4 -6; do
+    for _ in $(seq 10); do sign_in ana nobody wrong $version >/dev/null; done
+    same "one home's wrong passwords ($version) are counted" "$(code_of sign_in ana nobody wrong $version)" 429
+    same "and don't count for another home" "$(code_of sign_in bogdan nobody wrong $version)" 401
   done
-  same "open on $address" "$open" " 22 80 443"
-done
-merinde logs > "$work/logs"
-on one docker logs merinde-postgres-1 >> "$work/logs" 2>&1
-for private in 10.213.0.10 fd00:213 example.test "$password" "$token" sk-ant; do
-  hasnt "the logs don't have: ${private:0:20}" "$work/logs" "$private"
-done
-
-title "Backup"
-on one touch --date '20 days ago' /var/backups/merinde/merinde-20200101T000000Z.tar.age
-on one systemctl start merinde-backup.service
-same "old ones are deleted" "$(on one ls /var/backups/merinde | grep -c 20200101 || true)" 0
-same "the nightly one is planned" "$(on one systemctl is-active merinde-backup.timer)" active
-on ana sh -c 'mkdir -p /root/.ssh && ssh-keygen -q -t ed25519 -N "" -f /root/.ssh/id_ed25519 && printf "StrictHostKeyChecking accept-new\n" > /root/.ssh/config'
-on ana cat /root/.ssh/id_ed25519.pub > "$work/key.pub"
-lab exec -T one sh -c 'mkdir -p -m 700 /root/.ssh && cat > /root/.ssh/authorized_keys' < "$work/key.pub"
-lab cp server/deploy/fetch-backup.sh ana:/fetch-backup.sh
-on ana /fetch-backup.sh root@api.merinde.test /copies > "$work/fetch"
-has "another computer fetches it" "$work/fetch" "All right."
-on ana sh -c 'cat "$(ls /copies/*.age | tail -n 1)"' > "$ORIGIN/backup.tar.age"
-hasnt "nothing in it can be read" "$ORIGIN/backup.tar.age" "example.test"
-
-title "Updates"
-publish "A good one" 'echo "// a comment" >> server/cmd/merinde/main.go'
-merinde update > "$work/out" 2>&1 || { tail -n 40 "$work/out"; exit 1; }
-has "a good one is taken" "$work/out" "Updated."
-good=$(on one git -C /opt/merinde rev-parse HEAD)
-same "everything is still there" "$(api "$token" /v1/household | json name)" "Acasă"
-
-goes_back() { # <what>
-  same "$1: the update says so" "$(fails merinde update)" yes
-  has "$1: and names the way back" "$work/out" "with everything as it was"
-  same "$1: the old version is back" "$(on one git -C /opt/merinde rev-parse HEAD)" "$good"
-  same "$1: and runs, with everything in it" "$(api "$token" /v1/household | json name)" "Acasă"
-  same "$1: nothing is left over" "$(on one docker exec -u postgres merinde-postgres-1 psql -Atc "select count(*) from pg_database where datname like 'merinde%'")" 1
-}
-publish "Doesn't build" 'echo "not Go" >> server/cmd/merinde/main.go'
-goes_back "a version that doesn't build"
-publish "Changes the database, then doesn't start" '
-  echo "delete from public.households;" > server/migrations/20991231000000_bad.sql
-  sed -i.bak "s/^func main() {/func main() { if len(os.Args) == 1 || os.Args[1] == \"serve\" { defer os.Exit(1) }/" server/cmd/merinde/main.go; rm server/cmd/merinde/main.go.bak'
-goes_back "a version that spoils the database"
-publish "A good one again"
-
-title "An update that is cut off"
-# cut <signal>: starts an update and stops it while the app is off
-cut() {
-  lab exec -T --detach one sh -c 'merinde update > /tmp/cut 2>&1'
-  for _ in $(seq 1200); do
-    ! on one grep -q 'Changing over' /tmp/cut 2>/dev/null || break
-    sleep 0.2
+  on one systemd-run --quiet --unit stray python3 -m http.server 8000
+  for address in $(on ana getent ahosts api.merinde.test | awk '{print $1}' | sort -u); do
+    open=
+    for port in 21 22 25 53 80 111 443 2222 2375 2376 5432 8000 8080 9000; do
+      ! on ana timeout 1 bash -c "</dev/tcp/$address/$port" 2>/dev/null || open="$open $port"
+    done
+    same "open on $address" "$open" " 80 443 2222"
   done
-  on one pkill "-$1" -f 'bash /usr/local/bin/merinde update'
+  merinde logs > "$work/logs"
+  on one docker logs merinde-postgres-1 >> "$work/logs" 2>&1
+  for private in "10.$NET.0.10" "fd00:$NET" example.test "$password" "$token" sk-ant; do
+    hasnt "the logs don't have: ${private:0:20}" "$work/logs" "$private"
+  done
+
+  title "Backups"
+  on one touch --date '20 days ago' /var/backups/merinde/merinde-20200101T000000Z.tar.age
+  on one sh -c 'mkdir /var/lib/merinde/work.old && touch /var/lib/merinde/work.old/database.dump /var/backups/merinde/merinde-1.tar.age.part'
+  on one docker stop merinde-postgres-1 >/dev/null # as after a power cut: not there yet
+  must on one systemctl start merinde-backup.service
+  all_right "the nightly one" "Acasă"
+  same "old ones are deleted" "$(on one sh -c 'ls /var/backups/merinde | grep -c 20200101' || true)" 0
+  same "it is planned" "$(on one systemctl is-active merinde-backup.timer)" active
+  local file
+  file=$(newest merinde)
+  same "it can't be read" "$(fails on one tar --list --file "$file")" yes
+  same "not with another key either" "$(opens "$lost" "$file" ana@example.test)" no
+  same "but with the right one" "$(opens "$backup_key" "$file" ana@example.test)" yes
+  on ana sh -c 'mkdir -p /root/.ssh && ssh-keygen -q -t ed25519 -N "" -f /root/.ssh/id_ed25519 && printf "StrictHostKeyChecking accept-new\nPort 2222\n" > /root/.ssh/config'
+  on ana cat /root/.ssh/id_ed25519.pub > "$work/key.pub"
+  lab exec -T one sh -c 'mkdir -p -m 700 /root/.ssh && cat > /root/.ssh/authorized_keys' < "$work/key.pub"
+  lab cp server/deploy/fetch-backup.sh ana:/fetch-backup.sh
+  on one touch /var/backups/merinde/aside-1.tar.age
+  must on ana /fetch-backup.sh root@api.merinde.test /copies
+  has "another computer fetches it" "$work/out" "All right."
+  same "and what was put aside" "$(on ana sh -c 'ls /copies | grep -c aside-1')" 1
+
+  title "A new backup key"
+  local old_key=$backup_key
+  must on one expect /origin/install.exp confirm merinde new-key
+  backup_key=$(tr -d '\r' < "$work/out" | sed -n 's/^Backup key: *//p')
+  same "opens the new backup" "$(opens "$backup_key" "$(newest merinde)" ana@example.test)" yes
+  same "the old one doesn't" "$(opens "$old_key" "$(newest merinde)" ana@example.test)" no
+  same "and still opens the older one" "$(opens "$old_key" "$file" ana@example.test)" yes
 }
-same "it's an update to something else" "$(on one git -C /opt/merinde rev-parse HEAD)" "$good"
-cut HUP # as when the connection to the server breaks
-for _ in $(seq 60); do
-  on one pgrep -f 'bash /usr/local/bin/merinde update' >/dev/null || break
-  sleep 1
-done
-same "a closed window: the old version is back at once" "$(on one git -C /opt/merinde rev-parse HEAD)" "$good"
-same "with everything in it" "$(api "$token" /v1/household | json name)" "Acasă"
-on one rm /tmp/cut
-cut KILL # as when the power goes
-sleep 5 # what it had started
-on one docker kill merinde-merinde-1 >/dev/null 2>&1 || true
-merinde status > "$work/status" 2>&1 || true
-has "a power cut: status says so" "$work/status" "interrupted"
-on one systemctl start merinde-backup.service
-same "the nightly backup puts it right" "$(api "$token" /v1/household | json name)" "Acasă"
-merinde update > "$work/out" 2>&1 || { tail -n 40 "$work/out"; exit 1; }
-has "and the next update works" "$work/out" "Updated."
-merinde status > "$work/status"
-hasnt "and nothing is left over" "$work/status" PROBLEM
 
-title "Restore on an empty server"
-lab stop one
-begin two
-on two $install install api.merinde.test admin.merinde.test > "$work/install2" 2>&1 || { tail -n 40 "$work/install2"; exit 1; }
-restore() { printf '%s\n%s\n' "$1" "$2" | lab exec -T two merinde restore /origin/backup.tar.age > "$work/out" 2>&1; }
-same "another backup key is refused" "$(fails restore "$(sed -n 's/^Backup key: *//p' "$work/install2")" "")" yes
-restore "$backup_key" "$master_key" || { tail -n 40 "$work/out"; exit 1; }
-has "it restores" "$work/out" "with 2 accounts"
-same "the phone is still signed in" "$(api "$token" /v1/household | json name)" "Acasă"
-same "signing in works" "$(code_of sign_in ana bogdan "$password")" 200
-same "the AI works with the saved key" "$(code_of shopping)" 200
-app_code "$secret"
-same "the admin's authenticator works" \
-  "$(site sign-in "{\"email\":\"ana@example.test\",\"password\":\"$password\",\"code\":\"$shown\"}")" '{"setup":null}'
-same "a restart changes nothing" "$(on two $install install >/dev/null 2>&1; api "$token" /v1/household | json name)" "Acasă"
+# --- Updating it ---
 
-title "Restore with another master key"
-restore "$backup_key" "$(openssl rand -base64 32)" || { tail -n 40 "$work/out"; exit 1; }
-same "the phone is still signed in" "$(api "$token" /v1/household | json name)" "Acasă"
-# shellcheck disable=SC2119
-same "the AI is off" "$(shopping | json error.code)" ai_unavailable
-merinde admin reset-code ana@example.test >/dev/null
-secret=$(site sign-in "{\"email\":\"ana@example.test\",\"password\":\"$password\",\"code\":\"\"}" | json setup.secret)
-last_step=0
-app_code "$secret"
-site code "{\"code\":\"$shown\"}" >/dev/null
-site settings '{"action":"save_key","provider":"anthropic","key":"sk-ant-test-0123456789abcdefWXYZ"}' > "$work/state"
-same "until the key is saved again" "$(code_of shopping)" 200
+# next: a new version that works
+count=0
+next() {
+  count=$((count + 1))
+  publish "Good $count" "echo '// $count' >> server/cmd/merinde/main.go"
+}
 
+part_update() {
+  install confirm
+  people
+
+  title "Good and bad versions"
+  next
+  must merinde update
+  has "a good one is taken" "$work/out" "Updated."
+  all_right "a good one" "Acasă"
+
+  publish "Doesn't build" 'echo "not Go" >> server/cmd/merinde/main.go'
+  same "one that doesn't build is refused" "$(fails merinde update)" yes
+  has "and says so" "$work/out" "with everything as it was"
+  same "the old one is back" "$(version_of)" "Good 1"
+  all_right "one that doesn't build" "Acasă"
+
+  local spoils='
+    echo "delete from public.household;" > server/migrations/20991231000000_bad.sql
+sed -i.bak "s/^\td, err := db.Open(ctx, c.DatabaseURL)/\tif err := errors.New(\"broken\"); err != nil { return err }; d, err := db.Open(ctx, c.DatabaseURL)/" server/cmd/merinde/main.go
+    grep -q broken server/cmd/merinde/main.go; rm server/cmd/merinde/main.go.bak'
+  publish "Spoils the database" "$spoils"
+  same "one that spoils the database is refused" "$(fails merinde update)" yes
+  same "the old one is back" "$(version_of)" "Good 1"
+  all_right "one that spoils the database" "Acasă"
+  same "what it made of the data is saved" "$(opens "$backup_key" "$(newest aside)" ana@example.test)" yes
+
+  title "Going back while something else is broken"
+  at 'go_back:all=$(databases)*' 'docker stop merinde-postgres-1 >/dev/null' update
+  has "Postgres away: it stops" "$work/out" "Nothing was deleted"
+  on one docker start merinde-postgres-1 >/dev/null
+  sleep 3
+  same "  both databases are there" "$(all_databases)" "merinde merinde_before "
+  merinde status > "$work/status" 2>&1 || true
+  has "  status says what to do" "$work/status" "sudo merinde repair"
+  must merinde repair
+  all_right "  repair" "Acasă"
+
+  at 'go_back:all=$(databases)*' 'docker restart merinde-postgres-1 >/dev/null' update
+  must merinde repair
+  all_right "Postgres restarts" "Acasă"
+
+  at 'cmd_update:start' 'systemctl stop docker.socket docker.service; kill -HUP $$' update
+  on one systemctl start docker.service
+  must merinde repair
+  all_right "the server shuts down" "Acasă"
+
+  at 'go_back:sql postgres "begin*' "$cut" update
+  must merinde repair
+  all_right "a power cut on the way back, before the swap" "Acasă"
+  at 'go_back:start' "$cut" update
+  must merinde repair
+  all_right "a power cut on the way back, after the swap" "Acasă"
+
+  title "A power cut at every step"
+  local step now=0 before
+  for step in 'open_change:mv "$CHANGE.new"*' 'cmd_update:checkout "$new"' 'cmd_update:stop_program' 'cmd_update:sql postgres*' \
+    'cmd_update:swap_in' 'cmd_update:start' 'cmd_update:close_change' 'tidy:drop merinde_before'; do
+    now=$((now + 1))
+    before=$(version_of)
+    call_home "Home $now"
+    next
+    at "$step" "$cut" update
+    must merinde repair
+    all_right "  repair" "Home $now"
+    case $step in
+      cmd_update:start | cmd_update:close_change | tidy:*) same "  the new version" "$(version_of)" "Good $count" ;;
+      *) same "  the old version" "$(version_of)" "$before" ;;
+    esac
+  done
+
+  title "Used for a day after a power cut"
+  next
+  at 'cmd_update:close_change' "$cut" update
+  call_home "A day later"
+  # The server starts again, and the backup it missed runs before the program answers.
+  on one systemctl restart docker.service
+  at 'settle:all=$(databases)' 'docker stop merinde-postgres-1 >/dev/null' repair
+  has "Postgres away: it stops" "$work/out" "Nothing was deleted"
+  must on one systemctl start merinde-backup.service
+  all_right "the nightly backup keeps that day" "A day later"
+  same "in the new version" "$(version_of)" "Good $count"
+
+  title "Everything unused deleted in between"
+  next
+  before=$(version_of)
+  at 'cmd_update:swap_in' "$cut" update
+  on one docker system prune --all --force >/dev/null
+  must merinde repair
+  same "the old version is built again" "$(version_of)" "$before"
+  all_right "after docker system prune --all" "A day later"
+
+  title "A Postgres that doesn't start"
+  at 'cmd_update:stop_program' 'printf "FROM postgres:17-bookworm\nENTRYPOINT [\"false\"]\n" | docker build --quiet --tag postgres:17-bookworm - >/dev/null' update
+  has "it goes back by itself" "$work/out" "so the old one runs again"
+  all_right "with the Postgres from before" "A day later"
+  same "in the old version" "$(version_of)" "$before"
+
+  title "A closed window"
+  at 'cmd_update:swap_in' 'kill -HUP $$' update
+  all_right "it goes back by itself" "A day later"
+  must merinde update
+  all_right "and the next update works" "A day later"
+}
+
+# --- Restoring it ---
+
+part_restore() {
+  install confirm
+  people
+  local old_backup_key=$backup_key old_master_key=$master_key file now=0 step wrong
+  # shellcheck disable=SC2329 # fails and must call it
+  restore() { printf '%s\n%s\n' "$1" "$2" | lab exec -T "$server" merinde restore /origin/backup.tar.age > "$work/out" 2>&1; }
+  must merinde backup
+  file=$(newest merinde)
+  on one cp "$file" /origin/backup.tar.age
+
+  title "A power cut at every step"
+  on one sh -c "printf '%s\n\n' '$backup_key' > /root/keys"
+  for step in 'put_in_place:check_master_key' 'put_in_place:open_change restore' 'put_in_place:step "Changing over"' 'put_in_place:swap_in' \
+    'put_in_place:start' 'put_in_place:close_change' 'tidy:sql postgres "alter database merinde_before*' 'tidy:save *' 'tidy:drop "$one"'; do
+    now=$((now + 1))
+    call_home "Home $now"
+    on one rm -f /tmp/did
+    on one env BASH_ENV=/origin/hook.sh "AT=$step" "DO=$cut" sh -c 'merinde restore /origin/backup.tar.age < /root/keys' > "$work/out" 2>&1 || true
+    same "  it got to $step" "$(on one sh -c '[ -e /tmp/did ] && echo yes')" yes
+    must merinde repair
+    case $step in
+      *check_master_key | *open_change* | *"Changing over"* | *swap_in) all_right "  what was here stays" "Home $now" ;;
+      *)
+        all_right "  the backup is here" "Acasă"
+        same "  what was here before is saved" "$(opens "$backup_key" "$(newest aside)" "Home $now")" yes ;;
+    esac
+  done
+
+  title "Backups that don't work"
+  call_home "Now"
+  same "a damaged file is refused" "$(fails lab exec -T one sh -c 'head -c 150000 /origin/backup.tar.age > /tmp/half; merinde restore /tmp/half < /root/keys')" yes
+  local first="where name = (select min(name) from migrations.applied)" sum
+  sum=$(in_database "select encode(sha256, 'hex') from migrations.applied $first")
+  in_database "update migrations.applied set sha256 = '\\x00' $first" >/dev/null
+  must merinde backup
+  on one cp "$(newest merinde)" /root/odd.tar.age
+  in_database "update migrations.applied set sha256 = decode('$sum', 'hex') $first" >/dev/null
+  same "one the program can't start with is refused" "$(fails lab exec -T one sh -c 'merinde restore /root/odd.tar.age < /root/keys')" yes
+  has "and says so" "$work/out" "Everything is as it was before"
+  all_right "nothing changed" "Now"
+
+  title "A new server for an old one"
+  lab stop one
+  begin two
+  # shellcheck disable=SC2086
+  must on two expect /origin/restore.exp /origin/backup.tar.age "$old_backup_key" "$old_master_key" $command install $names
+  has "installing asks for the backup" "$work/out" "Restored backup.tar.age, with 2 accounts"
+  hasnt "and makes no new keys" "$work/out" "Make a NEW entry"
+  all_right "a new server" "Acasă"
+  same "signing in works" "$(code_of sign_in ana bogdan "$password")" 200
+  same "the AI works with the saved key" "$(code_of shopping)" 200
+  app_code "$secret"
+  same "the admin's authenticator works" \
+    "$(site sign-in "{\"email\":\"ana@example.test\",\"password\":\"$password\",\"code\":\"$shown\"}")" '{"setup":null}'
+  same "its backups open with the old key" "$(opens "$old_backup_key" "$(newest merinde)" ana@example.test)" yes
+
+  title "A server that was used with keys of its own"
+  lab rm --stop --force --volumes two >/dev/null 2>&1
+  begin two
+  install confirm
+  lab exec -T two merinde user add cora@example.test <<< "$password" >/dev/null
+  wrong=$(openssl rand -base64 32)
+  same "another backup key is refused" "$(fails restore "$backup_key" "")" yes
+  same "a wrong master key is refused" "$(fails restore "$old_backup_key" "$wrong")" yes
+  has "and says so" "$work/out" "This master key is the wrong one"
+  same "the server's own is still there" "$(on two sed -n 's/^MERINDE_MASTER_KEY=//p' /etc/merinde/settings)" "$master_key"
+  must on two expect /origin/restore.exp "" "$old_backup_key" "$wrong,$old_master_key" merinde restore /origin/backup.tar.age
+  has "typed wrong, it asks again" "$work/out" "The master key is the right one"
+  has "it says to keep both entries" "$work/out" "keep both entries"
+  all_right "restored" "Acasă"
+  same "the AI works with the saved key" "$(code_of shopping)" 200
+  file=$(newest aside)
+  same "what was here opens with the server's own key" "$(opens "$backup_key" "$file" cora@example.test)" yes
+  same "and with the one just typed" "$(opens "$old_backup_key" "$file" cora@example.test)" yes
+  same "the master key from before is kept" "$(on two sh -c 'grep -hc -F -- "$1" /etc/merinde/settings.2*' - "$master_key")" 1
+
+  title "Without the old master key"
+  lab rm --stop --force --volumes two >/dev/null 2>&1
+  begin two
+  install confirm
+  must restore "$old_backup_key" ""
+  has "it says what to do" "$work/out" "sudo merinde admin reset-code EMAIL"
+  all_right "restored" "Acasă"
+  # shellcheck disable=SC2119
+  same "the AI is off" "$(shopping | json error.code)" ai_unavailable
+  merinde admin reset-code ana@example.test >/dev/null
+  set_up_admin
+  same "until the key is saved again" "$(code_of shopping)" 200
+}
+
+"part_$part"
 echo
-echo "deploy: all $passed checks passed"
+echo "deploy, $part: all $passed checks passed"

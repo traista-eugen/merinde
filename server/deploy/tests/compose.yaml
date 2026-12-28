@@ -1,8 +1,9 @@
 # For scripts/check-deploy.sh: two made-up servers, the authority that gives them certificates, and two visitors.
+# Each part of the check has its own project and network.
 name: merinde-check-deploy
 
 x-server: &server
-  build: .
+  build: { context: ., target: server }
   image: merinde-check-deploy-server
   # systemd and a Docker of its own. It has its own network, so its firewall is its own too.
   privileged: true
@@ -41,25 +42,25 @@ services:
 
   # Two homes: each has its own IPv4 address and its own IPv6 network.
   ana: &visitor
-    image: merinde-check-deploy-server
-    command: sleep infinity
+    build: { context: ., target: visitor }
+    image: merinde-check-deploy-visitor
     init: true
     depends_on: [one]
     networks:
       internet:
-        ipv4_address: 10.213.0.101
-        ipv6_address: fd00:213:0:a::1
+        ipv4_address: 10.${NET:-213}.0.101
+        ipv6_address: fd00:${NET:-213}:0:a::1
   bogdan:
     <<: *visitor
     networks:
       internet:
-        ipv4_address: 10.213.0.102
-        ipv6_address: fd00:213:0:b::1
+        ipv4_address: 10.${NET:-213}.0.102
+        ipv6_address: fd00:${NET:-213}:0:b::1
 
 networks:
   internet:
     enable_ipv6: true
     ipam:
       config:
-        - subnet: 10.213.0.0/24
-        - subnet: fd00:213::/48
+        - subnet: 10.${NET:-213}.0.0/24
+        - subnet: fd00:${NET:-213}::/48

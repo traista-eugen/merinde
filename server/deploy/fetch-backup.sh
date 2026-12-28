@@ -12,8 +12,9 @@ if [ -z "$server" ] || [[ $server == -* ]]; then
 fi
 mkdir -p "$to"
 
+# aside-*: what was there before a restore, or before an update went back.
 # --ignore-existing: a finished backup never changes, so a copy we have can't be replaced by a damaged one.
-rsync --recursive --times --ignore-existing --include='merinde-*.tar.age' --exclude='*' "$server:/var/backups/merinde/" "$to/" \
+rsync --recursive --times --ignore-existing --include='merinde-*.tar.age' --include='aside-*.tar.age' --exclude='*' "$server:/var/backups/merinde/" "$to/" \
   || { echo "NOT COPIED: the server doesn't answer, or it doesn't know this computer. Try: ssh $server" >&2; exit 1; }
 
 newest=$(find "$to" -maxdepth 1 -name 'merinde-*.tar.age' -size +0 | sort | tail -n 1)
@@ -26,5 +27,5 @@ if [ -n "$(find "$newest" -mmin +2160)" ]; then
   echo "THE NEWEST BACKUP IS TOO OLD: $(basename "$newest"). On the server, run: sudo merinde status" >&2
   exit 1
 fi
-find "$to" -maxdepth 1 -type f -name 'merinde-*.tar.age' -mtime +90 -delete
+find "$to" -maxdepth 1 -type f \( -name 'merinde-*.tar.age' -o -name 'aside-*.tar.age' \) -mtime +90 -delete
 echo "All right. The newest is $newest ($(du -h "$newest" | cut -f1 | tr -d ' '))"

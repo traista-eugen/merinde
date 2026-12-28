@@ -100,7 +100,7 @@ command -v go >/dev/null || finish failure "Go isn't installed (brew install go)
 
 command -v node >/dev/null || finish failure "Node isn't installed (brew install node)"
 
-scripts=(scripts/check-deploy.sh scripts/check-server.sh scripts/status.sh server/deploy/merinde server/deploy/fetch-backup.sh server/postgres/init.sh)
+scripts=(scripts/check-deploy.sh scripts/check-server.sh scripts/status.sh server/deploy/merinde server/deploy/fetch-backup.sh server/deploy/tests/hook.sh server/postgres/init.sh)
 for script in "${scripts[@]}"; do
   step "bash -n $script" bash -n "$script" || finish failure "$script: $(head -n 1 "$log")"
 done

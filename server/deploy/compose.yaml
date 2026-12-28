@@ -46,7 +46,7 @@ services:
     pull_policy: never
     network_mode: host
     environment:
-      MERINDE_DATABASE_URL: postgres://merinde:${MERINDE_DB_PASSWORD:?}@127.0.0.1:5432/merinde
+      MERINDE_DATABASE_URL: postgres://merinde:${MERINDE_DB_PASSWORD:?}@127.0.0.1:5432/${MERINDE_DATABASE:-merinde}
       MERINDE_MASTER_KEY: ${MERINDE_MASTER_KEY:?}
       MERINDE_HOST: ${MERINDE_HOST:?}
       MERINDE_ADMIN_HOST: ${MERINDE_ADMIN_HOST:?}
