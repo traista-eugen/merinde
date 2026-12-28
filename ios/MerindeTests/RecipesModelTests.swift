@@ -44,7 +44,7 @@ final class RecipesModelTests: XCTestCase {
     }
 
     func testFailureKeepsTheRequestAndCanBeRetried() async {
-        fake.answers = [.failure(RecipeFailure.unusableAnswer), .success(FakeRecipeService.generated(FakeRecipeService.recipe("Pie")))]
+        fake.answers = [.failure(AIFailure.unusableAnswer), .success(FakeRecipeService.generated(FakeRecipeService.recipe("Pie")))]
         let request = RecipeRequest(text: "pie", servings: 6)
         let id = model.write(request)
         await model.waitForJobs()

@@ -12,45 +12,8 @@ protocol RecipeService: Sendable {
     func pantrySummary(today: Day) async throws -> PantrySummary
 }
 
-/// Why a recipe couldn't be written, in terms the screen can explain.
-enum RecipeFailure: Error, Equatable {
-    case offline
-    /// The connection dropped, or the answer took too long.
-    case interrupted
-    /// The backend couldn't get a recipe written, or couldn't save it.
-    case unavailable
-    /// The model's answer didn't fit the recipe format.
-    case unusableAnswer
-    /// The backend refused the request itself.
-    case refused
-    case signedOut
-
-    init(_ error: Error) {
-        switch error {
-        case let failure as RecipeFailure:
-            self = failure
-        case let error as URLError:
-            switch error.code {
-            case .notConnectedToInternet, .dataNotAllowed: self = .offline
-            case .cannotFindHost, .cannotConnectToHost: self = .unavailable
-            default: self = .interrupted
-            }
-        default:
-            self = .unavailable
-        }
-    }
-
-    /// From an edge function's HTTP status and its `{ "error": code }` body.
-    init(status: Int, code: String?) {
-        switch (status, code) {
-        case (_, "invalid_output"): self = .unusableAnswer
-        case (_, "timeout"), (504, _): self = .interrupted
-        case (400, _): self = .refused
-        case (401, _), (403, _): self = .signedOut
-        default: self = .unavailable
-        }
-    }
-
+/// What to say when a recipe couldn't be written.
+extension AIFailure {
     var title: String {
         switch self {
         case .unusableAnswer: String(localized: "That didn't come out right")

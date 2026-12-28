@@ -18,8 +18,8 @@ actor PreviewRecipeService: RecipeService {
     func generate(_ request: RecipeRequest, today: Day, language: String) async throws -> GeneratedRecipe {
         try await Task.sleep(for: delay)
         let text = request.text.lowercased()
-        if text.contains("fail") { throw RecipeFailure.interrupted }
-        if text.contains("garbled") { throw RecipeFailure.unusableAnswer }
+        if text.contains("fail") { throw AIFailure.interrupted }
+        if text.contains("garbled") { throw AIFailure.unusableAnswer }
 
         let household = PreviewHouseholdService.sample
         let eaters = household.members

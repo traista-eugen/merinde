@@ -72,25 +72,25 @@ final class RecipeCodingTests: XCTestCase {
     }
 
     func testPantrySummarySkipsWhatIsOutAndSortsWhatExpires() throws {
-        let rows = try decode([PantryRow].self, """
+        let rows = try decode([PantrySummaryRow].self, """
             [{"level":null,"expires_on":"2026-11-01","product":{"canonical_name":"dill"}},
              {"level":null,"expires_on":"2026-10-30","product":{"canonical_name":"spinach"}},
              {"level":"out","expires_on":"2026-10-30","product":{"canonical_name":"milk"}},
              {"level":"have","expires_on":null,"product":{"canonical_name":"salt"}},
              {"level":null,"expires_on":"2026-10-29","product":{"canonical_name":"old yogurt"}}]
             """)
-        XCTAssertEqual(PantryRow.summary(of: rows, today: Day("2026-10-30")!), PantrySummary(itemCount: 4, expiringSoon: ["spinach", "dill"]))
+        XCTAssertEqual(PantrySummaryRow.summary(of: rows, today: Day("2026-10-30")!), PantrySummary(itemCount: 4, expiringSoon: ["spinach", "dill"]))
     }
 
     func testFunctionErrors() {
-        XCTAssertEqual(RecipeFailure(status: 502, code: "invalid_output"), .unusableAnswer)
-        XCTAssertEqual(RecipeFailure(status: 502, code: "upstream"), .unavailable)
-        XCTAssertEqual(RecipeFailure(status: 504, code: "timeout"), .interrupted)
-        XCTAssertEqual(RecipeFailure(status: 400, code: "bad_request"), .refused)
-        XCTAssertEqual(RecipeFailure(status: 403, code: "no_household"), .signedOut)
-        XCTAssertEqual(RecipeFailure(status: 500, code: nil), .unavailable)
-        XCTAssertEqual(RecipeFailure(URLError(.notConnectedToInternet)), .offline)
-        XCTAssertEqual(RecipeFailure(URLError(.networkConnectionLost)), .interrupted)
+        XCTAssertEqual(AIFailure(status: 502, code: "invalid_output"), .unusableAnswer)
+        XCTAssertEqual(AIFailure(status: 502, code: "upstream"), .unavailable)
+        XCTAssertEqual(AIFailure(status: 504, code: "timeout"), .interrupted)
+        XCTAssertEqual(AIFailure(status: 400, code: "bad_request"), .refused)
+        XCTAssertEqual(AIFailure(status: 403, code: "no_household"), .signedOut)
+        XCTAssertEqual(AIFailure(status: 500, code: nil), .unavailable)
+        XCTAssertEqual(AIFailure(URLError(.notConnectedToInternet)), .offline)
+        XCTAssertEqual(AIFailure(URLError(.networkConnectionLost)), .interrupted)
     }
 
     private func json(_ value: some Encodable) throws -> [String: Any] {

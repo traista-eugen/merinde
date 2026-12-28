@@ -9,6 +9,7 @@ struct NewRecipeSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var request: RecipeRequest
+    @State private var dictation = Dictation()
     @FocusState private var isFieldFocused: Bool
     private let onWrite: (RecipeRequest) -> Void
 
@@ -61,8 +62,18 @@ struct NewRecipeSheet: View {
                 .fontDesign(.serif)
                 .lineLimit(3...8)
                 .focused($isFieldFocused)
+                .disabled(dictation.isOn)
                 .padding(16)
+                // Room for the microphone.
+                .padding(.bottom, 44)
+                .overlay(alignment: .bottomTrailing) {
+                    MicButton(dictation: dictation, text: $request.text, size: 44) { isFieldFocused = false }
+                        .padding(12)
+                }
                 .background(Color.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            if dictation.isOn || dictation.failure != nil {
+                DictationStatus(dictation: dictation).frame(maxWidth: .infinity)
+            }
             if request.isTooLong {
                 Label("That's too long. Keep it under \(RecipeRequest.maxLength) characters.", systemImage: "exclamationmark.circle")
                     .font(.footnote)
@@ -161,7 +172,7 @@ struct NewRecipeSheet: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            .disabled(!request.canSubmit || !connectivity.isOnline)
+            .disabled(!request.canSubmit || dictation.isOn || !connectivity.isOnline)
             if !connectivity.isOnline {
                 Text("Needs internet")
                     .font(.footnote)

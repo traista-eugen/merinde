@@ -13,7 +13,7 @@ struct RecipeJob: Equatable, Identifiable {
     enum Status: Equatable {
         case writing
         case done(GeneratedRecipe)
-        case failed(RecipeFailure)
+        case failed(AIFailure)
     }
 
     let id: UUID
@@ -104,7 +104,7 @@ final class RecipesModel {
             errorMessage = nil
         } catch {
             guard !Self.isCancellation(error), generation == resetCount else { return }
-            let message = RecipeFailure(error) == .offline
+            let message = AIFailure(error) == .offline
                 ? String(localized: "Needs internet. Check your connection and try again.")
                 : String(localized: "Couldn't load your recipes. Try again.")
             if state == .loaded { errorMessage = message } else { state = .failed(message) }
@@ -191,7 +191,7 @@ final class RecipesModel {
                 status = .done(try await service.generate(request, today: Day(), language: AppLocale.language))
             } catch {
                 if Task.isCancelled || Self.isCancellation(error) { return }
-                status = .failed(RecipeFailure(error))
+                status = .failed(AIFailure(error))
             }
             if !Task.isCancelled { self?.finish(id, status) }
         }

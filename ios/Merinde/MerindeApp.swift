@@ -6,6 +6,7 @@ struct MerindeApp: App {
     @State private var auth: AuthModel?
     @State private var household: HouseholdModel?
     @State private var recipes: RecipesModel?
+    @State private var pantry: PantryModel?
     @State private var connectivity = Connectivity()
     @State private var toasts = ToastCenter()
 
@@ -15,6 +16,7 @@ struct MerindeApp: App {
             _auth = State(initialValue: AuthModel(service: PreviewAuthService(signedIn: sample != .signedOut)))
             _household = State(initialValue: HouseholdModel(service: PreviewHouseholdService(hasHousehold: sample != .noHousehold)))
             _recipes = State(initialValue: RecipesModel(service: PreviewRecipeService(empty: sample == .noHousehold)))
+            _pantry = State(initialValue: PantryModel(service: PreviewPantryService(empty: sample == .noHousehold)))
             return
         }
         #endif
@@ -24,16 +26,18 @@ struct MerindeApp: App {
             _auth = State(initialValue: AuthModel(service: SupabaseAuthService(client: client)))
             _household = State(initialValue: HouseholdModel(service: SupabaseHouseholdService(client: client)))
             _recipes = State(initialValue: RecipesModel(service: SupabaseRecipeService(client: client)))
+            _pantry = State(initialValue: PantryModel(service: SupabasePantryService(client: client)))
         }
     }
 
     var body: some Scene {
         WindowGroup {
-            if let auth, let household, let recipes {
+            if let auth, let household, let recipes, let pantry {
                 RootView()
                     .environment(auth)
                     .environment(household)
                     .environment(recipes)
+                    .environment(pantry)
                     .environment(connectivity)
                     .environment(toasts)
                     .task { await auth.listen() }

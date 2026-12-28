@@ -33,9 +33,9 @@ struct SupabaseRecipeService: RecipeService {
             return reply.generated(by: userID, at: Date())
         } catch let FunctionsError.httpError(status, data) {
             let code = (try? JSONDecoder().decode(FunctionErrorBody.self, from: data))?.error
-            throw RecipeFailure(status: status, code: code)
+            throw AIFailure(status: status, code: code)
         } catch is DecodingError {
-            throw RecipeFailure.unusableAnswer
+            throw AIFailure.unusableAnswer
         }
     }
 
@@ -44,16 +44,12 @@ struct SupabaseRecipeService: RecipeService {
     }
 
     func pantrySummary(today: Day) async throws -> PantrySummary {
-        let rows: [PantryRow] = try await client.from("pantry_item")
+        let rows: [PantrySummaryRow] = try await client.from("pantry_item")
             .select("level, expires_on, product(canonical_name)")
             .order("expires_on", ascending: true)
             .execute().value
-        return PantryRow.summary(of: rows, today: today)
+        return PantrySummaryRow.summary(of: rows, today: today)
     }
-}
-
-struct FunctionErrorBody: Decodable {
-    let error: String
 }
 
 struct GenerateBody: Encodable {
@@ -173,14 +169,14 @@ struct RecipeRow: Decodable {
     }
 }
 
-struct PantryRow: Decodable {
+struct PantrySummaryRow: Decodable {
     struct Product: Decodable { let canonical_name: String }
 
     let level: String?
     let expires_on: Day?
     let product: Product?
 
-    static func summary(of rows: [PantryRow], today: Day) -> PantrySummary {
+    static func summary(of rows: [PantrySummaryRow], today: Day) -> PantrySummary {
         let present = rows.filter { $0.level != "out" }
         let soon = present
             .filter { row in row.expires_on.map { (0...2).contains($0.days(since: today)) } ?? false }

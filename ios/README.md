@@ -30,6 +30,17 @@ xcrun simctl launch --terminate-running-process booted app.merinde.ios -sample s
 | `garbled` | "That didn't come out right" |
 | anything else | A saved recipe |
 
+In the pantry's Add food (`PreviewPantryService`), a list is split at its commas:
+
+| List contains | You get |
+|---------------|---------|
+| `sour cream`, `smântână` | An unsure match ("Which one?") |
+| `0 g butter` | An item that can't be saved until it's fixed |
+| `fail` | "Couldn't read that" |
+| `nothing` | "No food found" |
+
+The microphone is made up too. `-speech-file <path to an audio file>` plays a recording into the real recogniser instead. The simulator has no speech models, so there it ends in "This iPhone can't turn your language into text"; real dictation needs a device.
+
 Run the unit tests and the check for missing Romanian texts (and post `local/ios` on the pushed commit) with `scripts/check-ios.sh [--post]`.
 
 ## Layout
@@ -42,9 +53,11 @@ Run the unit tests and the check for missing Romanian texts (and post `local/ios
 | `Merinde/Household/` | Create, join and invite: `HouseholdModel`, `HouseholdService` (protocol) and its Supabase implementation, `InviteCode` and `InviteLink`, the setup screen and the Household sheet |
 | `Merinde/Features/<Tab>/` | One folder per tab; each feature builds in its own folder |
 | `Merinde/Features/Recipes/` | `RecipesModel` (list, and the recipes being written), `RecipeService` (protocol) and its Supabase and sample implementations, the list, the New recipe sheet and the recipe page |
-| `Merinde/Shared/` | Pieces every tab uses: `TabRootScaffold`, appearance, pills and initials (`Components`), toasts, `Connectivity`, amounts and units (`Amount`), `Allergen`, dates sent to the backend (`Day`) |
+| `Merinde/Features/Pantry/` | `PantryModel` (list, add, undo) and `QuickAddModel` (one Add food sheet), `PantryService` (protocol) and its Supabase and sample implementations, the list, the Add food sheet and the review screen |
+| `Merinde/Shared/Dictation/` | Speech to text on the phone: `Dictation` (state), `SpeechListener` (protocol) and the system one, `MicButton` |
+| `Merinde/Shared/` | Pieces every tab uses: `TabRootScaffold`, appearance, pills and initials (`Components`), toasts, `Connectivity`, amounts and units (`Amount`), AI failures (`AIFailure`), `Allergen`, dates sent to the backend (`Day`) |
 | `Merinde/Assets.xcassets` | Colour sets from the [design system](../docs/design/design-system.md#colour) |
-| `Merinde/Localizable.xcstrings` | English and Romanian strings ([0006](../docs/decisions/0006-app-languages.md)); every user-facing string goes here |
+| `Merinde/Localizable.xcstrings` | English and Romanian strings ([0006](../docs/decisions/0006-app-languages.md)); every user-facing string goes here, except the permission texts in `InfoPlist.xcstrings` |
 | `MerindeTests/` | Unit tests. Logic goes in plain Swift types (like `AuthModel`) so it can be tested without UI |
 | `Config/` | `Shared.xcconfig`, `Info.plist`, entitlements. `Local.xcconfig` is git-ignored |
 

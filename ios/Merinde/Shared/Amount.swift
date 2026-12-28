@@ -34,6 +34,18 @@ enum Amount {
         return decimal(value)
     }
 
+    /// A number to edit in a text field, without fractions or thousands separators.
+    static func editable(_ value: Double) -> String {
+        value.formatted(.number.precision(.fractionLength(0...3)).grouping(.never))
+    }
+
+    /// Reads a typed number with either decimal mark, whatever the phone's region uses.
+    static func parse(_ text: String) -> Double? {
+        let text = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        guard let value = Double(text), value.isFinite, value >= 0 else { return nil }
+        return value
+    }
+
     private static func decimal(_ value: Double) -> String {
         value.formatted(.number.precision(.fractionLength(0...2)))
     }

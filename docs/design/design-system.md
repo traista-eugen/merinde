@@ -127,7 +127,7 @@ SF Symbols, `.symbolRenderingMode(.hierarchical)` where it helps. Tabs: `calenda
 | Search | `.searchable` | Recipes, Pantry |
 | Charts | Swift Charts `BarMark`, `LineMark` | Spending, price history |
 | Scanners | `VNDocumentCameraViewController` (receipt), `DataScannerViewController` (barcode, label text) | System UI, wrapped in `UIViewControllerRepresentable` |
-| Dictation | `SFSpeechRecognizer` on device; live text goes into the field | |
+| Dictation | `MicButton` over `DictationTranscriber` (iOS 26+) or on-device `SFSpeechRecognizer`; live text goes into the field | |
 | Haptics | `.sensoryFeedback(.success, trigger:)` on tick and save | |
 
 ## AI action states

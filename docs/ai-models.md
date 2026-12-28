@@ -166,7 +166,7 @@ Every AI edge function calls `callAi(task, { locale, input, householdId })` from
 - **Other providers against the real APIs:** the OpenAI, Anthropic and Gemini adapters follow the docs and are tested only with a mocked `fetch`. With keys, run "Test on sample data" for each on the admin website.
 - **Gateway against the real API:** tested only with a mocked `fetch`. With a key, check that `ai-ping` works, that `completion_tokens` includes reasoning tokens, and whether strict mode accepts `minimum`, `pattern` and `format` (the gateway checks them either way).
 - **Romanian quality:** receipt reading (diacritics, discount and VAT lines) and Spark 1.2 audio in Romanian are untested.
-- **On-device speech:** Apple's on-device speech recognition for Romanian: check on a device.
+- **On-device speech:** iOS 26 and newer have on-device Romanian (`DictationTranscriber`); how well it hears food lists is untested, check on a device. iOS 17 and 18 have none ([architecture.md](architecture.md#ios-app)).
 - **Data handling:** how long Meta keeps Standard-mode content, where it's processed, and whether a DPA exists aren't published in what I found. Check before opening to other households (GDPR).
 - **Token savings:** "1.3 uses ~25% fewer tokens than 1.2" is Meta's own claim, reported by the press.
 - **Video input:** frame sampling, max length and tokens per second aren't documented, nor which codecs inside MP4 work (H.264 assumed). Stock scan quality is untested.

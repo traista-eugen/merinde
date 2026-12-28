@@ -14,6 +14,7 @@ _Approved by the user 2026-10-28. Stories: [#8](https://github.com/traista-eugen
 | Swipe ([#32](https://github.com/traista-eugen/merinde/issues/32)) | Leading: Used up (Herb). Trailing: Thrown away (Beet), Amount (sets a new quantity). Every change is saved with its reason: bought, cooked, used, thrown away |
 | Staples ([#33](https://github.com/traista-eugen/merinde/issues/33)) | Items in rough mode show a three-part control instead of a quantity: Have (Herb) / Low (Saffron) / Out (Beet). Section header button "Add 2 to list" puts low and out staples on the list. Cooking never subtracts from them |
 | Tap | Item |
+| Built so far | The list, sections, pills and search ([#8](https://github.com/traista-eugen/merinde/issues/8)). Swipes, staples controls, collapsing Out and the item page come with their stories. Estimates two weeks or more away show as "~3 weeks", "~5 months" |
 | Empty | `ContentUnavailableView`: refrigerator, "Nothing here yet", "Type or say what you have, or scan a receipt after shopping.", Update pantry |
 
 ## Add food (sheet, medium → large)
@@ -23,9 +24,11 @@ Renamed **Update pantry**: one field for adding and correcting ([#8](https://git
 | | |
 |-|-|
 | Field | Multi-line, focused, placeholder "6 eggs, out of milk, threw away the yogurt…" |
-| Mic | Tap to dictate (on-device `SFSpeechRecognizer`); while listening: `mic.fill` in accent, a level meter, live text in the field, "Listening… tap to stop" |
+| Mic | Tap to dictate (on the phone, [how](../architecture.md#ios-app)); while listening: `mic.fill` in accent, rings that follow the voice, live text in the field, "Listening… tap to stop". When it can't listen, one Beet line says why and what to do |
 | Scan row | Three buttons above the action: Barcode, Receipt, Expiry date (each opens its system scanner) |
 | Action | "Read items" (`.borderedProminent`) → Review changes |
+
+Built so far ([#8](https://github.com/traista-eugen/merinde/issues/8)): the sheet opens at full height, is titled "Add food" and only adds; its placeholder names only additions. "Update pantry" and corrections come with [#32](https://github.com/traista-eugen/merinde/issues/32), the scan row with [#16](https://github.com/traista-eugen/merinde/issues/16)–[#18](https://github.com/traista-eugen/merinde/issues/18).
 
 ## Review items (pushed inside the sheet)
 
@@ -39,6 +42,8 @@ Title "Review changes".
 | Unsure match | Saffron "Which one?" with the choices inline |
 | Action | "Apply 4 changes" → sheet closes, toast "4 changes · Undo" |
 | Failed | "Couldn't read that. Your text is still here." Try again. Back keeps the text |
+
+Built so far ([#8](https://github.com/traista-eugen/merinde/issues/8)), additions only: title "Review items"; header "Found 3 items. Dates with ~ are estimates; tap to change."; each row has its amount and expiry as buttons that open an editor (name, amount or have / low / out, date, "Don't add this"). A new name drops the match; a picked date is no longer an estimate. An item that can't be saved says so in Beet and blocks "Add 3 items". Back stops the reading.
 
 ## Item (pushed)
 

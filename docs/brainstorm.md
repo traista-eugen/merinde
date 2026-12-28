@@ -111,7 +111,7 @@ flowchart LR
 
 ## Open questions
 
-- Voice input in Romanian: Muse Voice Transcribe doesn't support it. Does Apple's on-device speech recognition handle Romanian well enough, or should we send audio to Muse Spark 1.2?
+- Voice input in Romanian: Muse Voice Transcribe doesn't support it. Apple's on-device recognition has it from iOS 26, not on iOS 17 and 18. Is it good enough, or should we send audio to Muse Spark 1.2?
 
 ## Decided
 
