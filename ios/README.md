@@ -46,6 +46,27 @@ The microphone is made up too. `-speech-file <path to an audio file>` plays a re
 
 Run the unit tests and the check for missing Romanian texts (and post `local/ios` on the pushed commit) with `scripts/check-ios.sh [--post]`.
 
+## Working on it
+
+**Code**
+
+- Every backend call is behind a service protocol with three implementations: the real one, a sample one (`Preview…Service`) and a test fake. A new call needs all three.
+- Models outlive their screens and are shared. After every `await` they compare `resetCount` (someone signed out: drop the answer) and `changeCount` (something was edited meanwhile: read again). A new model also needs a `reset()` in `RootView`'s signed-out branch, and a place in `MerindeApp` and `PreviewEnvironment`.
+- Send ids inside JSON in lower case where the backend compares them as text; `UUID.uuidString` is upper case.
+- iOS 17 is the minimum, and the compiler only complains for some newer API. For example, `Color.mix` needs iOS 18.
+- A button pinned above the tab bar sets `ToastCenter.lift` to its height, so toasts go over it.
+
+**Strings**
+
+- `scripts/check-ios-strings.py` reads the strings of the last successful build, so build first. Plurals need `one`, `few` and `other` in Romanian, each with the number.
+
+**Simulator**
+
+- To test against a real backend, sign the build with `CODE_SIGN_IDENTITY=-` in its own `-derivedDataPath`, or the check script's unsigned build replaces it.
+- The first tap after launch or after signing in is sometimes ignored (iOS checks whether to save the password). Look before you tap again.
+- Look at a new screen three ways: English dark, Romanian light, and Romanian at the largest text size (`xcrun simctl ui booted content_size accessibility-extra-extra-extra-large`).
+- On a 16 GB Mac, don't run a build or the simulator next to the local backend stack.
+
 ## Layout
 
 | Path | What |
