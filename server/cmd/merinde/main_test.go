@@ -76,6 +76,9 @@ func TestFromAnEmptyDatabase(t *testing.T) {
 		go func() { served <- run(ctx, []string{"serve"}, nil, &log) }()
 		waitFor(t, "http://"+address+"/v1/health")
 	})
+	if out, err := command("", "health"); err != nil || out != "program: running\n" {
+		t.Errorf("health: %q, %v", out, err)
+	}
 	signIn := func(password string) int {
 		t.Helper()
 		res, err := http.Post("http://"+address+"/v1/auth/sign-in", "application/json",
@@ -113,6 +116,9 @@ func TestFromAnEmptyDatabase(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("it doesn't stop")
+	}
+	if _, err := command("", "health"); err == nil {
+		t.Error("health says a stopped program runs")
 	}
 	if rest, err := io.ReadAll(stream); err != nil || len(rest) != 0 {
 		t.Errorf("the open stream: %q, %v", rest, err)

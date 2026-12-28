@@ -27,6 +27,7 @@ import (
 	"github.com/traista-eugen/merinde/server/internal/ai/store"
 	"github.com/traista-eugen/merinde/server/internal/auth"
 	"github.com/traista-eugen/merinde/server/internal/db"
+	"github.com/traista-eugen/merinde/server/internal/https"
 	"github.com/traista-eugen/merinde/server/internal/panics"
 )
 
@@ -44,7 +45,20 @@ type Options struct {
 	Keys map[ai.Provider]string
 	// Changed is called after a change, and when one may have been saved, so it works at once.
 	Changed func()
-	Log     *slog.Logger
+	// Server is how the server itself is doing.
+	Server func() Server
+	Log    *slog.Logger
+}
+
+// Server is what the page shows about the server itself. Nil parts aren't looked after by this program.
+type Server struct {
+	Certificates []https.Certificate `json:"certificates"`
+	Backup       *Backup             `json:"backup"`
+}
+
+// Backup has when the last good one was made, or null for none.
+type Backup struct {
+	At *time.Time `json:"at"`
 }
 
 type site struct {

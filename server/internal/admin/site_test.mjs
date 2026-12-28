@@ -7,6 +7,7 @@ import {
   noneUsable,
   price,
   seconds,
+  serverLines,
   usageRows,
   when,
 } from "./site/format.js";
@@ -41,6 +42,24 @@ test("in use: says when no chosen provider has a key the server can use", () => 
     noneUsable(state(unreadable, { source: "saved" })),
     noneUsable(state({ source: "secret" })),
   ], [false, true, true, false, false]);
+});
+
+test("server: says when a backup is missing or a certificate has a problem", () => {
+  const now = new Date("2026-12-27T18:00:00Z");
+  const lines = (server) => serverLines(server, now, "Europe/Bucharest");
+  const bad = (at) => lines({ backup: { at } })[0].bad;
+  assertEquals([bad(null), bad("2026-12-26T01:15:00Z"), bad("2026-12-27T01:15:00Z")], [true, true, false]);
+  assertEquals(lines({
+    certificates: [
+      { name: "api.example.test", until: "2027-03-01T10:00:00Z", problem: "" },
+      { name: "admin.example.test", until: null, problem: "leads nowhere yet" },
+    ],
+    backup: null,
+  }), [
+    { name: "api.example.test", text: "HTTPS certificate until 1 Mar 2027, 12:00", bad: false },
+    { name: "admin.example.test", text: "leads nowhere yet", bad: true },
+  ]);
+  assertEquals(lines({ certificates: null, backup: null }), []);
 });
 
 // --- Words ---

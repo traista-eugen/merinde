@@ -5,6 +5,7 @@ import {
   noneUsable,
   price,
   seconds,
+  serverLines,
   TASKS,
   usageRows,
   when,
@@ -175,7 +176,7 @@ function drawPage() {
         h("div", { class: "muted small" }, "Admin"),
       ),
       nav("providers", "AI providers"),
-      nav("activity", "Usage and changes"),
+      nav("activity", "Usage and server"),
       h("button", {
         type: "button",
         class: "nav muted",
@@ -188,6 +189,9 @@ function drawPage() {
     h(
       "main",
       { class: "main", "aria-busy": String(ui.busy) },
+      ui.view === "providers" && serverLines(ui.state.server).filter((l) => l.bad).map((l) =>
+        h("div", { class: "box notice bad", role: "alert" }, h("span", { class: "bold" }, `${l.name}: ${l.text}`))
+      ),
       ui.view === "providers" ? providersPage() : activityPage(),
     ),
   ));
@@ -487,13 +491,14 @@ function activityPage() {
     [row.calls, row.failed, row.average, row.cost].map((v) => h("td", {}, v)),
   ];
   const columns = ["Provider", "Calls", "Failed", "Average time", "Cost"];
+  const server = serverLines(ui.state.server);
   return h(
     "div",
     { class: "stack" },
     h(
       "div",
       { class: "stack-xs" },
-      h("h1", {}, "Usage and changes"),
+      h("h1", {}, "Usage and server"),
       h(
         "p",
         { class: "muted" },
@@ -524,6 +529,23 @@ function activityPage() {
             ),
             h("tfoot", {}, h("tr", {}, cells(rows.at(-1)))),
           ),
+      ),
+    ),
+    server.length > 0 && h(
+      "section",
+      { class: "stack-s" },
+      h("h2", {}, "Server"),
+      h(
+        "div",
+        { class: "card" },
+        server.map(({ name, text, bad }) =>
+          h(
+            "div",
+            { class: "row" },
+            h("span", { class: "bold grow-more" }, name),
+            h("span", { class: bad ? "bold" : "muted" }, text),
+          )
+        ),
       ),
     ),
     h(

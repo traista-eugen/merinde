@@ -7,17 +7,27 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/traista-eugen/merinde/server/internal/ai"
 	"github.com/traista-eugen/merinde/server/internal/vault"
 )
 
+var publicName = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$`)
+
 type Config struct {
 	// DatabaseURL logs in as the owner of the database. Used for migrations only: the program derives the
 	// logins it works with from it (see internal/db/roles.go).
 	DatabaseURL string
 	Listen      string
+	// Host is the name the app reaches this server under. With it the program does HTTPS itself, on port 443,
+	// and Listen isn't used. "" is for development.
+	Host string
+	// CertificateDir is where it keeps its certificates, and ACMEDirectory who gives them out ("": Let's Encrypt).
+	CertificateDir, ACMEDirectory string
+	// BackupDir is where the backups are, to show their age on the admin website. "" shows nothing.
+	BackupDir string
 	// AppleAudience is the app Apple's identity tokens must be made for: the iOS app's bundle ID.
 	AppleAudience string
 
@@ -47,6 +57,11 @@ func Load(getenv func(string) string) (Config, error) {
 		DatabaseURL:   setting("MERINDE_DATABASE_URL", ""),
 		Listen:        setting("MERINDE_LISTEN", "127.0.0.1:8080"),
 		AppleAudience: setting("MERINDE_APPLE_AUDIENCE", "app.merinde.ios"),
+
+		Host:           strings.ToLower(setting("MERINDE_HOST", "")),
+		CertificateDir: setting("MERINDE_CERTIFICATES", "/certificates"),
+		ACMEDirectory:  setting("MERINDE_ACME_URL", ""),
+		BackupDir:      setting("MERINDE_BACKUPS", ""),
 	}
 
 	if c.DatabaseURL == "" {
@@ -84,6 +99,21 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 		if setting("MERINDE_MASTER_KEY", "") == "" {
 			problem("MERINDE_ADMIN_HOST needs MERINDE_MASTER_KEY: 32 random bytes in base64 that encrypt what the website saves")
+		}
+	}
+	if c.Host != "" {
+		// Nobody gives out a certificate for anything else.
+		if !publicName.MatchString(c.Host) {
+			problem("MERINDE_HOST must be a full host name only, such as api.example.org")
+		}
+		if c.AdminHost != "" && !publicName.MatchString(c.AdminHost) {
+			problem("MERINDE_ADMIN_HOST must be a full host name only, such as admin.example.org")
+		}
+		if c.AdminHost == c.Host {
+			problem("MERINDE_ADMIN_HOST must be another name than MERINDE_HOST")
+		}
+		if c.ACMEDirectory != "" && !strings.HasPrefix(c.ACMEDirectory, "https://") {
+			problem("MERINDE_ACME_URL must be an https:// address")
 		}
 	}
 	c.AIKeys = map[ai.Provider]string{}

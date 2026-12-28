@@ -384,5 +384,6 @@ func (s *site) describe(state stored) any {
 	}
 	return map[string]any{
 		"order": order, "providers": list, "tasks": state.Tasks, "month_start": state.MonthStart, "usage": usage, "history": state.History,
+		"server": s.Server(),
 	}
 }

@@ -74,6 +74,7 @@ func newWebsite(t *testing.T, keys map[ai.Provider]string) *website {
 	w.handler = Split(Options{
 		Host: host, Admins: auth.NewAdmins(accounts, v, log), Store: store.New(w.d.DB, v, log),
 		Gateway: gateway, Keys: keys, Changed: func() { w.changed++ }, Log: log,
+		Server: func() Server { return Server{Backup: &Backup{At: new(time.Date(2026, 12, 27, 3, 15, 0, 0, time.UTC))}} },
 	}, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "the API") }))
 	return w
 }
@@ -469,6 +470,9 @@ func TestState(t *testing.T) {
 	want := []any{object{"provider": "anthropic", "calls": 10., "failed": 1., "total_ms": 40_000., "timed_calls": 10., "cost_usd": 2*price.Input + price.Output}}
 	if !reflect.DeepEqual(state["usage"], want) {
 		t.Errorf("usage: %v, want %v", state["usage"], want)
+	}
+	if got := state["server"]; !reflect.DeepEqual(got, object{"certificates": nil, "backup": object{"at": "2026-12-27T03:15:00Z"}}) {
+		t.Errorf("the server: %v", got)
 	}
 	text, _ := json.Marshal(state)
 	for _, hidden := range []string{"test-env-key-meta", savedKey, "contributor"} {

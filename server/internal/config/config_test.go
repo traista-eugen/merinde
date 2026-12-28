@@ -22,7 +22,7 @@ func TestDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Config{DatabaseURL: goodURL, Listen: "127.0.0.1:8080", AppleAudience: "app.merinde.ios", AIKeys: map[ai.Provider]string{}}
+	want := Config{DatabaseURL: goodURL, Listen: "127.0.0.1:8080", AppleAudience: "app.merinde.ios", CertificateDir: "/certificates", AIKeys: map[ai.Provider]string{}}
 	if !reflect.DeepEqual(c, want) {
 		t.Errorf("got %+v, want %+v", c, want)
 	}
@@ -43,6 +43,10 @@ func TestProblemsNameTheSettingAndNeverTheSecret(t *testing.T) {
 		"short master key":    {map[string]string{"MERINDE_DATABASE_URL": goodURL, "MERINDE_MASTER_KEY": "czNjcmV0"}, "MERINDE_MASTER_KEY must be 32 random bytes"},
 		"admin without a key": {map[string]string{"MERINDE_DATABASE_URL": goodURL, "MERINDE_ADMIN_HOST": "admin.example.test"}, "MERINDE_ADMIN_HOST needs MERINDE_MASTER_KEY"},
 		"admin with a port":   {map[string]string{"MERINDE_DATABASE_URL": goodURL, "MERINDE_MASTER_KEY": goodKey, "MERINDE_ADMIN_HOST": "localhost:8080"}, "must be a host name only"},
+		"host with a scheme":  {map[string]string{"MERINDE_DATABASE_URL": goodURL, "MERINDE_HOST": "https://api.example.test"}, "MERINDE_HOST must be"},
+		"an address as host":  {map[string]string{"MERINDE_DATABASE_URL": goodURL, "MERINDE_HOST": "203.0.113.1"}, "MERINDE_HOST must be"},
+		"one name for both":   {map[string]string{"MERINDE_DATABASE_URL": goodURL, "MERINDE_MASTER_KEY": goodKey, "MERINDE_HOST": "a.example.test", "MERINDE_ADMIN_HOST": "A.example.test"}, "another name"},
+		"a local admin name":  {map[string]string{"MERINDE_DATABASE_URL": goodURL, "MERINDE_MASTER_KEY": goodKey, "MERINDE_HOST": "a.example.test", "MERINDE_ADMIN_HOST": "admin"}, "MERINDE_ADMIN_HOST must be"},
 		"fake AI elsewhere":   {map[string]string{"MERINDE_DATABASE_URL": goodURL, "MERINDE_FAKE_AI_URL": "http://ai.example.test"}, "on this computer"},
 		"fake AI by a name":   {map[string]string{"MERINDE_DATABASE_URL": goodURL, "MERINDE_FAKE_AI_URL": "http://localhost:8090"}, "on this computer"},
 	} {

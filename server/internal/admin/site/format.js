@@ -149,6 +149,34 @@ export function usageRows(usage, providers) {
   ];
 }
 
+const HOUR = 3_600_000;
+
+/** How the server is doing: lines of `{ name, text, bad }`. Empty on a development computer. */
+export function serverLines(server, now = new Date(), timeZone) {
+  const lines = [];
+  if (server?.backup) {
+    const { at } = server.backup;
+    // One is made every night, so after a day and a half one is missing.
+    const late = !at || now - new Date(at) > 36 * HOUR;
+    lines.push({
+      name: "Last backup",
+      text: !at
+        ? "None yet. Run `sudo merinde backup` on the server."
+        : when(at, now, timeZone) +
+          (late ? ". The nightly one is missing: run `sudo merinde backup` on the server to see why." : ""),
+      bad: late,
+    });
+  }
+  for (const { name, until, problem } of server?.certificates ?? []) {
+    lines.push({
+      name,
+      text: problem || `HTTPS certificate until ${when(until, now, timeZone)}`,
+      bad: Boolean(problem),
+    });
+  }
+  return lines;
+}
+
 // noneUsable: providers are chosen, but every AI request fails.
 export function noneUsable({ order, providers }) {
   return order.length > 0 && order.every((id) => {
