@@ -3799,6 +3799,126 @@
           }
         }
       }
+    },
+    "New variant": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Variantă nouă"
+          }
+        }
+      }
+    },
+    "Making a variant…": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se face o variantă…"
+          }
+        }
+      }
+    },
+    "Couldn't make the variant. Your recipe hasn't changed.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut face varianta. Rețeta ta nu s-a schimbat."
+          }
+        }
+      }
+    },
+    "Variant without %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Variantă fără %@"
+          }
+        }
+      }
+    },
+    "Rename variant": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redenumește varianta"
+          }
+        }
+      }
+    },
+    "Rename": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redenumește"
+          }
+        }
+      }
+    },
+    "Delete variant": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Șterge varianta"
+          }
+        }
+      }
+    },
+    "Delete this variant?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ștergi varianta?"
+          }
+        }
+      }
+    },
+    "More": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mai multe"
+          }
+        }
+      }
+    },
+    "Couldn't rename it": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut redenumi"
+          }
+        }
+      }
+    },
+    "Couldn't delete it": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut șterge"
+          }
+        }
+      }
+    },
+    "“%@” and its history are deleted. The other variants stay.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se șterg „%@” și istoricul ei. Celelalte variante rămân."
+          }
+        }
+      }
     }
   }
 }

@@ -413,6 +413,10 @@ verify_jwt = false
 [functions.recipe-edit]
 verify_jwt = false
 
+# recipe-variant is called by signed-in users; the handler verifies their token.
+[functions.recipe-variant]
+verify_jwt = false
+
 # admin-ai is called by the admin website; the handler verifies the token, the second step and the admin role.
 [functions.admin-ai]
 verify_jwt = false

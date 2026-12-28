@@ -5,9 +5,9 @@ import SwiftUI
 struct AllergyCard: View {
     let conflicts: [AllergyConflict]
     let eaters: [Eater]
-    /// Only for a recipe that isn't saved. A saved one needs a variant, which is
-    /// [#5](https://github.com/traista-eugen/merinde/issues/5).
-    var onWithout: (([String]) -> Void)?
+    /// A saved recipe gets a variant; one that isn't saved is written again.
+    let isSaved: Bool
+    let onWithout: ([String]) -> Void
     let onNotEating: (Eater) -> Void
 
     private var ingredients: [String] {
@@ -40,17 +40,16 @@ struct AllergyCard: View {
                     .font(.headline)
                     .foregroundStyle(Color.beet)
                 ForEach(lines, id: \.self) { Text($0) }
-                if onWithout != nil { Text("This recipe isn't saved.") }
+                if !isSaved { Text("This recipe isn't saved.") }
             }
             .font(.subheadline)
             .foregroundStyle(Color.ink)
             .accessibilityElement(children: .combine)
 
             FlowLayout {
-                if let onWithout {
-                    Button("Write it without \(avoid.formatted(.list(type: .and)))") { onWithout(avoid) }
-                        .buttonStyle(.borderedProminent)
-                }
+                let list = avoid.formatted(.list(type: .and))
+                Button(isSaved ? "Variant without \(list)" : "Write it without \(list)") { onWithout(avoid) }
+                    .buttonStyle(.borderedProminent)
                 ForEach(people) { person in
                     Button("\(person.name) isn't eating") { onNotEating(person) }
                         .buttonStyle(.bordered)

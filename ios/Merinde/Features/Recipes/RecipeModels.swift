@@ -40,8 +40,10 @@ struct RecipeVersion: Equatable, Sendable, Identifiable {
 }
 
 struct RecipeVariant: Equatable, Sendable, Identifiable {
+    static let maxNameLength = 40
+
     let id: UUID
-    let name: String
+    var name: String
     /// The highest version, which is the one people cook from.
     var current: RecipeVersion
 }

@@ -35,6 +35,21 @@ struct SupabaseRecipeService: RecipeService {
         return reply.result
     }
 
+    func makeVariant(_ request: RecipeEditRequest, today: Day, language: String) async throws -> NewVariantResult {
+        let reply: NewVariantReply = try await invoke(
+            "recipe-variant", NewVariantBody(request, today: today, language: language))
+        return reply.result
+    }
+
+    func rename(variant id: RecipeVariant.ID, to name: String) async throws {
+        // `single` fails when no row was changed, so a variant someone deleted isn't reported as renamed.
+        try await client.from("recipe_variant").update(["name": name]).eq("id", value: id).select("id").single().execute()
+    }
+
+    func delete(variant id: RecipeVariant.ID) async throws {
+        try await client.from("recipe_variant").delete().eq("id", value: id).execute()
+    }
+
     private func invoke<Reply: Decodable>(_ function: String, _ body: some Encodable) async throws -> Reply {
         do {
             return try await client.functions.invoke(function, options: FunctionInvokeOptions(body: body))
@@ -174,6 +189,29 @@ struct EditBody: Encodable {
     }
 }
 
+/// The same, with the change under the name `recipe-variant` has for it.
+struct NewVariantBody: Encodable {
+    let edit: EditBody
+
+    init(_ request: RecipeEditRequest, today: Day, language: String) {
+        edit = EditBody(request, today: today, language: language)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case variantId, version, request, locale, eaters, today
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(edit.variantId, forKey: .variantId)
+        try container.encode(edit.version, forKey: .version)
+        try container.encode(edit.change, forKey: .request)
+        try container.encode(edit.locale, forKey: .locale)
+        try container.encodeIfPresent(edit.eaters, forKey: .eaters)
+        try container.encode(edit.today, forKey: .today)
+    }
+}
+
 /// A version as the edge functions return it.
 struct VersionReply: Decodable {
     let id: UUID
@@ -202,6 +240,24 @@ struct EditReply: Decodable {
     var result: RecipeEditResult {
         RecipeEditResult(
             version: version?.version, highlights: changes ?? RecipeHighlights(), eaters: eaters, conflicts: allergyConflicts)
+    }
+}
+
+struct NewVariantReply: Decodable {
+    struct Variant: Decodable {
+        let id: UUID
+        let name: String
+        let version: VersionReply
+    }
+
+    let variant: Variant?
+    let eaters: [Eater]
+    let allergyConflicts: [AllergyConflict]
+
+    var result: NewVariantResult {
+        NewVariantResult(
+            variant: variant.map { RecipeVariant(id: $0.id, name: $0.name, current: $0.version.version) },
+            eaters: eaters, conflicts: allergyConflicts)
     }
 }
 

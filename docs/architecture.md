@@ -170,6 +170,15 @@ Each is an edge function that calls the [AI gateway](ai-models.md#gateway) and r
 - **Errors, nothing saved:** as in `recipe-generate`, plus `404 not_found` and `409 changed`.
 - **In the app:** `RecipesModel.changes` keeps the last change per recipe while it runs, also when the cook leaves the screen. After any failure except "offline" it loads the recipes again: the answer may have been lost after the save, and then "hasn't changed" would be wrong. Undo is the history's restore of the version from before ([#6](https://github.com/traista-eugen/merinde/issues/6)).
 
+### `recipe-variant` ([#5](https://github.com/traista-eugen/merinde/issues/5))
+
+`POST /functions/v1/recipe-variant`: the same body as `recipe-edit`, with `request` ("no eggs", "chicken instead of tofu") in place of `change`, and the same refusals.
+
+- **Saved next to the source,** which stays as it is, through `create_recipe_variant(...)`: the variant and its version 1 in one transaction, with the caller's rights. The name is the model's, 1 to 4 words; one the recipe already has gets a number ("No eggs 2").
+- **Reply:** `{ saved, variant: { id, name, version }, eaters, allergyConflicts, uncheckedAllergies }`; `version` as in `recipe-edit`. On an allergy conflict `variant` is null.
+- **Renaming and deleting** are plain table calls under Row Level Security. A variant's versions go with it; planned meals that used it stay in the plan without a recipe. The app never deletes the last variant.
+- **Planning a variant:** `meal_plan_entry.recipe_variant_id` already points to a variant; the plan screen comes with [#11](https://github.com/traista-eugen/merinde/issues/11).
+
 **Allergy check:** before any recipe, variant or plan is saved, code checks its ingredients and steps against the allergies of everyone eating (`supabase/functions/_shared/allergy.ts`). The prompt alone isn't trusted for safety.
 
 - **Ingredients:** flagged by the model's allergen tag or by a Romanian or English keyword in the name; either one is enough. Tags in other spellings count too (`en:milk`, `egg`, `dairy`). Keywords match singular, plural, articled and genitive forms, with or without diacritics ("brânză", "branzeturi", "brânzei").

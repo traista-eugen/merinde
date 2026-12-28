@@ -11,6 +11,11 @@ protocol RecipeService: Sendable {
     /// Applies a change and saves the result as the variant's next version, unless it breaks an allergy.
     /// Throws `AIFailure.changed` when someone saved a newer version than the one on screen.
     func edit(_ request: RecipeEditRequest, today: Day, language: String) async throws -> RecipeEditResult
+    /// Makes a variant of the one on screen and saves it at version 1, with the same refusals as `edit`.
+    func makeVariant(_ request: RecipeEditRequest, today: Day, language: String) async throws -> NewVariantResult
+    func rename(variant id: RecipeVariant.ID, to name: String) async throws
+    /// Its versions go too. Meals planned with it stay in the plan, without a recipe.
+    func delete(variant id: RecipeVariant.ID) async throws
     func delete(recipe id: UUID) async throws
     /// A variant's versions, newest first.
     func versions(of variant: RecipeVariant.ID) async throws -> [RecipeVersion]

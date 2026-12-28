@@ -86,6 +86,47 @@ actor PreviewRecipeService: RecipeService {
         throw AIFailure.unavailable
     }
 
+    /// The same words pick the outcome; the variant leaves out the nuts, or else the last
+    /// ingredient with an allergen.
+    func makeVariant(_ request: RecipeEditRequest, today: Day, language: String) async throws -> NewVariantResult {
+        try await Task.sleep(for: delay)
+        let text = request.text.lowercased()
+        if text.contains("fail") { throw AIFailure.interrupted }
+        let eaters = Self.eaters(request.eaters)
+        if text.hasPrefix("cu nuci") || text.hasPrefix("with nuts"), eaters.contains(where: { $0.name == "Mihai" }) {
+            return NewVariantResult(
+                variant: nil, eaters: eaters,
+                conflicts: [AllergyConflict(person: "Mihai", allergy: "nuts", allergen: "nuts", ingredient: "nuts", foundBy: ["tag"])])
+        }
+        guard let index = saved.firstIndex(where: { $0.variants.contains { $0.id == request.variantID } }),
+            let old = saved[index].variants.first(where: { $0.id == request.variantID })?.current.content
+        else { throw AIFailure.unavailable }
+        let left = old.ingredients.first { $0.allergens.contains("nuts") } ?? old.ingredients.last { !$0.allergens.isEmpty }
+        let content = RecipeContent(
+            servings: old.servings, totalMinutes: old.totalMinutes, ingredients: old.ingredients.filter { $0 != left }, steps: old.steps)
+        let name = request.text.prefix(1).uppercased() + request.text.dropFirst().prefix(RecipeVariant.maxNameLength - 1)
+        let without = left?.name ?? "?"
+        let variant = RecipeVariant(
+            id: UUID(), name: name,
+            current: RecipeVersion(
+                id: UUID(), number: 1, content: content, createdBy: PreviewHouseholdService.me, createdAt: Date(),
+                changeNote: language == "ro" ? "Fără \(without)" : "Leaves out the \(without)"))
+        saved[index].variants.append(variant)
+        return NewVariantResult(variant: variant, eaters: eaters, conflicts: [])
+    }
+
+    func rename(variant id: RecipeVariant.ID, to name: String) async throws {
+        for index in saved.indices {
+            for place in saved[index].variants.indices where saved[index].variants[place].id == id {
+                saved[index].variants[place].name = name
+            }
+        }
+    }
+
+    func delete(variant id: RecipeVariant.ID) async throws {
+        for index in saved.indices { saved[index].variants.removeAll { $0.id == id } }
+    }
+
     private static func eaters(_ chosen: Set<UUID>?) -> [Eater] {
         PreviewHouseholdService.sample.members
             .filter { chosen?.contains($0.userID) ?? true }

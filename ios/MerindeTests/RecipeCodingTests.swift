@@ -44,6 +44,27 @@ final class RecipeCodingTests: XCTestCase {
         ])
     }
 
+    func testTheNewVariantBody() throws {
+        let request = RecipeEditRequest(variantID: ana, version: 2, text: "no eggs", eaters: nil)
+        let body = try json(NewVariantBody(request, today: Day("2026-10-30")!, language: "en"))
+        XCTAssertEqual(body as NSDictionary, [
+            "variantId": "aaaaaaaa-1111-1111-1111-111111111111", "version": 2, "request": "no eggs", "locale": "en",
+            "today": "2026-10-30",
+        ])
+    }
+
+    func testANewVariantReply() throws {
+        let reply = try decode(NewVariantReply.self, """
+            {"saved":true,"variant":{"id":"\(ana)","name":"No eggs","version":{"id":"\(ana)","number":1,
+            "content":{"servings":4,"total_minutes":50,"ingredients":[],"steps":["Bake."]},
+            "changeNote":"Yogurt instead","createdBy":"\(ana)","createdAt":"2026-10-30T10:00:00+00:00"}},
+            "eaters":[],"allergyConflicts":[],"uncheckedAllergies":[]}
+            """).result
+        XCTAssertEqual(reply.variant?.name, "No eggs")
+        XCTAssertEqual(reply.variant?.current.number, 1)
+        XCTAssertEqual(reply.variant?.current.changeNote, "Yogurt instead")
+    }
+
     func testAnEditReply() throws {
         let reply = try decode(EditReply.self, """
             {"saved":true,"version":{"id":"\(ana)","number":3,"content":{"servings":4,"total_minutes":50,"ingredients":[],"steps":["Bake."]},

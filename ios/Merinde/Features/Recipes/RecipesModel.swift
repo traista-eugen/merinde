@@ -48,6 +48,9 @@ final class RecipesModel {
     /// The last change asked for on each recipe: running, done or not. Gone once its screen is left.
     private(set) var changes: [Recipe.ID: RecipeChange] = [:]
 
+    /// The variant picked on each recipe, for as long as the app runs.
+    private(set) var selectedVariants: [Recipe.ID: RecipeVariant.ID] = [:]
+
     /// How many servings each variant is shown for, when it isn't the recipe's own number. Kept while the app
     /// runs, so a look at the pantry doesn't lose it.
     private var servings: [RecipeVariant.ID: Int] = [:]
@@ -220,10 +223,11 @@ final class RecipesModel {
 
     // MARK: Changing a recipe in place
 
-    /// Asks for a change to a variant. One at a time per recipe; the recipe stays as it is until it's done.
-    func change(_ recipe: Recipe.ID, _ variant: RecipeVariant, text: String) {
+    /// Asks for a change to a variant, or for a new variant made from it. One at a time per recipe; what is
+    /// there stays as it is until it's done.
+    func change(_ recipe: Recipe.ID, _ variant: RecipeVariant, text: String, kind: RecipeChange.Kind = .update) {
         guard changes[recipe]?.status != .running else { return }
-        let change = RecipeChange(recipeID: recipe, variantID: variant.id, text: text)
+        let change = RecipeChange(recipeID: recipe, variantID: variant.id, kind: kind, text: text)
         changes[recipe] = change
         tasks[change.id] = Task { [weak self] in await self?.run(change, on: variant.current) }
     }
@@ -234,7 +238,7 @@ final class RecipesModel {
             let variant = self.recipe(recipe)?.variants.first(where: { $0.id == change.variantID })
         else { return }
         setEaters(people, of: recipe)
-        self.change(recipe, variant, text: change.text)
+        self.change(recipe, variant, text: change.text, kind: change.kind)
     }
 
     /// Stops waiting. If the backend was about to save, the new version shows up at the next refresh.
@@ -258,14 +262,10 @@ final class RecipesModel {
         let generation = resetCount
         let request = RecipeEditRequest(
             variantID: change.variantID, version: before.number, text: change.text, eaters: eaters[change.recipeID])
+        let known = Set(recipe(change.recipeID)?.variants.map(\.id) ?? [])
         var status: RecipeChange.Status
         do {
-            let result = try await service.edit(request, today: Day(), language: AppLocale.language)
-            // A version that was saved is shown even if the cook stopped waiting for it.
-            guard generation == resetCount else { return }
-            if let version = result.version { show(version, in: change.variantID) }
-            status = result.version.map { .updated($0, before: before, result.highlights) }
-                ?? .conflict(result.conflicts, result.eaters)
+            status = try await send(change, request, before: before, generation: generation)
         } catch {
             if Task.isCancelled || Self.isCancellation(error) { return }
             let failure = AIFailure(error)
@@ -273,16 +273,93 @@ final class RecipesModel {
             // It may have been saved without us hearing of it, or someone else changed the recipe.
             if failure != .offline {
                 await load()
-                let current = recipe(change.recipeID)?.variants.first { $0.id == change.variantID }?.current
-                if let current, current.number != before.number { status = .failed(.changed) }
+                let variants = recipe(change.recipeID)?.variants ?? []
+                if let current = variants.first(where: { $0.id == change.variantID })?.current, current.number != before.number {
+                    status = .failed(.changed)
+                } else if change.kind == .variant, let new = variants.last(where: { !known.contains($0.id) }) {
+                    status = .added(new)
+                }
             }
         }
         guard generation == resetCount, changes[change.recipeID]?.id == change.id else { return }
         tasks[change.id] = nil
         changes[change.recipeID]?.status = status
+        if case .added(let variant) = status { selectedVariants[change.recipeID] = variant.id }
         if visibleRecipe != change.recipeID, let recipe = recipe(change.recipeID), let done = changes[change.recipeID] {
             onChangeFinishedAway?(recipe, done)
         }
+    }
+
+    /// A version or variant that was saved is shown even if the cook stopped waiting for it.
+    private func send(
+        _ change: RecipeChange, _ request: RecipeEditRequest, before: RecipeVersion, generation: Int
+    ) async throws -> RecipeChange.Status {
+        switch change.kind {
+        case .update:
+            let result = try await service.edit(request, today: Day(), language: AppLocale.language)
+            guard generation == resetCount else { throw CancellationError() }
+            guard let version = result.version else { return .conflict(result.conflicts, result.eaters) }
+            show(version, in: change.variantID)
+            return .updated(version, before: before, result.highlights)
+        case .variant:
+            let result = try await service.makeVariant(request, today: Day(), language: AppLocale.language)
+            guard generation == resetCount else { throw CancellationError() }
+            guard let variant = result.variant else { return .conflict(result.conflicts, result.eaters) }
+            edit(change.recipeID) { recipe in
+                if !recipe.variants.contains(where: { $0.id == variant.id }) { recipe.variants.append(variant) }
+            }
+            return .added(variant)
+        }
+    }
+
+    private func edit(_ id: Recipe.ID, _ change: (inout Recipe) -> Void) {
+        changeCount += 1
+        guard let index = recipes.firstIndex(where: { $0.id == id }) else { return }
+        change(&recipes[index])
+        recipes = Self.sorted(recipes)
+    }
+
+    // MARK: Variants
+
+    /// The variant that shows when the recipe is opened: the one picked last, else the first.
+    func selectedVariant(of recipe: Recipe) -> RecipeVariant? {
+        recipe.variants.first { $0.id == selectedVariants[recipe.id] } ?? recipe.variants.first
+    }
+
+    func select(_ variant: RecipeVariant.ID, of recipe: Recipe.ID) { selectedVariants[recipe] = variant }
+
+    /// False when it couldn't be saved; the old name is back then.
+    func rename(_ variant: RecipeVariant, of recipe: Recipe.ID, to name: String) async -> Bool {
+        let name = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(RecipeVariant.maxNameLength))
+        guard !name.isEmpty, name != variant.name else { return true }
+        let set = { (name: String) in
+            self.edit(recipe) { recipe in
+                guard let place = recipe.variants.firstIndex(where: { $0.id == variant.id }) else { return }
+                recipe.variants[place].name = name
+            }
+        }
+        let generation = resetCount
+        set(name)
+        do {
+            try await service.rename(variant: variant.id, to: name)
+            return true
+        } catch {
+            if generation == resetCount { set(variant.name) }
+            return false
+        }
+    }
+
+    /// False when it couldn't be deleted. A recipe keeps at least one variant.
+    func delete(_ variant: RecipeVariant, of recipe: Recipe.ID) async -> Bool {
+        guard let variants = self.recipe(recipe)?.variants, variants.count > 1 else { return false }
+        do {
+            try await service.delete(variant: variant.id)
+        } catch {
+            return false
+        }
+        if changes[recipe]?.isAbout(variant.id) == true { stopChange(of: recipe) }
+        edit(recipe) { recipe in recipe.variants.removeAll { $0.id == variant.id } }
+        return true
     }
 
     func recipeAppeared(_ id: Recipe.ID) { visibleRecipe = id }
@@ -316,6 +393,7 @@ final class RecipesModel {
         path = []
         eaters = [:]
         changes = [:]
+        selectedVariants = [:]
         visibleRecipe = nil
         servings = [:]
         visibleJob = nil

@@ -36,7 +36,7 @@ Top to bottom, in one `ScrollView` on `Paper`:
 
 1. **Cover header:** full-width block in the recipe's cover colour ([covers](design-system.md#recipe-covers)), extending under the toolbar. Title in white Display serif, wraps; faint large initial behind it.
 2. **Meta line** inside the cover, white 88%: "50 min · uses 3 expiring" (with `clock`).
-3. **Variant chips:** one per variant, then "+ Variant". One tap switches. Long press: Rename, Delete. Off: `.bordered` tinted `Ink`; on: `.borderedProminent`. Favourite variants show a small heart.
+3. **Variant chips:** one per variant, then "+ Variant". One tap switches. "+ Variant" puts the cursor in the change bar, where Return then makes a variant. Long press, or More: Rename, Delete (asks first; not for the last one). Off: `.bordered` tinted `Ink`; on: `.borderedProminent`. Favourite variants show a small heart.
 4. **Allergy card** (only when the recipe conflicts with someone eating, [#28](https://github.com/traista-eugen/merinde/issues/28)): Beet-tinted with a Beet outline and `exclamationmark.triangle`: "Contains almonds", "Mihai is allergic to nuts.", buttons "Variant without almonds" and "Mihai isn't eating". The check runs in code against the allergy list, not only in the prompt. The ingredient row is tinted and says "Nuts · Mihai is allergic".
 5. **Pantry card** (only if something is missing or not enough): "1 missing, 1 not enough", the names, buttons "Variant without them" and "Add to list".
 6. **Servings** ([#30](https://github.com/traista-eugen/merinde/issues/30)): stepper; all quantities rescale with sensible rounding (whole eggs and pieces, or halves if the recipe has halves; 1 g steps under 10 g, 5 g under 100 g, 25 g above, 50 g from 1 kg; ½ spoons, ¼ for the smallest); "Scaled from 4" when changed. Steps aren't rescaled, so a line above them then says "Amounts and times in the steps are for 4 servings." Never saved: the number is kept per variant while the app runs.
@@ -60,7 +60,8 @@ Top to bottom, in one `ScrollView` on `Paper`:
 | Idle | Field "Ask for a change…" with mic |
 | Typing | Field outlined in accent, grows to 4 lines; row below: "New variant" (`.bordered`), "Update" (`.borderedProminent`, also the Return key) |
 | Updating | Field shows the request in italics; "Updating Original…" with spinner and Stop. The recipe stays readable and scrollable |
-| Making a variant | A new chip appears with a spinner and the AI's proposed name ("No eggs…"); switches to it when done |
+| Making a variant | A new chip appears with a spinner and the start of the request; the bar shows the request and "Making a variant…" with Stop. One change at a time per recipe |
+| Variant made | Switches to it. Line above the field: ✓ "No eggs · Yogurt instead of eggs" |
 | Updated | Line above the field: ✓ "Version 2 · Cooked in a pan instead of the oven", Undo. Stays until the next change or leaving |
 | Failed | Line above the field: "Couldn't update. Your recipe hasn't changed." Try again. Request kept in the field |
 | Allergy | Line above the field: "Mihai is allergic to nuts. Your recipe hasn't changed.", and "Mihai isn't eating", which asks again for the others. Request kept |
@@ -79,7 +80,7 @@ Top to bottom, in one `ScrollView` on `Paper`:
 - Stop in the toolbar. Change bar hidden.
 - A new recipe with an allergy conflict isn't saved yet, so its card says so and the first button is "Write it without almonds": it asks again with that added. "Mihai isn't eating" asks again for the others. Both save the result when nothing conflicts.
 - An allergy the app can't check (free text such as "kiwi") gets a Saffron card on the new recipe: check the ingredients yourself. A saved recipe keeps it as long as someone eating has such an allergy.
-- A saved recipe that breaks an allergy has "Mihai isn't eating" on its card; after it, a line says "Not eating: Mihai" with Undo. "Variant without almonds" comes with variants ([#5](https://github.com/traista-eugen/merinde/issues/5)). Under the steps: "Allergies are checked by the allergens stored with each ingredient. Still read the labels."
+- A saved recipe that breaks an allergy has "Mihai isn't eating" on its card; after it, a line says "Not eating: Mihai" with Undo. "Variant without almonds" makes that variant and switches to it. Under the steps: "Allergies are checked by the allergens stored with each ingredient. Still read the labels."
 
 ### Errors
 
@@ -88,6 +89,7 @@ Top to bottom, in one `ScrollView` on `Paper`:
 | Generate failed | "Couldn't write this recipe" / "The connection dropped before it was finished." | Try again, Edit request |
 | Model output unusable | "That didn't come out right" / "Merinde couldn't read the recipe it got back." | Try again |
 | Edit failed | "Couldn't update. Your recipe hasn't changed." | Try again |
+| Variant failed | "Couldn't make the variant. Your recipe hasn't changed." | Try again |
 | Offline | Change bar and "Write recipe" disabled, footnote "Needs internet" | — |
 
 ## History (sheet, large)

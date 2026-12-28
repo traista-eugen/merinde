@@ -42,6 +42,7 @@ struct MainTabView: View {
     private func message(for change: RecipeChange, of recipe: Recipe) -> String {
         switch change.status {
         case .updated: String(localized: "“\(recipe.title)” is updated")
+        case .added(let variant): String(localized: "“\(variant.name)” is ready")
         case .conflict: String(localized: "Not saved: allergy warning")
         case .failed, .running: String(localized: "Couldn't update “\(recipe.title)”")
         }

@@ -30,7 +30,7 @@ xcrun simctl launch --terminate-running-process booted app.merinde.ios -sample s
 | `garbled` | "That didn't come out right" |
 | anything else | A saved recipe |
 
-In the change bar of a saved recipe, `nuts` or `nuci` breaks Mihai's allergy, `someone` was changed by someone else meanwhile, `fail` fails, and anything else makes a new version.
+In the change bar of a saved recipe, `nuts` or `nuci` breaks Mihai's allergy, `someone` was changed by someone else meanwhile, `fail` fails, and anything else makes a new version. New variants start their conflict with `with nuts` or `cu nuci`.
 
 In the pantry's Add food (`PreviewPantryService`), a list is split at its commas:
 

@@ -38,6 +38,34 @@ final class FakeRecipeService: RecipeService, @unchecked Sendable {
         return try (edits.count > 1 ? edits.removeFirst() : edits[0]).get()
     }
 
+    /// The answers to `makeVariant`, in order.
+    var newVariants: [Result<NewVariantResult, Error>] = []
+    private(set) var variantRequests: [RecipeEditRequest] = []
+    var variantError: Error?
+    private(set) var renamed: [String] = []
+    private(set) var deletedVariants: [RecipeVariant.ID] = []
+
+    func makeVariant(_ request: RecipeEditRequest, today: Day, language: String) async throws -> NewVariantResult {
+        variantRequests.append(request)
+        try await whileWaiting?()
+        return try newVariants.removeFirst().get()
+    }
+
+    func rename(variant id: RecipeVariant.ID, to name: String) async throws {
+        if let variantError { throw variantError }
+        renamed.append(name)
+    }
+
+    func delete(variant id: RecipeVariant.ID) async throws {
+        if let variantError { throw variantError }
+        deletedVariants.append(id)
+    }
+
+    static func variant(_ name: String) -> RecipeVariant {
+        RecipeVariant(id: UUID(), name: name, current: RecipeVersion(
+            id: UUID(), number: 1, content: content, createdBy: nil, createdAt: Date(), changeNote: "No eggs"))
+    }
+
     static func edited(_ variant: RecipeVariant, note: String = "Less salt") -> RecipeEditResult {
         RecipeEditResult(
             version: RecipeVersion(

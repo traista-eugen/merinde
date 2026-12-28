@@ -8,8 +8,12 @@ struct ChangeBar: View {
 
     let recipe: Recipe
     let variant: RecipeVariant
+    /// Goes up each time "+ Variant" is tapped.
+    let focusRequests: Int
 
     @State private var text = ""
+    /// What Return does: a variant after "+ Variant", else an update.
+    @State private var main = RecipeChange.Kind.update
     @State private var dictation = Dictation()
     @State private var isUndoing = false
     @State private var undoFailed = false
@@ -45,10 +49,23 @@ struct ChangeBar: View {
         // Pinned over the recipe, so at the largest sizes it would hide what it is about.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .onAppear { if text.isEmpty { text = change?.unfinishedText ?? "" } }
+        .onChange(of: focusRequests) {
+            main = .variant
+            isFocused = true
+        }
         .onChange(of: change?.status) { _, status in
-            if case .updated(let version, _, _) = status {
+            switch status {
+            case .updated(let version, _, _):
                 text = ""
+                main = .update
                 AccessibilityNotification.Announcement(version.changeNote ?? String(localized: "Updated")).post()
+            case .added(let variant):
+                text = ""
+                main = .update
+                AccessibilityNotification.Announcement(String(localized: "“\(variant.name)” is ready")).post()
+            default:
+                // "Variant without almonds" wasn't typed here, but is kept here to try again.
+                if text.isEmpty { text = change?.unfinishedText ?? "" }
             }
             undoFailed = false
         }
@@ -67,11 +84,11 @@ struct ChangeBar: View {
             .submitLabel(.send)
             .padding(.vertical, 11)
             // Return sends. Some versions of iOS add a line in a field that grows instead.
-            .onSubmit(submit)
+            .onSubmit { submit(main) }
             .onChange(of: text) { old, new in
                 guard new.contains("\n") else { return }
                 text = new.replacingOccurrences(of: "\n", with: new.count == old.count + 1 ? "" : " ")
-                if new.count == old.count + 1, !dictation.isOn { submit() }
+                if new.count == old.count + 1, !dictation.isOn { submit(main) }
             }
             MicButton(dictation: dictation, text: $text, size: 40) { isFocused = false }
                 .padding(.vertical, 2)
@@ -89,12 +106,18 @@ struct ChangeBar: View {
     private var actions: some View {
         HStack {
             Spacer()
-            Button("Update", action: submit)
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
-                .disabled(isTooLong || !connectivity.isOnline)
+            action("New variant", .variant)
+            action("Update", .update)
         }
         .font(.subheadline.weight(.semibold))
+    }
+
+    @ViewBuilder
+    private func action(_ title: LocalizedStringKey, _ kind: RecipeChange.Kind) -> some View {
+        let button = Button(title) { submit(kind) }
+            .buttonBorderShape(.capsule)
+            .disabled(isTooLong || !connectivity.isOnline)
+        if kind == main { button.buttonStyle(.borderedProminent) } else { button.buttonStyle(.bordered) }
     }
 
     private func running(_ change: RecipeChange) -> some View {
@@ -109,7 +132,8 @@ struct ChangeBar: View {
                 .background(Color.card, in: shape)
             HStack(spacing: 8) {
                 ProgressView().accessibilityHidden(true)
-                Text("Updating \(variantName(change))…").foregroundStyle(Color.inkSecondary)
+                Text(change.kind == .update ? "Updating \(name(of: change.variantID) ?? variant.name)…" : "Making a variant…")
+                    .foregroundStyle(Color.inkSecondary)
                 Spacer(minLength: 8)
                 Button("Stop") { recipes.stopChange(of: recipe.id) }.fontWeight(.semibold).frame(minHeight: 32)
             }
@@ -134,6 +158,13 @@ struct ChangeBar: View {
             } actions: {
                 Button("Undo") { undo() }.disabled(isUndoing || !connectivity.isOnline)
             }
+        case .added(let variant):
+            notice("checkmark", .herb) {
+                Text(verbatim: name(of: variant.id) ?? variant.name).fontWeight(.semibold)
+                    + Text(verbatim: variant.current.changeNote.map { " · " + ChangeNote.text($0) } ?? "").foregroundColor(.inkSecondary)
+            } actions: {
+                EmptyView()
+            }
         case .conflict(let conflicts, let eaters):
             notice("exclamationmark.triangle", .beet) {
                 Text(conflictText(conflicts)).foregroundStyle(Color.ink)
@@ -156,10 +187,10 @@ struct ChangeBar: View {
             }
         case .failed(let failure):
             notice("exclamationmark.circle", .beet) {
-                Text(failure.changeExplanation).foregroundStyle(Color.ink)
+                Text(failure.explanation(of: change.kind)).foregroundStyle(Color.ink)
             } actions: {
                 if failure != .refused, failure != .signedOut, trimmed == change.text {
-                    Button("Try again", action: submit).disabled(!connectivity.isOnline)
+                    Button("Try again") { submit(change.kind) }.disabled(!connectivity.isOnline)
                 }
             }
         }
@@ -187,14 +218,13 @@ struct ChangeBar: View {
         return (reasons + [String(localized: "Your recipe hasn't changed.")]).joined(separator: " ")
     }
 
-    private func variantName(_ change: RecipeChange) -> String {
-        recipe.variants.first { $0.id == change.variantID }?.name ?? variant.name
-    }
+    /// Its name now: it may have been renamed since.
+    private func name(of id: RecipeVariant.ID) -> String? { recipe.variants.first { $0.id == id }?.name }
 
-    private func submit() {
+    private func submit(_ kind: RecipeChange.Kind) {
         guard !trimmed.isEmpty, !isTooLong, !isRunning, connectivity.isOnline else { return }
         isFocused = false
-        recipes.change(recipe.id, variant, text: trimmed)
+        recipes.change(recipe.id, variant, text: trimmed, kind: kind)
     }
 
     private func undo() {
@@ -210,7 +240,8 @@ private struct BarBackground: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
         if #available(iOS 26, *) {
-            content.glassEffect(.regular, in: shape)
+            // Tinted, or the buttons are hard to read over a recipe's cover.
+            content.glassEffect(.regular.tint(Color.card.opacity(0.8)), in: shape)
         } else {
             content.background(.bar, in: shape).shadow(color: .black.opacity(0.14), radius: 11, y: 6)
         }

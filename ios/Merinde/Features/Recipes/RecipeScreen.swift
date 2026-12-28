@@ -8,6 +8,10 @@ struct RecipeScreen: View {
 
     @State private var editing: RecipeJob?
     @State private var history: HistoryTarget?
+    @State private var renaming: VariantTarget?
+    @State private var deleting: VariantTarget?
+    /// Goes up with each tap on "+ Variant", which puts the cursor in the change bar.
+    @State private var variantRequests = 0
 
     var body: some View {
         Group {
@@ -28,6 +32,7 @@ struct RecipeScreen: View {
         .sheet(item: $editing) { job in
             NewRecipeSheet(request: job.request) { recipes.retry(job.id, with: $0) }
         }
+        .modifier(VariantDialogs(renaming: $renaming, deleting: $deleting))
     }
 
     @ViewBuilder
@@ -68,20 +73,31 @@ struct RecipeScreen: View {
         let everyone = household.household?.people ?? []
         let eating = recipes.eating(recipe.id, of: everyone)
         let away = everyone.filter { !$0.allergies.isEmpty && !eating.contains($0) }
-        return RecipePage(title: recipe.title, cover: recipe.cover, variants: recipe.variants, eating: eating) { variant in
-            history = HistoryTarget(recipe: recipe.id, variant: variant)
-        } highlights: { variant in
+        let actions = RecipePageActions(
+            history: { history = HistoryTarget(recipe: recipe.id, variant: $0.id) },
+            newVariant: { variantRequests += 1 },
+            rename: { renaming = VariantTarget(recipe: recipe.id, variant: $0) },
+            delete: { deleting = VariantTarget(recipe: recipe.id, variant: $0) })
+        return RecipePage(recipe: recipe, eating: eating, actions: actions) { variant in
             guard case .updated(_, _, let highlights) = recipes.changes[recipe.id]?.status,
                 recipes.changes[recipe.id]?.variantID == variant.id
             else { return RecipeHighlights() }
             return highlights
         } bar: { variant in
-            ChangeBar(recipe: recipe, variant: variant)
+            ChangeBar(recipe: recipe, variant: variant, focusRequests: variantRequests)
         } cards: { check in
             if !check.conflicts.isEmpty {
-                AllergyCard(conflicts: check.conflicts, eaters: eating.map { Eater(userID: $0.id, name: $0.name) }) { person in
+                AllergyCard(
+                    conflicts: check.conflicts, eaters: eating.map { Eater(userID: $0.id, name: $0.name) }, isSaved: true
+                ) { ingredients in
+                    guard let variant = recipes.selectedVariant(of: recipe) else { return }
+                    let list = ingredients.formatted(.list(type: .and))
+                    recipes.change(
+                        recipe.id, variant, text: String(String(localized: "without \(list)").prefix(RecipeChange.maxLength)), kind: .variant)
+                } onNotEating: { person in
                     recipes.setEaters(Set(eating.map(\.id)).subtracting([person.userID]), of: recipe.id)
                 }
+                .disabled(recipes.changes[recipe.id]?.status == .running)
             }
             if !check.unchecked.isEmpty { UncheckedAllergyCard(unchecked: check.unchecked) }
             if !away.isEmpty { NotEatingRow(names: away.map(\.name)) { recipes.setEaters(nil, of: recipe.id) } }
@@ -95,7 +111,7 @@ struct RecipeScreen: View {
             title: result.title, cover: result.cover, content: result.content,
             check: AllergyCheck(conflicts: result.conflicts, unchecked: result.unchecked)
         ) { check in
-            AllergyCard(conflicts: check.conflicts, eaters: result.eaters) { ingredients in
+            AllergyCard(conflicts: check.conflicts, eaters: result.eaters, isSaved: false) { ingredients in
                 recipes.retry(job.id, with: job.request.without(ingredients))
             } onNotEating: { person in
                 var request = job.request
@@ -113,6 +129,14 @@ struct RecipeScreen: View {
     }
 }
 
+/// What a saved recipe's page can ask for.
+struct RecipePageActions {
+    let history: (RecipeVariant) -> Void
+    let newVariant: () -> Void
+    let rename: (RecipeVariant) -> Void
+    let delete: (RecipeVariant) -> Void
+}
+
 /// The recipe as a page: cover, cards, ingredients and steps
 /// ([Recipe](../../../../docs/design/recipes.md#recipe-pushed)).
 struct RecipePage<Cards: View, Bar: View>: View {
@@ -121,34 +145,33 @@ struct RecipePage<Cards: View, Bar: View>: View {
 
     let title: String
     let cover: Int
-    /// Empty for a recipe that isn't saved.
-    let variants: [RecipeVariant]
+    /// Nil for a recipe that isn't saved.
+    private let recipe: Recipe?
     private let unsaved: RecipeContent?
     /// The backend's check, for a recipe that isn't saved.
     private let unsavedCheck: AllergyCheck?
     /// Whose allergies a saved recipe is checked against.
     private let eating: [AllergyCheck.Person]
-    private let onHistory: ((RecipeVariant.ID) -> Void)?
+    private let actions: RecipePageActions?
     private let highlights: (RecipeVariant) -> RecipeHighlights
     /// At the bottom, for the variant that is showing.
     private let bar: (RecipeVariant) -> Bar
     private let cards: (AllergyCheck) -> Cards
 
-    @State private var selectedVariant: RecipeVariant.ID?
     @State private var isTitleHidden = false
 
     init(
-        title: String, cover: Int, variants: [RecipeVariant], eating: [AllergyCheck.Person],
-        onHistory: @escaping (RecipeVariant.ID) -> Void, highlights: @escaping (RecipeVariant) -> RecipeHighlights,
+        recipe: Recipe, eating: [AllergyCheck.Person], actions: RecipePageActions,
+        highlights: @escaping (RecipeVariant) -> RecipeHighlights,
         @ViewBuilder bar: @escaping (RecipeVariant) -> Bar, @ViewBuilder cards: @escaping (AllergyCheck) -> Cards
     ) {
-        self.title = title
-        self.cover = cover
-        self.variants = variants
+        title = recipe.title
+        cover = recipe.cover
+        self.recipe = recipe
         unsaved = nil
         unsavedCheck = nil
         self.eating = eating
-        self.onHistory = onHistory
+        self.actions = actions
         self.highlights = highlights
         self.bar = bar
         self.cards = cards
@@ -160,17 +183,17 @@ struct RecipePage<Cards: View, Bar: View>: View {
     ) where Bar == EmptyView {
         self.title = title
         self.cover = cover
-        variants = []
+        recipe = nil
         unsaved = content
         unsavedCheck = check
         eating = []
-        onHistory = nil
+        actions = nil
         highlights = { _ in RecipeHighlights() }
         bar = { _ in EmptyView() }
         self.cards = cards
     }
 
-    private var variant: RecipeVariant? { variants.first { $0.id == selectedVariant } ?? variants.first }
+    private var variant: RecipeVariant? { recipe.flatMap(recipes.selectedVariant) }
     /// As written.
     private var content: RecipeContent? { variant?.current.content ?? unsaved }
     /// For the number of servings the person picked.
@@ -186,7 +209,7 @@ struct RecipePage<Cards: View, Bar: View>: View {
                 if let content, let shown {
                     let check = unsavedCheck ?? AllergyCheck(content, for: eating)
                     VStack(alignment: .leading, spacing: 24) {
-                        if variants.count > 1 { variantChips }
+                        if let recipe, let actions { VariantChips(recipe: recipe, actions: actions) }
                         cards(check)
                         if let variant { servings(variant) }
                         RecipeBody(
@@ -220,9 +243,12 @@ struct RecipePage<Cards: View, Bar: View>: View {
                     .opacity(isTitleHidden ? 1 : 0)
                     .accessibilityHidden(!isTitleHidden)
             }
-            if let variant, let onHistory {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("History", systemImage: "clock.arrow.circlepath") { onHistory(variant.id) }
+            if let recipe, let variant, let actions {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button("History", systemImage: "clock.arrow.circlepath") { actions.history(variant) }
+                    Menu("More", systemImage: "ellipsis") {
+                        VariantActions(recipe: recipe, variant: variant, actions: actions)
+                    }
                 }
             }
         }
@@ -296,27 +322,11 @@ struct RecipePage<Cards: View, Bar: View>: View {
         .background(Color.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    private var variantChips: some View {
-        FlowLayout {
-            ForEach(variants) { option in
-                let isOn = option.id == variant?.id
-                Button(option.name) { selectedVariant = option.id }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(isOn ? .white : Color.ink)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 32)
-                    .background(isOn ? Color.accentColor : Color.fill, in: Capsule())
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(isOn ? .isSelected : [])
-            }
-        }
-    }
-
     private func footer(_ variant: RecipeVariant) -> some View {
         let version = variant.current
         let when = version.createdAt.formatted(date: .abbreviated, time: .shortened)
         let author = household.household?.members.first { $0.userID == version.createdBy }?.displayName
-        return Button { onHistory?(variant.id) } label: {
+        return Button { actions?.history(variant) } label: {
             HStack(spacing: 6) {
                 if let author {
                     Text("Version \(version.number) of \(variant.name) · by \(author), \(when)")
