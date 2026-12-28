@@ -1,0 +1,151 @@
+import Foundation
+
+/// What the pantry says about one ingredient.
+struct IngredientStock: Equatable, Sendable {
+    enum State: Equatable, Sendable {
+        case have
+        /// Tracked roughly, and little is left.
+        case low
+        case notEnough
+        case missing
+        /// Nothing to say: water, or "to taste" of something the pantry doesn't list.
+        case untracked
+    }
+
+    /// How much of one pantry item cooking uses.
+    struct Use: Equatable, Sendable {
+        let item: PantryItem.ID
+        let amount: PantryAmount
+        /// What is there after it.
+        let left: PantryAmount
+    }
+
+    var state: State
+    /// What is there, when it isn't enough or can't be compared with the recipe's amount.
+    var available: PantryAmount?
+    /// Tracked as have, low or out, so cooking doesn't subtract from it.
+    var isRough = false
+    /// How much more it takes, for the shopping list; nil for "some".
+    var lacking: PantryAmount?
+    /// The first to go bad of what would be used.
+    var expiresOn: Day?
+    var isEstimated = false
+    var uses: [Use] = []
+
+    var isShort: Bool { state == .missing || state == .notEnough }
+}
+
+/// The pantry against a recipe: what is there, what is short, and what cooking would use.
+struct RecipeStock: Equatable, Sendable {
+    /// One per ingredient, in the recipe's order.
+    let ingredients: [IngredientStock]
+
+    var missing: Int { ingredients.filter { $0.state == .missing }.count }
+    var notEnough: Int { ingredients.filter { $0.state == .notEnough }.count }
+
+    /// Two ingredients can need the same food, so each counts on what the ones before it leave.
+    init(_ ingredients: [Ingredient], in pantry: PantryIndex) {
+        var left: [PantryItem.ID: PantryAmount] = [:]
+        self.ingredients = ingredients.map { ingredient in
+            let stock = Self.look(up: ingredient, in: pantry) { left[$0.id] ?? $0.amount }
+            for use in stock.uses { left[use.item] = use.left }
+            return stock
+        }
+    }
+
+    private static let water: Set<[String]> = Set(["water", "apă", "apă caldă", "apă rece", "warm water", "cold water"].map(FoodName.words))
+    /// Close enough: nobody shops for the last 2%.
+    private static let tolerance = 0.02
+
+    private static func look(
+        up ingredient: Ingredient, in pantry: PantryIndex, amount: (PantryItem) -> PantryAmount
+    ) -> IngredientStock {
+        if water.contains(FoodName.words(ingredient.name)) { return IngredientStock(state: .untracked) }
+        let found = pantry.items(for: ingredient)
+        let there = found.filter { !amount($0).isOut }
+        guard let first = there.first else {
+            if ingredient.quantity == nil, found.isEmpty { return IngredientStock(state: .untracked) }
+            return IngredientStock(state: .missing, lacking: ingredient.quantity.flatMap { shoppingAmount($0, ingredient.unit) })
+        }
+        var stock = IngredientStock(state: .have, expiresOn: first.expiresOn, isEstimated: first.isEstimated)
+        let rough = there.filter { amount($0).isLevel }
+        stock.isRough = rough.count == there.count
+
+        guard let quantity = ingredient.quantity, quantity > 0, !stock.isRough else {
+            if stock.isRough, rough.allSatisfy({ amount($0) == .level(.low) }) { stock.state = .low }
+            return stock
+        }
+
+        /// The share of the ingredient that is still to be found.
+        var open = 1.0
+        var comparable: (total: Double, unit: PantryUnit)?
+        for item in there {
+            guard case .quantity(let value, let unit) = amount(item),
+                let needed = KitchenMeasure.convert(quantity, ingredient.unit, of: ingredient.name, to: unit), needed > 0
+            else { continue }
+            if let sum = comparable {
+                comparable?.total += unit.convert(value, to: sum.unit) ?? 0
+            } else {
+                comparable = (value, unit)
+            }
+            let taken = min(value, rounded(needed * open))
+            guard taken > 0 else { continue }
+            open = max(0, open - taken / needed)
+            stock.uses.append(.init(item: item.id, amount: .quantity(taken, unit), left: .quantity(rounded(value - taken), unit)))
+        }
+        guard let comparable else {
+            // "1 can" of something there are 400 g of: it is there, and nobody knows if it is enough.
+            stock.available = amount(first)
+            return stock
+        }
+        if open > tolerance, rough.isEmpty {
+            stock.state = .notEnough
+            stock.available = .quantity(rounded(comparable.total), comparable.unit)
+            stock.lacking = shoppingAmount(quantity * open, ingredient.unit)
+        }
+        return stock
+    }
+
+    /// The backend keeps three decimals.
+    private static func rounded(_ value: Double) -> Double { (value * 1000).rounded() / 1000 }
+
+    /// In a unit shops use. Spoons and cloves become "some": nobody buys 2 tablespoons of oil.
+    private static func shoppingAmount(_ quantity: Double, _ unit: String?) -> PantryAmount? {
+        switch unit {
+        case nil, "pc", "bunch": .quantity(quantity.rounded(.up), .pc)
+        case "g", "ml": .quantity(max(1, quantity.rounded(.up)), PantryUnit(rawValue: unit!)!)
+        case "kg", "l": .quantity((quantity * 100).rounded(.up) / 100, PantryUnit(rawValue: unit!)!)
+        default: nil
+        }
+    }
+}
+
+/// The pantry by food, so that a whole list of recipes can look things up.
+struct PantryIndex: Sendable {
+    private var byProduct: [UUID: [PantryItem]] = [:]
+    private var byName: [[String]: [PantryItem]] = [:]
+    /// Staples such as "Sunflower oil", which a recipe calls "oil".
+    private var staples: [(words: Set<String>, item: PantryItem)] = []
+
+    init(_ items: [PantryItem]) {
+        let never = Day("9999-12-31")!
+        // Soonest to go bad first, so that is used first.
+        for item in items.sorted(by: { ($0.expiresOn ?? never, $0.name) < ($1.expiresOn ?? never, $1.name) }) {
+            let words = FoodName.words(item.name)
+            if let product = item.productID { byProduct[product, default: []].append(item) }
+            byName[words, default: []].append(item)
+            if item.amount.isLevel { staples.append((Set(words), item)) }
+        }
+    }
+
+    /// The same product or name. A looser match only counts for food that is tracked roughly, because
+    /// nothing is ever subtracted from that: "milk" must not use up the coconut milk.
+    func items(for ingredient: Ingredient) -> [PantryItem] {
+        let words = FoodName.words(ingredient.name)
+        let named = byName[words] ?? []
+        let product = ingredient.productID.flatMap { byProduct[$0] } ?? []
+        let same = product + named.filter { item in !product.contains { $0.id == item.id } }
+        if !same.isEmpty || words.isEmpty { return same }
+        return staples.filter { Set(words).isSubset(of: $0.words) }.map(\.item)
+    }
+}

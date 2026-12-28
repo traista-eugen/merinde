@@ -103,6 +103,7 @@ actor PreviewPantryService: PantryService {
             item("Yogurt", "Iaurt", .quantity(1, .pc), -1),
             item("Spinach", "Spanac", .quantity(500, .g), 1, estimated: true, category: "vegetables_fresh"),
             item("Chicken breast", "Piept de pui", .quantity(600, .g), 2, estimated: true),
+            item("Telemea cheese", "Telemea", .quantity(100, .g), 6, estimated: true),
             item("Milk", "Lapte", .level(.have), 5, estimated: true),
             item("Eggs", "Ouă", .quantity(6, .pc), 21, estimated: true),
             item("Rice", "Orez", .quantity(0.5, .kg), 400, estimated: true),

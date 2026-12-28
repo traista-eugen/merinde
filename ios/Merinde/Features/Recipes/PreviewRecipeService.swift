@@ -86,8 +86,8 @@ actor PreviewRecipeService: RecipeService {
         throw AIFailure.unavailable
     }
 
-    /// The same words pick the outcome; the variant leaves out the nuts, or else the last
-    /// ingredient with an allergen.
+    /// The same words pick the outcome; the variant leaves out the ingredients the request names, or else
+    /// the last one with an allergen.
     func makeVariant(_ request: RecipeEditRequest, today: Day, language: String) async throws -> NewVariantResult {
         try await Task.sleep(for: delay)
         let text = request.text.lowercased()
@@ -101,11 +101,12 @@ actor PreviewRecipeService: RecipeService {
         guard let index = saved.firstIndex(where: { $0.variants.contains { $0.id == request.variantID } }),
             let old = saved[index].variants.first(where: { $0.id == request.variantID })?.current.content
         else { throw AIFailure.unavailable }
-        let left = old.ingredients.first { $0.allergens.contains("nuts") } ?? old.ingredients.last { !$0.allergens.isEmpty }
+        let named = old.ingredients.filter { text.contains($0.name.lowercased()) }
+        let left = named.isEmpty ? old.ingredients.filter { !$0.allergens.isEmpty }.suffix(1) : named[...]
         let content = RecipeContent(
-            servings: old.servings, totalMinutes: old.totalMinutes, ingredients: old.ingredients.filter { $0 != left }, steps: old.steps)
+            servings: old.servings, totalMinutes: old.totalMinutes, ingredients: old.ingredients.filter { !left.contains($0) }, steps: old.steps)
         let name = request.text.prefix(1).uppercased() + request.text.dropFirst().prefix(RecipeVariant.maxNameLength - 1)
-        let without = left?.name ?? "?"
+        let without = left.map(\.name).formatted(.list(type: .and))
         let variant = RecipeVariant(
             id: UUID(), name: name,
             current: RecipeVersion(

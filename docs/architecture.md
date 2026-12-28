@@ -323,7 +323,15 @@ The same food shows up as "2 cloves garlic" (recipe), "GARL 250G" (receipt) and 
 2. Receipt lines are looked up in `product_alias` for that shop chain first; only unknown lines go to the AI.
 3. The AI gets candidate products from the shared catalogue and must pick one or propose a new one.
 4. Units convert through a small table (g/kg, ml/l, pieces), plus per-product rules where needed (1 clove of garlic ≈ 5 g).
+   - In the app: `KitchenMeasure` (spoons and cups, and grams per piece, clove, slice or ml of common foods, by their English and Romanian names). Prepared foods (tomato paste, garlic powder) get no rule.
+   - Units nobody can compare ("1 can" against 400 g) count as have, with "You have 400 g", and cooking subtracts nothing.
 5. When a user corrects a wrong match, it's saved as an alias, so every household benefits.
+
+**Have / not enough / missing** ([#7](https://github.com/traista-eugen/merinde/issues/7)) is worked out on the phone, from the pantry it already has (`RecipeStock`):
+
+- Same product, or same name without case, diacritics and plurals. A looser match ("oil" and "Sunflower oil") only counts for food tracked roughly, which cooking never subtracts from: "milk" must not use up the coconut milk.
+- Several rows of one food add up, soonest to expire first. Two ingredients that need the same food share it.
+- Within 2% is enough.
 
 ## External services
 

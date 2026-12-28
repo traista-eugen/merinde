@@ -4,6 +4,8 @@ import SwiftUI
 struct RecipeScreen: View {
     @Environment(RecipesModel.self) private var recipes
     @Environment(HouseholdModel.self) private var household
+    @Environment(PantryModel.self) private var pantry
+    @Environment(ShoppingListModel.self) private var shoppingList
     @Environment(ToastCenter.self) private var toasts
     let route: RecipeRoute
 
@@ -91,15 +93,13 @@ struct RecipeScreen: View {
             return highlights
         } bar: { variant in
             ChangeBar(recipe: recipe, variant: variant, focusRequests: variantRequests)
-        } cards: { check in
+        } cards: { check, content, stock in
             if !check.conflicts.isEmpty {
                 AllergyCard(
                     conflicts: check.conflicts, eaters: eating.map { Eater(userID: $0.id, name: $0.name) }, isSaved: true
                 ) { ingredients in
                     guard let variant = recipes.selectedVariant(of: recipe) else { return }
-                    let list = ingredients.formatted(.list(type: .and))
-                    recipes.change(
-                        recipe.id, variant, text: String(String(localized: "without \(list)").prefix(RecipeChange.maxLength)), kind: .variant)
+                    recipes.change(recipe.id, variant, text: without(ingredients), kind: .variant)
                 } onNotEating: { person in
                     recipes.setEaters(Set(eating.map(\.id)).subtracting([person.userID]), of: recipe.id)
                 }
@@ -107,9 +107,28 @@ struct RecipeScreen: View {
             }
             if !check.unchecked.isEmpty { UncheckedAllergyCard(unchecked: check.unchecked) }
             if !away.isEmpty { NotEatingRow(names: away.map(\.name)) { recipes.setEaters(nil, of: recipe.id) } }
+            if let stock, stock.missing + stock.notEnough > 0 {
+                PantryCard(ingredients: content.ingredients, stock: stock) { names in
+                    guard let variant = recipes.selectedVariant(of: recipe) else { return }
+                    recipes.change(recipe.id, variant, text: without(names), kind: .variant)
+                } onAdd: { foods in
+                    guard let household = household.household else { return }
+                    Task { await shoppingList.add(foods, household: household.id, toasts: toasts) }
+                }
+                .disabled(recipes.changes[recipe.id]?.status == .running)
+            }
         }
+        // Someone may have cooked or shopped since.
+        .task { await pantry.load() }
+        .task { await shoppingList.load() }
         .onAppear { recipes.recipeAppeared(recipe.id) }
         .onDisappear { recipes.recipeDisappeared(recipe.id) }
+    }
+
+    /// What to ask for a variant that leaves these out.
+    private func without(_ ingredients: [String]) -> String {
+        let list = ingredients.formatted(.list(type: .and))
+        return String(String(localized: "without \(list)").prefix(RecipeChange.maxLength))
     }
 
     private func setFavourite(_ isFavourite: Bool, _ variant: RecipeVariant, of recipe: Recipe) {
@@ -126,7 +145,7 @@ struct RecipeScreen: View {
         RecipePage(
             title: result.title, cover: result.cover, content: result.content,
             check: AllergyCheck(conflicts: result.conflicts, unchecked: result.unchecked)
-        ) { check in
+        ) { check, _, _ in
             AllergyCard(conflicts: check.conflicts, eaters: result.eaters, isSaved: false) { ingredients in
                 recipes.retry(job.id, with: job.request.without(ingredients))
             } onNotEating: { person in
@@ -159,6 +178,7 @@ struct RecipePageActions {
 struct RecipePage<Cards: View, Bar: View>: View {
     @Environment(HouseholdModel.self) private var household
     @Environment(RecipesModel.self) private var recipes
+    @Environment(PantryModel.self) private var pantry
 
     let title: String
     let cover: Int
@@ -173,14 +193,16 @@ struct RecipePage<Cards: View, Bar: View>: View {
     private let highlights: (RecipeVariant) -> RecipeHighlights
     /// At the bottom, for the variant that is showing.
     private let bar: (RecipeVariant) -> Bar
-    private let cards: (AllergyCheck) -> Cards
+    /// Gets the recipe as shown, and what the pantry has of it (nil until that is known).
+    private let cards: (AllergyCheck, RecipeContent, RecipeStock?) -> Cards
 
     @State private var isTitleHidden = false
 
     init(
         recipe: Recipe, eating: [AllergyCheck.Person], actions: RecipePageActions,
         highlights: @escaping (RecipeVariant) -> RecipeHighlights,
-        @ViewBuilder bar: @escaping (RecipeVariant) -> Bar, @ViewBuilder cards: @escaping (AllergyCheck) -> Cards
+        @ViewBuilder bar: @escaping (RecipeVariant) -> Bar,
+        @ViewBuilder cards: @escaping (AllergyCheck, RecipeContent, RecipeStock?) -> Cards
     ) {
         title = recipe.title
         cover = recipe.cover
@@ -196,7 +218,7 @@ struct RecipePage<Cards: View, Bar: View>: View {
 
     init(
         title: String, cover: Int, content: RecipeContent, check: AllergyCheck,
-        @ViewBuilder cards: @escaping (AllergyCheck) -> Cards
+        @ViewBuilder cards: @escaping (AllergyCheck, RecipeContent, RecipeStock?) -> Cards
     ) where Bar == EmptyView {
         self.title = title
         self.cover = cover
@@ -219,18 +241,25 @@ struct RecipePage<Cards: View, Bar: View>: View {
         return variant.current.content.scaled(to: recipes.servings(of: variant))
     }
 
+    /// Only for a saved recipe: one that isn't can't be cooked from.
+    private var stock: RecipeStock? {
+        guard variant != nil, pantry.state == .loaded, let shown else { return nil }
+        return RecipeStock(shown.ingredients, in: PantryIndex(pantry.items))
+    }
+
     var body: some View {
+        let stock = stock
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                header
+                header(stock)
                 if let content, let shown {
                     let check = unsavedCheck ?? AllergyCheck(content, for: eating)
                     VStack(alignment: .leading, spacing: 24) {
                         if let recipe, let actions { VariantChips(recipe: recipe, actions: actions) }
-                        cards(check)
+                        cards(check, shown, stock)
                         if let variant { servings(variant) }
                         RecipeBody(
-                            content: shown, conflicts: check.conflicts,
+                            content: shown, stock: stock, conflicts: check.conflicts,
                             stepsAreFor: shown.servings == content.servings ? nil : content.servings,
                             highlights: variant.map(highlights) ?? RecipeHighlights())
                         if variant != nil, eating.contains(where: { !$0.allergies.isEmpty }) {
@@ -276,14 +305,14 @@ struct RecipePage<Cards: View, Bar: View>: View {
         }
     }
 
-    private var header: some View {
+    private func header(_ stock: RecipeStock?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
                 .font(.largeTitle.bold())
                 .fontDesign(.serif)
                 .accessibilityAddTraits(.isHeader)
             if let content = shown {
-                Label(meta(content), systemImage: "clock")
+                Label(meta(content, stock), systemImage: "clock")
                     .font(.subheadline)
                     .opacity(0.88)
             }
@@ -312,12 +341,13 @@ struct RecipePage<Cards: View, Bar: View>: View {
         }
     }
 
-    private func meta(_ content: RecipeContent) -> String {
-        let fromPantry = content.ingredients.filter { $0.productID != nil }.count
+    private func meta(_ content: RecipeContent, _ stock: RecipeStock?) -> String {
+        let today = Day()
+        let expiring = stock?.ingredients.filter { $0.expiresOn.map { $0.days(since: today) <= 2 } ?? false }.count ?? 0
         let parts = [
             Amount.minutes(content.totalMinutes),
             String(localized: "serves \(content.servings)"),
-            fromPantry > 0 ? String(localized: "uses \(fromPantry) from the pantry") : nil,
+            expiring > 0 ? String(localized: "uses \(expiring) expiring") : nil,
         ]
         return parts.compactMap { $0 }.joined(separator: " · ")
     }
@@ -371,6 +401,7 @@ struct RecipePage<Cards: View, Bar: View>: View {
 /// Ingredients and steps, for the recipe itself and for its older versions.
 struct RecipeBody: View {
     let content: RecipeContent
+    var stock: RecipeStock?
     var conflicts: [AllergyConflict] = []
     /// Set when the ingredients are scaled: steps can mention amounts too, and those stay as written.
     var stepsAreFor: Int?
@@ -388,7 +419,9 @@ struct RecipeBody: View {
         VStack(alignment: .leading, spacing: 0) {
             heading("Ingredients")
             ForEach(Array(content.ingredients.enumerated()), id: \.offset) { index, ingredient in
-                IngredientRow(ingredient: ingredient, isChanged: highlights.ingredients.contains(index), conflicts: conflicts.filter { !$0.isInStep && $0.ingredient == ingredient.name })
+                IngredientRow(
+                    ingredient: ingredient, stock: stock?.ingredients[index], isChanged: highlights.ingredients.contains(index),
+                    conflicts: conflicts.filter { !$0.isInStep && $0.ingredient == ingredient.name })
                 Divider().overlay(Color.hairline)
             }
         }
@@ -449,8 +482,10 @@ private struct HeaderBottomKey: PreferenceKey {
 private struct IngredientRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric private var amountWidth: CGFloat = 92
+    @ScaledMetric private var symbolWidth: CGFloat = 22
 
     let ingredient: Ingredient
+    let stock: IngredientStock?
     let isChanged: Bool
     let conflicts: [AllergyConflict]
 
@@ -460,14 +495,27 @@ private struct IngredientRow: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
         layout {
-            Text(Amount.text(ingredient.quantity, ingredient.unit) ?? "")
-                .fontWeight(.semibold)
-                .monospacedDigit()
-                .frame(width: typeSize.isAccessibilitySize ? nil : amountWidth, alignment: .leading)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if let stock {
+                    Image(systemName: stock.state.symbol ?? "circle")
+                        .foregroundStyle(stock.state.color)
+                        .opacity(stock.state.symbol == nil ? 0 : 1)
+                        .frame(width: symbolWidth)
+                }
+                Text(Amount.text(ingredient.quantity, ingredient.unit) ?? "")
+                    .fontWeight(.semibold)
+                    .monospacedDigit()
+                    .frame(width: typeSize.isAccessibilitySize ? nil : amountWidth, alignment: .leading)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(ingredient.name)
                 if ingredient.quantity == nil {
                     Text("to taste").font(.footnote).foregroundStyle(Color.inkSecondary)
+                }
+                if let stock, let note = RecipeStockText.note(stock) {
+                    Text(note)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(stock.state == .have ? Color.inkSecondary : stock.state.color)
                 }
                 ForEach(Array(conflicts.enumerated()), id: \.offset) { _, conflict in
                     Label("\(conflict.person): allergic to \(conflict.allergyName)", systemImage: "exclamationmark.triangle")
@@ -476,6 +524,7 @@ private struct IngredientRow: View {
                 }
             }
             Spacer(minLength: 0)
+            if let day = soon { ExpiryPill(day: day, isEstimated: stock?.isEstimated ?? false) }
         }
         .foregroundStyle(Color.ink)
         .padding(.vertical, 11)
@@ -493,12 +542,19 @@ private struct IngredientRow: View {
         .accessibilityLabel(spoken)
     }
 
+    /// The date of what is in the pantry, when it is within the week.
+    private var soon: Day? { stock?.expiresOn.flatMap { $0.days(since: Day()) <= 7 ? $0 : nil } }
+
     private var spoken: String {
         let name = Amount.spoken(ingredient.quantity, ingredient.unit).map { "\($0) \(ingredient.name)" }
             ?? "\(ingredient.name), \(String(localized: "to taste"))"
         let warnings = conflicts.map { String(localized: "\($0.person): allergic to \($0.allergyName)") }
         let changed = isChanged ? [String(localized: "Changed")] : []
-        return ([name] + changed + warnings).joined(separator: ", ")
+        let pantry = [
+            stock?.state.spoken, stock.flatMap(RecipeStockText.note),
+            soon.map { Expiry.spoken($0, isEstimated: stock?.isEstimated ?? false) },
+        ].compactMap { $0 }
+        return ([name] + pantry + changed + warnings).joined(separator: ", ")
     }
 }
 

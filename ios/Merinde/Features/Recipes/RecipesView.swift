@@ -5,7 +5,7 @@ import SwiftUI
 struct RecipesView: View {
     @Environment(RecipesModel.self) private var recipes
     @Environment(HouseholdModel.self) private var household
-
+    @Environment(PantryModel.self) private var pantry
     @Environment(ToastCenter.self) private var toasts
 
     @State private var search = ""
@@ -145,13 +145,15 @@ struct RecipesView: View {
                     }
                 }
             }
+            let index = pantry.state == .loaded ? PantryIndex(pantry.items) : nil
             Section {
                 ForEach(found) { recipe in
-                    NavigationLink(value: RecipeRoute.recipe(recipe.id)) { 
+                    let content = recipes.selectedVariant(of: recipe)?.current.content
+                    NavigationLink(value: RecipeRoute.recipe(recipe.id)) {
                         RecipeRowView(
-                            recipe: recipe, minutes: recipes.selectedVariant(of: recipe)?.current.content.totalMinutes,
-                            warnings: warnings(for: recipe))
-                     }
+                            recipe: recipe, minutes: content?.totalMinutes, warnings: warnings(for: recipe),
+                            stock: index.flatMap { index in content.map { RecipeStock($0.ingredients, in: index) } })
+                    }
                         .listRowBackground(Color.card)
                         .swipeActions {
                             // Not the destructive role: the row must stay until the person confirms.
@@ -172,8 +174,9 @@ struct RecipesView: View {
     /// The household too: someone may have added an allergy on their phone.
     private func load() async {
         async let members: Void = household.load()
+        async let stock: Void = pantry.load()
         await recipes.load()
-        await members
+        _ = await (members, stock)
     }
 }
 
@@ -217,6 +220,8 @@ private struct RecipeRowView: View {
     /// For the variant that opens.
     let minutes: Int?
     let warnings: [String]
+    /// Nil until the pantry is loaded.
+    let stock: RecipeStock?
 
     var body: some View {
         HStack(spacing: 12) {
@@ -235,11 +240,20 @@ private struct RecipeRowView: View {
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text("Allergy warning: \(warnings.joined(separator: ", "))"))
+                } else if let stock {
+                    pill(stock)
                 }
             }
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
+    }
+
+    /// The worst of it, in one pill.
+    private func pill(_ stock: RecipeStock) -> Pill {
+        if stock.missing > 0 { return Pill(text: String(localized: "\(stock.missing) missing"), color: .beet) }
+        if stock.notEnough > 0 { return Pill(text: String(localized: "\(stock.notEnough) not enough"), color: .saffron) }
+        return Pill(text: String(localized: "Have all"), color: .herb)
     }
 
     private var title: Text {
