@@ -46,7 +46,7 @@ actor PreviewPantryService: PantryService {
         }
     }
 
-    func change(_ changes: [PantryChange], batch: UUID, household: UUID) async throws {
+    func change(_ changes: [PantryChange], batch: UUID, household: UUID) async throws -> Int {
         try await Task.sleep(for: .milliseconds(500))
         undo[batch] = saved
         for change in changes {
@@ -55,13 +55,18 @@ actor PreviewPantryService: PantryService {
                 saved.append(PantryItem(
                     id: UUID(), name: draft.title, amount: draft.amount, expiresOn: draft.expiresOn, isEstimated: draft.isEstimated))
             case .set(let id, let amount): set(id) { _ in amount }
-            case .take(let id, _, let part):
-                set(id) { now in
-                    guard case .quantity(let value, let unit) = now else { return .level(.out) }
-                    guard case .quantity(let less, let other) = part else { return .quantity(0, unit) }
-                    return .quantity(max(0, value - (other.convert(less, to: unit) ?? 0)), unit)
-                }
+            case .take(let id, _, let part): take(part, of: id)
+            case .cook(let id, let amount): take(amount, of: id)
             }
+        }
+        return changes.count
+    }
+
+    private func take(_ part: PantryAmount?, of id: PantryItem.ID) {
+        set(id) { now in
+            guard case .quantity(let value, let unit) = now else { return .level(.out) }
+            guard case .quantity(let less, let other) = part else { return .quantity(0, unit) }
+            return .quantity(max(0, value - (other.convert(less, to: unit) ?? 0)), unit)
         }
     }
 

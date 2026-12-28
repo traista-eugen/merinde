@@ -32,9 +32,10 @@ struct SupabasePantryService: PantryService {
         }
     }
 
-    func change(_ changes: [PantryChange], batch: UUID, household: UUID) async throws {
-        try await client.rpc("change_pantry", params: ChangePantryBody(
-            p_household_id: household, p_batch_id: batch, changes: changes.map(PantryChangeBody.init))).execute()
+    func change(_ changes: [PantryChange], batch: UUID, household: UUID) async throws -> Int {
+        let rows: [PantryStockRow] = try await client.rpc("change_pantry", params: ChangePantryBody(
+            p_household_id: household, p_batch_id: batch, changes: changes.map(PantryChangeBody.init))).execute().value
+        return rows.count
     }
 
     func undo(batch: UUID) async throws {
@@ -162,7 +163,8 @@ struct ChangePantryBody: Encodable {
 }
 
 struct PantryChangeBody: Encodable {
-    let action: PantryAction
+    /// A `PantryAction`, or "cooked".
+    let action: String
     var item_id: UUID?
     /// For an added food. Nil makes the backend look for a product with this name, or add one for the household.
     var product_id: UUID?
@@ -176,18 +178,22 @@ struct PantryChangeBody: Encodable {
     init(_ change: PantryChange) {
         switch change {
         case .add(let draft):
-            action = .add
+            action = PantryAction.add.rawValue
             product_id = draft.usesMatch ? draft.match?.id : nil
             name = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
             expires_on = draft.expiresOn
             expiry_estimated = draft.isEstimated
             setAmount(draft.amount)
         case .take(let id, let action, let amount):
-            self.action = action
+            self.action = action.rawValue
             item_id = id
             if let amount { setAmount(amount) }
         case .set(let id, let amount):
-            action = .set
+            action = PantryAction.set.rawValue
+            item_id = id
+            setAmount(amount)
+        case .cook(let id, let amount):
+            action = "cooked"
             item_id = id
             setAmount(amount)
         }

@@ -28,7 +28,7 @@ final class FakePantryService: PantryService, @unchecked Sendable {
         return try answer.get()
     }
 
-    func change(_ changes: [PantryChange], batch: UUID, household: UUID) async throws {
+    func change(_ changes: [PantryChange], batch: UUID, household: UUID) async throws -> Int {
         try await whileWaiting?()
         if let changeError { throw changeError }
         batches.append(batch)
@@ -39,9 +39,11 @@ final class FakePantryService: PantryService, @unchecked Sendable {
                 saved.append(PantryItem(
                     id: UUID(), name: draft.title, amount: draft.amount, expiresOn: draft.expiresOn, isEstimated: draft.isEstimated))
             case .take(let id, _, _): saved[saved.firstIndex { $0.id == id }!].stock.amount = .level(.out)
+            case .cook: break
             case .set(let id, let amount): saved[saved.firstIndex { $0.id == id }!].stock.amount = amount
             }
         }
+        return changes.count
     }
 
     func undo(batch: UUID) async throws {

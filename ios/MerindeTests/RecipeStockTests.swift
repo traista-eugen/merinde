@@ -101,3 +101,52 @@ final class RecipeStockTests: XCTestCase {
         XCTAssertNil(KitchenMeasure.convert(1, "tbsp", of: "ceva", to: .pc))
     }
 }
+
+@MainActor
+final class CookedModelTests: XCTestCase {
+    private let spinach = PantryItem(id: UUID(), name: "Spanac", amount: .quantity(500, .g), expiresOn: nil, isEstimated: false)
+    private let eggs = PantryItem(id: UUID(), name: "Ouă", amount: .quantity(6, .pc), expiresOn: nil, isEstimated: false)
+    private let salt = PantryItem(id: UUID(), name: "Sare", amount: .level(.have), expiresOn: nil, isEstimated: false)
+    private let fake = FakePantryService()
+    private lazy var pantry = PantryModel(service: fake)
+    private lazy var model = CookedModel(
+        RecipeContent(
+            servings: 4, totalMinutes: 30,
+            ingredients: [
+                Ingredient(name: "spanac", quantity: 300, unit: "g", allergens: [], productID: nil),
+                Ingredient(name: "ouă", quantity: 2, unit: "pc", allergens: [], productID: nil),
+                Ingredient(name: "ou", quantity: 1, unit: "pc", allergens: [], productID: nil),
+                Ingredient(name: "sare", quantity: 5, unit: "g", allergens: [], productID: nil),
+            ], steps: []),
+        servings: 4)
+
+    private func changes() -> [PantryChange] { CookedModel.changes(model.stock(in: [spinach, eggs, salt])) }
+
+    func testSubtractsForTheServingsOncePerFoodAndNotFromStaples() {
+        XCTAssertEqual(changes(), [.cook(spinach.id, .quantity(300, .g)), .cook(eggs.id, .quantity(3, .pc))])
+        model.servings = 8
+        XCTAssertEqual(changes(), [.cook(spinach.id, .quantity(500, .g)), .cook(eggs.id, .quantity(6, .pc))])
+        XCTAssertEqual(model.stock(in: [spinach]).ingredients[0].uses.first?.left.isOut, true)
+    }
+
+    func testASkippedIngredientStays() {
+        model.skipped = [0, 1]
+        XCTAssertEqual(changes(), [.cook(eggs.id, .quantity(1, .pc))])
+    }
+
+    func testTheSameAgainIsOneBatchAndSomethingElseTakesTheLostOneBack() async throws {
+        let household = UUID()
+        fake.changeError = URLError(.timedOut)
+        let failed = await model.save(changes(), in: pantry, household: household)
+        XCTAssertNil(failed)
+        XCTAssertTrue(model.didFail)
+        fake.changeError = nil
+        let first = await model.save(changes(), in: pantry, household: household)
+        XCTAssertEqual(first?.count, 2)
+        XCTAssertTrue(fake.undone.isEmpty)
+        model.skipped = [0]
+        let second = await model.save(changes(), in: pantry, household: household)
+        XCTAssertEqual(fake.undone, [first?.batch].compactMap { $0 })
+        XCTAssertNotEqual(second?.batch, first?.batch)
+    }
+}

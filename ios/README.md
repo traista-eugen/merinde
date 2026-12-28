@@ -56,7 +56,7 @@ Run the unit tests and the check for missing Romanian texts (and post `local/ios
 | `Merinde/Household/` | Create, join and invite: `HouseholdModel`, `HouseholdService` (protocol) and its Supabase implementation, `InviteCode` and `InviteLink`, the setup screen, the Household sheet and each member's diets and allergies (`MemberNeeds`) |
 | `Merinde/Features/<Tab>/` | One folder per tab; each feature builds in its own folder |
 | `Merinde/Features/Recipes/` | `RecipesModel` (list, and the recipes being written), `RecipeService` (protocol) and its Supabase and sample implementations, the list, the New recipe sheet, the recipe page, its history and the change bar |
-| `Merinde/Features/Recipes/RecipeStock.swift` | What the pantry has of a recipe, with `KitchenMeasure` (units) and `PantryCard` |
+| `Merinde/Features/Recipes/RecipeStock.swift` | What the pantry has of a recipe, with `KitchenMeasure` (units), `PantryCard` and the Cooked it sheet |
 | `Merinde/Features/Pantry/` | `PantryModel` (list, edits, corrections, undo) and `QuickAddModel` (one Update pantry sheet), `PantryService` (protocol) and its Supabase and sample implementations, the list, the item page, the Update pantry sheet and the review screen, `PantryMatch` (which food a name means) |
 | `Merinde/Shared/Dictation/` | Speech to text on the phone: `Dictation` (state), `SpeechListener` (protocol) and the system one, `MicButton` |
 | `Merinde/Shared/` | Pieces every tab uses: `TabRootScaffold`, appearance, pills and initials (`Components`), toasts, `Connectivity`, amounts and units (`Amount`), AI failures (`AIFailure`), `Allergen`, dates sent to the backend (`Day`) |

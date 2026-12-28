@@ -144,14 +144,17 @@ final class PantryModel {
     }
 
     /// Saves the changes together, then shows the pantry as saved. `undo(batch)` takes them back.
-    func apply(_ changes: [PantryChange], batch: UUID, household: UUID) async throws {
+    /// Returns how many items changed.
+    @discardableResult
+    func apply(_ changes: [PantryChange], batch: UUID, household: UUID) async throws -> Int {
         let generation = resetCount
         await waitForEdits()
-        try await service.change(changes, batch: batch, household: household)
-        guard generation == resetCount else { return }
+        let count = try await service.change(changes, batch: batch, household: household)
+        guard generation == resetCount else { return count }
         changeCount += 1
         revision += 1
         await load()
+        return count
     }
 
     /// Shows an item as gone at once. The batch for Undo, or nil when it couldn't be saved and is back.
@@ -177,18 +180,22 @@ final class PantryModel {
         }
     }
 
-    func undo(_ batch: UUID) async {
+    /// False when it couldn't be taken back.
+    @discardableResult
+    func undo(_ batch: UUID) async -> Bool {
         let generation = resetCount
         do {
             try await service.undo(batch: batch)
-            guard generation == resetCount else { return }
+            guard generation == resetCount else { return true }
             changeCount += 1
             revision += 1
             await load()
+            return true
         } catch {
-            guard generation == resetCount, !Self.isCancellation(error) else { return }
+            guard generation == resetCount, !Self.isCancellation(error) else { return true }
             await load()
             errorMessage = String(localized: "Couldn't undo. Check the pantry and try again.")
+            return false
         }
     }
 

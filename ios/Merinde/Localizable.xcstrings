@@ -4819,6 +4819,182 @@
           }
         }
       }
+    },
+    "Cooked it": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Am gătit"
+          }
+        }
+      }
+    },
+    "Subtract from pantry": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scade din cămară"
+          }
+        }
+      }
+    },
+    "Skipped": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sărit"
+          }
+        }
+      }
+    },
+    "−%@ → out": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "−%@ → terminat"
+          }
+        }
+      }
+    },
+    "Tracked roughly, so nothing is subtracted": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Urmărit aproximativ, nu se scade nimic"
+          }
+        }
+      }
+    },
+    "Can't tell how much of %@ this is": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu se poate compara cu %@ din cămară"
+          }
+        }
+      }
+    },
+    "Not in the pantry": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu e în cămară"
+          }
+        }
+      }
+    },
+    "takes %@, then it's out": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ia %@ și se termină"
+          }
+        }
+      }
+    },
+    "Couldn't save it. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut salva. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Someone used these already": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cineva le-a folosit deja"
+          }
+        }
+      }
+    },
+    "Nothing in this recipe can be subtracted from your pantry.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nimic din rețeta asta nu se poate scădea din cămară."
+          }
+        }
+      }
+    },
+    "Subtracted %lld items": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Subtracted %lld item"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Subtracted %lld items"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "S-a scăzut %lld aliment"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "S-au scăzut %lld alimente"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "S-au scăzut %lld de alimente"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "takes %@, leaves %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ia %1$@, rămân %2$@"
+          }
+        }
+      }
+    },
+    "−%@ → %@ left": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "−%1$@ → rămân %2$@"
+          }
+        }
+      }
     }
   }
 }

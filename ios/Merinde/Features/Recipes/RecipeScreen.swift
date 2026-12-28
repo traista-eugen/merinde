@@ -11,6 +11,7 @@ struct RecipeScreen: View {
 
     @State private var editing: RecipeJob?
     @State private var history: HistoryTarget?
+    @State private var cooking: RecipeVariant?
     @State private var renaming: VariantTarget?
     @State private var deleting: VariantTarget?
     /// Goes up with each tap on "+ Variant", which puts the cursor in the change bar.
@@ -32,6 +33,7 @@ struct RecipeScreen: View {
         .onAppear { if case .job(let id) = route { recipes.jobAppeared(id) } }
         .onDisappear { if case .job(let id) = route { recipes.jobDisappeared(id) } }
         .sheet(item: $history) { HistorySheet(target: $0) }
+        .sheet(item: $cooking) { CookedSheet(content: $0.current.content, servings: recipes.servings(of: $0)) }
         .sheet(item: $editing) { job in
             NewRecipeSheet(request: job.request) { recipes.retry(job.id, with: $0) }
         }
@@ -79,6 +81,7 @@ struct RecipeScreen: View {
         let actions = RecipePageActions(
             history: { history = HistoryTarget(recipe: recipe.id, variant: $0.id) },
             newVariant: { variantRequests += 1 },
+            cooked: { cooking = $0 },
             favourite: { variant in
                 // Stays on this variant, whichever one would open by default now.
                 recipes.select(variant.id, of: recipe.id)
@@ -168,6 +171,7 @@ struct RecipeScreen: View {
 struct RecipePageActions {
     let history: (RecipeVariant) -> Void
     let newVariant: () -> Void
+    let cooked: (RecipeVariant) -> Void
     let favourite: (RecipeVariant) -> Void
     let rename: (RecipeVariant) -> Void
     let delete: (RecipeVariant) -> Void
@@ -262,6 +266,11 @@ struct RecipePage<Cards: View, Bar: View>: View {
                             content: shown, stock: stock, conflicts: check.conflicts,
                             stepsAreFor: shown.servings == content.servings ? nil : content.servings,
                             highlights: variant.map(highlights) ?? RecipeHighlights())
+                        if let variant, let actions {
+                            Button { actions.cooked(variant) } label: { Text("Cooked it").frame(maxWidth: .infinity) }
+                                .buttonStyle(.bordered)
+                                .controlSize(.large)
+                        }
                         if variant != nil, eating.contains(where: { !$0.allergies.isEmpty }) {
                             Text("Allergies are checked by the allergens stored with each ingredient. Still read the labels.")
                                 .font(.footnote)
@@ -298,7 +307,7 @@ struct RecipePage<Cards: View, Bar: View>: View {
                     ) { actions.favourite(variant) }
                     Button("History", systemImage: "clock.arrow.circlepath") { actions.history(variant) }
                     Menu("More", systemImage: "ellipsis") {
-                        VariantActions(recipe: recipe, variant: variant, actions: actions)
+                        VariantActions(recipe: recipe, variant: variant, actions: actions, isInToolbar: true)
                     }
                 }
             }

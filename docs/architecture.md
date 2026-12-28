@@ -219,6 +219,7 @@ Story [#32](https://github.com/traista-eugen/merinde/issues/32); migration `2026
 - **Reasons:** every change writes a `pantry_event` with `bought`, `used`, `thrown_away`, `corrected` (or `cooked`), the signed amount, what there was before (`quantity_before`, `unit_before`, `level_before`) and `batch_id`.
 - **Retries:** the app makes the batch id and keeps it for a retry. The same id again changes nothing.
 - **`undo_pantry_changes(batch_id)`** adds what was taken back to what there is *now*, so what others used meanwhile stays used. A level or another unit goes back only if nobody changed it since. Added items go. The batch's events go too, so undone waste isn't waste.
+- **Cooking** ([#10](https://github.com/traista-eugen/merinde/issues/10)): `{ action: "cooked", item_id, quantity, unit? }`. The phone works out the amounts (`CookedModel`, from [`RecipeStock`](#ingredient-matching)), shows them, and sends one per food. The function takes them from what there is at that moment, with the rows locked, so two people cooking at once can't overwrite each other or go below zero. Food tracked roughly, deleted meanwhile or now in another kind of unit is left alone and isn't returned.
 - **Which food a correction means** is decided on the phone (`PantryMatch`): the same product or name, else names that contain each other's words; several ask "Which one?", soonest to expire first.
 
 ### Adding to the shopping list

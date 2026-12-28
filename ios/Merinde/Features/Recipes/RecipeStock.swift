@@ -44,10 +44,12 @@ struct RecipeStock: Equatable, Sendable {
     var notEnough: Int { ingredients.filter { $0.state == .notEnough }.count }
 
     /// Two ingredients can need the same food, so each counts on what the ones before it leave.
-    init(_ ingredients: [Ingredient], in pantry: PantryIndex) {
+    /// `leavingOut` are positions of ingredients that don't come from the pantry; those use nothing.
+    init(_ ingredients: [Ingredient], in pantry: PantryIndex, leavingOut: Set<Int> = []) {
         var left: [PantryItem.ID: PantryAmount] = [:]
-        self.ingredients = ingredients.map { ingredient in
-            let stock = Self.look(up: ingredient, in: pantry) { left[$0.id] ?? $0.amount }
+        self.ingredients = ingredients.enumerated().map { index, ingredient in
+            var stock = Self.look(up: ingredient, in: pantry) { left[$0.id] ?? $0.amount }
+            if leavingOut.contains(index) { stock.uses = [] }
             for use in stock.uses { left[use.item] = use.left }
             return stock
         }

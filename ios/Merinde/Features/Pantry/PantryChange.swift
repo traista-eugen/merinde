@@ -21,6 +21,8 @@ enum PantryChange: Equatable, Sendable {
     /// All of it, or a quantity of it.
     case take(PantryItem.ID, PantryAction, PantryAmount?)
     case set(PantryItem.ID, PantryAmount)
+    /// A recipe used this much. Skipped for food that can't be subtracted from any more.
+    case cook(PantryItem.ID, PantryAmount)
 
     var isAdd: Bool { if case .add = self { true } else { false } }
 }

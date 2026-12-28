@@ -107,11 +107,11 @@ Top to bottom, in one `ScrollView` on `Paper`:
 
 ## Cooked it (sheet, medium)
 
-Built with the pantry on 31 Oct; specced here because it opens from the recipe.
+Opens from the button under the steps or from More ([#10](https://github.com/traista-eugen/merinde/issues/10)); can be pulled up to full height.
 
 | | |
 |-|-|
 | Title | "Cooked it", Cancel |
-| Servings | Stepper, defaults to the recipe's servings; amounts rescale |
-| Rows | Each ingredient with the amount to subtract and what's left ("Spinach −500 g → out"); toggle per row to skip |
-| Action | "Subtract from pantry" → toast "Subtracted 7 items · Undo" |
+| Servings | Stepper, starts at the servings on the recipe page; amounts rescale |
+| Rows | Each ingredient with the amount to subtract and what's left ("Spinach −500 g → out", "−3 → 3 left"), one line per pantry item it comes from; tap to skip ("Skipped"). Grey, without a toggle: "Not in the pantry", "Tracked roughly, so nothing is subtracted", "Can't tell how much of 400 g this is" |
+| Action | "Subtract from pantry" → toast "Subtracted 7 items · Undo"; "Someone used these already" when nothing was left. A failure stays in the sheet: "Couldn't save it. Try again." |

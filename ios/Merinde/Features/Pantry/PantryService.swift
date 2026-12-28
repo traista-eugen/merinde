@@ -6,8 +6,10 @@ protocol PantryService: Sendable {
     func items() async throws -> [PantryItem]
     /// Turns a typed or dictated list into items. Saves nothing.
     func read(_ text: String, household: UUID, today: Day, language: String) async throws -> [DraftItem]
-    /// Saves all of them or none. The same batch again changes nothing, so it is safe to retry.
-    func change(_ changes: [PantryChange], batch: UUID, household: UUID) async throws
+    /// Saves all of them or none, and returns how many items it changed. The same batch again changes nothing,
+    /// so it is safe to retry.
+    @discardableResult
+    func change(_ changes: [PantryChange], batch: UUID, household: UUID) async throws -> Int
     /// Takes a batch back; what others changed since stays.
     func undo(batch: UUID) async throws
     /// The latest changes first.

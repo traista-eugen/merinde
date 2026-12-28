@@ -86,7 +86,11 @@ struct VariantActions: View {
     let variant: RecipeVariant
     let actions: RecipePageActions
 
+    /// The chips' own menu is only about the variant.
+    var isInToolbar = false
+
     var body: some View {
+        if isInToolbar { Button("Cooked it", systemImage: "fork.knife") { actions.cooked(variant) } }
         Button("Rename variant", systemImage: "pencil") { actions.rename(variant) }
         if recipe.variants.count > 1 {
             Button("Delete variant", systemImage: "trash", role: .destructive) { actions.delete(variant) }
