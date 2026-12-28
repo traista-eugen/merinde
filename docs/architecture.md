@@ -13,7 +13,7 @@ _Draft, 2026-10-28._
 | Barcode scanning | On device: Apple VisionKit, Google ML Kit | proposed |
 | Product and nutrition data | Open Food Facts API | decided ([#24](https://github.com/traista-eugen/merinde/issues/24)) |
 | Voice input | On-device speech-to-text, then the same text parser as typed input | proposed |
-| Reminders | Local notifications, scheduled on the phone ([below](#ios-app)); push from a scheduled edge function can come once there is a paid Apple account ([#25](https://github.com/traista-eugen/merinde/issues/25)) | built |
+| Reminders | Local notifications, scheduled on the phone ([below](#ios-app)); push from a scheduled job in the backend can come once there is a paid Apple account ([#25](https://github.com/traista-eugen/merinde/issues/25)) | built |
 
 > **Being replaced:** the code still runs on Supabase, and the rest of this page describes that. Each part of [backend.md](backend.md) updates its section here when it lands. Don't add new Supabase features.
 
