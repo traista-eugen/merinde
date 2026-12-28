@@ -60,6 +60,8 @@ test("server: says when a backup is missing or a certificate has a problem", () 
     { name: "admin.example.test", text: "leads nowhere yet", bad: true },
   ]);
   assertEquals(lines({ certificates: null, backup: null }), []);
+  const aside = lines({ backup: { at: "2026-12-27T01:15:00Z", aside: ["aside-1.tar.age"] } })[1];
+  assertEquals([aside.name, aside.bad, aside.text.includes("aside-1.tar.age")], ["Missing data", true, true]);
 });
 
 // --- Words ---

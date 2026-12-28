@@ -65,3 +65,41 @@ func TestNewestBackup(t *testing.T) {
 		t.Errorf("got %v, want %v", got, at)
 	}
 }
+
+func TestInUse(t *testing.T) {
+	if err := inUse(""); err != nil {
+		t.Errorf("in development: %v", err)
+	}
+	dir := t.TempDir()
+	mark := filepath.Join(dir, "unused")
+	if err := os.WriteFile(mark, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := inUse(dir); err != nil {
+			t.Error(err)
+		}
+		if _, err := os.Stat(mark); !os.IsNotExist(err) {
+			t.Errorf("the mark is still there: %v", err)
+		}
+	}
+	// Something that can't be removed: it must not go on as if it were.
+	if err := os.MkdirAll(filepath.Join(mark, "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := inUse(dir); err == nil {
+		t.Error("no error for a mark that stays")
+	}
+}
+
+func TestPutAside(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"aside-1.tar.age", "aside-2.tar.age", "aside-2.unconfirmed", "merinde-3.tar.age"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := putAside(dir); len(got) != 1 || got[0] != "aside-2.tar.age" {
+		t.Errorf("got %v", got)
+	}
+}

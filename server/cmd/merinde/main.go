@@ -183,6 +183,10 @@ func serve(ctx context.Context, c config.Config, log *slog.Logger) error {
 
 	failed := make(chan error, 2)
 	if names == nil {
+		if err := inUse(c.StateDir); err != nil {
+			listener.Close()
+			return err
+		}
 		go func() { failed <- server.Serve(listener) }()
 	} else {
 		plain := &http.Server{
@@ -195,6 +199,11 @@ func serve(ctx context.Context, c config.Config, log *slog.Logger) error {
 			return err
 		}
 		defer plain.Close()
+		if err := inUse(c.StateDir); err != nil {
+			port80.Close()
+			listener.Close()
+			return err
+		}
 		go func() { failed <- plain.Serve(port80) }()
 		go func() { failed <- server.ServeTLS(listener, "", "") }()
 		go names.Run(hearing) // not waited for: an answer from the authority can take minutes

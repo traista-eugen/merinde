@@ -86,6 +86,7 @@ Environment variables, checked at start.
 | `MERINDE_CERTIFICATES` | `/certificates` | Folder for the certificates and their keys |
 | `MERINDE_ACME_URL` | Let's Encrypt | Another certificate authority |
 | `MERINDE_BACKUPS` | none | Folder of the backups, so the admin website can show the age of the last one |
+| `MERINDE_STATE` | none | Folder where `server/deploy/merinde` marks a database nobody can have used yet; the program removes the mark before it answers |
 | `MERINDE_ANTHROPIC_API_KEY`, `_OPENAI_`, `_GEMINI_`, `_META_` | none | Used for a provider without a key on the admin website |
 | `MERINDE_FAKE_AI_URL` | none | Development only: sends every AI request to this address on the same computer |
 | `GOMEMLIMIT` | none (`96MiB` in the image) | From here on Go frees memory eagerly. Not a hard limit |

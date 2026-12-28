@@ -59,6 +59,8 @@ type Server struct {
 // Backup has when the last good one was made, or null for none.
 type Backup struct {
 	At *time.Time `json:"at"`
+	// Aside has the files with data that went missing from the app when an update went back.
+	Aside []string `json:"aside,omitempty"`
 }
 
 type site struct {

@@ -167,6 +167,14 @@ export function serverLines(server, now = new Date(), timeZone) {
       bad: late,
     });
   }
+  for (const file of server?.backup?.aside ?? []) {
+    lines.push({
+      name: "Missing data",
+      text: `An update went back after people had used it. What they entered isn't in the app, only in ${file}. ` +
+        "Run `sudo merinde status` on the server.",
+      bad: true,
+    });
+  }
   for (const { name, until, problem } of server?.certificates ?? []) {
     lines.push({
       name,

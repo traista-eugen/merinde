@@ -28,6 +28,9 @@ type Config struct {
 	CertificateDir, ACMEDirectory string
 	// BackupDir is where the backups are, to show their age on the admin website. "" shows nothing.
 	BackupDir string
+	// StateDir has the mark that server/deploy/merinde leaves while nobody can have used this database yet.
+	// The program removes it before it answers for the first time. "" is for development.
+	StateDir string
 	// AppleAudience is the app Apple's identity tokens must be made for: the iOS app's bundle ID.
 	AppleAudience string
 
@@ -62,6 +65,7 @@ func Load(getenv func(string) string) (Config, error) {
 		CertificateDir: setting("MERINDE_CERTIFICATES", "/certificates"),
 		ACMEDirectory:  setting("MERINDE_ACME_URL", ""),
 		BackupDir:      setting("MERINDE_BACKUPS", ""),
+		StateDir:       setting("MERINDE_STATE", ""),
 	}
 
 	if c.DatabaseURL == "" {
