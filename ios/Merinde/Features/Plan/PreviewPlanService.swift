@@ -47,7 +47,7 @@ actor PreviewPlanService: PlanService {
         saved.append(PlannedMeal(id: UUID(), place: slot.place, variantID: variant, servings: servings, eaters: slot.eaters))
     }
 
-    func set(_ choices: [MealChoice], household: UUID) async throws -> [MealPlace] {
+    func set(_ choices: [MealChoice]) async throws -> [MealPlace] {
         try await Task.sleep(for: .milliseconds(300))
         for choice in choices { put(choice.slot, choice.variantID, choice.servings) }
         return choices.map(\.slot.place)

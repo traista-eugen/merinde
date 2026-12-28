@@ -75,12 +75,11 @@ struct AddToPlanSheet: View {
     }
 
     private func save(replacing replaced: PlannedMeal?) {
-        guard let household = household.household else { return }
         let slot = MealSlot(place, replaces: replaced?.id, eaters: recipes.eaters[recipe.id])
         (isSaving, didFail) = (true, false)
         Task {
             let choice = MealChoice(slot: slot, variantID: variant.id, servings: recipes.servings(of: variant))
-            switch await plan.set([choice], household: household.id) {
+            switch await plan.set([choice]) {
             case .failed: didFail = true
             case .notAll: dismiss()
             case .all:

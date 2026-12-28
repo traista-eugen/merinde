@@ -62,7 +62,9 @@ final class RecipesModelTests: XCTestCase {
         fake.saved = [old, new]
         await model.load()
         let variant = try XCTUnwrap(old.original)
-        let restored = try await model.restore(variant.current, in: variant.id)
+        let current = try XCTUnwrap(model.recipe(old.id)?.original?.current)
+        let restored = try await model.restore(variant.current, in: variant.id, over: current)
+        XCTAssertEqual(fake.restored.map(\.over), [current.id])
         XCTAssertEqual(model.recipe(old.id)?.original?.current, restored)
         XCTAssertEqual(restored.number, 3)
         XCTAssertEqual(model.recipe(new.id), new, "Other recipes stay as they were")
@@ -87,7 +89,7 @@ final class RecipesModelTests: XCTestCase {
         fake.restoreError = URLError(.notConnectedToInternet)
         let variant = try XCTUnwrap(pie.original)
         do {
-            try await model.restore(variant.current, in: variant.id)
+            try await model.restore(variant.current, in: variant.id, over: variant.current)
             XCTFail("Expected an error")
         } catch {}
         XCTAssertEqual(model.recipes, [pie])

@@ -53,6 +53,7 @@ final class ShoppingListModel {
 
     /// The most the backend takes at once.
     private static let batch = 60
+    static let maxTicks = 200
 
     /// Ticks were saved, which changes the pantry too.
     @ObservationIgnored var onTicksSaved: () async -> Void = {}
@@ -160,22 +161,24 @@ final class ShoppingListModel {
     func send() async {
         while let running = sending { await running.value }
         guard !unsent.isEmpty, let owner else { return }
-        let task = Task { await sendAll(household: owner.household) }
+        let task = Task { await sendAll() }
         sending = task
         await task.value
     }
 
-    private func sendAll(household: UUID) async {
+    private func sendAll() async {
         defer { sending = nil }
         let generation = resetCount
         // More may be ticked while these are on their way.
         while !unsent.isEmpty {
-            let ticks = unsent
-            var isRefused = false
+            // The oldest first, as many as the server takes at once.
+            let batch = unsent.values.sorted { $0.at < $1.at }.prefix(Self.maxTicks)
+            let ticks = Dictionary(uniqueKeysWithValues: batch.map { ($0.item, $0) })
+            var refused: Set<ListItem.ID> = []
             do {
-                try await service.tick(ticks.values.sorted { $0.at < $1.at }, household: household)
-            } catch ShoppingListError.refused {
-                isRefused = true
+                refused = try await service.tick(Array(batch))
+            } catch where error.isRefusal {
+                refused = Set(ticks.keys)
             } catch {
                 guard generation == resetCount, !Self.isCancellation(error) else { return }
                 isWaiting = error is URLError
@@ -192,12 +195,14 @@ final class ShoppingListModel {
             if let latest {
                 show(latest)
                 errorMessage = nil
-            } else if !isRefused {
-                for index in saved.indices { if let tick = ticks[saved[index].id] { saved[index].apply(tick) } }
+            } else {
+                for index in saved.indices where !refused.contains(saved[index].id) {
+                    if let tick = ticks[saved[index].id] { saved[index].apply(tick) }
+                }
             }
-            if isRefused { errorMessage = String(localized: "Couldn't save your ticks.") }
+            if !refused.isEmpty { errorMessage = String(localized: "Couldn't save your ticks.") }
             for (id, tick) in ticks where unsent[id] == tick { unsent[id] = nil }
-            if !isRefused { Task { await onTicksSaved() } }
+            if refused.count < ticks.count { Task { await onTicksSaved() } }
         }
     }
 
@@ -243,10 +248,10 @@ final class ShoppingListModel {
     }
 
     /// Takes an item off the list and offers Undo.
-    func remove(_ item: ListItem, household: UUID, toasts: ToastCenter) async {
+    func remove(_ item: ListItem, toasts: ToastCenter) async {
         guard await change({ try await self.service.remove(item.id) }, locally: { $0.removeAll { $0.id == item.id } }) else { return }
         toasts.show(String(localized: "Removed “\(item.name)”"), actionTitle: String(localized: "Undo")) {
-            Task { await self.change { try await self.service.restore(item, household: household) } locally: { $0.append(item) } }
+            Task { await self.change { try await self.service.restore(item) } locally: { $0.append(item) } }
         }
     }
 
@@ -294,33 +299,33 @@ final class ShoppingListModel {
     }
 
     /// Adds what was typed or dictated, read by the pantry's parser. More can be added meanwhile.
-    func add(_ text: String, household: UUID, reader: any PantryService, toasts: ToastCenter) {
+    func add(_ text: String, reader: any PantryService, toasts: ToastCenter) {
         let entry = ListEntry(text: text.trimmingCharacters(in: .whitespacesAndNewlines))
         guard !entry.text.isEmpty else { return }
         entries.append(entry)
-        read(entry, household: household, reader: reader, toasts: toasts)
+        read(entry, reader: reader, toasts: toasts)
     }
 
-    func retry(_ entry: ListEntry, household: UUID, reader: any PantryService, toasts: ToastCenter) {
-        read(entry, household: household, reader: reader, toasts: toasts)
+    func retry(_ entry: ListEntry, reader: any PantryService, toasts: ToastCenter) {
+        read(entry, reader: reader, toasts: toasts)
     }
 
     /// Without reading it.
-    func addAsWritten(_ entry: ListEntry, household: UUID, toasts: ToastCenter) {
-        finish(entry, household: household, toasts: toasts) { entry.asWritten }
+    func addAsWritten(_ entry: ListEntry, toasts: ToastCenter) {
+        finish(entry, toasts: toasts) { entry.asWritten }
     }
 
     func dismiss(_ entry: ListEntry) { entries.removeAll { $0.id == entry.id } }
 
-    private func read(_ entry: ListEntry, household: UUID, reader: any PantryService, toasts: ToastCenter) {
-        finish(entry, household: household, toasts: toasts) {
-            let foods = try await reader.read(entry.text, household: household, today: Day(), language: AppLocale.language, isShoppingList: true).map(NeededFood.init)
+    private func read(_ entry: ListEntry, reader: any PantryService, toasts: ToastCenter) {
+        finish(entry, toasts: toasts) {
+            let foods = try await reader.read(entry.text, today: Day(), language: AppLocale.language, isShoppingList: true).map(NeededFood.init)
             if foods.isEmpty { throw AIFailure.unusableAnswer }
             return foods
         }
     }
 
-    private func finish(_ entry: ListEntry, household: UUID, toasts: ToastCenter, foods: @escaping () async throws -> [NeededFood]) {
+    private func finish(_ entry: ListEntry, toasts: ToastCenter, foods: @escaping () async throws -> [NeededFood]) {
         set(entry.id, .adding)
         let generation = resetCount
         Task {
@@ -328,7 +333,7 @@ final class ShoppingListModel {
                 let foods = try await foods()
                 // Signed out or dismissed meanwhile.
                 guard generation == resetCount, entries.contains(where: { $0.id == entry.id }) else { return }
-                let additions = try await add(foods, household: household)
+                let additions = try await add(foods)
                 guard generation == resetCount else { return }
                 await load()
                 dismiss(entry)
@@ -344,9 +349,9 @@ final class ShoppingListModel {
     }
 
     /// Adds the foods and offers Undo, or to try again when they couldn't be saved.
-    func add(_ foods: [NeededFood], household: UUID, toasts: ToastCenter) async {
+    func add(_ foods: [NeededFood], toasts: ToastCenter) async {
         do {
-            let additions = try await add(foods, household: household)
+            let additions = try await add(foods)
             await load()
             guard !additions.isEmpty else {
                 return toasts.show(String(localized: "Already on the list"), actionTitle: String(localized: "OK")) {}
@@ -356,12 +361,12 @@ final class ShoppingListModel {
             }
         } catch {
             toasts.show(String(localized: "Couldn't add to the list"), actionTitle: String(localized: "Try again")) {
-                Task { await self.add(foods, household: household, toasts: toasts) }
+                Task { await self.add(foods, toasts: toasts) }
             }
         }
     }
 
-    private func add(_ foods: [NeededFood], household: UUID) async throws -> [ListAddition] {
+    private func add(_ foods: [NeededFood]) async throws -> [ListAddition] {
         // By the name on the list, so that it stays one row.
         let named = foods.map { food in
             var food = food
@@ -370,7 +375,7 @@ final class ShoppingListModel {
         }
         var additions: [ListAddition] = []
         for start in stride(from: 0, to: named.count, by: Self.batch) {
-            additions += try await service.add(Array(named[start..<min(start + Self.batch, named.count)]), household: household)
+            additions += try await service.add(Array(named[start..<min(start + Self.batch, named.count)]))
         }
         changeCount += 1
         return additions

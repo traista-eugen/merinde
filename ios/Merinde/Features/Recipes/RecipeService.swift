@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the app needs from the backend for recipes. `SupabaseRecipeService` is the real one;
+/// What the app needs from the server for recipes. `APIRecipeService` is the real one;
 /// tests use a fake.
 protocol RecipeService: Sendable {
     /// The household's recipes, each with its variants and their current versions.
@@ -21,7 +21,8 @@ protocol RecipeService: Sendable {
     /// A variant's versions, newest first.
     func versions(of variant: RecipeVariant.ID) async throws -> [RecipeVersion]
     /// Saves an older version's content again as the variant's newest version. History only grows.
-    func restore(_ version: RecipeVersion) async throws -> RecipeVersion
+    /// Refused as `changed` when `current` isn't the newest one any more.
+    func restore(_ version: RecipeVersion.ID, in variant: RecipeVariant.ID, over current: RecipeVersion.ID) async throws -> RecipeVersion
     func pantrySummary(today: Day) async throws -> PantrySummary
 }
 

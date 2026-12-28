@@ -150,12 +150,12 @@ actor PreviewRecipeService: RecipeService {
         return current + (older[variant] ?? [])
     }
 
-    func restore(_ version: RecipeVersion) async throws -> RecipeVersion {
+    func restore(_ id: RecipeVersion.ID, in variant: RecipeVariant.ID, over current: RecipeVersion.ID) async throws -> RecipeVersion {
         try await Task.sleep(for: .milliseconds(400))
         for index in saved.indices {
             for place in saved[index].variants.indices {
                 let variant = saved[index].variants[place]
-                guard version == variant.current || older[variant.id]?.contains(version) == true else { continue }
+                guard let version = ([variant.current] + (older[variant.id] ?? [])).first(where: { $0.id == id }) else { continue }
                 let new = RecipeVersion(
                     id: UUID(), number: variant.current.number + 1, content: version.content,
                     createdBy: PreviewHouseholdService.me, createdAt: Date(), changeNote: ChangeNote.restored(version.number))

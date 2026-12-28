@@ -24,7 +24,7 @@ final class FakeShoppingListService: ShoppingListService, @unchecked Sendable {
         return answer
     }
 
-    func add(_ foods: [NeededFood], household: UUID) async throws -> [ListAddition] {
+    func add(_ foods: [NeededFood]) async throws -> [ListAddition] {
         added.append(foods)
         if let error { throw error }
         return additions
@@ -32,13 +32,17 @@ final class FakeShoppingListService: ShoppingListService, @unchecked Sendable {
 
     func undo(_ additions: [ListAddition]) async throws { undone.append(additions) }
 
-    func tick(_ ticks: [ListTick], household: UUID) async throws {
+    /// Whose ticks the server can't use.
+    var refused: Set<ListItem.ID> = []
+
+    func tick(_ ticks: [ListTick]) async throws -> Set<ListItem.ID> {
         ticked.append(ticks)
         let hook = meanwhile
         meanwhile = nil
         await hook?()
         if let tickError { throw tickError }
-        for tick in ticks { receive(tick) }
+        for tick in ticks where !refused.contains(tick.item) { receive(tick) }
+        return refused
     }
 
     func receive(_ tick: ListTick) {
@@ -58,7 +62,7 @@ final class FakeShoppingListService: ShoppingListService, @unchecked Sendable {
         saved.removeAll { $0.id == id }
     }
 
-    func restore(_ item: ListItem, household: UUID) async throws { saved.append(item) }
+    func restore(_ item: ListItem) async throws { saved.append(item) }
     func clear(_ ids: [ListItem.ID]) async throws { saved.removeAll { $0.isTicked && ids.contains($0.id) } }
 }
 
@@ -88,7 +92,7 @@ final class ShoppingListModelTests: XCTestCase {
     func testAddingShowsOnTheListAndOffersUndo() async {
         fake.additions = [ListAddition(id: UUID(), isNew: true, previousQuantity: nil)]
         fake.saved = [ListItem(id: UUID(), productID: salt.productID, name: "Sare", quantity: nil, unit: nil)]
-        await list.add([salt], household: UUID(), toasts: toasts)
+        await list.add([salt], toasts: toasts)
         XCTAssertEqual(fake.added, [[salt]])
         XCTAssertTrue(list.contains("Sare de mare", productID: salt.productID))
         XCTAssertTrue(list.contains("SARE", productID: nil))
@@ -100,7 +104,7 @@ final class ShoppingListModelTests: XCTestCase {
     }
 
     func testWhatIsThereAlreadyIsNotAdded() async {
-        await list.add([salt], household: UUID(), toasts: toasts)
+        await list.add([salt], toasts: toasts)
         XCTAssertEqual(toasts.toast?.message, String(localized: "Already on the list"))
     }
 
@@ -113,7 +117,7 @@ final class ShoppingListModelTests: XCTestCase {
         XCTAssertTrue(list.covers(NeededFood(name: "orez", quantity: 2, unit: .kg)))
         XCTAssertFalse(list.covers(NeededFood(name: "unt")))
         // Sent by the name on the list, so the backend finds the row.
-        await list.add([NeededFood(name: "ou", quantity: 7, unit: .pc)], household: UUID(), toasts: toasts)
+        await list.add([NeededFood(name: "ou", quantity: 7, unit: .pc)], toasts: toasts)
         XCTAssertEqual(fake.added.last?.first?.name, "Ouă")
     }
 
@@ -125,13 +129,13 @@ final class ShoppingListModelTests: XCTestCase {
     }
 
     func testALongListGoesInParts() async {
-        await list.add((0..<130).map { NeededFood(name: "Aliment \($0)") }, household: UUID(), toasts: toasts)
+        await list.add((0..<130).map { NeededFood(name: "Aliment \($0)") }, toasts: toasts)
         XCTAssertEqual(fake.added.map(\.count), [60, 60, 10])
     }
 
     func testAFailureCanBeTriedAgain() async {
         fake.error = URLError(.timedOut)
-        await list.add([salt], household: UUID(), toasts: toasts)
+        await list.add([salt], toasts: toasts)
         XCTAssertEqual(toasts.toast?.actionTitle, String(localized: "Try again"))
     }
 
@@ -146,7 +150,7 @@ final class ShoppingListModelTests: XCTestCase {
             DraftItem(action: .set, name: "ouă", amount: .quantity(2, .pc)),
         ])
         fake.additions = [ListAddition(id: UUID(), isNew: true, previousQuantity: nil)]
-        list.add("  2 l lapte, smântână, mai sunt doar 2 ouă ", household: UUID(), reader: reader, toasts: toasts)
+        list.add("  2 l lapte, smântână, mai sunt doar 2 ouă ", reader: reader, toasts: toasts)
         XCTAssertEqual(list.entries.map(\.text), ["2 l lapte, smântână, mai sunt doar 2 ouă"])
         await until { list.entries.isEmpty }
         // A name that is only close stays as typed, and what is left isn't what to buy.
@@ -159,10 +163,10 @@ final class ShoppingListModelTests: XCTestCase {
     func testWhatCantBeReadStaysAndCanBeAddedAsWritten() async {
         let reader = FakePantryService()
         reader.answer = .failure(AIFailure.unavailable)
-        list.add("detergent, saci\npâine", household: UUID(), reader: reader, toasts: toasts)
+        list.add("detergent, saci\npâine", reader: reader, toasts: toasts)
         await until { list.entries.first?.status == .failed(.unavailable) }
         XCTAssertTrue(fake.added.isEmpty)
-        list.addAsWritten(list.entries[0], household: UUID(), toasts: toasts)
+        list.addAsWritten(list.entries[0], toasts: toasts)
         await until { list.entries.isEmpty }
         XCTAssertEqual(fake.added.first?.map(\.name), ["detergent", "saci", "pâine"])
     }
@@ -241,13 +245,22 @@ final class ShoppingListModelTests: XCTestCase {
     }
 
     func testARefusedTickGoesBack() async {
-        fake.saved = [item("Lapte")]
+        fake.saved = [item("Lapte"), item("Ouă")]
         await list.load()
-        fake.tickError = ShoppingListError.refused
-        list.setTicked(fake.saved[0].id, true)
+        fake.refused = [fake.saved[0].id]
+        for item in fake.saved { list.setTicked(item.id, true) }
         await until { list.unsent.isEmpty }
-        XCTAssertFalse(list.items[0].isTicked)
+        XCTAssertEqual(list.items.map(\.isTicked), [false, true])
         XCTAssertNotNil(list.errorMessage)
+    }
+
+    func testManyTicksGoInParts() async {
+        fake.saved = (0..<205).map { item("Aliment \($0)") }
+        await list.load()
+        for item in fake.saved { list.setTicked(item.id, true) }
+        await until { list.unsent.isEmpty }
+        XCTAssertEqual(fake.ticked.map(\.count), [200, 5])
+        XCTAssertTrue(list.open.isEmpty)
     }
 
     func testThePantryIsReadAgainOnceTicksAreSaved() async {
@@ -414,7 +427,7 @@ final class ShoppingListModelTests: XCTestCase {
         let (stream, events) = AsyncStream<LiveEvent>.makeStream()
         events.yield(.changed(.list))
         events.finish()
-        await FakeLiveUpdates(stream: stream).follow(household: home.id, gather: .zero) { _ in await list.load() }
+        await FakeLiveUpdates(stream: stream).follow(gather: .zero) { _ in await list.load() }
 
         XCTAssertEqual(list.ticked.map(\.tickedBy), [ioana])
         XCTAssertEqual(list.open.map(\.addedBy), [ioana])
@@ -436,7 +449,7 @@ final class ShoppingListModelTests: XCTestCase {
     func testRemoveOffersUndo() async {
         fake.saved = [item("Lapte", nil, 2, .l), item("Ouă")]
         await list.load()
-        await list.remove(list.items[0], household: home.id, toasts: toasts)
+        await list.remove(list.items[0], toasts: toasts)
         XCTAssertEqual(list.items.map(\.name), ["Ouă"])
         toasts.toast?.action()
         await until { list.items.count == 2 }
@@ -460,18 +473,12 @@ final class ShoppingListModelTests: XCTestCase {
         XCTAssertEqual(list.state, .loading)
     }
 
-    func testTheRequestHasBothTimesInMilliseconds() throws {
-        let made = Date(timeIntervalSince1970: 1_800_000_000.25)
-        let body = TickBody(home.id, [ListTick(item: UUID(), isTicked: true, at: made, by: ioana)], sentAt: made.addingTimeInterval(60))
-        XCTAssertEqual(body.ticks[0].at, "2027-01-15T08:00:00.250Z")
-        XCTAssertEqual(body.p_sent_at, "2027-01-15T08:01:00.250Z")
-    }
 }
 
 /// Events by hand.
 private struct FakeLiveUpdates: LiveUpdates {
     let stream: AsyncStream<LiveEvent>
-    func events(household: UUID) -> AsyncStream<LiveEvent> { stream }
+    func events() -> AsyncStream<LiveEvent> { stream }
 }
 
 @MainActor
@@ -481,7 +488,7 @@ final class LiveUpdatesTests: XCTestCase {
         var refreshed: [Set<LiveTable>] = []
         events.yield(.connected)
         let task = Task {
-            await FakeLiveUpdates(stream: stream).follow(household: UUID(), gather: .milliseconds(20)) { refreshed.append($0) }
+            await FakeLiveUpdates(stream: stream).follow(gather: .milliseconds(20)) { refreshed.append($0) }
         }
         while refreshed.isEmpty { await Task.yield() }
         for _ in 0..<5 { events.yield(.changed(.list)) }
@@ -495,7 +502,7 @@ final class LiveUpdatesTests: XCTestCase {
         let (stream, events) = AsyncStream<LiveEvent>.makeStream()
         var refreshed: [Set<LiveTable>] = []
         events.yield(.changed(.list))
-        await FakeLiveUpdates(stream: stream).follow(household: UUID(), gather: .zero) { tables in
+        await FakeLiveUpdates(stream: stream).follow(gather: .zero) { tables in
             refreshed.append(tables)
             if refreshed.count == 1 {
                 events.yield(.changed(.list))

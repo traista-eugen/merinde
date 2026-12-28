@@ -141,3 +141,13 @@ struct PantrySummary: Equatable, Sendable {
     /// Names of what expires today or in the next two days, soonest first.
     let expiringSoon: [String]
 }
+
+extension PantrySummary {
+    init(of items: [PantryItem], today: Day) {
+        let inStock = items.filter { !$0.amount.isOut }
+        let soon = inStock.compactMap { item in item.expiresOn.map { (name: item.name, day: $0) } }
+            .filter { (0...2).contains($0.day.days(since: today)) }
+            .sorted { $0.day < $1.day }
+        self.init(itemCount: inStock.count, expiringSoon: soon.map(\.name))
+    }
+}

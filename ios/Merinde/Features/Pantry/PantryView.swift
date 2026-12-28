@@ -5,7 +5,6 @@ import SwiftUI
 struct PantryView: View {
     @Environment(PantryModel.self) private var pantry
     @Environment(ToastCenter.self) private var toasts
-    @Environment(HouseholdModel.self) private var household
     @Environment(ShoppingListModel.self) private var shoppingList
     @Environment(RemindersModel.self) private var reminders
 
@@ -84,8 +83,7 @@ struct PantryView: View {
     }
 
     private func take(_ item: PantryItem, _ action: PantryAction) {
-        guard let household = household.household else { return }
-        Task { await pantry.take(item, action, household: household.id, toasts: toasts) }
+        Task { await pantry.take(item, action, toasts: toasts) }
     }
 
     @ViewBuilder
@@ -132,9 +130,8 @@ struct PantryView: View {
     }
 
     private func addToList(_ items: [PantryItem]) {
-        guard let household = household.household else { return }
         let foods = items.map { NeededFood(name: $0.name, productID: $0.productID) }
-        Task { await shoppingList.add(foods, household: household.id, toasts: toasts) }
+        Task { await shoppingList.add(foods, toasts: toasts) }
     }
 
     @ViewBuilder
@@ -176,14 +173,14 @@ struct PantryView: View {
 
 extension PantryModel {
     /// Uses up or throws away all of an item, and offers Undo, or to try again when it couldn't be saved.
-    func take(_ item: PantryItem, _ action: PantryAction, household: UUID, toasts: ToastCenter) async {
-        if let batch = await take(item.id, action, household: household) {
+    func take(_ item: PantryItem, _ action: PantryAction, toasts: ToastCenter) async {
+        if let batch = await take(item.id, action) {
             toasts.show("\(item.name) · \(action.title.localizedLowercase)", actionTitle: String(localized: "Undo")) {
                 Task { await self.undo(batch) }
             }
         } else {
             toasts.show(String(localized: "Couldn't save the change"), actionTitle: String(localized: "Try again")) {
-                Task { await self.take(item, action, household: household, toasts: toasts) }
+                Task { await self.take(item, action, toasts: toasts) }
             }
         }
     }

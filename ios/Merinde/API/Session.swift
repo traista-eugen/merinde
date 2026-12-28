@@ -23,6 +23,12 @@ final class Session: @unchecked Sendable {
     private var account: Account?
     /// False until the stored account could be read.
     private var isKnown = false
+    /// Called when the server says that this person is in no household any more.
+    var onNoHousehold: (@Sendable () -> Void)? {
+        get { lock.withLock { noHousehold } }
+        set { lock.withLock { noHousehold = newValue } }
+    }
+    private var noHousehold: (@Sendable () -> Void)?
     private var listeners: [UUID: AsyncStream<AuthUser?>.Continuation] = [:]
 
     init(store: any AccountStore) {

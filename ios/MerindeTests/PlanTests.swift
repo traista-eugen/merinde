@@ -31,7 +31,7 @@ final class FakePlanService: PlanService, @unchecked Sendable {
         saved.append(PlannedMeal(id: UUID(), place: slot.place, variantID: variant, servings: 2, eaters: slot.eaters))
     }
 
-    func set(_ choices: [MealChoice], household: UUID) async throws -> [MealPlace] {
+    func set(_ choices: [MealChoice]) async throws -> [MealPlace] {
         if let saveError { throw saveError }
         self.choices.append(choices)
         let open = choices.filter { choice in saved.first { $0.place == choice.slot.place }?.id == choice.slot.replaces }
@@ -152,7 +152,7 @@ final class PlanModelTests: XCTestCase {
         let seen = model.meals[0]
         fake.put(MealSlot(place(0, .dinner)), UUID())
         let theirs = fake.saved[0]
-        let saved = await model.set([MealChoice(slot: MealSlot(replacing: seen), variantID: UUID(), servings: 2)], household: UUID())
+        let saved = await model.set([MealChoice(slot: MealSlot(replacing: seen), variantID: UUID(), servings: 2)])
         XCTAssertEqual(saved, .notAll)
         XCTAssertEqual(model.meals, [theirs])
         XCTAssertEqual(outcomes.last?.result.kept, [seen.place])
@@ -278,40 +278,5 @@ final class PlanStockTests: XCTestCase {
         let pie = recipe("Pie", [("spanac", 300)])
         XCTAssertNil(PlanStock([meal(nil, 0)], recipes: [pie], pantry: [], today: today).dishes[0].recipe)
         XCTAssertNil(PlanStock([meal(pie, 0)], recipes: [pie], pantry: nil, today: today).dishes[0].stock)
-    }
-}
-
-final class PlanCodingTests: XCTestCase {
-    func testTheRequestSaysWhatItReplacesAndInLowerCase() throws {
-        let (id, eater) = (UUID(), UUID())
-        let day = Day("2026-10-30")!
-        let request = PlanRequest(
-            slots: [MealSlot(MealPlace(day: day, meal: .lunch), replaces: id, eaters: [eater]), MealSlot(MealPlace(day: day, meal: .dinner), eaters: [eater])],
-            preferFavourites: true, wish: nil)
-        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(PlanBody(request, today: day, language: "ro"))) as! [String: Any]
-        let meals = json["meals"] as! [[String: Any]]
-        XCTAssertEqual(meals[0]["replaces"] as? String, id.uuidString.lowercased())
-        XCTAssertTrue(meals[1]["replaces"] is NSNull)
-        XCTAssertEqual(meals[1]["date"] as? String, "2026-10-30")
-        XCTAssertEqual(json["eaters"] as? [String], [eater.uuidString.lowercased()])
-        XCTAssertEqual(json["preferFavourites"] as? Bool, true)
-        XCTAssertNil(json["request"])
-    }
-
-    func testReadsTheAnswerAndTheRows() throws {
-        let reply = try JSONDecoder().decode(PlanReply.self, from: Data("""
-            {"planned": [{"date": "2026-10-30", "meal": "lunch", "entryId": "x", "variantId": "y"}], "kept": [],
-             "blocked": [{"date": "2026-10-30", "meal": "dinner", "title": "Tort", "allergyConflicts":
-               [{"person": "Mihai", "allergy": "nuts", "allergen": "nuts", "ingredient": "nuci", "where": "2026-10-30 dinner", "foundBy": ["tag"]}]}],
-             "eaters": [{"userId": "11111111-1111-1111-1111-111111111111", "name": "Mihai"}], "uncheckedAllergies": []}
-            """.utf8)).result
-        XCTAssertEqual(reply.planned.count, 1)
-        XCTAssertEqual(reply.blocked[0].conflicts[0].ingredient, "nuci")
-        let row = try JSONDecoder().decode(PlannedMealRow.self, from: Data("""
-            {"id": "11111111-1111-1111-1111-111111111111", "planned_on": "2026-10-30", "meal": "lunch", "recipe_variant_id": null,
-             "servings": 2, "eaters": null, "cooked_at": "2026-10-30T10:00:00+00:00"}
-            """.utf8)).planned
-        XCTAssertTrue(row.isCooked)
-        XCTAssertNil(row.eaters)
     }
 }

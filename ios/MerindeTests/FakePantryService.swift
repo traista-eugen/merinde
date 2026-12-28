@@ -22,13 +22,13 @@ final class FakePantryService: PantryService, @unchecked Sendable {
         return answer
     }
 
-    func read(_ text: String, household: UUID, today: Day, language: String, isShoppingList: Bool) async throws -> [DraftItem] {
+    func read(_ text: String, today: Day, language: String, isShoppingList: Bool) async throws -> [DraftItem] {
         texts.append(text)
         try await whileWaiting?()
         return try answer.get()
     }
 
-    func change(_ changes: [PantryChange], batch: UUID, household: UUID) async throws -> Int {
+    func change(_ changes: [PantryChange], batch: UUID) async throws -> Int {
         try await whileWaiting?()
         if let changeError { throw changeError }
         batches.append(batch)

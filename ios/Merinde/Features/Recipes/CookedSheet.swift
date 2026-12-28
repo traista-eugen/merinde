@@ -40,7 +40,7 @@ final class CookedModel {
     }
 
     /// The batch for Undo and how many foods it changed, or nil when it couldn't be saved.
-    func save(_ changes: [PantryChange], in pantry: PantryModel, household: UUID) async -> (batch: UUID, count: Int)? {
+    func save(_ changes: [PantryChange], in pantry: PantryModel) async -> (batch: UUID, count: Int)? {
         guard !isSaving else { return nil }
         (isSaving, didFail) = (true, false)
         defer { isSaving = false }
@@ -51,7 +51,7 @@ final class CookedModel {
             }
             let batch = sent?.batch ?? UUID()
             sent = (batch, changes)
-            return (batch, try await pantry.apply(changes, batch: batch, household: household))
+            return (batch, try await pantry.apply(changes, batch: batch))
         } catch {
             didFail = true
             return nil
@@ -65,7 +65,6 @@ struct CookedSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(PantryModel.self) private var pantry
     @Environment(PlanModel.self) private var plan
-    @Environment(HouseholdModel.self) private var household
     @Environment(Connectivity.self) private var connectivity
     @Environment(ToastCenter.self) private var toasts
 
@@ -136,9 +135,8 @@ struct CookedSheet: View {
     }
 
     private func save(_ changes: [PantryChange]) {
-        guard let household = household.household else { return }
         Task {
-            guard let saved = await model.save(changes, in: pantry, household: household.id) else { return }
+            guard let saved = await model.save(changes, in: pantry) else { return }
             dismiss()
             guard saved.count > 0 else {
                 return toasts.show(String(localized: "Someone used these already"), actionTitle: String(localized: "OK")) {}

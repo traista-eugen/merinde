@@ -13,7 +13,7 @@ final class FakeRecipeService: RecipeService, @unchecked Sendable {
     var whileWaiting: (@Sendable () async throws -> Void)?
     private(set) var requests: [RecipeRequest] = []
     private(set) var deleted: [UUID] = []
-    private(set) var restored: [RecipeVersion] = []
+    private(set) var restored: [(RecipeVersion.ID, over: RecipeVersion.ID)] = []
 
     func recipes() async throws -> [Recipe] {
         let answer = saved
@@ -89,12 +89,12 @@ final class FakeRecipeService: RecipeService, @unchecked Sendable {
         saved.flatMap(\.variants).filter { $0.id == variant }.map(\.current)
     }
 
-    func restore(_ version: RecipeVersion) async throws -> RecipeVersion {
+    func restore(_ version: RecipeVersion.ID, in variant: RecipeVariant.ID, over current: RecipeVersion.ID) async throws -> RecipeVersion {
         if let restoreError { throw restoreError }
-        restored.append(version)
+        restored.append((version, over: current))
         return RecipeVersion(
-            id: UUID(), number: version.number + restored.count + 1, content: version.content, createdBy: nil, createdAt: Date(),
-            changeNote: ChangeNote.restored(version.number))
+            id: UUID(), number: restored.count + 2, content: Self.content, createdBy: nil, createdAt: Date(),
+            changeNote: ChangeNote.restored(1))
     }
 
     func pantrySummary(today: Day) async throws -> PantrySummary { PantrySummary(itemCount: 3, expiringSoon: ["dill"]) }

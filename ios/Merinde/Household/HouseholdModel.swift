@@ -134,7 +134,7 @@ final class HouseholdModel {
     /// `text` is what the person typed or pasted: a code, with or without a dash, or an invite link.
     func join(code text: String, yourName: String = "") async {
         guard let code = InviteCode(text) else {
-            errorMessage = HouseholdFailure.message(for: HouseholdError.invalidInvite, action: .join)
+            errorMessage = HouseholdFailure.message(for: APIError.refused(.invalidInvite), action: .join)
             return
         }
         let generation = resetCount
@@ -223,7 +223,7 @@ final class HouseholdModel {
             // Signed out while waiting: the next person must not see this one's error.
             guard !Self.isCancellation(error), generation == resetCount else { return }
             errorMessage = HouseholdFailure.message(for: error, action: action)
-            if error as? HouseholdError == .alreadyInHousehold {
+            if error.isRefusal(.alreadyInHousehold) {
                 // The screen was out of date; show the household they are already in.
                 await load()
                 if household != nil { errorMessage = nil }

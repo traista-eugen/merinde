@@ -204,8 +204,7 @@ struct PlanView: View {
                     Label("On the list", systemImage: "checkmark").foregroundStyle(Color.herb).padding(.vertical, 7)
                 } else {
                     Button("Add to list") {
-                        guard let household = household.household else { return }
-                        Task { await shoppingList.add(toBuy, household: household.id, toasts: toasts) }
+                        Task { await shoppingList.add(toBuy, toasts: toasts) }
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(!connectivity.isOnline)
@@ -344,9 +343,9 @@ struct PlanView: View {
     }
 
     private func putBack(_ choices: [MealChoice]) {
-        guard let household = household.household, !choices.isEmpty else { return }
+        guard !choices.isEmpty else { return }
         Task {
-            if await plan.set(choices, household: household.id) == .failed {
+            if await plan.set(choices) == .failed {
                 toasts.show(String(localized: "Couldn't undo"), actionTitle: String(localized: "Try again")) { putBack(choices) }
             }
         }

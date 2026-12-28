@@ -135,17 +135,16 @@ final class CookedModelTests: XCTestCase {
     }
 
     func testTheSameAgainIsOneBatchAndSomethingElseTakesTheLostOneBack() async throws {
-        let household = UUID()
         fake.changeError = URLError(.timedOut)
-        let failed = await model.save(changes(), in: pantry, household: household)
+        let failed = await model.save(changes(), in: pantry)
         XCTAssertNil(failed)
         XCTAssertTrue(model.didFail)
         fake.changeError = nil
-        let first = await model.save(changes(), in: pantry, household: household)
+        let first = await model.save(changes(), in: pantry)
         XCTAssertEqual(first?.count, 2)
         XCTAssertTrue(fake.undone.isEmpty)
         model.skipped = [0]
-        let second = await model.save(changes(), in: pantry, household: household)
+        let second = await model.save(changes(), in: pantry)
         XCTAssertEqual(fake.undone, [first?.batch].compactMap { $0 })
         XCTAssertNotEqual(second?.batch, first?.batch)
     }

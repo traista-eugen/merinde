@@ -155,10 +155,10 @@ final class PantryModel {
     /// Saves the changes together, then shows the pantry as saved. `undo(batch)` takes them back.
     /// Returns how many items changed.
     @discardableResult
-    func apply(_ changes: [PantryChange], batch: UUID, household: UUID) async throws -> Int {
+    func apply(_ changes: [PantryChange], batch: UUID) async throws -> Int {
         let generation = resetCount
         await waitForEdits()
-        let count = try await service.change(changes, batch: batch, household: household)
+        let count = try await service.change(changes, batch: batch)
         guard generation == resetCount else { return count }
         changeCount += 1
         revision += 1
@@ -167,7 +167,7 @@ final class PantryModel {
     }
 
     /// Shows an item as gone at once. The batch for Undo, or nil when it couldn't be saved and is back.
-    func take(_ id: PantryItem.ID, _ action: PantryAction, household: UUID) async -> UUID? {
+    func take(_ id: PantryItem.ID, _ action: PantryAction) async -> UUID? {
         await waitForEdits()
         guard let before = item(id)?.stock else { return nil }
         let (generation, batch) = (resetCount, UUID())
@@ -178,7 +178,7 @@ final class PantryModel {
             return stock
         }
         do {
-            try await apply([.take(id, action, nil)], batch: batch, household: household)
+            try await apply([.take(id, action, nil)], batch: batch)
             return batch
         } catch {
             if generation == resetCount {
@@ -264,14 +264,14 @@ final class QuickAddModel {
         return first.id != draft.id
     }
 
-    func read(with service: any PantryService, items: [PantryItem], household: UUID) {
+    func read(with service: any PantryService, items: [PantryItem]) {
         guard canRead, phase != .reading else { return }
         phase = .reading
         saveError = nil
         let text = trimmedText
         task = Task {
             do {
-                let found = try await service.read(text, household: household, today: Day(), language: AppLocale.language, isShoppingList: false)
+                let found = try await service.read(text, today: Day(), language: AppLocale.language, isShoppingList: false)
                 if Task.isCancelled { return }
                 drafts = found.map { draft in
                     var draft = draft
@@ -298,13 +298,13 @@ final class QuickAddModel {
     func remove(_ id: DraftItem.ID) { drafts.removeAll { $0.id == id } }
 
     /// The batch for Undo, or nil when saving failed and the changes are still here.
-    func save(to pantry: PantryModel, household: UUID) async -> UUID? {
+    func save(to pantry: PantryModel) async -> UUID? {
         guard canSave else { return nil }
         isSaving = true
         saveError = nil
         defer { isSaving = false }
         do {
-            try await pantry.apply(changes, batch: batch, household: household)
+            try await pantry.apply(changes, batch: batch)
             return batch
         } catch {
             saveError = AIFailure(error) == .offline

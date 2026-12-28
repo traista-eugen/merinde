@@ -106,11 +106,10 @@ struct PickRecipeSheet: View {
     }
 
     private func pick(_ option: Option) {
-        guard let household = household.household else { return }
         (isSaving, didFail) = (true, false)
         Task {
             let choice = MealChoice(slot: slot, variantID: option.variant.id, servings: max(eating.count, 1))
-            if await plan.set([choice], household: household.id) == .failed { didFail = true } else { dismiss() }
+            if await plan.set([choice]) == .failed { didFail = true } else { dismiss() }
             isSaving = false
         }
     }

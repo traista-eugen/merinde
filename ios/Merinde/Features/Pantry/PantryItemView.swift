@@ -91,8 +91,7 @@ struct PantryItemView: View {
     }
 
     private func take(_ item: PantryItem, _ action: PantryAction) {
-        guard let household = household.household else { return }
-        Task { await pantry.take(item, action, household: household.id, toasts: toasts) }
+        Task { await pantry.take(item, action, toasts: toasts) }
     }
 
     /// "Thrown away −200 g", "Ana · 28 Dec".

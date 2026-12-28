@@ -104,6 +104,8 @@ struct APIClient: Sendable {
             // Only when it is about the session of now: this answer may be late.
             session.end(token: String(used.dropFirst("Bearer ".count)))
         }
+        // Who asks for the household itself finds out from the answer.
+        if problem == .noHousehold, request.url?.path() != "/v1/household" { session.onNoHousehold?() }
         return problem
     }
 

@@ -43,9 +43,12 @@ struct MainTabView: View {
             await reminders.refresh()
         }
         // What others change shows at once, while the app is open.
-        .task(id: scenePhase == .active ? household.household?.id : nil) {
-            guard scenePhase == .active, let live, let id = household.household?.id else { return }
-            await live.follow(household: id) { tables in
+        .task(id: LiveID(isActive: scenePhase == .active, isOnline: connectivity.isOnline, household: household.household?.id)) {
+            guard scenePhase == .active, connectivity.isOnline, let live, household.household != nil else { return }
+            await live.follow { tables in
+                // First, because the warnings on the recipes depend on it.
+                if tables.contains(.household) { await household.load() }
+                if tables.contains(.recipes) { await recipes.load() }
                 if tables.contains(.list) { await shoppingList.load() }
                 if tables.contains(.pantry) { await pantry.load() }
                 if tables.contains(.plan) { await plan.load() }
@@ -124,6 +127,13 @@ struct MainTabView: View {
 
     private func label(_ tab: AppTab) -> some View {
         Label(tab.title, systemImage: tab.systemImage)
+    }
+
+    /// Listens again at once when the phone is back online.
+    private struct LiveID: Equatable {
+        let isActive: Bool
+        let isOnline: Bool
+        let household: UUID?
     }
 
     private struct PlannedDays: Equatable {

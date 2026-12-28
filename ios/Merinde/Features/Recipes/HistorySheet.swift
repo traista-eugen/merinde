@@ -155,9 +155,9 @@ struct HistorySheet: View {
         Task {
             defer { isRestoring = false }
             do {
-                try await recipes.restore(version, in: variantID)
+                let restored = try await recipes.restore(version, in: variantID, over: current)
                 dismiss()
-                Self.offerUndo(of: version, backTo: current, in: variantID, recipes, toasts)
+                Self.offerUndo(of: version, over: restored, backTo: current, in: variantID, recipes, toasts)
             } catch {
                 restoreError = String(localized: "Couldn't restore this version. Your recipe hasn't changed.")
             }
@@ -165,23 +165,23 @@ struct HistorySheet: View {
     }
 
     private static func offerUndo(
-        of version: RecipeVersion, backTo previous: RecipeVersion, in variant: RecipeVariant.ID,
+        of version: RecipeVersion, over restored: RecipeVersion, backTo previous: RecipeVersion, in variant: RecipeVariant.ID,
         _ recipes: RecipesModel, _ toasts: ToastCenter
     ) {
         toasts.show(String(localized: "Restored version \(version.number)"), actionTitle: String(localized: "Undo")) {
-            undo(to: previous, in: variant, recipes, toasts)
+            undo(to: previous, over: restored, in: variant, recipes, toasts)
         }
     }
 
     private static func undo(
-        to version: RecipeVersion, in variant: RecipeVariant.ID, _ recipes: RecipesModel, _ toasts: ToastCenter
+        to version: RecipeVersion, over restored: RecipeVersion, in variant: RecipeVariant.ID, _ recipes: RecipesModel, _ toasts: ToastCenter
     ) {
         Task {
             do {
-                try await recipes.restore(version, in: variant)
+                try await recipes.restore(version, in: variant, over: restored)
             } catch {
                 toasts.show(String(localized: "Couldn't undo."), actionTitle: String(localized: "Try again")) {
-                    undo(to: version, in: variant, recipes, toasts)
+                    undo(to: version, over: restored, in: variant, recipes, toasts)
                 }
             }
         }

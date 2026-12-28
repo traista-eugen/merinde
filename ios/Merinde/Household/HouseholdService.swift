@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the app needs from the backend for households. `SupabaseHouseholdService` is the real one;
+/// What the app needs from the server for households. `APIHouseholdService` is the real one;
 /// tests use a fake.
 protocol HouseholdService: Sendable {
     /// The signed-in user's household and its members, or nil when they have none yet.
@@ -14,27 +14,7 @@ protocol HouseholdService: Sendable {
     func setNeeds(_ needs: MemberNeeds) async throws
     /// Owners only. Makes a fresh code, valid for 48 hours and for 5 people.
     func newInvite() async throws -> InviteInfo
-    /// The newest code that still works, if there is one. The database lets every member read invites;
+    /// The newest code that still works, if there is one. The server lets every member read them;
     /// the app only asks for it, and shows it, for owners.
     func activeInvite() async throws -> InviteInfo?
-}
-
-/// The ways the backend refuses a household request. They come from the SQLSTATEs that the
-/// `create_household`, `create_invite` and `join_household` functions raise (see docs/architecture.md).
-enum HouseholdError: Error, Equatable {
-    /// 23505: the person already belongs to a household.
-    case alreadyInHousehold
-    /// P0002: the code doesn't exist, is used up or has expired.
-    case invalidInvite
-    /// 42501: not signed in, or not the owner.
-    case notAllowed
-
-    init?(sqlState: String?) {
-        switch sqlState {
-        case "23505": self = .alreadyInHousehold
-        case "P0002": self = .invalidInvite
-        case "42501": self = .notAllowed
-        default: return nil
-        }
-    }
 }

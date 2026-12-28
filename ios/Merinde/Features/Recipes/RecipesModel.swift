@@ -199,11 +199,11 @@ final class RecipesModel {
         try await service.versions(of: variant)
     }
 
-    /// Makes an older version the current one again, as a new version.
+    /// Makes an older version the current one again, as a new version. `current` is the one the person sees now.
     @discardableResult
-    func restore(_ version: RecipeVersion, in variant: RecipeVariant.ID) async throws -> RecipeVersion {
+    func restore(_ version: RecipeVersion, in variant: RecipeVariant.ID, over current: RecipeVersion) async throws -> RecipeVersion {
         let generation = resetCount
-        let restored = try await service.restore(version)
+        let restored = try await service.restore(version.id, in: variant, over: current.id)
         guard generation == resetCount else { return restored }
         show(restored, in: variant)
         // The change it says is done isn't the last one any more.
@@ -250,9 +250,9 @@ final class RecipesModel {
 
     /// Brings back the recipe from before the last change, as a new version. False when that failed.
     func undoChange(of recipe: Recipe.ID) async -> Bool {
-        guard let change = changes[recipe], case .updated(_, let before, _) = change.status else { return true }
+        guard let change = changes[recipe], case .updated(let after, let before, _) = change.status else { return true }
         do {
-            try await restore(before, in: change.variantID)
+            try await restore(before, in: change.variantID, over: after)
             return true
         } catch {
             return false

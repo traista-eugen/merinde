@@ -10,6 +10,8 @@ struct ListItem: Identifiable, Equatable, Codable, Sendable {
     var unit: PantryUnit?
     /// The backend's kind of food, such as "dairy_fresh".
     var category: String? = nil
+    /// Nil when nobody said whether it is.
+    var saidToBeFood: Bool? = nil
     var isTicked = false
     var tickedBy: UUID? = nil
     var tickedAt: Date? = nil
@@ -17,7 +19,7 @@ struct ListItem: Identifiable, Equatable, Codable, Sendable {
 
     var aisle: Aisle { Aisle(category: category) }
     /// What isn't food is ticked too, but doesn't go to the pantry.
-    var isFood: Bool { category != "non_food" }
+    var isFood: Bool { saidToBeFood ?? (category != "non_food") }
     var amountText: String? { Amount.text(quantity, unit?.rawValue) }
 
     /// As it shows until the backend has the tick.
@@ -100,6 +102,8 @@ struct NeededFood: Equatable, Sendable {
     var productID: UUID?
     var quantity: Double?
     var unit: PantryUnit?
+    /// Nil when nobody said. What isn't food never goes to the pantry.
+    var isFood: Bool?
 }
 
 extension NeededFood {
@@ -116,5 +120,7 @@ struct ListAddition: Equatable, Sendable {
     let id: ListItem.ID
     /// False when the food was there already and only its amount went up.
     let isNew: Bool
+    /// What it was set to.
+    var quantity: Double? = nil
     let previousQuantity: Double?
 }

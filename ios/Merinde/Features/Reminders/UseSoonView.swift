@@ -4,7 +4,6 @@ import SwiftUI
 /// ([Use soon](../../../../docs/design/pantry-plan-list.md#use-soon-pushed-from-a-reminder)).
 struct UseSoonView: View {
     @Environment(PantryModel.self) private var pantry
-    @Environment(HouseholdModel.self) private var household
     @Environment(RecipesModel.self) private var recipes
     @Environment(PlanModel.self) private var plan
     @Environment(ToastCenter.self) private var toasts
@@ -136,8 +135,7 @@ struct UseSoonView: View {
     }
 
     private func throwAway(_ item: PantryItem) {
-        guard let household = household.household else { return }
-        Task { await pantry.take(item, .thrownAway, household: household.id, toasts: toasts) }
+        Task { await pantry.take(item, .thrownAway, toasts: toasts) }
     }
 }
 

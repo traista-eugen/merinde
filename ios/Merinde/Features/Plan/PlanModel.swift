@@ -197,10 +197,10 @@ final class PlanModel {
     enum Saved { case all, notAll, failed }
 
     /// Puts saved recipes in the plan. `notAll` when someone else changed one of the meals meanwhile; theirs stays.
-    func set(_ choices: [MealChoice], household: UUID) async -> Saved {
+    func set(_ choices: [MealChoice]) async -> Saved {
         let generation = resetCount
         do {
-            let done = try await service.set(choices, household: household)
+            let done = try await service.set(choices)
             guard generation == resetCount else { return .all }
             changeCount += 1
             blocked.removeAll { done.contains($0.place) }

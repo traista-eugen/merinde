@@ -120,8 +120,7 @@ struct RecipeScreen: View {
                     guard let variant = recipes.selectedVariant(of: recipe) else { return }
                     recipes.change(recipe.id, variant, text: without(names), kind: .variant)
                 } onAdd: { foods in
-                    guard let household = household.household else { return }
-                    Task { await shoppingList.add(foods, household: household.id, toasts: toasts) }
+                    Task { await shoppingList.add(foods, toasts: toasts) }
                 }
                 .disabled(recipes.changes[recipe.id]?.status == .running)
             }

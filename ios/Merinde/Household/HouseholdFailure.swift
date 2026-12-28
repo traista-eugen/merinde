@@ -4,7 +4,7 @@ enum HouseholdAction {
     case load, create, join, invite, needs
 }
 
-/// Turns any error into one short, honest line. Raw SDK errors never reach the screen.
+/// Turns any error into one short, honest line. Raw errors never reach the screen.
 enum HouseholdFailure {
     static func message(for error: Error, action: HouseholdAction) -> String {
         // The same line for every cause, offline too: what matters is that an allergy isn't stored.
@@ -14,14 +14,14 @@ enum HouseholdFailure {
         if let urlError = error as? URLError, AuthFailure.offlineCodes.contains(urlError.code) {
             return String(localized: "Needs internet. Check your connection and try again.")
         }
-        switch error as? HouseholdError {
-        case .alreadyInHousehold:
+        switch error as? APIError {
+        case .refused(.alreadyInHousehold):
             return String(localized: "You already belong to a household.")
-        case .invalidInvite:
+        case .refused(.invalidInvite):
             return String(localized: "That code isn't valid, was used up or has expired. Ask for a new one.")
-        case .notAllowed:
+        case .refused(.ownerOnly):
             return String(localized: "Only the household owner can do that.")
-        case nil:
+        default:
             break
         }
         switch action {

@@ -49,7 +49,7 @@ final class RecipeChangeTests: XCTestCase {
         fake.restoreError = nil
         worked = await model.undoChange(of: pie.id)
         XCTAssertTrue(worked)
-        XCTAssertEqual(fake.restored, [before])
+        XCTAssertEqual(fake.restored.map(\.0), [before.id])
         XCTAssertNil(model.changes[pie.id])
     }
 

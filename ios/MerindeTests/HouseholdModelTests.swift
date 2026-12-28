@@ -152,7 +152,7 @@ final class HouseholdModelTests: XCTestCase {
         let (model, fake) = makeModel()
         fake.household = household(role: .owner)
         await model.load()
-        fake.error = HouseholdError.notAllowed
+        fake.error = APIError.refused(.ownerOnly)
         fake.whileWaiting = { await MainActor.run { model.reset() } }
         await model.createInvite()
         XCTAssertNil(model.errorMessage)
@@ -232,7 +232,7 @@ final class HouseholdModelTests: XCTestCase {
 
     func testRefusedCodeShowsOneLine() async {
         let (model, fake) = makeModel()
-        fake.error = HouseholdError.invalidInvite
+        fake.error = APIError.refused(.invalidInvite)
         await model.join(code: "K7M2QX9P")
         XCTAssertEqual(model.errorMessage, "That code isn't valid, was used up or has expired. Ask for a new one.")
         XCTAssertEqual(model.state, .loading, "The state is left alone; the form stays")
@@ -241,7 +241,7 @@ final class HouseholdModelTests: XCTestCase {
 
     func testAlreadyInAHouseholdShowsThatHousehold() async {
         let (model, fake) = makeModel()
-        fake.error = HouseholdError.alreadyInHousehold
+        fake.error = APIError.refused(.alreadyInHousehold)
         fake.household = household(role: .member)
         await model.join(code: "K7M2QX9P")
         XCTAssertNotNil(model.household)
@@ -309,7 +309,7 @@ final class HouseholdModelTests: XCTestCase {
 
     func testSigningOutWhileJoiningDoesNotLoadForTheNextPerson() async {
         let (model, fake) = makeModel()
-        fake.currentError = HouseholdError.notAllowed
+        fake.currentError = APIError.refused(.ownerOnly)
         fake.whileWaiting = { await MainActor.run { model.reset() } }
         await model.join(code: "K7M2QX9P", yourName: "Bogdan")
         XCTAssertEqual(fake.calls, ["join K7M2QX9P"])
