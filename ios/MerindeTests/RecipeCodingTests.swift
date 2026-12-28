@@ -35,6 +35,37 @@ final class RecipeCodingTests: XCTestCase {
         XCTAssertEqual(reply.unchecked, [UncheckedAllergy(person: "Ana", allergy: "kiwi")])
     }
 
+    func testTheEditBody() throws {
+        let request = RecipeEditRequest(variantID: ana, version: 2, text: "less salt", eaters: [ana])
+        let body = try json(EditBody(request, today: Day("2026-10-30")!, language: "ro"))
+        XCTAssertEqual(body as NSDictionary, [
+            "variantId": "aaaaaaaa-1111-1111-1111-111111111111", "version": 2, "change": "less salt", "locale": "ro",
+            "eaters": ["aaaaaaaa-1111-1111-1111-111111111111"], "today": "2026-10-30",
+        ])
+    }
+
+    func testAnEditReply() throws {
+        let reply = try decode(EditReply.self, """
+            {"saved":true,"version":{"id":"\(ana)","number":3,"content":{"servings":4,"total_minutes":50,"ingredients":[],"steps":["Bake."]},
+            "changeNote":"Less salt","createdBy":"\(ana)","createdAt":"2026-10-30T10:00:00.123456+00:00"},
+            "changes":{"ingredients":[0,2],"steps":[]},"eaters":[],"allergyConflicts":[],"uncheckedAllergies":[]}
+            """).result
+        XCTAssertEqual(reply.version?.number, 3)
+        XCTAssertEqual(reply.version?.changeNote, "Less salt")
+        XCTAssertEqual(reply.version?.createdAt.timeIntervalSince1970 ?? 0, 1_793_354_400, accuracy: 1)
+        XCTAssertEqual(reply.highlights, RecipeHighlights(ingredients: [0, 2]))
+    }
+
+    func testAnEditThatBreaksAnAllergy() throws {
+        let reply = try decode(EditReply.self, """
+            {"saved":false,"version":null,"eaters":[{"userId":"\(ana)","name":"Ana"}],
+            "allergyConflicts":[{"person":"Ana","allergy":"nuts","allergen":"nuts","ingredient":"almonds","foundBy":["tag"]}],
+            "uncheckedAllergies":[]}
+            """).result
+        XCTAssertNil(reply.version)
+        XCTAssertEqual(reply.conflicts.map(\.person), ["Ana"])
+    }
+
     func testAConflictingReplyIsNotSaved() throws {
         let reply = try decode(GenerateReply.self, """
             {"saved":false,"recipe":{"id":null,"variantId":null,"versionId":null,"variantName":"Original","version":1,

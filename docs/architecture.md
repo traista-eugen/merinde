@@ -153,6 +153,23 @@ Each is an edge function that calls the [AI gateway](ai-models.md#gateway) and r
 - **Errors, retry-safe (nothing is saved):** `400 bad_request` (with a `message`), `401 unauthorized`, `403 no_household`, `502 upstream` / `invalid_output`, `504 timeout`, `500 database`. A lost connection after the save can still leave a recipe the app never saw, so after a retry the list may show it twice.
 - **Progress** is the app's: it shows the working state while the request runs and "Try again" on any error, keeping the typed request ([recipes.md](design/recipes.md#working-state-generating)).
 
+### `recipe-edit` ([#4](https://github.com/traista-eugen/merinde/issues/4))
+
+`POST /functions/v1/recipe-edit`, signed in as above. The code is `supabase/functions/recipe-edit/`; what it shares with `recipe-generate` (household, eaters, pantry, errors) is `_shared/kitchen.ts`.
+
+| Body | Default | |
+|------|---------|--|
+| `variantId`, `version` | required | The variant and the version number on screen |
+| `change` | required | What the cook asked for, up to 500 characters |
+| `locale`, `usePantry`, `eaters`, `today` | as in `recipe-generate` | |
+
+- **A new version, never an overwrite.** The backend reads the variant's latest version itself, asks for the next one and inserts it as `version + 1`, with the model's one-sentence change note. No chat history is sent or kept.
+- **Only what's on screen is changed.** If the latest version isn't `version`, or someone else saves one while the model works (the number is unique per variant), the answer is `409 changed` and nothing is saved.
+- **Allergy conflict:** `saved: false`, `version: null` and `allergyConflicts`; the recipe stays as it is.
+- **Reply:** `{ saved, version: { id, number, content, changeNote, createdBy, createdAt }, changes: { ingredients, steps }, eaters, allergyConflicts, uncheckedAllergies }`. `changes` are positions in the new content of what is new or different, for the highlights. Lines that only moved don't count.
+- **Errors, nothing saved:** as in `recipe-generate`, plus `404 not_found` and `409 changed`.
+- **In the app:** `RecipesModel.changes` keeps the last change per recipe while it runs, also when the cook leaves the screen. After any failure except "offline" it loads the recipes again: the answer may have been lost after the save, and then "hasn't changed" would be wrong. Undo is the history's restore of the version from before ([#6](https://github.com/traista-eugen/merinde/issues/6)).
+
 **Allergy check:** before any recipe, variant or plan is saved, code checks its ingredients and steps against the allergies of everyone eating (`supabase/functions/_shared/allergy.ts`). The prompt alone isn't trusted for safety.
 
 - **Ingredients:** flagged by the model's allergen tag or by a Romanian or English keyword in the name; either one is enough. Tags in other spellings count too (`en:milk`, `egg`, `dairy`). Keywords match singular, plural, articled and genitive forms, with or without diacritics ("brânză", "branzeturi", "brânzei").

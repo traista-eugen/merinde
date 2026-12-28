@@ -63,9 +63,12 @@ Top to bottom, in one `ScrollView` on `Paper`:
 | Making a variant | A new chip appears with a spinner and the AI's proposed name ("No eggs…"); switches to it when done |
 | Updated | Line above the field: ✓ "Version 2 · Cooked in a pan instead of the oven", Undo. Stays until the next change or leaving |
 | Failed | Line above the field: "Couldn't update. Your recipe hasn't changed." Try again. Request kept in the field |
+| Allergy | Line above the field: "Mihai is allergic to nuts. Your recipe hasn't changed.", and "Mihai isn't eating", which asks again for the others. Request kept |
+| Changed meanwhile | Someone else saved a version first: the new one shows, with "Someone changed this recipe meanwhile. Look at it, then try again." |
 | Offline | Field disabled, placeholder "Needs internet" |
 
 - One floating container (`.safeAreaInset(edge: .bottom)`), `.bar` material, radius 28; `.glassEffect()` on iOS 26.
+- Its text stops growing at the first accessibility size (AX1), so it doesn't cover the recipe.
 - The change note lives here, not in the content, so it's visible wherever you've scrolled.
 - Updating doesn't dim or lock the recipe. Leaving the screen keeps the job running; a toast offers "Open" when it's done.
 

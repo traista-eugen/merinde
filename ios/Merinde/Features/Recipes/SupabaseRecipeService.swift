@@ -25,12 +25,19 @@ struct SupabaseRecipeService: RecipeService {
     }
 
     func generate(_ request: RecipeRequest, today: Day, language: String) async throws -> GeneratedRecipe {
+        let reply: GenerateReply = try await invoke(
+            "recipe-generate", GenerateBody(request, today: today, language: language))
+        return reply.generated(by: client.auth.currentUser?.id, at: Date())
+    }
+
+    func edit(_ request: RecipeEditRequest, today: Day, language: String) async throws -> RecipeEditResult {
+        let reply: EditReply = try await invoke("recipe-edit", EditBody(request, today: today, language: language))
+        return reply.result
+    }
+
+    private func invoke<Reply: Decodable>(_ function: String, _ body: some Encodable) async throws -> Reply {
         do {
-            let reply: GenerateReply = try await client.functions.invoke(
-                "recipe-generate",
-                options: FunctionInvokeOptions(body: GenerateBody(request, today: today, language: language)))
-            let userID = client.auth.currentUser?.id
-            return reply.generated(by: userID, at: Date())
+            return try await client.functions.invoke(function, options: FunctionInvokeOptions(body: body))
         } catch let FunctionsError.httpError(status, data) {
             let code = (try? JSONDecoder().decode(FunctionErrorBody.self, from: data))?.error
             throw AIFailure(status: status, code: code)
@@ -145,6 +152,56 @@ struct GenerateBody: Encodable {
         // Postgres writes UUIDs in lower case, and the function compares them as text.
         try container.encodeIfPresent(eaters?.map { $0.uuidString.lowercased() }, forKey: .eaters)
         try container.encode(today, forKey: .today)
+    }
+}
+
+struct EditBody: Encodable {
+    let variantId: String
+    let version: Int
+    let change: String
+    let locale: String
+    let eaters: [String]?
+    let today: Day
+
+    init(_ request: RecipeEditRequest, today: Day, language: String) {
+        variantId = request.variantID.uuidString.lowercased()
+        version = request.version
+        change = request.text
+        locale = language
+        // Lower case, as in `GenerateBody`.
+        eaters = request.eaters.map { $0.map { $0.uuidString.lowercased() }.sorted() }
+        self.today = today
+    }
+}
+
+/// A version as the edge functions return it.
+struct VersionReply: Decodable {
+    let id: UUID
+    let number: Int
+    let content: RecipeContent
+    let changeNote: String
+    let createdBy: UUID
+    /// Postgres's own format, with microseconds.
+    let createdAt: String
+
+    var version: RecipeVersion {
+        RecipeVersion(
+            id: id, number: number, content: content, createdBy: createdBy,
+            createdAt: (try? Date(createdAt, strategy: .iso8601.time(includingFractionalSeconds: true)))
+                ?? (try? Date(createdAt, strategy: .iso8601)) ?? Date(),
+            changeNote: changeNote)
+    }
+}
+
+struct EditReply: Decodable {
+    let version: VersionReply?
+    let changes: RecipeHighlights?
+    let eaters: [Eater]
+    let allergyConflicts: [AllergyConflict]
+
+    var result: RecipeEditResult {
+        RecipeEditResult(
+            version: version?.version, highlights: changes ?? RecipeHighlights(), eaters: eaters, conflicts: allergyConflicts)
     }
 }
 

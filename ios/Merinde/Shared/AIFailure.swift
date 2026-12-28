@@ -12,6 +12,8 @@ enum AIFailure: Error, Equatable {
     /// The backend refused the request itself.
     case refused
     case signedOut
+    /// Someone else changed the same thing since it was shown.
+    case changed
 
     init(_ error: Error) {
         switch error {
@@ -33,6 +35,7 @@ enum AIFailure: Error, Equatable {
         switch (status, code) {
         case (_, "invalid_output"): self = .unusableAnswer
         case (_, "timeout"), (504, _): self = .interrupted
+        case (409, "changed"): self = .changed
         case (400, _): self = .refused
         case (401, _), (403, _): self = .signedOut
         default: self = .unavailable

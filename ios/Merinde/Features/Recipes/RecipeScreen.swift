@@ -70,6 +70,13 @@ struct RecipeScreen: View {
         let away = everyone.filter { !$0.allergies.isEmpty && !eating.contains($0) }
         return RecipePage(title: recipe.title, cover: recipe.cover, variants: recipe.variants, eating: eating) { variant in
             history = HistoryTarget(recipe: recipe.id, variant: variant)
+        } highlights: { variant in
+            guard case .updated(_, _, let highlights) = recipes.changes[recipe.id]?.status,
+                recipes.changes[recipe.id]?.variantID == variant.id
+            else { return RecipeHighlights() }
+            return highlights
+        } bar: { variant in
+            ChangeBar(recipe: recipe, variant: variant)
         } cards: { check in
             if !check.conflicts.isEmpty {
                 AllergyCard(conflicts: check.conflicts, eaters: eating.map { Eater(userID: $0.id, name: $0.name) }) { person in
@@ -79,6 +86,8 @@ struct RecipeScreen: View {
             if !check.unchecked.isEmpty { UncheckedAllergyCard(unchecked: check.unchecked) }
             if !away.isEmpty { NotEatingRow(names: away.map(\.name)) { recipes.setEaters(nil, of: recipe.id) } }
         }
+        .onAppear { recipes.recipeAppeared(recipe.id) }
+        .onDisappear { recipes.recipeDisappeared(recipe.id) }
     }
 
     private func conflicting(_ job: RecipeJob, _ result: GeneratedRecipe) -> some View {
@@ -106,7 +115,7 @@ struct RecipeScreen: View {
 
 /// The recipe as a page: cover, cards, ingredients and steps
 /// ([Recipe](../../../../docs/design/recipes.md#recipe-pushed)).
-struct RecipePage<Cards: View>: View {
+struct RecipePage<Cards: View, Bar: View>: View {
     @Environment(HouseholdModel.self) private var household
     @Environment(RecipesModel.self) private var recipes
 
@@ -120,6 +129,9 @@ struct RecipePage<Cards: View>: View {
     /// Whose allergies a saved recipe is checked against.
     private let eating: [AllergyCheck.Person]
     private let onHistory: ((RecipeVariant.ID) -> Void)?
+    private let highlights: (RecipeVariant) -> RecipeHighlights
+    /// At the bottom, for the variant that is showing.
+    private let bar: (RecipeVariant) -> Bar
     private let cards: (AllergyCheck) -> Cards
 
     @State private var selectedVariant: RecipeVariant.ID?
@@ -127,7 +139,8 @@ struct RecipePage<Cards: View>: View {
 
     init(
         title: String, cover: Int, variants: [RecipeVariant], eating: [AllergyCheck.Person],
-        onHistory: @escaping (RecipeVariant.ID) -> Void, @ViewBuilder cards: @escaping (AllergyCheck) -> Cards
+        onHistory: @escaping (RecipeVariant.ID) -> Void, highlights: @escaping (RecipeVariant) -> RecipeHighlights,
+        @ViewBuilder bar: @escaping (RecipeVariant) -> Bar, @ViewBuilder cards: @escaping (AllergyCheck) -> Cards
     ) {
         self.title = title
         self.cover = cover
@@ -136,13 +149,15 @@ struct RecipePage<Cards: View>: View {
         unsavedCheck = nil
         self.eating = eating
         self.onHistory = onHistory
+        self.highlights = highlights
+        self.bar = bar
         self.cards = cards
     }
 
     init(
         title: String, cover: Int, content: RecipeContent, check: AllergyCheck,
         @ViewBuilder cards: @escaping (AllergyCheck) -> Cards
-    ) {
+    ) where Bar == EmptyView {
         self.title = title
         self.cover = cover
         variants = []
@@ -150,6 +165,8 @@ struct RecipePage<Cards: View>: View {
         unsavedCheck = check
         eating = []
         onHistory = nil
+        highlights = { _ in RecipeHighlights() }
+        bar = { _ in EmptyView() }
         self.cards = cards
     }
 
@@ -174,7 +191,8 @@ struct RecipePage<Cards: View>: View {
                         if let variant { servings(variant) }
                         RecipeBody(
                             content: shown, conflicts: check.conflicts,
-                            stepsAreFor: shown.servings == content.servings ? nil : content.servings)
+                            stepsAreFor: shown.servings == content.servings ? nil : content.servings,
+                            highlights: variant.map(highlights) ?? RecipeHighlights())
                         if variant != nil, eating.contains(where: { !$0.allergies.isEmpty }) {
                             Text("Allergies are checked by the allergens stored with each ingredient. Still read the labels.")
                                 .font(.footnote)
@@ -188,6 +206,8 @@ struct RecipePage<Cards: View>: View {
             }
         }
         .ignoresSafeArea(edges: .top)
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom) { if let variant { bar(variant) } }
         .clearTopEdge(!isTitleHidden)
         .coordinateSpace(name: "page")
         .onPreferenceChange(HeaderBottomKey.self) { bottom in isTitleHidden = bottom < 100 }
@@ -322,6 +342,8 @@ struct RecipeBody: View {
     var conflicts: [AllergyConflict] = []
     /// Set when the ingredients are scaled: steps can mention amounts too, and those stay as written.
     var stepsAreFor: Int?
+    /// What the last change touched.
+    var highlights = RecipeHighlights()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
@@ -333,15 +355,15 @@ struct RecipeBody: View {
     private var ingredients: some View {
         VStack(alignment: .leading, spacing: 0) {
             heading("Ingredients")
-            ForEach(Array(content.ingredients.enumerated()), id: \.offset) { _, ingredient in
-                IngredientRow(ingredient: ingredient, conflicts: conflicts.filter { !$0.isInStep && $0.ingredient == ingredient.name })
+            ForEach(Array(content.ingredients.enumerated()), id: \.offset) { index, ingredient in
+                IngredientRow(ingredient: ingredient, isChanged: highlights.ingredients.contains(index), conflicts: conflicts.filter { !$0.isInStep && $0.ingredient == ingredient.name })
                 Divider().overlay(Color.hairline)
             }
         }
     }
 
     private var steps: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
                 heading("Steps")
                 if let stepsAreFor {
@@ -360,8 +382,12 @@ struct RecipeBody: View {
                     Text(step)
                         .foregroundStyle(Color.ink)
                         .textSelection(.enabled)
+                    Spacer(minLength: 0)
                 }
+                .padding(.vertical, 6)
+                .background { if highlights.steps.contains(index) { ChangedBackground() } }
                 .accessibilityElement(children: .combine)
+                .accessibilityValue(highlights.steps.contains(index) ? Text("Changed") : Text(verbatim: ""))
             }
         }
     }
@@ -393,6 +419,7 @@ private struct IngredientRow: View {
     @ScaledMetric private var amountWidth: CGFloat = 92
 
     let ingredient: Ingredient
+    let isChanged: Bool
     let conflicts: [AllergyConflict]
 
     var body: some View {
@@ -426,6 +453,8 @@ private struct IngredientRow: View {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(Color.beet.opacity(0.08))
                     .padding(.horizontal, -8)
+            } else if isChanged {
+                ChangedBackground()
             }
         }
         .accessibilityElement(children: .ignore)
@@ -436,7 +465,17 @@ private struct IngredientRow: View {
         let name = Amount.spoken(ingredient.quantity, ingredient.unit).map { "\($0) \(ingredient.name)" }
             ?? "\(ingredient.name), \(String(localized: "to taste"))"
         let warnings = conflicts.map { String(localized: "\($0.person): allergic to \($0.allergyName)") }
-        return ([name] + warnings).joined(separator: ", ")
+        let changed = isChanged ? [String(localized: "Changed")] : []
+        return ([name] + changed + warnings).joined(separator: ", ")
+    }
+}
+
+/// Behind an ingredient or a step that the last change touched.
+private struct ChangedBackground: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(Color.highlight)
+            .padding(.horizontal, -8)
     }
 }
 

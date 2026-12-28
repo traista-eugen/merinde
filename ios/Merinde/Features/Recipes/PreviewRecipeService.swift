@@ -24,10 +24,7 @@ actor PreviewRecipeService: RecipeService {
         if text.contains("fail") { throw AIFailure.interrupted }
         if text.contains("garbled") { throw AIFailure.unusableAnswer }
 
-        let household = PreviewHouseholdService.sample
-        let eaters = household.members
-            .filter { request.eaters?.contains($0.userID) ?? true }
-            .map { Eater(userID: $0.userID, name: $0.displayName ?? "") }
+        let eaters = Self.eaters(request.eaters)
         let unchecked = text.contains("kiwi") ? [UncheckedAllergy(person: "Ioana", allergy: "kiwi")] : []
 
         let asksForNuts = text.contains("nuts") || text.contains("nuci")
@@ -49,6 +46,50 @@ actor PreviewRecipeService: RecipeService {
         return GeneratedRecipe(
             title: recipe.title, cover: recipe.cover, content: content, saved: recipe, eaters: eaters,
             conflicts: [], unchecked: unchecked)
+    }
+
+    /// "fail" fails, "nuts" or "nuci" breaks Mihai's allergy, "someone" was changed meanwhile; anything else
+    /// leaves out a third of the first ingredient and changes the last step.
+    func edit(_ request: RecipeEditRequest, today: Day, language: String) async throws -> RecipeEditResult {
+        try await Task.sleep(for: delay)
+        let text = request.text.lowercased()
+        if text.contains("fail") { throw AIFailure.interrupted }
+        if text.contains("someone") { throw AIFailure.changed }
+        let eaters = Self.eaters(request.eaters)
+        if text.contains("nuts") || text.contains("nuci"), eaters.contains(where: { $0.name == "Mihai" }) {
+            return RecipeEditResult(
+                version: nil, highlights: RecipeHighlights(), eaters: eaters,
+                conflicts: [AllergyConflict(person: "Mihai", allergy: "nuts", allergen: "nuts", ingredient: "nuts", foundBy: ["tag"])])
+        }
+        for index in saved.indices {
+            for place in saved[index].variants.indices where saved[index].variants[place].id == request.variantID {
+                let old = saved[index].variants[place].current
+                var ingredients = old.content.ingredients
+                let first = ingredients[0]
+                ingredients[0] = Ingredient(
+                    name: first.name, quantity: first.quantity.map { ($0 * 2 / 3).rounded() }, unit: first.unit,
+                    allergens: first.allergens, productID: first.productID)
+                let step = language == "ro" ? "Gătește în tigaie, acoperit, 12 minute pe fiecare parte." : "Cook covered in a pan for 12 minutes on each side."
+                let content = RecipeContent(
+                    servings: old.content.servings, totalMinutes: 35, ingredients: ingredients,
+                    steps: old.content.steps.dropLast() + [step])
+                let new = RecipeVersion(
+                    id: UUID(), number: old.number + 1, content: content, createdBy: PreviewHouseholdService.me, createdAt: Date(),
+                    changeNote: language == "ro" ? "Gătită în tigaie, nu la cuptor" : "Cooked in a pan instead of the oven")
+                older[request.variantID, default: []].insert(old, at: 0)
+                saved[index].variants[place].current = new
+                return RecipeEditResult(
+                    version: new, highlights: RecipeHighlights(ingredients: [0], steps: [content.steps.count - 1]),
+                    eaters: eaters, conflicts: [])
+            }
+        }
+        throw AIFailure.unavailable
+    }
+
+    private static func eaters(_ chosen: Set<UUID>?) -> [Eater] {
+        PreviewHouseholdService.sample.members
+            .filter { chosen?.contains($0.userID) ?? true }
+            .map { Eater(userID: $0.userID, name: $0.displayName ?? "") }
     }
 
     func delete(recipe id: UUID) async throws { saved.removeAll { $0.id == id } }

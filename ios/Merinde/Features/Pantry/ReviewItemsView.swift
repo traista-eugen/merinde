@@ -305,7 +305,7 @@ extension AIFailure {
         switch self {
         case .offline: String(localized: "Needs internet. Check your connection and try again.")
         case .interrupted: String(localized: "The connection dropped before it was finished.")
-        case .unavailable: String(localized: "Merinde isn't available right now. Try again in a moment.")
+        case .unavailable, .changed: String(localized: "Merinde isn't available right now. Try again in a moment.")
         case .unusableAnswer: String(localized: "Merinde couldn't make sense of the answer it got back.")
         case .refused: String(localized: "Merinde couldn't use this text. Change it and try again.")
         case .signedOut: String(localized: "Your sign-in or household has changed. Sign out and in again.")

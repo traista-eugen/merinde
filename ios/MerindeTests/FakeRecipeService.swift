@@ -28,6 +28,23 @@ final class FakeRecipeService: RecipeService, @unchecked Sendable {
         return try (answers.count > 1 ? answers.removeFirst() : answers[0]).get()
     }
 
+    /// The answers to `edit`, in order; the last one repeats.
+    var edits: [Result<RecipeEditResult, Error>] = []
+    private(set) var editRequests: [RecipeEditRequest] = []
+
+    func edit(_ request: RecipeEditRequest, today: Day, language: String) async throws -> RecipeEditResult {
+        editRequests.append(request)
+        try await whileWaiting?()
+        return try (edits.count > 1 ? edits.removeFirst() : edits[0]).get()
+    }
+
+    static func edited(_ variant: RecipeVariant, note: String = "Less salt") -> RecipeEditResult {
+        RecipeEditResult(
+            version: RecipeVersion(
+                id: UUID(), number: variant.current.number + 1, content: content, createdBy: nil, createdAt: Date(), changeNote: note),
+            highlights: RecipeHighlights(ingredients: [0], steps: []), eaters: [], conflicts: [])
+    }
+
     func delete(recipe id: UUID) async throws {
         if let deleteError { throw deleteError }
         deleted.append(id)

@@ -8,6 +8,9 @@ protocol RecipeService: Sendable {
     /// Writes a recipe and saves it as "Original", version 1, unless it conflicts with an allergy.
     /// Nothing is saved when it throws, so it is safe to try again.
     func generate(_ request: RecipeRequest, today: Day, language: String) async throws -> GeneratedRecipe
+    /// Applies a change and saves the result as the variant's next version, unless it breaks an allergy.
+    /// Throws `AIFailure.changed` when someone saved a newer version than the one on screen.
+    func edit(_ request: RecipeEditRequest, today: Day, language: String) async throws -> RecipeEditResult
     func delete(recipe id: UUID) async throws
     /// A variant's versions, newest first.
     func versions(of variant: RecipeVariant.ID) async throws -> [RecipeVersion]
@@ -29,7 +32,7 @@ extension AIFailure {
         switch self {
         case .offline: String(localized: "Needs internet. Check your connection and try again.")
         case .interrupted: String(localized: "The connection dropped before it was finished.")
-        case .unavailable: String(localized: "Merinde can't write recipes right now. Try again in a moment.")
+        case .unavailable, .changed: String(localized: "Merinde can't write recipes right now. Try again in a moment.")
         case .unusableAnswer: String(localized: "Merinde couldn't read the recipe it got back.")
         case .refused: String(localized: "Merinde couldn't use this request. Edit it and try again.")
         case .signedOut: String(localized: "Your sign-in or household has changed. Sign out and in again.")

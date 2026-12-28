@@ -45,6 +45,9 @@ final class RecipesModel {
     /// recipe. Kept only while the app runs, so the next time everyone counts again.
     private(set) var eaters: [Recipe.ID: Set<UUID>] = [:]
 
+    /// The last change asked for on each recipe: running, done or not. Gone once its screen is left.
+    private(set) var changes: [Recipe.ID: RecipeChange] = [:]
+
     /// How many servings each variant is shown for, when it isn't the recipe's own number. Kept while the app
     /// runs, so a look at the pantry doesn't lose it.
     private var servings: [RecipeVariant.ID: Int] = [:]
@@ -52,7 +55,12 @@ final class RecipesModel {
     /// Called when a job ends (written, conflicting or failed) while its screen isn't showing.
     @ObservationIgnored var onFinishedAway: ((RecipeJob) -> Void)?
 
+    /// The same for a change to a saved recipe.
+    @ObservationIgnored var onChangeFinishedAway: ((Recipe, RecipeChange) -> Void)?
+
     private let service: any RecipeService
+    /// The saved recipe whose screen is showing.
+    @ObservationIgnored private var visibleRecipe: Recipe.ID?
     @ObservationIgnored private var tasks: [UUID: Task<Void, Never>] = [:]
     /// The job whose screen is showing.
     @ObservationIgnored private var visibleJob: UUID?
@@ -157,6 +165,7 @@ final class RecipesModel {
             guard generation == resetCount else { return }
             changeCount += 1
             recipes.removeAll { $0.id == recipe.id }
+            stopChange(of: recipe.id)
             jobs.removeAll { job in
                 if case .done(let result) = job.status { return result.saved?.id == recipe.id }
                 return false
@@ -192,13 +201,96 @@ final class RecipesModel {
         let generation = resetCount
         let restored = try await service.restore(version)
         guard generation == resetCount else { return restored }
+        show(restored, in: variant)
+        // The change it says is done isn't the last one any more.
+        for (recipe, change) in changes where change.variantID == variant && change.unfinishedText == nil {
+            changes[recipe] = nil
+        }
+        return restored
+    }
+
+    private func show(_ version: RecipeVersion, in variant: RecipeVariant.ID) {
         changeCount += 1
         for index in recipes.indices {
             guard let place = recipes[index].variants.firstIndex(where: { $0.id == variant }) else { continue }
-            recipes[index].variants[place].current = restored
+            recipes[index].variants[place].current = version
         }
         recipes = Self.sorted(recipes)
-        return restored
+    }
+
+    // MARK: Changing a recipe in place
+
+    /// Asks for a change to a variant. One at a time per recipe; the recipe stays as it is until it's done.
+    func change(_ recipe: Recipe.ID, _ variant: RecipeVariant, text: String) {
+        guard changes[recipe]?.status != .running else { return }
+        let change = RecipeChange(recipeID: recipe, variantID: variant.id, text: text)
+        changes[recipe] = change
+        tasks[change.id] = Task { [weak self] in await self?.run(change, on: variant.current) }
+    }
+
+    /// The same change again, for other people: "Mihai isn't eating".
+    func retryChange(of recipe: Recipe.ID, eaters people: Set<UUID>) {
+        guard let change = changes[recipe], change.status != .running,
+            let variant = self.recipe(recipe)?.variants.first(where: { $0.id == change.variantID })
+        else { return }
+        setEaters(people, of: recipe)
+        self.change(recipe, variant, text: change.text)
+    }
+
+    /// Stops waiting. If the backend was about to save, the new version shows up at the next refresh.
+    func stopChange(of recipe: Recipe.ID) {
+        guard let change = changes.removeValue(forKey: recipe) else { return }
+        tasks.removeValue(forKey: change.id)?.cancel()
+    }
+
+    /// Brings back the recipe from before the last change, as a new version. False when that failed.
+    func undoChange(of recipe: Recipe.ID) async -> Bool {
+        guard let change = changes[recipe], case .updated(_, let before, _) = change.status else { return true }
+        do {
+            try await restore(before, in: change.variantID)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private func run(_ change: RecipeChange, on before: RecipeVersion) async {
+        let generation = resetCount
+        let request = RecipeEditRequest(
+            variantID: change.variantID, version: before.number, text: change.text, eaters: eaters[change.recipeID])
+        var status: RecipeChange.Status
+        do {
+            let result = try await service.edit(request, today: Day(), language: AppLocale.language)
+            // A version that was saved is shown even if the cook stopped waiting for it.
+            guard generation == resetCount else { return }
+            if let version = result.version { show(version, in: change.variantID) }
+            status = result.version.map { .updated($0, before: before, result.highlights) }
+                ?? .conflict(result.conflicts, result.eaters)
+        } catch {
+            if Task.isCancelled || Self.isCancellation(error) { return }
+            let failure = AIFailure(error)
+            status = .failed(failure)
+            // It may have been saved without us hearing of it, or someone else changed the recipe.
+            if failure != .offline {
+                await load()
+                let current = recipe(change.recipeID)?.variants.first { $0.id == change.variantID }?.current
+                if let current, current.number != before.number { status = .failed(.changed) }
+            }
+        }
+        guard generation == resetCount, changes[change.recipeID]?.id == change.id else { return }
+        tasks[change.id] = nil
+        changes[change.recipeID]?.status = status
+        if visibleRecipe != change.recipeID, let recipe = recipe(change.recipeID), let done = changes[change.recipeID] {
+            onChangeFinishedAway?(recipe, done)
+        }
+    }
+
+    func recipeAppeared(_ id: Recipe.ID) { visibleRecipe = id }
+
+    /// What a finished change says goes when the cook leaves; one that is still running goes on.
+    func recipeDisappeared(_ id: Recipe.ID) {
+        if visibleRecipe == id { visibleRecipe = nil }
+        if let change = changes[id], change.unfinishedText == nil { changes[id] = nil }
     }
 
     func jobAppeared(_ id: RecipeJob.ID) { visibleJob = id }
@@ -223,6 +315,8 @@ final class RecipesModel {
         errorMessage = nil
         path = []
         eaters = [:]
+        changes = [:]
+        visibleRecipe = nil
         servings = [:]
         visibleJob = nil
     }

@@ -21,6 +21,12 @@ struct MainTabView: View {
                     recipes.path = [.job(job.id)]
                 }
             }
+            recipes.onChangeFinishedAway = { recipe, change in
+                toasts.show(message(for: change, of: recipe), actionTitle: String(localized: "Open")) {
+                    selection = .recipes
+                    recipes.path = [.recipe(recipe.id)]
+                }
+            }
         }
     }
 
@@ -30,6 +36,14 @@ struct MainTabView: View {
         case .done(let result): String(localized: "“\(result.title)” is ready")
         case .failed(let failure): failure.title
         case .writing: ""
+        }
+    }
+
+    private func message(for change: RecipeChange, of recipe: Recipe) -> String {
+        switch change.status {
+        case .updated: String(localized: "“\(recipe.title)” is updated")
+        case .conflict: String(localized: "Not saved: allergy warning")
+        case .failed, .running: String(localized: "Couldn't update “\(recipe.title)”")
         }
     }
 

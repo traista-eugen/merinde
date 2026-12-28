@@ -3689,6 +3689,116 @@
           }
         }
       }
+    },
+    "Ask for a change…": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cere o schimbare…"
+          }
+        }
+      }
+    },
+    "Update": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualizează"
+          }
+        }
+      }
+    },
+    "Updating %@…": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se actualizează %@…"
+          }
+        }
+      }
+    },
+    "Changed": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modificat"
+          }
+        }
+      }
+    },
+    "Updated": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualizată"
+          }
+        }
+      }
+    },
+    "Someone changed this recipe meanwhile. Look at it, then try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cineva a schimbat rețeta între timp. Uită-te la ea, apoi încearcă din nou."
+          }
+        }
+      }
+    },
+    "Couldn't update. Your recipe hasn't changed.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut actualiza. Rețeta ta nu s-a schimbat."
+          }
+        }
+      }
+    },
+    "Your recipe hasn't changed.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rețeta ta nu s-a schimbat."
+          }
+        }
+      }
+    },
+    "Couldn't undo. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut anula. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "“%@” is updated": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” e actualizată"
+          }
+        }
+      }
+    },
+    "Couldn't update “%@”": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut actualiza „%@”"
+          }
+        }
+      }
     }
   }
 }
