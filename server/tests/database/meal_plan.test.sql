@@ -1,7 +1,7 @@
 -- plan_meals() (issue #11).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(21);
+select plan(24);
 
 insert into auth.users (id, email) values
   ('11111111-1111-1111-1111-111111111111', 'ana@example.test'),
@@ -113,6 +113,21 @@ select throws_ok(
   '22023', null, 'the request says what it replaces'
 );
 select throws_ok($$select pg_temp.plan('[]')$$, '22023', null, 'there is at least one meal');
+
+-- Someone cooks the meal while a new plan is being made (review of #98).
+update public.meal_plan_entry set cooked_at = now() where planned_on = '2026-10-31';
+select results_eq(
+  format($$select planned, kept, entry_id from public.plan_meals('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    '[{"planned_on": "2026-10-31", "meal": "dinner", "replaces": "%s", "variant_id": "00000000-0000-0000-0000-0000000000a2"}]')$$,
+    pg_temp.entry('2026-10-31', 'dinner')),
+  $$values (false, 'cooked', null::uuid)$$, 'a cooked meal is left alone, and the answer says why'
+);
+select isnt((select cooked_at from public.meal_plan_entry where planned_on = '2026-10-31'), null, 'it is still there, and cooked');
+select results_eq(
+  $$select planned, kept from public.plan_meals('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    '[{"planned_on": "2026-10-30", "meal": "dinner", "replaces": null, "variant_id": "00000000-0000-0000-0000-0000000000a2"}]')$$,
+  $$values (false, 'changed')$$, 'and one that someone else changed is told apart'
+);
 
 set local merinde.user_id to '22222222-2222-2222-2222-222222222222';
 select throws_ok(

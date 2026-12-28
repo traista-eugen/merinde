@@ -1,8 +1,8 @@
 -- The shared shopping list (issues #13, #29 and #36).
 --   private.food_category()   what kind of food a name is, for the aisle on the list and for the expiry
 --                             estimate of food that isn't in the catalogue
---   tick_shopping_items()     ticks and unticks, also those made without signal: per item the last change
---                             wins, by when it was made
+--   private.food_shelf_life() how long food with that name keeps
+-- Ticking is in 20261228150000.
 
 -- Kinds of food by the words in their names, in English and Romanian, as private.normalise_name() writes
 -- them. A word counts at the start of a word in the name ("rosi" fits "roșii"), or only as a whole word.
@@ -34,8 +34,8 @@ from (values
   ('canned', false, 'masline, olives=, ton=, tuna, sardin'),
   ('canned', true, 'conserva, canned, pasta de tomate, pasta de rosii, tomato paste, bulion, passata, pasata, rosii decojite, chopped tomatoes, compot, zacusca, muraturi, murat, pickle, lapte de cocos, coconut milk'),
   ('oils_condiments', true, 'ulei, oil=, otet, vinegar, sos=, sauce, mustar, ketchup, maioneza, mayonnaise, mayo=, miere, honey, dulceata, gem=, jam=, tahini, unt de arahide, peanut butter'),
-  ('spices', false, 'boia, paprika, piper=, pepper=, sare=, salt=, scortisoara, cinnamon, cimbru, thyme, dafin, bay lea, chimen, cumin=, curry, turmeric, nucsoara, nutmeg, vanilie, vanilla, oregano'),
-  ('spices', true, 'condiment, spice, garlic powder, usturoi praf, chili flakes, fulgi de chili'),
+  ('spices', false, 'boia, paprika, piper=, pepper=, sare=, salt=, scortisoara, cinnamon, cimbru, thyme, dafin, bay lea, chimen, cumin=, curry, turmeric, nucsoara, nutmeg, vanilie, vanilla, oregano, condiment=, condimente=, spice=, spices='),
+  ('spices', true, 'garlic powder, usturoi praf, chili flakes, fulgi de chili'),
   ('snacks', false, 'ciocolata, chocolate, biscui, cookie, cracker, chips, bomboane, candy, popcorn, napolitane'),
   ('coffee_tea', true, 'cafea, coffee, ceai, tea='),
   ('drinks', false, 'apa=, water=, bere=, beer=, vin=, wine, cola='),
@@ -64,6 +64,59 @@ $$;
 
 revoke all on function private.food_category(text) from public, anon, authenticated;
 
+-- How many days food with this name keeps; null when no word says it. The category above is for the aisle, and
+-- the longest word there may be a side dish: "Pui cu orez" isn't dry food. So here the word that keeps the
+-- shortest decides, because a date that is too early does less harm than one that is too late. Except that
+--   what is frozen or canned keeps, whatever it is;
+--   what the name starts with decides when it is made of or for the rest: "suc de roșii", "condimente pentru pui";
+--   a word inside a longer one that fits doesn't count: "unt de arahide" isn't butter.
+create function private.food_shelf_life(p_name text) returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with the_name as (select private.normalise_name(p_name) as words),
+  fits as (
+    select k.*, n.words
+    from private.food_keyword k, the_name n
+    where ' ' || n.words || ' ' like '% ' || k.word || case when k.whole then ' %' else '%' end
+  ),
+  hit as (
+    select f.*, s.days
+    from fits f left join public.category_shelf_life s on s.category = f.category
+    where not exists (select 1 from fits longer where longer.word <> f.word and position(f.word in longer.word) > 0)
+  )
+  select case when not exists (select 1 from hit h where h.category = 'non_food') then coalesce(
+    (select min(h.days) from hit h where h.strong and h.category in ('frozen', 'canned')),
+    (select h.days from hit h
+     where h.words ~ ('^' || h.word || case when h.whole then '' else '[^ ]*' end || ' (de|pentru|for) ')
+     order by char_length(h.word) desc, h.word limit 1),
+    (select min(h.days) from hit h)
+  ) end
+$$;
+
+revoke all on function private.food_shelf_life(text) from public, anon, authenticated;
+
+alter table public.product add column category_from_name boolean not null default false;
+
+comment on column public.product.category_from_name is
+  'Nobody gave this product a category; it was guessed. Then its shelf life comes from its name too.';
+
+create or replace function private.estimate_expiry(p_product_id uuid, p_from date) returns date
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p_from + case
+    when p.category_from_name then private.food_shelf_life(p.canonical_name)
+    else (select s.days from public.category_shelf_life s where s.category = p.category)
+  end
+  from public.product p
+  where p.id = p_product_id
+$$;
+
 -- A product nobody gave a category, such as one a household typed in, gets one from its name. So its
 -- expiry can be estimated too.
 create function private.set_product_category() returns trigger
@@ -72,7 +125,12 @@ security definer
 set search_path = ''
 as $$
 begin
-  new.category := coalesce(new.category, private.food_category(new.canonical_name));
+  if new.category is null then
+    new.category := private.food_category(new.canonical_name);
+    new.category_from_name := new.category is not null;
+  elsif tg_op = 'INSERT' or new.category is distinct from old.category then
+    new.category_from_name := false;
+  end if;
   return new;
 end;
 $$;
@@ -80,7 +138,7 @@ $$;
 create trigger set_product_category before insert or update of canonical_name, category on public.product
   for each row execute function private.set_product_category();
 
-update public.product set category = private.food_category(canonical_name) where category is null;
+update public.product set category = null where category is null; -- the trigger fills it in
 
 alter table public.shopping_list_item
   -- From the product, else from the name; the app groups the list by it.
@@ -96,19 +154,25 @@ as $$
 begin
   new.category := coalesce(
     (select p.category from public.product p where p.id = new.product_id), private.food_category(new.name));
+  -- What was said about this item is better than its words: "lapte de corp" isn't milk.
+  if new.is_food = false then
+    new.category := 'non_food';
+  elsif new.is_food and new.category = 'non_food' then
+    new.category := null;
+  end if;
   return new;
 end;
 $$;
 
-create trigger set_list_category before insert or update of name, product_id, category on public.shopping_list_item
+create trigger set_list_category before insert or update of name, product_id, is_food, category on public.shopping_list_item
   for each row execute function private.set_list_category();
 
 update public.shopping_list_item set name = name;
 
 -- Members tick through tick_shopping_items() only, so who and when are always true.
 revoke insert, update on public.shopping_list_item from authenticated;
-grant insert (id, household_id, product_id, name, quantity, unit, created_by, created_at),
-  update (product_id, name, quantity, unit)
+grant insert (id, household_id, product_id, name, quantity, unit, is_food, created_by, created_at),
+  update (product_id, name, quantity, unit, is_food)
   on public.shopping_list_item to authenticated;
 
 create or replace function private.stamp_checked_by() returns trigger
@@ -125,65 +189,3 @@ begin
   return new;
 end;
 $$;
-
--- `ticks` is a JSON array of at most 200 { item_id, checked, at }, `at` being when the person tapped by
--- the phone's clock, and `p_sent_at` the same clock now. Only the time between the two counts, so a phone
--- whose clock is wrong can't win or lose by it; a tap can't be in the future or older than 30 days.
--- Per item the last tap wins, whoever's and whenever it arrives. Sending the same ticks again changes
--- nothing. Items that are gone are left out. Returns the items whose tick now is as asked.
-create function public.tick_shopping_items(p_household_id uuid, ticks jsonb, p_sent_at timestamptz)
-returns setof uuid
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  tick record;
-  item public.shopping_list_item;
-begin
-  if p_household_id is null
-     or p_household_id not in (select private.user_household_ids()) then
-    raise exception 'not a member of this household' using errcode = '42501';
-  end if;
-  if jsonb_typeof(ticks) is distinct from 'array' then
-    raise exception 'ticks must be a JSON array' using errcode = '22023';
-  end if;
-  if jsonb_array_length(ticks) > 200 then
-    raise exception 'at most 200 ticks at a time' using errcode = '22023';
-  end if;
-
-  -- One after the other per household, also with add_to_shopping_list().
-  perform pg_advisory_xact_lock(hashtextextended('shopping_list ' || p_household_id::text, 0));
-
-  for tick in
-    select t.item_id, t.checked, now() - least(greatest(p_sent_at - t.at, interval '0'), interval '30 days') as made_at
-    from jsonb_to_recordset(ticks) as t(item_id uuid, checked boolean, at timestamptz)
-    order by t.at
-  loop
-    if tick.item_id is null or tick.checked is null or tick.made_at is null then
-      raise exception 'every tick needs item_id, checked and at' using errcode = '22023';
-    end if;
-    select * into item from public.shopping_list_item i
-    where i.id = tick.item_id and i.household_id = p_household_id for update;
-    continue when not found;
-
-    if item.tick_changed_at is null or tick.made_at >= item.tick_changed_at then
-      update public.shopping_list_item i
-      set checked = tick.checked, tick_changed_at = tick.made_at,
-          -- Two people ticking the same item: the first one has it.
-          checked_by = case when item.checked then item.checked_by else auth.uid() end,
-          checked_at = case when item.checked then item.checked_at else tick.made_at end
-      where i.id = item.id;
-      return next item.id;
-    elsif item.checked = tick.checked then
-      return next item.id;
-    end if;
-  end loop;
-end;
-$$;
-
-comment on function public.tick_shopping_items(uuid, jsonb, timestamptz) is
-  'Ticks and unticks list items; per item the last change wins by when it was made. Safe to send twice.';
-
-revoke all on function public.tick_shopping_items(uuid, jsonb, timestamptz) from public, anon;
-grant execute on function public.tick_shopping_items(uuid, jsonb, timestamptz) to authenticated, service_role;

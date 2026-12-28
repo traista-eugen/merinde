@@ -20,11 +20,12 @@ comment on column public.meal_plan_entry.eaters is
 --   { planned_on, meal, servings?, eaters?, replaces, variant_id }                       a saved recipe
 --   { planned_on, meal, servings?, eaters?, replaces, title, cover_colour, content }     a new one, saved too
 -- `replaces` is the id of the entry the member saw there, null for none. When another member changed that
--- meal in the meantime, theirs stays and the row comes back with planned = false. A planned meal always
+-- meal in the meantime, theirs stays and the row comes back with planned = false and kept = 'changed'. A
+-- cooked meal always stays (kept = 'cooked'): its food has left the pantry. A planned meal always
 -- gets a new id, so sending the same request twice changes nothing the second time.
 -- Runs as the caller, under row-level security.
 create function public.plan_meals(p_household_id uuid, meals jsonb)
-returns table (planned_on date, meal text, planned boolean, entry_id uuid, variant_id uuid)
+returns table (planned_on date, meal text, planned boolean, kept text, entry_id uuid, variant_id uuid)
 language plpgsql
 set search_path = ''
 as $$
@@ -35,7 +36,7 @@ declare
   the_meal text;
   the_eaters uuid[];
   the_variant uuid;
-  current_id uuid;
+  current_ public.meal_plan_entry;
   new_id uuid;
 begin
   if p_household_id is null
@@ -71,12 +72,12 @@ begin
       end if;
     end if;
 
-    current_id := null;
-    select e.id into current_id from public.meal_plan_entry e
+    select * into current_ from public.meal_plan_entry e
     where e.household_id = p_household_id and e.planned_on = day and e.meal = the_meal
     for update;
-    if current_id is distinct from (item ->> 'replaces')::uuid then
-      return query select day, the_meal, false, null::uuid, null::uuid;
+    if current_.cooked_at is not null or current_.id is distinct from (item ->> 'replaces')::uuid then
+      return query select day, the_meal, false, case when current_.cooked_at is null then 'changed' else 'cooked' end,
+        null::uuid, null::uuid;
       continue;
     end if;
 
@@ -88,17 +89,17 @@ begin
         p_household_id, item ->> 'title', (item ->> 'cover_colour')::smallint, item -> 'content') r;
     end if;
 
-    delete from public.meal_plan_entry e where e.id = current_id;
+    delete from public.meal_plan_entry e where e.id = current_.id;
     insert into public.meal_plan_entry (household_id, planned_on, meal, recipe_variant_id, servings, eaters)
     values (p_household_id, day, the_meal, the_variant, (item ->> 'servings')::smallint, the_eaters)
     returning id into new_id;
-    return query select day, the_meal, true, new_id, the_variant;
+    return query select day, the_meal, true, null::text, new_id, the_variant;
   end loop;
 end;
 $$;
 
 comment on function public.plan_meals(uuid, jsonb) is
-  'Plans meals with saved or new recipes, replacing only the entries the caller saw. A meal someone else changed meanwhile is left alone and returned with planned = false. Errors: 42501 not a member, 22023 unusable input, 23503 unknown variant.';
+  'Plans meals with saved or new recipes, replacing only the entries the caller saw. A meal someone else changed meanwhile, or that is cooked, is left alone and returned with planned = false. Errors: 42501 not a member, 22023 unusable input, 23503 unknown variant.';
 
 revoke all on function public.plan_meals(uuid, jsonb) from public, anon;
 grant execute on function public.plan_meals(uuid, jsonb) to authenticated, service_role;

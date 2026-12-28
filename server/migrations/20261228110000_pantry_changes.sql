@@ -43,7 +43,8 @@ grant execute on function private.convert_amount(numeric, public.measure_unit, p
 --   { action: "set", item_id, quantity, unit } or { action: "set", item_id, level }
 --                                                      what there is now, as a correction
 -- All or nothing. An item can be changed once per batch. Food that is already gone, or already at
--- the new amount, stays as it is and gets no event. Runs as the caller, under row-level security.
+-- the new amount, stays as it is and gets no event. Food that had run out and is there again counts as
+-- bought today, so an estimated date starts again. Runs as the caller, under row-level security.
 -- Returns the added and changed rows in order.
 create function public.change_pantry(p_household_id uuid, p_batch_id uuid, changes jsonb)
 returns setof public.pantry_item
@@ -57,6 +58,7 @@ declare
   before_ public.pantry_item;
   seen uuid[] := '{}';
   amount numeric;
+  is_back boolean;
 begin
   if p_household_id is null
      or p_household_id not in (select private.user_household_ids()) then
@@ -152,8 +154,11 @@ begin
     end if;
 
     if (item.quantity, item.unit, item.level) is distinct from (before_.quantity, before_.unit, before_.level) then
+      is_back := private.is_out(before_.quantity, before_.level) and not private.is_out(item.quantity, item.level);
       update public.pantry_item i
-      set quantity = item.quantity, unit = item.unit, level = item.level
+      set quantity = item.quantity, unit = item.unit, level = item.level,
+          stocked_at = case when is_back then now() else i.stocked_at end,
+          expires_on = case when is_back and i.expiry_estimated then null else i.expires_on end
       where i.id = item.id
       returning * into item;
 
@@ -184,8 +189,8 @@ revoke all on function public.change_pantry(uuid, uuid, jsonb) from public, anon
 grant execute on function public.change_pantry(uuid, uuid, jsonb) to authenticated, service_role;
 
 -- Takes a batch back, with its events. What was taken from an amount is added back to what there is
--- now, so what someone else used in the meantime stays used. A level or another unit goes back only
--- while nobody has changed it again. Added items go. Returns how many items it put back or removed;
+-- now, so what someone else used in the meantime stays used; but an amount someone has corrected since is
+-- what there is, and stays. A level or another unit goes back only while nobody has changed it again. Added items go. Returns how many items it put back or removed;
 -- 0 the second time.
 create function public.undo_pantry_changes(p_batch_id uuid) returns integer
 language plpgsql
@@ -221,6 +226,10 @@ begin
       back := private.convert_amount(-event.change, event.unit, item.unit);
     end if;
     if back is not null then
+      continue when exists (
+        select 1 from public.pantry_event newer
+        where newer.pantry_item_id = item.id and newer.reason = 'corrected' and newer.occurred_at > event.occurred_at
+      );
       update public.pantry_item i set quantity = greatest(0, item.quantity + back) where i.id = item.id;
     elsif event.unit_before is distinct from event.unit or event.level is not null then
       continue when (item.quantity, item.unit, item.level) is distinct from (event.change, event.unit, event.level);

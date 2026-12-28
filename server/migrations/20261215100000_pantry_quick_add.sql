@@ -107,6 +107,28 @@ comment on function public.match_products(text[]) is
 revoke all on function public.match_products(text[]) from public, anon;
 grant execute on function public.match_products(text[]) to authenticated, service_role;
 
+-- The household's or the shared product with exactly this name, ignoring case and diacritics; a shared one
+-- wins. For the functions below; it doesn't check who asks.
+create function private.product_named(p_household_id uuid, p_name text) returns uuid
+language sql
+stable
+set search_path = ''
+as $$
+  select p.id
+  from public.product p
+  where case
+      -- Nothing left after normalising (emoji and the like): '' would equal every other
+      -- such name, so compare the names themselves.
+      when private.normalise_name(p_name) = '' then lower(btrim(p.canonical_name)) = lower(btrim(p_name))
+      else private.normalise_name(p.canonical_name) = private.normalise_name(p_name)
+    end
+    and (p.household_id is null or p.household_id = p_household_id)
+  order by (p.household_id is null) desc, p.created_at, p.id
+  limit 1
+$$;
+
+revoke all on function private.product_named(uuid, text) from public, anon, authenticated;
+
 -- Adds reviewed items to a household's pantry. `items` is a JSON array of
 --   { name, product_id?, quantity?, unit?, level?, expires_on?, expiry_estimated? }
 -- With product_id the item uses that product, which must be a shared one or the household's own.
@@ -123,7 +145,6 @@ as $$
 declare
   item jsonb;
   item_name text;
-  item_key text;
   item_product uuid;
   item_quantity numeric;
   item_unit public.measure_unit;
@@ -162,19 +183,7 @@ begin
       if item_name is null or item_name = '' or char_length(item_name) > 80 then
         raise exception 'every item needs a name of 1 to 80 characters' using errcode = '22023';
       end if;
-      item_key := private.normalise_name(item_name);
-      select p.id into item_product
-      from public.product p
-      where case
-          -- Nothing left after normalising (emoji and the like): '' would equal every other
-          -- such name, so compare the names themselves.
-          when item_key = '' then lower(btrim(p.canonical_name)) = lower(item_name)
-          else private.normalise_name(p.canonical_name) = item_key
-        end
-        and (p.household_id is null or p.household_id = p_household_id)
-      -- A shared product wins over a private one with the same name.
-      order by (p.household_id is null) desc, p.created_at, p.id
-      limit 1;
+      item_product := private.product_named(p_household_id, item_name);
       if item_product is null then
         insert into public.product (canonical_name, default_unit, household_id)
         values (item_name, coalesce(sent_unit, 'pc'), p_household_id)

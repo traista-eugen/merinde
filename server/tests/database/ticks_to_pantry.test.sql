@@ -1,7 +1,7 @@
 -- Ticked list items in the pantry (issue #14).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(26);
+select plan(41);
 
 insert into auth.users (id, email) values
   ('11111111-1111-1111-1111-111111111111', 'ana@example.test'),
@@ -114,6 +114,77 @@ select pg_temp.ana(3, true, -60);
 select is_empty('select pg_temp.pantry()', 'detergent isn''t food');
 select is((select checked from public.shopping_list_item where id = 'aaaaaaaa-0000-0000-0000-000000000003'), true, 'but it is ticked');
 select lives_ok($$select pg_temp.ana(4, true, -60)$$, 'a very long name doesn''t get in the way');
+delete from public.pantry_item;
+
+-- Said not to be food, though its words don't know; and the other way round.
+select pg_temp.ana(4, false, -10);
+update public.shopping_list_item set is_food = false, name = 'Pampers' where id = 'aaaaaaaa-0000-0000-0000-000000000004';
+select pg_temp.ana(4, true, 0);
+select is_empty('select pg_temp.pantry()', 'what isn''t food stays out, whatever its name');
+select pg_temp.ana(3, false, -30);
+update public.shopping_list_item set is_food = true where id = 'aaaaaaaa-0000-0000-0000-000000000003';
+select pg_temp.ana(3, true, -20);
+select results_eq('select pg_temp.pantry()', $$values ('Detergent de vase 1 pc')$$, 'and what is food goes in');
+delete from public.pantry_item;
+
+-- Ticked offline three days ago (review of #103).
+insert into public.shopping_list_item (id, household_id, name, quantity, unit) values
+  ('aaaaaaaa-0000-0000-0000-000000000008', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Lapte', 1, 'l');
+select pg_temp.ana(8, true, -3 * 24 * 60);
+select results_eq('select pg_temp.pantry()', $$values ('Lapte 1 l 4 est')$$, 'the estimate counts from the tick, not from when it arrived');
+select is((select occurred_at from public.pantry_event where shopping_list_item_id = 'aaaaaaaa-0000-0000-0000-000000000008'),
+  now() - interval '3 days', 'and so does the purchase');
+delete from public.pantry_item;
+
+-- Food tracked by level is refilled, not added again.
+reset role;
+insert into public.product (id, canonical_name, category) values ('00000000-0000-0000-0000-0000000000d2', 'Sare', 'spices');
+insert into public.pantry_item (household_id, product_id, level, stocked_at) values
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '00000000-0000-0000-0000-0000000000d2', 'out', now() - interval '900 days'),
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '00000000-0000-0000-0000-0000000000d2', 'low', now() - interval '700 days');
+insert into public.shopping_list_item (id, household_id, name) values
+  ('aaaaaaaa-0000-0000-0000-000000000005', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'SARE'),
+  ('aaaaaaaa-0000-0000-0000-000000000006', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Sare');
+set local role authenticated;
+select pg_temp.ana(5, true, -60);
+select results_eq('select pg_temp.pantry()', $$values ('Sare have 730 est'), ('Sare out -170 est')$$, 'the low salt is there again, with a new estimate');
+select results_eq(
+  $$select level_before, user_id from public.pantry_event where shopping_list_item_id = 'aaaaaaaa-0000-0000-0000-000000000005'$$,
+  $$values ('low', '11111111-1111-1111-1111-111111111111'::uuid)$$, 'as bought by the one who ticked'
+);
+select pg_temp.ana(5, false, -50);
+select results_eq('select pg_temp.pantry()', $$values ('Sare low 30 est'), ('Sare out -170 est')$$, 'unticking makes it low again, not out');
+select is_empty($$select 1 from public.pantry_event where shopping_list_item_id = 'aaaaaaaa-0000-0000-0000-000000000005'$$, 'without a trace');
+select pg_temp.ana(5, true, -40);
+select pg_temp.ioana(6, true, -39);
+select pg_temp.ana(5, false, -38);
+select ok('Sare have 730 est' in (select pg_temp.pantry()), 'but not while the same food is ticked in another row');
+select pg_temp.ioana(6, false, -37);
+select ok('Sare have 730 est' in (select pg_temp.pantry()), 'there was some when that one was ticked, so there still is');
+update public.pantry_item set level = 'low' where level = 'have';
+select pg_temp.ana(5, true, -30);
+update public.pantry_item set level = 'out' where level = 'have';
+select pg_temp.ana(5, false, -20);
+select is((select count(*)::int from public.pantry_item where level = 'out'), 2, 'and a level someone set since stays');
+delete from public.pantry_item;
+
+-- A row that can't go to the pantry, such as one with another household's product, doesn't hold up the others.
+reset role;
+insert into public.household (id, name) values ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'B');
+insert into public.product (id, canonical_name, household_id) values ('00000000-0000-0000-0000-0000000000d3', 'Secret', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
+insert into public.shopping_list_item (id, household_id, name, product_id) values
+  ('aaaaaaaa-0000-0000-0000-000000000007', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Secret', '00000000-0000-0000-0000-0000000000d3');
+set local role authenticated;
+select set_config('merinde.user_id', '11111111-1111-1111-1111-111111111111', true);
+select results_eq(
+  $$select n, result from public.tick_shopping_items('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', jsonb_build_array(
+    jsonb_build_object('item_id', 'aaaaaaaa-0000-0000-0000-000000000007', 'checked', true, 'at', now()),
+    jsonb_build_object('item_id', 'aaaaaaaa-0000-0000-0000-000000000005', 'checked', true, 'at', now())), now()) order by n$$,
+  $$values (1, 'refused'), (2, 'saved')$$, 'one bad tick doesn''t refuse the others'
+);
+select results_eq('select pg_temp.pantry()', $$values ('Sare have 730 est')$$, 'which reach the pantry');
+select is((select checked from public.shopping_list_item where id = 'aaaaaaaa-0000-0000-0000-000000000007'), false, 'and the bad one changed nothing');
+select throws_ok($$select private.stock_list_item(null, now())$$, '42501', null, 'members can''t stock the pantry past the list');
 delete from public.pantry_item;
 
 -- The list is cleared, then the receipt comes.

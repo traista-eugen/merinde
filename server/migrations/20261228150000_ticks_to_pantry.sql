@@ -1,7 +1,8 @@
--- What is ticked on the shopping list goes to the pantry, once (issue #14).
+-- Ticking the shopping list, also without signal (issues #29 and #36), and what is ticked goes to the pantry,
+-- once (issue #14).
 
 alter table public.shopping_list_item
-  -- The pantry item its tick made, to take back when it is unticked.
+  -- The pantry item its tick made or refilled, to take back when it is unticked.
   add column pantry_item_id uuid,
   add foreign key (pantry_item_id, household_id)
     references public.pantry_item (id, household_id) on delete set null (pantry_item_id);
@@ -26,31 +27,57 @@ create index pantry_event_ticked_idx on public.pantry_event (household_id, occur
 comment on column public.pantry_event.shopping_list_item_id is
   'Bought by ticking this list item, which may be gone. A receipt line for the same food must not add it again: set receipt_line_id instead.';
 
--- Puts a list item that was just ticked in the pantry. Null when it isn't food.
-create function private.stock_list_item(p_item public.shopping_list_item) returns uuid
+-- Puts a list item that was ticked at p_made_at in the pantry. Null when it isn't food. Without an amount,
+-- food the household tracks by level is refilled instead of standing there twice.
+create function private.stock_list_item(p_item public.shopping_list_item, p_made_at timestamptz) returns uuid
 language plpgsql
 set search_path = ''
 as $$
 declare
   stocked uuid;
+  staple public.pantry_item;
+  item_name text := left(btrim(p_item.name), 80);
 begin
-  if p_item.category = 'non_food' then
+  if not coalesce(p_item.is_food, p_item.category is distinct from 'non_food') then
     return null;
   end if;
+
+  if p_item.quantity is null then
+    select * into staple from public.pantry_item i
+    where i.household_id = p_item.household_id and i.level is not null
+      and i.product_id = coalesce(p_item.product_id, private.product_named(p_item.household_id, item_name))
+    order by i.level = 'low' desc, i.level = 'have' desc, i.stocked_at desc, i.id
+    limit 1 for update;
+    if found then
+      -- What was nearly gone is new now. While there still is some, the older date stays: it comes first.
+      if staple.level <> 'have' then
+        update public.pantry_item i
+        set level = 'have', stocked_at = greatest(i.stocked_at, p_made_at),
+            expires_on = case when i.expiry_estimated or staple.level = 'out' then null else i.expires_on end
+        where i.id = staple.id;
+      end if;
+      insert into public.pantry_event
+        (household_id, pantry_item_id, product_id, level, reason, level_before, stocked_at_before, shopping_list_item_id, occurred_at)
+      values (staple.household_id, staple.id, staple.product_id, 'have', 'bought', staple.level, staple.stocked_at, p_item.id, p_made_at);
+      return staple.id;
+    end if;
+  end if;
+
   select a.id into stocked from public.add_pantry_items(p_item.household_id, jsonb_build_array(jsonb_build_object(
-    'name', left(btrim(p_item.name), 80), 'product_id', p_item.product_id,
-    'quantity', p_item.quantity, 'unit', p_item.unit
+    'name', item_name, 'product_id', p_item.product_id, 'quantity', p_item.quantity, 'unit', p_item.unit
   ))) a;
-  update public.pantry_event e set shopping_list_item_id = p_item.id
+  -- Bought when it was ticked, not when the phone had signal again; the estimate counts from there.
+  update public.pantry_item i set stocked_at = p_made_at, expires_on = null where i.id = stocked;
+  update public.pantry_event e set shopping_list_item_id = p_item.id, occurred_at = p_made_at
   where e.pantry_item_id = stocked and e.reason = 'bought';
   return stocked;
 end;
 $$;
 
 -- Takes back what a tick put in the pantry, as far as it is still there. Food nobody touched goes without
--- a trace. If some was used, that stays used: only the rest goes, as a correction, never more than the
--- tick brought. Once a receipt proves the purchase, the food stays. Returns the item that stays, so
--- ticking again doesn't add it twice.
+-- a trace, and a refilled level goes back to what it was. If some was used, that stays used: only the rest
+-- goes, as a correction, never more than the tick brought. Once a receipt proves the purchase, the food
+-- stays. Returns the item that stays, so ticking again doesn't add it twice.
 create function private.unstock_list_item(p_item public.shopping_list_item) returns uuid
 language plpgsql
 set search_path = ''
@@ -59,15 +86,31 @@ declare
   item public.pantry_item;
   bought public.pantry_event;
   brought numeric;
+  bought_twice boolean;
 begin
   select * into item from public.pantry_item i where i.id = p_item.pantry_item_id for update;
   if not found then
     return null;
   end if;
   select * into bought from public.pantry_event e
-  where e.pantry_item_id = item.id and e.shopping_list_item_id = p_item.id and e.reason = 'bought';
+  where e.pantry_item_id = item.id and e.shopping_list_item_id = p_item.id and e.reason = 'bought'
+  order by e.occurred_at desc limit 1;
   if bought.receipt_line_id is not null then
     return item.id;
+  end if;
+  -- Another list item that is still ticked brought the same food.
+  bought_twice := exists (
+    select 1 from public.shopping_list_item l where l.pantry_item_id = item.id and l.id <> p_item.id and l.checked);
+
+  if bought.level_before is not null then
+    delete from public.pantry_event e where e.id = bought.id;
+    if item.level = bought.level and bought.level_before <> bought.level and not bought_twice then
+      update public.pantry_item i
+      set level = bought.level_before, stocked_at = bought.stocked_at_before,
+          expires_on = case when i.expiry_estimated then null else i.expires_on end
+      where i.id = item.id;
+    end if;
+    return null;
   end if;
 
   if not exists (select 1 from public.pantry_event e where e.pantry_item_id = item.id and e.id is distinct from bought.id)
@@ -78,7 +121,7 @@ begin
   end if;
 
   if item.level is not null then
-    if item.level <> 'out' then
+    if item.level <> 'out' and not bought_twice then
       update public.pantry_item i set level = 'out' where i.id = item.id;
       insert into public.pantry_event (household_id, pantry_item_id, product_id, level, reason, level_before)
       values (item.household_id, item.id, item.product_id, 'out', 'corrected', item.level);
@@ -95,20 +138,32 @@ begin
 end;
 $$;
 
-revoke all on function private.stock_list_item(public.shopping_list_item) from public, anon, authenticated;
+revoke all on function private.stock_list_item(public.shopping_list_item, timestamptz) from public, anon, authenticated;
 revoke all on function private.unstock_list_item(public.shopping_list_item) from public, anon, authenticated;
 
--- As before (20261228140000), and what changes from unticked to ticked goes to the pantry, and back. A
--- tick that arrives twice, or for an item someone ticked already, changes nothing, so it adds nothing.
-create or replace function public.tick_shopping_items(p_household_id uuid, ticks jsonb, p_sent_at timestamptz)
-returns setof uuid
+-- `ticks` is a JSON array of at most 200 { item_id, checked, at }, `at` being when the person tapped by
+-- the phone's clock, and `p_sent_at` the same clock now. Only the time between the two counts, so a phone
+-- whose clock is wrong can't win or lose by it; a tap can't be in the future or older than 30 days.
+-- Per item the last tap wins, whoever's and whenever it arrives. What changes from unticked to ticked goes
+-- to the pantry, and back. Sending the same ticks again, or ticking what someone ticked already, changes
+-- nothing, so it adds nothing.
+-- Returns a row per tick, `n` being its place from 1:
+--   saved     the item is now as asked
+--   outdated  somebody changed it later, and that stays
+--   gone      the item isn't on the list any more
+--   refused   this tick can't be used, now or later. It doesn't hold up the others
+create function public.tick_shopping_items(p_household_id uuid, ticks jsonb, p_sent_at timestamptz)
+returns table (n integer, item_id uuid, result text)
 language plpgsql
 security definer
 set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   tick record;
   item public.shopping_list_item;
+  made_at timestamptz;
+  outcome text;
 begin
   if p_household_id is null
      or p_household_id not in (select private.user_household_ids()) then
@@ -120,38 +175,60 @@ begin
   if jsonb_array_length(ticks) > 200 then
     raise exception 'at most 200 ticks at a time' using errcode = '22023';
   end if;
+  if p_sent_at is null then
+    raise exception 'say when the ticks are sent' using errcode = '22023';
+  end if;
 
   -- One after the other per household, also with add_to_shopping_list().
   perform pg_advisory_xact_lock(hashtextextended('shopping_list ' || p_household_id::text, 0));
 
   for tick in
-    select t.item_id, t.checked, now() - least(greatest(p_sent_at - t.at, interval '0'), interval '30 days') as made_at
-    from jsonb_to_recordset(ticks) as t(item_id uuid, checked boolean, at timestamptz)
-    order by t.at
+    select e.n::integer as n, t.item_id, t.checked, t.at
+    from jsonb_array_elements(ticks) with ordinality as e(value, n)
+    cross join lateral jsonb_to_record(e.value) as t(item_id uuid, checked boolean, at timestamptz)
+    order by t.at, e.n
   loop
-    if tick.item_id is null or tick.checked is null or tick.made_at is null then
-      raise exception 'every tick needs item_id, checked and at' using errcode = '22023';
+    if tick.item_id is null or tick.checked is null or tick.at is null then
+      return query select tick.n, tick.item_id, 'refused';
+      continue;
     end if;
     select * into item from public.shopping_list_item i
     where i.id = tick.item_id and i.household_id = p_household_id for update;
-    continue when not found;
+    if not found then
+      return query select tick.n, tick.item_id, 'gone';
+      continue;
+    end if;
 
-    if item.tick_changed_at is null or tick.made_at >= item.tick_changed_at then
+    made_at := now() - least(greatest(p_sent_at - tick.at, interval '0'), interval '30 days');
+    if made_at < item.tick_changed_at then
+      return query select tick.n, tick.item_id, case when item.checked = tick.checked then 'saved' else 'outdated' end;
+      continue;
+    end if;
+
+    begin
       if tick.checked and not item.checked then
-        item.pantry_item_id := coalesce(item.pantry_item_id, private.stock_list_item(item));
+        item.pantry_item_id := coalesce(item.pantry_item_id, private.stock_list_item(item, made_at));
       elsif item.checked and not tick.checked then
         item.pantry_item_id := private.unstock_list_item(item);
       end if;
       update public.shopping_list_item i
-      set checked = tick.checked, tick_changed_at = tick.made_at, pantry_item_id = item.pantry_item_id,
+      set checked = tick.checked, tick_changed_at = made_at, pantry_item_id = item.pantry_item_id,
           -- Two people ticking the same item: the first one has it.
           checked_by = case when item.checked then item.checked_by else auth.uid() end,
-          checked_at = case when item.checked then item.checked_at else tick.made_at end
+          checked_at = case when item.checked then item.checked_at else made_at end
       where i.id = item.id;
-      return next item.id;
-    elsif item.checked = tick.checked then
-      return next item.id;
-    end if;
+      outcome := 'saved';
+    exception when data_exception or integrity_constraint_violation then
+      -- Only what will fail every time. Anything else, such as a deadlock, fails the request, to be sent again.
+      outcome := 'refused';
+    end;
+    return query select tick.n, tick.item_id, outcome;
   end loop;
 end;
 $$;
+
+comment on function public.tick_shopping_items(uuid, jsonb, timestamptz) is
+  'Ticks and unticks list items, and puts what is ticked in the pantry. Per item the last change wins by when it was made. Safe to send twice.';
+
+revoke all on function public.tick_shopping_items(uuid, jsonb, timestamptz) from public, anon;
+grant execute on function public.tick_shopping_items(uuid, jsonb, timestamptz) to authenticated, service_role;

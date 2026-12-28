@@ -1,7 +1,7 @@
 -- change_pantry() and undo_pantry_changes() (issue #32).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(35);
+select plan(40);
 
 insert into auth.users (id, email) values
   ('11111111-1111-1111-1111-111111111111', 'ana@example.test'),
@@ -129,6 +129,33 @@ select ok(
 select is(public.undo_pantry_changes('ba000000-0000-0000-0000-000000000005'), 2, 'undo: both go back');
 select ok(
   'Orez 0.5 kg' in (select pg_temp.stock()) and 'Sare low' in (select pg_temp.stock()), 'undo: as they were'
+);
+
+-- Someone corrects the amount between a change and its Undo (review of #87)
+select lives_ok($$
+  select public.change_pantry('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'ba000000-0000-0000-0000-000000000006',
+    '[{"action": "used", "item_id": "c0000000-0000-0000-0000-000000000004"},
+      {"action": "used", "item_id": "c0000000-0000-0000-0000-000000000002"}]')
+$$, 'change: yoghurt and rice are used up by mistake');
+reset role;
+-- Everything in this file has the same time.
+update public.pantry_event set occurred_at = now() - interval '1 minute' where batch_id = 'ba000000-0000-0000-0000-000000000006';
+update public.pantry_item set stocked_at = now() - interval '10 days', expires_on = null
+where id = 'c0000000-0000-0000-0000-000000000001';
+set local role authenticated;
+select lives_ok($$
+  select public.change_pantry('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'ba000000-0000-0000-0000-000000000007',
+    '[{"action": "set", "item_id": "c0000000-0000-0000-0000-000000000004", "quantity": 2, "unit": "pc"},
+      {"action": "set", "item_id": "c0000000-0000-0000-0000-000000000001", "quantity": 1, "unit": "l"}]')
+$$, 'change: someone else sets the yoghurt right, and buys milk after it ran out');
+select results_eq(
+  $$select expires_on, expiry_estimated from public.pantry_item where id = 'c0000000-0000-0000-0000-000000000001'$$,
+  $$values (current_date + 7, true)$$, 'change: new milk gets a new estimate'
+);
+select is(public.undo_pantry_changes('ba000000-0000-0000-0000-000000000006'), 1, 'undo: only the rice');
+select ok(
+  'Iaurt 2 pc' in (select pg_temp.stock()) and 'Orez 0.5 kg' in (select pg_temp.stock()),
+  'undo: nothing is added on top of what someone has counted since'
 );
 
 -- Refused, with nothing changed. Members can't make temporary functions.

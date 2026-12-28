@@ -2,7 +2,7 @@
 -- become stated dates when edited, and edit_pantry_item().
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(47);
+select plan(52);
 
 insert into auth.users (id, email) values
   ('11111111-1111-1111-1111-111111111111', 'ana@example.test'),
@@ -108,19 +108,19 @@ select results_eq(
   'update: clearing the date brings the estimate back'
 );
 
--- An estimate counts from the day the item was added, even when it is redone later
-insert into public.pantry_item (id, household_id, product_id, quantity, unit, created_at) values
+-- An estimate counts from the day the food was bought, even when it is redone later
+insert into public.pantry_item (id, household_id, product_id, quantity, unit, stocked_at) values
   ('c0000000-0000-0000-0000-000000000020', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '00000000-0000-0000-0000-0000000000b1', 1, 'l', now() - interval '10 days');
 select is(
   (select expires_on from public.pantry_item where id = 'c0000000-0000-0000-0000-000000000020'),
   (current_date - 10) + 7,
-  'insert: the estimate counts from created_at'
+  'insert: the estimate counts from stocked_at'
 );
 update public.pantry_item set expires_on = null where id = 'c0000000-0000-0000-0000-000000000020';
 select results_eq(
   $$select expires_on, expiry_estimated from public.pantry_item where id = 'c0000000-0000-0000-0000-000000000020'$$,
   $$values (current_date - 3, true)$$,
-  'update: clearing the date of an item added 10 days ago stays expired, not a fresh estimate'
+  'update: clearing the date of an item bought 10 days ago stays expired, not a fresh estimate'
 );
 
 -- edit_pantry_item, as a signed-in member
@@ -291,6 +291,36 @@ select throws_ok('select * from public.category_shelf_life', '42501', null, 'sig
 select throws_ok(
   $$select public.edit_pantry_item('c0000000-0000-0000-0000-000000000010', '{"quantity": 1}')$$,
   '42501', null, 'signed-out users can''t edit an item'
+);
+reset role;
+
+-- Food that ran out and is bought again (review of #86)
+insert into public.pantry_item (id, household_id, product_id, quantity, unit, level, expires_on, stocked_at) values
+  ('c0000000-0000-0000-0000-000000000031', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '00000000-0000-0000-0000-0000000000b1', 0, 'l', null, null, now() - interval '10 days'),
+  ('c0000000-0000-0000-0000-000000000032', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '00000000-0000-0000-0000-0000000000b1', null, null, 'out', null, now() - interval '10 days'),
+  ('c0000000-0000-0000-0000-000000000033', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '00000000-0000-0000-0000-0000000000b1', 0, 'l', null, date '2027-03-01', now() - interval '10 days'),
+  ('c0000000-0000-0000-0000-000000000034', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '00000000-0000-0000-0000-0000000000b1', 1, 'l', null, null, now() - interval '10 days');
+set local role authenticated;
+set local merinde.user_id to '11111111-1111-1111-1111-111111111111';
+select results_eq(
+  $$select expires_on, expiry_estimated from public.edit_pantry_item('c0000000-0000-0000-0000-000000000031', '{"quantity": 1}')$$,
+  $$values (current_date + 7, true)$$, 'again: an amount after nothing starts the estimate again'
+);
+select results_eq(
+  $$select expires_on, expiry_estimated from public.edit_pantry_item('c0000000-0000-0000-0000-000000000032', '{"level": "have"}')$$,
+  $$values (current_date + 7, true)$$, 'again: and so does a level after "out"'
+);
+select results_eq(
+  $$select expires_on, expiry_estimated from public.edit_pantry_item('c0000000-0000-0000-0000-000000000033', '{"quantity": 1}')$$,
+  $$values (date '2027-03-01', false)$$, 'again: a stated date stays'
+);
+select results_eq(
+  $$select expires_on, expiry_estimated from public.edit_pantry_item('c0000000-0000-0000-0000-000000000034', '{"quantity": 2}')$$,
+  $$values (current_date - 3, true)$$, 'again: more of what is still there keeps its date'
+);
+select results_eq(
+  $$select expires_on, expiry_estimated from public.edit_pantry_item('c0000000-0000-0000-0000-000000000031', '{"expires_on": null}')$$,
+  $$values (current_date + 7, true)$$, 'again: and clearing the date counts from the new purchase'
 );
 reset role;
 

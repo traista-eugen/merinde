@@ -57,11 +57,28 @@ $$;
 revoke all on function private.estimate_expiry(uuid, date) from public, anon;
 grant execute on function private.estimate_expiry(uuid, date) to service_role;
 
+-- Food that ran out and is there again was bought again; `created_at` stays the row's own.
+alter table public.pantry_item add column stocked_at timestamptz not null default now();
+
+comment on column public.pantry_item.stocked_at is
+  'When this food was bought, as far as we know. The estimated expiry counts from it.';
+
+create function private.is_out(p_quantity numeric, p_level text) returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select coalesce(p_quantity = 0, p_level = 'out')
+$$;
+
+revoke all on function private.is_out(numeric, text) from public, anon;
+grant execute on function private.is_out(numeric, text) to authenticated, service_role;
+
 -- Keeps expires_on and expiry_estimated honest, whoever writes the row:
 --   no date            -> estimate from the category and mark it; no category means no date, no mark
 --   date changed       -> now a stated date, unless the writer flips the flag itself (false to true)
 --   mark without date  -> cleared (an estimate needs a date)
--- The estimate counts from the day the item was added (created_at, in UTC), not from today, so
+-- The estimate counts from the day the food was bought (stocked_at, in UTC), not from today, so
 -- clearing the date of an item bought days ago can't push a spoiled item's date into the future.
 -- UTC can be a day behind a phone in Romania just after midnight, which errs on the early side.
 create function private.set_pantry_expiry() returns trigger
@@ -71,7 +88,7 @@ set search_path = ''
 as $$
 begin
   if new.expires_on is null then
-    new.expires_on := private.estimate_expiry(new.product_id, (new.created_at at time zone 'UTC')::date);
+    new.expires_on := private.estimate_expiry(new.product_id, (new.stocked_at at time zone 'UTC')::date);
     new.expiry_estimated := new.expires_on is not null;
   elsif tg_op = 'UPDATE'
         and new.expires_on is distinct from old.expires_on
@@ -90,7 +107,9 @@ create trigger set_pantry_expiry before insert or update on public.pantry_item
 alter table public.pantry_event
   add column quantity_before numeric(12, 3),
   add column unit_before public.measure_unit,
-  add column level_before text check (level_before in ('have', 'low', 'out'));
+  add column level_before text check (level_before in ('have', 'low', 'out')),
+  -- Only when a list tick refilled an item, so unticking can put the estimate back.
+  add column stocked_at_before timestamptz;
 
 -- Edits one pantry item by hand. `changes` is a JSON object; a key that is present is set:
 --   quantity   number >= 0; the item is tracked by amount (with `unit`, else its current or the
@@ -100,6 +119,7 @@ alter table public.pantry_event
 --              quantity or unit
 --   expires_on a date, which is then a stated date and not an estimate; null clears it, and the
 --              category's estimate comes back if the product has one
+-- Food that had run out and is there again counts as bought today, so an estimated date starts again.
 -- A change of amount or level adds a 'corrected' event. A change of expiry alone adds none (the
 -- history is of stock). Runs as the caller, so row-level security keeps it to their household.
 -- Returns the updated row.
@@ -115,6 +135,7 @@ declare
   new_unit public.measure_unit;
   new_level text;
   stock_changed boolean;
+  is_back boolean;
 begin
   if jsonb_typeof(changes) is distinct from 'object' then
     raise exception 'changes must be a JSON object' using errcode = '22023';
@@ -171,11 +192,14 @@ begin
     raise exception 'a unit needs an existing amount' using errcode = '22023';
   end if;
 
+  is_back := private.is_out(old_.quantity, old_.level) and not private.is_out(new_quantity, new_level);
   update public.pantry_item
   set quantity = new_quantity,
       unit = new_unit,
       level = new_level,
+      stocked_at = case when is_back then now() else old_.stocked_at end,
       expires_on = case when changes ? 'expires_on' then nullif(changes ->> 'expires_on', '')::date
+                        when is_back and old_.expiry_estimated then null -- the trigger estimates again
                         else old_.expires_on end,
       expiry_estimated = case when changes ? 'expires_on' then false else old_.expiry_estimated end
   where id = p_item_id

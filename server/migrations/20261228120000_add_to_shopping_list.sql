@@ -1,11 +1,18 @@
 -- Puts foods on the shopping list in one tap (issues #33 and #7), without listing anything twice.
 
--- `items` is a JSON array of at most 60 { name, product_id?, quantity?, unit? }. A food that is on the
+alter table public.shopping_list_item add column is_food boolean;
+
+comment on column public.shopping_list_item.is_food is
+  'What pantry-parse said; null when nobody did, and then the words in the name decide. What isn''t food never goes to the pantry.';
+
+-- `items` is a JSON array of at most 60 { name, product_id?, quantity?, unit?, is_food? }. A food that is on the
 -- list already (same product or name, not ticked) stays one row; its amount only goes up, to what is
 -- needed now. Runs as the caller, under row-level security.
--- Returns the rows it added or raised, with the amount each had before, for Undo.
+-- Returns the rows it added or raised, with the amount each has now and had before, for Undo.
 create function public.add_to_shopping_list(p_household_id uuid, items jsonb)
-returns table (id uuid, added boolean, previous_quantity numeric, previous_unit public.measure_unit)
+returns table (
+  id uuid, added boolean, quantity numeric, previous_quantity numeric, previous_unit public.measure_unit
+)
 language plpgsql
 set search_path = ''
 as $$
@@ -17,6 +24,7 @@ declare
   item_product uuid;
   item_quantity numeric;
   item_unit public.measure_unit;
+  item_is_food boolean;
   row_ public.shopping_list_item;
   needed numeric;
 begin
@@ -50,6 +58,8 @@ begin
     if item_quantity <= 0 then item_quantity := null; end if;
     item_unit := case when item_quantity is not null then coalesce(item_unit, 'pc') end;
 
+    item_is_food := (item ->> 'is_food')::boolean;
+
     select * into row_ from public.shopping_list_item l
     where l.household_id = p_household_id and not l.checked
       and (l.product_id = item_product or lower(l.name) = lower(item_name)
@@ -58,18 +68,21 @@ begin
     limit 1;
 
     if not found then
-      insert into public.shopping_list_item (household_id, product_id, name, quantity, unit)
-      values (p_household_id, item_product, item_name, item_quantity, item_unit)
+      insert into public.shopping_list_item (household_id, product_id, name, quantity, unit, is_food)
+      values (p_household_id, item_product, item_name, item_quantity, item_unit, item_is_food)
       returning * into row_;
-      return query select row_.id, true, null::numeric, null::public.measure_unit;
+      return query select row_.id, true, row_.quantity, null::numeric, null::public.measure_unit;
       continue;
     end if;
 
+    if row_.is_food is null and item_is_food is not null then
+      update public.shopping_list_item l set is_food = item_is_food where l.id = row_.id;
+    end if;
     -- No amount on the list means "some", which is enough for any need.
     needed := private.convert_amount(item_quantity, item_unit, row_.unit);
     if needed > row_.quantity then
       update public.shopping_list_item l set quantity = needed where l.id = row_.id;
-      return query select row_.id, false, row_.quantity, row_.unit;
+      return query select row_.id, false, needed, row_.quantity, row_.unit;
     end if;
   end loop;
 end;
