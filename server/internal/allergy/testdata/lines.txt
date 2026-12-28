@@ -598,8 +598,11 @@ Stir once or twice, then add the coconut milk or the regular.: milk
 Adaugă laptele de cocos sau smântâna.: milk
 Boil the gluten-free pasta or the regular one.: gluten
 
-# Without diacritics "peste" counts as fish, but the coconut milk stays excused.
-Pune semintele de chia in laptele de cocos si lasa 4 ore sau peste noapte.: fish
+# Without diacritics "peste" counts as fish, but not in "peste noapte".
+Pune semintele de chia in laptele de cocos si lasa 4 ore sau peste noapte.: -
+Lasa pestele peste noapte la frigider.: fish
+Adauga peste, noaptea se marineaza.: fish
+Toarna sosul peste orez.: fish
 
 # Ordinary steps of someone who can't have milk or gluten. None may warn, or their recipes aren't saved.
 Adaugă laptele de cocos și amestecă de câteva ori.: -

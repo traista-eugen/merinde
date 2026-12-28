@@ -110,14 +110,15 @@ func readName(name string) words {
 //   - spelled "pește": fish, always;
 //   - spelled "peste" in a text that uses diacritics: "over", dropped;
 //   - spelled "peste" in a text without diacritics: can't tell, so it is fish,
-//     unless a number follows ("peste 10 minute"). A false warning is the safe
-//     side.
+//     unless a number or "noapte" follows ("peste 10 minute"). A false
+//     warning is the safe side.
 func readStep(step string, usesDiacritics bool) words {
 	spelled, gaps := split(step)
 	w := words{list: make([]string, len(spelled)), gaps: gaps}
 	for i, s := range spelled {
-		number := i+1 < len(spelled) && spelled[i+1][0] >= '0' && spelled[i+1][0] <= '9'
-		if s == "peste" && (usesDiacritics || number) || isVerbCream(spelled, gaps, i) {
+		time := i+1 < len(spelled) && gaps[i+1] == noGap &&
+			(spelled[i+1][0] >= '0' && spelled[i+1][0] <= '9' || spelled[i+1] == "noapte")
+		if s == "peste" && (usesDiacritics || time) || isVerbCream(spelled, gaps, i) {
 			continue
 		}
 		w.list[i] = normalized(s)

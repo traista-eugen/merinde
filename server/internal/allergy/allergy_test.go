@@ -70,6 +70,7 @@ func plain(t *testing.T, v any) any {
 
 // changed are the old cases that have another result on purpose since the review of #107.
 var changed = map[string][]Allergen{
+	"Lasa la frigider peste noapte.": {},
 	// Foods that usually contain more than the old rules said.
 	"prăjitură": {Gluten, Eggs, Milk}, "prăjituri": {Gluten, Eggs, Milk}, "prajituri": {Gluten, Eggs, Milk}, "tortul": {Gluten, Eggs, Milk},
 	"vafe": {Gluten, Eggs, Milk}, "pancake mix": {Gluten, Eggs, Milk}, "muffin": {Gluten, Eggs, Milk}, "brownie": {Gluten, Eggs, Milk},
