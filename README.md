@@ -11,6 +11,7 @@
 - [Requirements](docs/requirements.md): MVP scope as user stories
 - [Architecture](docs/architecture.md): stack and system design
 - [Backend](docs/backend.md): our own Go backend, plan and order of work; the code is in [server/](server/README.md)
+- [What the iOS app needs from the backend](docs/ios-backend-contract.md): calls, errors and behaviour a new backend must keep
 - [AI models](docs/ai-models.md): which AI providers and models we use, the gateway's rules, and what they cost
 - [Design](docs/design/README.md): navigation, screens, design system and mockups
 - [Roadmap](docs/roadmap.md): milestones
