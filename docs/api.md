@@ -16,14 +16,34 @@ What the apps call for a household's data ([#94](https://github.com/traista-euge
 |------|--------|-------|
 | `no_household` | 403 | The caller isn't in one: show "Create or join" |
 | `gone` | 404 | It, or something the request names, isn't there (any more), or belongs to others |
-| `changed` | 409 | Someone else changed it meanwhile: read again |
+| `changed` | 409 | It changed meanwhile, maybe by your own request whose answer got lost: read again |
 | `already_in_household` | 409 | |
 | `owner_only` | 409 | |
 | `last_variant` | 409 | A recipe keeps one variant: delete the recipe |
 | `invalid_invite` | 404 | Wrong, used up or expired |
-| `too_large` | 413 | Send less at once |
+| `too_large` | 413 | More than 256 KB in one request, or more ticks than allowed. Send less at once |
 
 **Send again or give up?** 5xx and no answer: send the same request again later. 401: sign in, keep what is unsent. 413: split it. Only 400, 403, 404 and 409 are final.
+
+**Every request is safe to repeat:** nothing is added, counted or taken twice, except that a new invite is only recognised for a minute. But after a lost answer, some second answers don't say that the first try worked:
+
+| Request | The second answer | So |
+|---------|-------------------|----|
+| `POST /v1/household`, `join` | `already_in_household` | Read the household |
+| `POST /v1/household/invites` | The same invite, for a minute and while nobody has used it; later a new one | |
+| `POST /v1/variants/{id}/versions` | `changed` | Read the versions |
+| `POST /v1/plan` | `planned: true` where the same recipe, servings and eaters are there by now, also if someone else planned them | |
+| `POST /v1/list` | No `additions` for what the first try added or raised | Read the list; there is no Undo |
+
+| Limit | |
+|-------|-|
+| A request | 256 KB |
+| Names of a household, member, variant, pantry or list item | 1 to 80 characters |
+| `diets`, `allergies` | 50 each, of 1 to 200 characters |
+| `ids` (`plan/remove`, `list/clear`) | 1,000 |
+| `items` (list), `additions`, `changes` (pantry) | 1 to 60 |
+| `meals` | 1 to 28 |
+| `ticks` | 200 |
 
 ## Household
 
@@ -72,10 +92,10 @@ What the apps call for a household's data ([#94](https://github.com/traista-euge
 | `PATCH /v1/variants/{id}` | any of `name` (1 to 80), `is_favourite` | `id`, `name`, `is_favourite` | `gone` |
 | `DELETE /v1/variants/{id}` | | 204 | `last_variant` |
 | `GET /v1/variants/{id}/versions` | | `versions`, newest first | `gone` |
-| `POST /v1/variants/{id}/versions` | `restore`: a version's id | the new `Version` | `gone` |
+| `POST /v1/variants/{id}/versions` | `restore`: a version's id; `current`: the id of the newest one the phone shows | the new `Version` | `gone`, `changed` |
 
 - **`content`** goes out as it is stored, with fields the app may not know. The database copies it for a restore, so nothing gets lost.
-- **A restore** is a new version with the note `Restored version N`, which the app translates. The server picks the number.
+- **A restore** is a new version with the note `Restored version N`, which the app translates. The server picks the number. If there is a newer version than `current`, nothing is saved: `changed`.
 - New recipes, variants and edits come with the AI functions ([#95](https://github.com/traista-eugen/merinde/issues/95)).
 
 ## Meal plan
@@ -114,7 +134,7 @@ What the apps call for a household's data ([#94](https://github.com/traista-euge
 | Tick's `result` | Means |
 |-----------------|-------|
 | `saved` | Also when it was saved before |
-| `outdated` | A later tap, maybe someone else's, won |
+| `outdated` | A later tap won, someone else's or from this phone |
 | `gone` | The item isn't on the list any more |
 | `refused` | It can't be used: no id, time or `checked` |
 
@@ -136,9 +156,16 @@ data: {"table":"shopping_list_item"}
 
 | Event | The phone |
 |-------|-----------|
-| `connected` | Reads all three lists. Comes first, and again whenever the server may have missed something |
-| `changed` | Reads that one: `pantry_item`, `shopping_list_item` or `meal_plan_entry`. Deletes count, own changes too |
+| `connected` | Reads everything it shows. Comes first, and again whenever the server may have missed something |
+| `changed` | Reads what `table` names, see below. Deletes count, own changes too. One change is one event per table |
 | `: ping` | Nothing. Every 25 s; none for a minute means the connection is dead |
 
+| `table` | Read again |
+|---------|------------|
+| `shopping_list_item`, `pantry_item`, `meal_plan_entry` | The list, the pantry, the plan |
+| `recipe` | The recipes: one of them, a variant or a version was added, changed or deleted |
+| `member` | The household: someone joined, left, or changed their name, diets or allergies |
+
+- Ignore a `table` you don't know. A new name for the household sends nothing.
 - **When it ends, connect again** after a second, then less often. The answer to that says why: `not_signed_in`, `no_household`, or `unavailable` while the server can't hear of changes.
 - 10 streams per user; one more ends the oldest.

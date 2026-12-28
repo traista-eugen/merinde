@@ -22,7 +22,8 @@ comment on column public.meal_plan_entry.eaters is
 -- `replaces` is the id of the entry the member saw there, null for none. When another member changed that
 -- meal in the meantime, theirs stays and the row comes back with planned = false and kept = 'changed'. A
 -- cooked meal always stays (kept = 'cooked'): its food has left the pantry. A planned meal always
--- gets a new id, so sending the same request twice changes nothing the second time.
+-- gets a new id, so sending the same request twice changes nothing the second time. If what is there by now is the
+-- very same saved recipe, servings and eaters, as after a lost answer, it counts as planned.
 -- Runs as the caller, under row-level security.
 create function public.plan_meals(p_household_id uuid, meals jsonb)
 returns table (planned_on date, meal text, planned boolean, kept text, entry_id uuid, variant_id uuid)
@@ -75,6 +76,12 @@ begin
     select * into current_ from public.meal_plan_entry e
     where e.household_id = p_household_id and e.planned_on = day and e.meal = the_meal
     for update;
+    if current_.cooked_at is null and current_.id is distinct from (item ->> 'replaces')::uuid
+       and current_.recipe_variant_id = (item ->> 'variant_id')::uuid
+       and (current_.servings, current_.eaters) is not distinct from ((item ->> 'servings')::smallint, the_eaters) then
+      return query select day, the_meal, true, null::text, current_.id, current_.recipe_variant_id;
+      continue;
+    end if;
     if current_.cooked_at is not null or current_.id is distinct from (item ->> 'replaces')::uuid then
       return query select day, the_meal, false, case when current_.cooked_at is null then 'changed' else 'cooked' end,
         null::uuid, null::uuid;

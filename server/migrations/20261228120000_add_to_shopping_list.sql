@@ -66,7 +66,7 @@ begin
       and (l.product_id = item_product or lower(l.name) = lower(item_name)
            or (item_key <> '' and private.normalise_name(l.name) = item_key))
     order by l.product_id is not distinct from item_product desc, l.created_at, l.id
-    limit 1;
+    limit 1 for update; -- setting an amount and deleting don't take the lock above
 
     if not found then
       insert into public.shopping_list_item (household_id, product_id, name, quantity, unit, is_food)
@@ -80,7 +80,8 @@ begin
       update public.shopping_list_item l set is_food = item_is_food where l.id = row_.id;
     end if;
     -- No amount on the list means "some", which is enough for any need.
-    needed := private.convert_amount(item_quantity, item_unit, row_.unit);
+    -- Rounded as the column does it, or the same need would raise it every time.
+    needed := round(private.convert_amount(item_quantity, item_unit, row_.unit), 3);
     if needed > row_.quantity then
       update public.shopping_list_item l set quantity = needed where l.id = row_.id returning * into raised;
       return query select row_.id, false, raised.quantity, row_.quantity, row_.unit;

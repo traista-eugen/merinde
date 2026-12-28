@@ -166,17 +166,28 @@ func (s *api) restoreVersion(w http.ResponseWriter, r *http.Request, session aut
 	}
 	var body struct {
 		Restore pgtype.UUID `json:"restore"`
+		// Current is the newest one the phone shows. Were it left out, a request sent twice would save two.
+		Current pgtype.UUID `json:"current"`
 	}
 	if err := readJSON(w, r, dataBody, &body); err != nil {
 		return err
 	}
-	if !body.Restore.Valid {
-		return invalid("restore must be the id of the version to bring back.")
+	if !body.Restore.Valid || !body.Current.Valid {
+		return invalid("Send the ids of two versions: restore, to bring back, and current, the newest you know.")
 	}
 	return s.asMember(w, r, session, func(ctx context.Context, tx db.Tx, m member) (any, error) {
 		// One new version at a time per variant, so nobody else can take the number.
 		if err := mustExist(ctx, tx, `select from public.recipe_variant where id = $1 and household_id = $2 for update`, id, m.household); err != nil {
 			return nil, err
+		}
+		var newest pgtype.UUID
+		err := tx.QueryRow(ctx, `
+			select id from public.recipe_version where recipe_variant_id = $1 order by version desc limit 1`, id).Scan(&newest)
+		if err != nil {
+			return nil, err
+		}
+		if newest != body.Current {
+			return nil, changed
 		}
 		return row[recipeVersion](ctx, tx, `
 			insert into public.recipe_version (household_id, recipe_variant_id, version, content, change_note)

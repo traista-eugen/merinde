@@ -182,6 +182,20 @@ func (s *api) createInvite(w http.ResponseWriter, r *http.Request, session auth.
 		if !m.owner {
 			return nil, ownerOnly
 		}
+		// Asked twice, as after a lost answer: the same one. One request at a time, or both would find none.
+		if err := mustExist(ctx, tx, `select from public.household where id = $1 for update`, m.household); err != nil {
+			return nil, err
+		}
+		list, err := rows[invite](ctx, tx, `
+			select `+inviteColumns+` from public.invite
+			where household_id = $1 and uses = 0 and expires_at > now() and created_at > now() - interval '1 minute'
+			order by created_at desc, id limit 1`, m.household)
+		if err != nil {
+			return nil, err
+		}
+		if len(list) == 1 {
+			return list[0], nil
+		}
 		return row[invite](ctx, tx, `select `+inviteColumns+` from public.create_invite()`)
 	})
 }

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -26,6 +28,8 @@ const (
 	original   = "aaaaaaaa-0000-0000-0000-0000000000a2" // its variants
 	noEggs     = "aaaaaaaa-0000-0000-0000-0000000000a3"
 	version1   = "aaaaaaaa-0000-0000-0000-0000000000a4" // of the original
+	version2   = "aaaaaaaa-0000-0000-0000-0000000000a5"
+	version1b  = "aaaaaaaa-0000-0000-0000-0000000000a6" // of the other
 	anasLunch  = "aaaaaaaa-0000-0000-0000-0000000000b1" // on 2026-10-30
 	anasBread  = "aaaaaaaa-0000-0000-0000-0000000000c1" // on the list, ticked
 	anasButter = "aaaaaaaa-0000-0000-0000-0000000000c2" // not ticked
@@ -69,9 +73,9 @@ func furnish(s *server) *homes {
 			('`+noEggs+`', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '`+anasSoup+`', 'No eggs', now());
 		insert into public.recipe_version (id, household_id, recipe_variant_id, version, content) values
 			('`+version1+`', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '`+original+`', 1, '{"servings": 2, "newerApp": {"x": [1.50, "<ă>"]}}');
-		insert into public.recipe_version (household_id, recipe_variant_id, version, content, change_note) values
-			('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '`+original+`', 2, '{"servings": 4}', 'more'),
-			('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '`+noEggs+`', 1, '{"servings": 1}', null);
+		insert into public.recipe_version (id, household_id, recipe_variant_id, version, content, change_note) values
+			('`+version2+`', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '`+original+`', 2, '{"servings": 4}', 'more'),
+			('`+version1b+`', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '`+noEggs+`', 1, '{"servings": 1}', null);
 		insert into public.meal_plan_entry (id, household_id, planned_on, meal, recipe_variant_id, servings) values
 			('`+anasLunch+`', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '2026-10-30', 'lunch', '`+original+`', 2);
 		insert into public.shopping_list_item (id, household_id, name, checked, created_at) values
@@ -189,7 +193,7 @@ var endpoints = []struct{ route, path, body, bogdan string }{
 	{"PATCH /v1/variants/{id}", original, `{"name": "Hacked", "is_favourite": true}`, "gone"},
 	{"DELETE /v1/variants/{id}", noEggs, "", ""},
 	{"GET /v1/variants/{id}/versions", original, "", "gone"},
-	{"POST /v1/variants/{id}/versions", original, `{"restore": "` + version1 + `"}`, "gone"},
+	{"POST /v1/variants/{id}/versions", original, `{"restore": "` + version1 + `", "current": "` + version2 + `"}`, "gone"},
 	{"GET /v1/plan", "?from=2026-10-01", "", ""},
 	{"POST /v1/plan", "", `{"meals": [{"planned_on": "2026-10-30", "meal": "lunch", "replaces": null, "variant_id": "` + original + `"}]}`, "gone"},
 	{"PATCH /v1/plan/{id}", anasLunch, `{"cooked": true}`, "gone"},
@@ -300,6 +304,10 @@ func TestHousehold(t *testing.T) {
 	h.is("no invites", h.want("GET", "/v1/household/invites", h.ana, "", 200), `{"invites": []}`)
 	h.refused("POST", "/v1/household/join", h.dan, `{"code": "ANAS2345"}`, 404, "invalid_invite")
 	first := h.want("POST", "/v1/household/invites", h.ana, "", 200)
+	h.is("asked again after a lost answer", h.want("POST", "/v1/household/invites", h.ana, "", 200), h.json(first))
+	if _, err := h.d.Owner.Exec(t.Context(), `update public.invite set created_at = now() - interval '2 minutes'`); err != nil {
+		t.Fatal(err)
+	}
 	second := h.want("POST", "/v1/household/invites", h.ana, "", 200)
 	if at(first, "uses") != 0.0 || at(first, "max_uses") != 5.0 || !regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$`).MatchString(at(first, "expires_at").(string)) {
 		t.Errorf("invite: %v", first)
@@ -463,7 +471,10 @@ func TestRecipes(t *testing.T) {
 	h.is("the other variant", at(answer, "recipes", 0, "variants", 1, "name"), `"No eggs"`)
 
 	versions := "/v1/variants/" + original + "/versions"
-	restored := h.want("POST", versions, h.ioana, `{"restore": "`+version1+`"}`, 200)
+	h.refused("POST", versions, h.ioana, `{"restore": "`+version1+`", "current": "`+version1+`"}`, 409, "changed") // there is a second
+	restored := h.want("POST", versions, h.ioana, `{"restore": "`+version1+`", "current": "`+version2+`"}`, 200)
+	h.refused("POST", versions, h.ioana, `{"restore": "`+version1+`", "current": "`+version2+`"}`, 409, "changed") // sent twice
+	third := at(restored, "id").(string)
 	h.is("number", at(restored, "number"), "3")
 	h.is("note", at(restored, "change_note"), `"Restored version 1"`)
 	h.is("by", at(restored, "created_by"), `"`+h.ioanaID+`"`)
@@ -471,9 +482,11 @@ func TestRecipes(t *testing.T) {
 	list := h.want("GET", versions, h.ana, "", 200)
 	h.is("newest first", at(list, "versions", 0), h.json(restored))
 	h.is("history only grows", at(list, "versions", 2, "id"), `"`+version1+`"`)
-	h.refused("POST", versions, h.ana, `{"restore": "`+nowhere+`"}`, 404, "gone")
-	h.refused("POST", "/v1/variants/"+noEggs+"/versions", h.ana, `{"restore": "`+version1+`"}`, 404, "gone")
-	h.refused("POST", versions, h.ana, `{}`, 400, "invalid_request")
+	h.refused("POST", versions, h.ana, `{"restore": "`+nowhere+`", "current": "`+third+`"}`, 404, "gone")
+	h.refused("POST", "/v1/variants/"+noEggs+"/versions", h.ana, `{"restore": "`+version1+`", "current": "`+version1b+`"}`, 404, "gone")
+	for _, body := range []string{`{}`, `{"restore": "` + version1 + `"}`, `{"current": "` + third + `"}`} {
+		h.refused("POST", versions, h.ana, body, 400, "invalid_request")
+	}
 
 	variant := "/v1/variants/" + noEggs
 	h.is("favourite", h.want("PATCH", variant, h.ana, `{"is_favourite": true}`, 200), `{"id": "`+noEggs+`", "name": "No eggs", "is_favourite": true}`)
@@ -510,6 +523,10 @@ func TestPlan(t *testing.T) {
 		`{"planned_on": "2026-10-30", "meal": "lunch", "planned": false, "kept": "changed", "id": null, "variant_id": null}`)
 	h.is("breakfast is planned", at(answer, "meals", 1, "planned"), "true")
 	breakfast := at(answer, "meals", 1, "id").(string)
+	again := h.want("POST", "/v1/plan", h.ioana, `{"meals": [`+meal("breakfast", "null", `, "servings": 1, "eaters": ["`+h.anaID+`"]`)+`]}`, 200)
+	h.is("sent again after a lost answer", at(again, "meals", 0), h.json(at(answer, "meals", 1)))
+	again = h.want("POST", "/v1/plan", h.ioana, `{"meals": [`+meal("breakfast", "null", `, "servings": 2, "eaters": ["`+h.anaID+`"]`)+`]}`, 200)
+	h.is("but not with other servings", at(again, "meals", 0, "kept"), `"changed"`)
 	meals := h.want("GET", "/v1/plan?from=2026-10-30", h.ana, "", 200)
 	h.is("in the order of the day", at(meals, "meals", 0),
 		`{"id": "`+breakfast+`", "planned_on": "2026-10-30", "meal": "breakfast", "variant_id": "`+noEggs+`", "servings": 1, "eaters": ["`+h.anaID+`"], "cooked_at": null}`)
@@ -556,6 +573,7 @@ func TestShoppingList(t *testing.T) {
 	h.isText("not food", h.sql(`select category || ' ' || is_food from public.shopping_list_item where name = 'Scutece'`), "non_food false")
 	second := add(`{"name": "Lapte", "quantity": 1333.3333, "unit": "ml"}`)
 	h.is("raised", at(second, "additions"), `[{"id": "`+lapte+`", "added": false, "quantity": 1.333, "previous_quantity": 1}]`)
+	h.is("the same need again", at(add(`{"name": "Lapte", "quantity": 1333.3333, "unit": "ml"}`), "additions"), "[]")
 	h.is("never lowered, never added up", at(add(`{"name": "Lapte", "quantity": 1, "unit": "l"}`), "additions"), "[]")
 	h.want("POST", "/v1/list/undo", h.ana, h.json(first), 204)
 	h.isText("someone needs more by now, so it stays", h.sql(`select quantity from public.shopping_list_item where id = $1`, testdb.UUID(t, lapte)), "1.333")
@@ -651,14 +669,14 @@ func TestTemporaryFaultsArentRefusals(t *testing.T) {
 	if _, err := tx.Exec(t.Context(), `select from public.shopping_list_item for update`); err != nil {
 		t.Fatal(err)
 	}
-	_, err = h.d.Owner.Exec(t.Context(), `alter function public.tick_shopping_items(uuid, jsonb, timestamptz) set lock_timeout = '100ms'`)
+	_, err = h.d.Owner.Exec(t.Context(), `alter function public.tick_shopping_items(uuid, jsonb, timestamptz, uuid) set lock_timeout = '100ms'`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	h.refused("POST", "/v1/list/ticks", h.ana, anasTick, 503, "unavailable")
 	tx.Rollback(t.Context())
 	// A mistake of ours isn't one either.
-	if _, err := h.d.Owner.Exec(t.Context(), `revoke execute on function public.tick_shopping_items(uuid, jsonb, timestamptz) from authenticated`); err != nil {
+	if _, err := h.d.Owner.Exec(t.Context(), `revoke execute on function public.tick_shopping_items(uuid, jsonb, timestamptz, uuid) from authenticated`); err != nil {
 		t.Fatal(err)
 	}
 	h.refused("POST", "/v1/list/ticks", h.ana, anasTick, 500, "internal")
@@ -761,11 +779,20 @@ func TestTwoMembersPlanTheSameMeals(t *testing.T) {
 func TestRecipeRaces(t *testing.T) {
 	t.Parallel()
 	h := newHomes(t)
+	var saved atomic.Int32
 	restore := func() {
-		h.want("POST", "/v1/variants/"+original+"/versions", h.ana, `{"restore": "`+version1+`"}`, 200)
+		status, answer, _ := h.do("POST", "/v1/variants/"+original+"/versions", h.ana, `{"restore": "`+version1+`", "current": "`+version2+`"}`)
+		if status == 200 {
+			saved.Add(1)
+		} else if at(answer, "error", "code") != "changed" {
+			t.Errorf("restore: %d %v", status, answer)
+		}
 	}
 	together(restore, restore, restore, restore)
-	h.isText("versions", h.sql(`select string_agg(version::text, ' ' order by version) from public.recipe_version where recipe_variant_id = $1`, testdb.UUID(t, original)), "1 2 3 4 5 6")
+	if saved.Load() != 1 {
+		t.Errorf("%d saved, want 1", saved.Load())
+	}
+	h.isText("versions", h.sql(`select string_agg(version::text, ' ' order by version) from public.recipe_version where recipe_variant_id = $1`, testdb.UUID(t, original)), "1 2 3")
 
 	remove := func(token, id string) func() { return func() { h.do("DELETE", "/v1/variants/"+id, token, "") } }
 	together(remove(h.ana, original), remove(h.ioana, noEggs))
@@ -787,4 +814,68 @@ func TestAnotherHouseholdsProduct(t *testing.T) {
 	h.is("her own", at(answer, "items", 0, "name"), `"Ulei"`)
 	h.want("DELETE", batch, h.ana, "", 200)
 	h.isText("his stays", h.sql(`select count(*) from public.pantry_item i join public.product p on p.id = i.product_id where p.canonical_name = 'Zacusca lui Bogdan'`), "1")
+}
+
+// Two requests rarely take equally long. A tap and its correction from one phone must still count in the order they
+// were made.
+func TestOwnCorrectionWins(t *testing.T) {
+	t.Parallel()
+	h := newHomes(t)
+	tick := func(token string, checked bool, made, sent string) string {
+		t.Helper()
+		answer := h.want("POST", "/v1/list/ticks", token, fmt.Sprintf(
+			`{"sent_at": "2026-12-28T%s", "ticks": [{"item_id": "%s", "checked": %t, "at": "2026-12-28T%s"}]}`, sent, anasButter, checked, made), 200)
+		return h.json(at(answer, "ticks", 0, "result"))
+	}
+	// As if the first had taken half a minute longer to get here than the others, made 1.5 s after it.
+	h.isText("tick", tick(h.ana, true, "10:00:00Z", "10:00:00Z"), `"saved"`)
+	h.isText("another phone's, by when it got here", tick(h.ioana, false, "10:00:01.5Z", "10:00:31.5Z"), `"outdated"`)
+	h.isText("her own correction", tick(h.ana, false, "10:00:01.5Z", "10:00:31.5Z"), `"saved"`)
+	h.isText("nothing in the pantry", h.sql(`select count(*) from public.pantry_item i join public.product p on p.id = i.product_id where p.canonical_name = 'Unt'`), "0")
+	h.isText("the first one again, faster", tick(h.ana, true, "10:00:00Z", "10:00:00.1Z"), `"outdated"`)
+	// Her phone's clock was an hour ahead and is right now: its times say nothing about the order any more.
+	h.isText("after the clock was set", tick(h.ana, true, "09:00:40Z", "09:00:40Z"), `"saved"`)
+}
+
+// Setting an amount and deleting don't take the list's lock. Adding must work with what they leave.
+func TestAddingWhileSomeoneChangesTheRow(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		meanwhile string
+		additions int
+		list      string
+	}{
+		"raised": {`update public.shopping_list_item set quantity = 5 where name = 'Unt'`, 0, "5.000"},
+		"gone":   {`delete from public.shopping_list_item where name = 'Unt'`, 1, "4.000"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := newHomes(t)
+			h.want("PATCH", "/v1/list/"+anasButter, h.ana, `{"quantity": 3, "unit": "pc"}`, 200)
+			tx, err := h.d.Owner.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tx.Rollback(context.Background())
+			if _, err := tx.Exec(t.Context(), test.meanwhile); err != nil {
+				t.Fatal(err)
+			}
+			var answer map[string]any
+			var adding sync.WaitGroup
+			adding.Go(func() {
+				_, answer, _ = h.do("POST", "/v1/list", h.ana, `{"items": [{"name": "Unt", "quantity": 4, "unit": "pc"}]}`)
+			})
+			h.until("it waits for the row", func() bool {
+				return h.sql(`select count(*) from pg_locks l join pg_stat_activity a using (pid) where not l.granted and a.datname = current_database()`) != "0"
+			})
+			if err := tx.Commit(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			adding.Wait()
+			if additions, _ := at(answer, "additions").([]any); len(additions) != test.additions {
+				t.Errorf("got %v, want %d additions", answer, test.additions)
+			}
+			h.isText("on the list", h.sql(`select string_agg(quantity::text, ' ') from public.shopping_list_item where name = 'Unt'`), test.list)
+		})
+	}
 }

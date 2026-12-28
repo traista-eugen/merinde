@@ -67,7 +67,11 @@ func (s *api) follow(w http.ResponseWriter, r *http.Request, session auth.Sessio
 		if _, err := io.WriteString(w, text); err != nil {
 			return err
 		}
-		return control.Flush()
+		if err := control.Flush(); err != nil {
+			return err
+		}
+		// With HTTP/2 it would also end a stream on which nothing is sent.
+		return control.SetWriteDeadline(time.Time{})
 	}
 
 	ping := time.NewTicker(s.times.ping)
