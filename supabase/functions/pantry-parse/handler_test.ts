@@ -10,6 +10,7 @@ const AI_REPLY = JSON.stringify({
   items: [
     {
       name: "cartofi",
+      action: "add",
       quantity: 2,
       unit: "kg",
       level: null,
@@ -18,6 +19,7 @@ const AI_REPLY = JSON.stringify({
     },
     {
       name: "lapte",
+      action: "add",
       quantity: null,
       unit: null,
       level: "have",
@@ -26,6 +28,7 @@ const AI_REPLY = JSON.stringify({
     },
     {
       name: "spanac",
+      action: "add",
       quantity: 1,
       unit: "pc",
       level: null,
@@ -102,6 +105,7 @@ Deno.test("pantry-parse: parses the list and matches items to the catalogue", as
     items: [
       {
         name: "cartofi",
+        action: "add",
         quantity: 2,
         unit: "kg",
         level: null,
@@ -116,6 +120,7 @@ Deno.test("pantry-parse: parses the list and matches items to the catalogue", as
       },
       {
         name: "lapte",
+        action: "add",
         quantity: null,
         unit: null,
         level: "have",
@@ -131,6 +136,7 @@ Deno.test("pantry-parse: parses the list and matches items to the catalogue", as
       },
       {
         name: "spanac",
+        action: "add",
         quantity: 1,
         unit: "pc",
         level: null,

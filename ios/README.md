@@ -32,10 +32,11 @@ xcrun simctl launch --terminate-running-process booted app.merinde.ios -sample s
 
 In the change bar of a saved recipe, `nuts` or `nuci` breaks Mihai's allergy, `someone` was changed by someone else meanwhile, `fail` fails, and anything else makes a new version. New variants start their conflict with `with nuts` or `cu nuci`.
 
-In the pantry's Add food (`PreviewPantryService`), a list is split at its commas:
+In the pantry's Update pantry (`PreviewPantryService`), a list is split at its commas:
 
 | List contains | You get |
 |---------------|---------|
+| `out of …`, `nu mai avem …`; `threw away …`, `am aruncat …`; `only …`, `doar …` | Used up; thrown away; a new amount |
 | `sour cream`, `smântână` | An unsure match ("Which one?") |
 | `0 g butter` | An item that can't be saved until it's fixed |
 | `fail` | "Couldn't read that" |
@@ -55,7 +56,7 @@ Run the unit tests and the check for missing Romanian texts (and post `local/ios
 | `Merinde/Household/` | Create, join and invite: `HouseholdModel`, `HouseholdService` (protocol) and its Supabase implementation, `InviteCode` and `InviteLink`, the setup screen, the Household sheet and each member's diets and allergies (`MemberNeeds`) |
 | `Merinde/Features/<Tab>/` | One folder per tab; each feature builds in its own folder |
 | `Merinde/Features/Recipes/` | `RecipesModel` (list, and the recipes being written), `RecipeService` (protocol) and its Supabase and sample implementations, the list, the New recipe sheet, the recipe page, its history and the change bar |
-| `Merinde/Features/Pantry/` | `PantryModel` (list, add, undo) and `QuickAddModel` (one Add food sheet), `PantryService` (protocol) and its Supabase and sample implementations, the list, the Add food sheet and the review screen |
+| `Merinde/Features/Pantry/` | `PantryModel` (list, edits, corrections, undo) and `QuickAddModel` (one Update pantry sheet), `PantryService` (protocol) and its Supabase and sample implementations, the list, the item page, the Update pantry sheet and the review screen, `PantryMatch` (which food a name means) |
 | `Merinde/Shared/Dictation/` | Speech to text on the phone: `Dictation` (state), `SpeechListener` (protocol) and the system one, `MicButton` |
 | `Merinde/Shared/` | Pieces every tab uses: `TabRootScaffold`, appearance, pills and initials (`Components`), toasts, `Connectivity`, amounts and units (`Amount`), AI failures (`AIFailure`), `Allergen`, dates sent to the backend (`Day`) |
 | `Merinde/Assets.xcassets` | Colour sets from the [design system](../docs/design/design-system.md#colour) |

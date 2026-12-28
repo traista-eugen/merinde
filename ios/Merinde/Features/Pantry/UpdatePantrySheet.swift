@@ -1,14 +1,14 @@
 import SwiftUI
 
-/// Type or say what came home; the backend reads it into items to check before they are saved
-/// ([Add food](../../../../docs/design/pantry-plan-list.md#add-food-sheet-medium--large)).
-struct AddFoodSheet: View {
+/// Type or say what came home, ran out or was thrown away; the backend reads it into changes to check
+/// before they are saved ([Update pantry](../../../../docs/design/pantry-plan-list.md#update-pantry-sheet-medium--large)).
+struct UpdatePantrySheet: View {
     enum Page: Hashable {
         case review
         case edit(DraftItem.ID)
     }
 
-    let onAdded: ([PantryItem.ID]) -> Void
+    let onSaved: (_ batch: UUID, _ changes: [PantryChange]) -> Void
 
     @Environment(PantryModel.self) private var pantry
     @Environment(HouseholdModel.self) private var household
@@ -37,7 +37,7 @@ struct AddFoodSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .background(Color.paper)
             .safeAreaInset(edge: .bottom) { action }
-            .navigationTitle("Add food")
+            .navigationTitle("Update pantry")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -50,7 +50,7 @@ struct AddFoodSheet: View {
                     ReviewItemsView(model: model, onRetry: read, onSave: save) { path.append(.edit($0)) }
                 case .edit(let id):
                     if let index = model.drafts.firstIndex(where: { $0.id == id }) {
-                        DraftItemEditor(draft: draft(at: index, id)) {
+                        DraftItemEditor(draft: draft(at: index, id), pantry: pantry.items) {
                             path.removeLast()
                             model.remove(id)
                         }
@@ -68,7 +68,7 @@ struct AddFoodSheet: View {
 
     private var field: some View {
         VStack(alignment: .leading, spacing: 6) {
-            TextField("6 eggs, half a bag of rice, spinach…", text: $model.text, axis: .vertical)
+            TextField("6 eggs, out of milk, threw away the yogurt…", text: $model.text, axis: .vertical)
                 .font(.title2.weight(.semibold))
                 .fontDesign(.serif)
                 .lineLimit(3...10)
@@ -76,7 +76,7 @@ struct AddFoodSheet: View {
                 .disabled(dictation.isOn)
                 .padding(16)
                 .background(Color.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .accessibilityLabel("What do you have?")
+                .accessibilityLabel("What do you have, and what ran out?")
             if model.isTooLong {
                 Label("That's too long. Add it in two parts.", systemImage: "exclamationmark.circle")
                     .font(.footnote)
@@ -116,23 +116,24 @@ struct AddFoodSheet: View {
     private func read() {
         guard let household = household.household else { return }
         isFieldFocused = false
-        model.read(with: pantry.service, household: household.id)
+        model.read(with: pantry.service, items: pantry.items, household: household.id)
         if path.isEmpty { path = [.review] }
     }
 
     private func save() {
         guard let household = household.household else { return }
         Task {
-            guard let ids = await model.save(to: pantry, household: household.id) else { return }
+            let changes = model.changes
+            guard let batch = await model.save(to: pantry, household: household.id) else { return }
             dismiss()
-            onAdded(ids)
+            onSaved(batch, changes)
         }
     }
 }
 
 #if DEBUG
 #Preview {
-    AddFoodSheet { _ in }
+    UpdatePantrySheet { _, _ in }
         .previewEnvironment()
 }
 #endif

@@ -41,7 +41,7 @@ Story [#16](https://github.com/traista-eugen/merinde/issues/16).
 
 | # | Where | User | App |
 |---|-------|------|-----|
-| 1 | List → Done shopping (or Spending `+`, Pantry → Add food) | Taps Scan receipt | System document camera; auto-captures; retake allowed; saved as JPEG (the API takes no HEIC) |
+| 1 | List → Done shopping (or Spending `+`, Pantry → Update pantry) | Taps Scan receipt | System document camera; auto-captures; retake allowed; saved as JPEG (the API takes no HEIC) |
 | 2 | Review receipt | Waits | `receipt-parse`; lines appear as skeletons; known aliases match instantly |
 | 3 | Review receipt | Checks shop, date, total | Lines needing a look come first ("Check these · 3"), then matched lines |
 | 4 | Review receipt | Taps a line marked Check, picks the right product | Saved as an alias for that chain, for every household |
@@ -55,8 +55,8 @@ Story [#8](https://github.com/traista-eugen/merinde/issues/8).
 
 | # | Where | User | App |
 |---|-------|------|-----|
-| 1 | Pantry | Taps `+` | Add food sheet: field focused, mic, and Barcode / Receipt / Expiry date buttons |
-| 2 | Add food | Types "6 eggs, half a bag of rice, spinach", or taps the mic and speaks | Live transcript fills the field (on-device speech) |
-| 3 | Add food | Taps Read items | `pantry-parse`; skeleton rows |
-| 4 | Review items | Checks "Eggs · 6 · ~3 weeks", "Rice · 500 g · ~1 year", "Spinach · 1 bag · ~4 days" | Edits a quantity or date inline; "Read date from label" per row |
-| 5 | Review items | Taps Add 3 items | Saved; the pantry re-sorts by expiry; toast with Undo |
+| 1 | Pantry | Taps `+` | Update pantry sheet, for adding and correcting: field focused, mic, and Barcode / Receipt / Expiry date buttons |
+| 2 | Update pantry | Types "6 eggs, half a bag of rice, spinach", or taps the mic and speaks | Live transcript fills the field (on-device speech) |
+| 3 | Update pantry | Taps Read items | `pantry-parse`; skeleton rows |
+| 4 | Review changes | Checks "Eggs · 6 · ~3 weeks", "Rice · 500 g · ~1 year", "Spinach · 1 bag · ~4 days" | Edits a quantity or date inline; "Read date from label" per row |
+| 5 | Review changes | Taps Add 3 items | Saved; the pantry re-sorts by expiry; toast with Undo |

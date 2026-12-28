@@ -1,7 +1,7 @@
 import Foundation
 import Supabase
 
-/// The pantry through the backend: `pantry-parse` reads a list, `add_pantry_items` saves it, and
+/// The pantry through the backend: `pantry-parse` reads a list, `change_pantry` saves it, and
 /// everything else goes straight to the tables, where Row Level Security shows only the household's own.
 struct SupabasePantryService: PantryService {
     private let client: SupabaseClient
@@ -12,7 +12,7 @@ struct SupabasePantryService: PantryService {
 
     func items() async throws -> [PantryItem] {
         let rows: [PantryItemRow] = try await client.from("pantry_item")
-            .select("id, quantity, unit, level, expires_on, expiry_estimated, product(canonical_name, category)")
+            .select("id, product_id, quantity, unit, level, expires_on, expiry_estimated, product(canonical_name, category)")
             .execute().value
         return rows.map(\.item)
     }
@@ -32,11 +32,21 @@ struct SupabasePantryService: PantryService {
         }
     }
 
-    func add(_ drafts: [DraftItem], household: UUID) async throws -> [PantryItem] {
-        let rows: [PantryStockRow] = try await client
-            .rpc("add_pantry_items", params: AddPantryItemsBody(p_household_id: household, items: drafts.map(NewPantryItem.init)))
+    func change(_ changes: [PantryChange], batch: UUID, household: UUID) async throws {
+        try await client.rpc("change_pantry", params: ChangePantryBody(
+            p_household_id: household, p_batch_id: batch, changes: changes.map(PantryChangeBody.init))).execute()
+    }
+
+    func undo(batch: UUID) async throws {
+        try await client.rpc("undo_pantry_changes", params: ["p_batch_id": batch]).execute()
+    }
+
+    func history(of id: PantryItem.ID) async throws -> [PantryEvent] {
+        let rows: [PantryEventRow] = try await client.from("pantry_event")
+            .select("id, reason, change, unit, level, unit_before, user_id, occurred_at")
+            .eq("pantry_item_id", value: id).order("occurred_at", ascending: false).limit(10)
             .execute().value
-        return zip(rows, drafts).map { row, draft in PantryItem(id: row.id, name: draft.title, stock: row.stock) }
+        return rows.map(\.event)
     }
 
     func edit(_ id: PantryItem.ID, _ change: PantryEdit) async throws -> PantryStock {
@@ -48,18 +58,6 @@ struct SupabasePantryService: PantryService {
     func delete(_ id: PantryItem.ID) async throws {
         try await client.from("pantry_item").delete().eq("id", value: id).execute()
     }
-
-    func undoAdd(_ ids: [PantryItem.ID]) async throws {
-        // Deleting an item only unlinks its history, so the history is looked up first and goes last:
-        // if that part fails, the pantry is still right.
-        let events: [IDRow] = try await client.from("pantry_event").select("id").in("pantry_item_id", values: ids).execute().value
-        try await client.from("pantry_item").delete().in("id", values: ids).execute()
-        try await client.from("pantry_event").delete().in("id", values: events.map(\.id)).execute()
-    }
-}
-
-private struct IDRow: Decodable {
-    let id: UUID
 }
 
 /// A `pantry_item` as the backend's functions return it.
@@ -84,18 +82,22 @@ struct PantryItemRow: Decodable {
         let category: String?
     }
 
-    private enum CodingKeys: CodingKey { case product }
+    private enum CodingKeys: CodingKey { case product, product_id }
 
+    let productID: UUID
     let product: Product
     let row: PantryStockRow
 
     init(from decoder: Decoder) throws {
         row = try PantryStockRow(from: decoder)
-        product = try decoder.container(keyedBy: CodingKeys.self).decode(Product.self, forKey: .product)
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        productID = try container.decode(UUID.self, forKey: .product_id)
+        product = try container.decode(Product.self, forKey: .product)
     }
 
     var item: PantryItem {
-        PantryItem(id: row.id, name: product.canonical_name, category: product.category, stock: row.stock)
+        PantryItem(
+            id: row.id, productID: productID, name: product.canonical_name, category: product.category, stock: row.stock)
     }
 }
 
@@ -135,6 +137,7 @@ struct PantryParseBody: Encodable {
 struct PantryParseReply: Decodable {
     struct Item: Decodable {
         let name: String
+        let action: PantryAction
         let quantity: Double?
         let unit: PantryUnit?
         let level: StockLevel?
@@ -144,7 +147,7 @@ struct PantryParseReply: Decodable {
 
         var draft: DraftItem {
             DraftItem(
-                name: name, amount: PantryAmount(quantity: quantity, unit: unit, level: level),
+                action: action, name: name, amount: PantryAmount(quantity: quantity, unit: unit, level: level),
                 expiresOn: expires_on, isEstimated: expiry_estimated, match: product)
         }
     }
@@ -152,29 +155,65 @@ struct PantryParseReply: Decodable {
     let items: [Item]
 }
 
-struct AddPantryItemsBody: Encodable {
+struct ChangePantryBody: Encodable {
     let p_household_id: UUID
-    let items: [NewPantryItem]
+    let p_batch_id: UUID
+    let changes: [PantryChangeBody]
 }
 
-struct NewPantryItem: Encodable {
-    /// Nil makes the backend look for a product with this name, or add one for the household.
-    let product_id: UUID?
-    let name: String
-    let quantity: Double?
+struct PantryChangeBody: Encodable {
+    let action: PantryAction
+    var item_id: UUID?
+    /// For an added food. Nil makes the backend look for a product with this name, or add one for the household.
+    var product_id: UUID?
+    var name: String?
+    var quantity: Double?
+    var unit: PantryUnit?
+    var level: StockLevel?
+    var expires_on: Day?
+    var expiry_estimated: Bool?
+
+    init(_ change: PantryChange) {
+        switch change {
+        case .add(let draft):
+            action = .add
+            product_id = draft.usesMatch ? draft.match?.id : nil
+            name = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            expires_on = draft.expiresOn
+            expiry_estimated = draft.isEstimated
+            setAmount(draft.amount)
+        case .take(let id, let action, let amount):
+            self.action = action
+            item_id = id
+            if let amount { setAmount(amount) }
+        case .set(let id, let amount):
+            action = .set
+            item_id = id
+            setAmount(amount)
+        }
+    }
+
+    private mutating func setAmount(_ amount: PantryAmount) {
+        switch amount {
+        case .quantity(let value, let unit): (quantity, self.unit) = (value, unit)
+        case .level(let value): level = value
+        }
+    }
+}
+
+struct PantryEventRow: Decodable {
+    let id: UUID
+    let reason: PantryEvent.Reason
+    let change: Double?
     let unit: PantryUnit?
     let level: StockLevel?
-    let expires_on: Day?
-    let expiry_estimated: Bool
+    let unit_before: PantryUnit?
+    let user_id: UUID?
+    let occurred_at: Date
 
-    init(_ draft: DraftItem) {
-        product_id = draft.usesMatch ? draft.match?.id : nil
-        name = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        switch draft.amount {
-        case .quantity(let value, let unit): (quantity, self.unit, level) = (value, unit, nil)
-        case .level(let value): (quantity, unit, level) = (nil, nil, value)
-        }
-        expires_on = draft.expiresOn
-        expiry_estimated = draft.isEstimated
+    var event: PantryEvent {
+        PantryEvent(
+            id: id, reason: reason, change: change, unit: unit, level: level, unitBefore: unit_before, userID: user_id,
+            date: occurred_at)
     }
 }

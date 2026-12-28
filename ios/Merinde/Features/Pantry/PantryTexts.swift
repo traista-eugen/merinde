@@ -18,6 +18,47 @@ extension StockLevel {
     }
 }
 
+extension PantryAction {
+    var title: String {
+        switch self {
+        case .add: String(localized: "Add")
+        case .used: String(localized: "Used up")
+        case .thrownAway: String(localized: "Thrown away")
+        case .set: String(localized: "New amount")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .add: "plus"
+        case .used: "checkmark"
+        case .thrownAway: "trash"
+        case .set: "pencil"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .add: .accentColor
+        case .used: .herb
+        case .thrownAway: .beet
+        case .set: .saffron
+        }
+    }
+}
+
+extension PantryEvent.Reason {
+    var title: String {
+        switch self {
+        case .bought: String(localized: "Added")
+        case .cooked: String(localized: "Cooked")
+        case .used: String(localized: "Used")
+        case .thrownAway: String(localized: "Thrown away")
+        case .corrected: String(localized: "Corrected")
+        }
+    }
+}
+
 extension PantryUnit {
     var title: String { self == .pc ? String(localized: "pieces") : rawValue }
 }

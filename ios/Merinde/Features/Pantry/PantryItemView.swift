@@ -5,10 +5,13 @@ struct PantryItemView: View {
     let id: PantryItem.ID
 
     @Environment(PantryModel.self) private var pantry
+    @Environment(HouseholdModel.self) private var household
+    @Environment(ToastCenter.self) private var toasts
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var isEditingAmount = false
     @State private var isAskingToDelete = false
+    @State private var history: [PantryEvent] = []
 
     var body: some View {
         Group {
@@ -46,7 +49,15 @@ struct PantryItemView: View {
                 if item.isEstimated { Text("Estimated from the kind of food. The date on the pack is more accurate.") }
             }
             .listRowBackground(Color.card)
+            if !history.isEmpty {
+                Section("History") { ForEach(history) { historyRow($0) } }
+                    .listRowBackground(Color.card)
+            }
             Section {
+                if !item.amount.isOut {
+                    Button("Used up") { take(item, .used) }.foregroundStyle(Color.herb)
+                    Button("Thrown away") { take(item, .thrownAway) }.foregroundStyle(Color.beet)
+                }
                 Button("Delete", role: .destructive) { isAskingToDelete = true }
                     .foregroundStyle(Color.beet)
             }
@@ -54,6 +65,8 @@ struct PantryItemView: View {
         }
         .scrollContentBackground(.hidden)
         .navigationTitle(item.name)
+        // Without a connection the page is still useful without its history.
+        .task(id: pantry.revision) { if let latest = try? await pantry.service.history(of: id) { history = latest } }
         .sheet(isPresented: $isEditingAmount) {
             AmountSheet(item: item) { pantry.edit(id, PantryEdit(amount: $0)) }
         }
@@ -63,6 +76,32 @@ struct PantryItemView: View {
         } message: {
             Text("For food that was never there.")
         }
+    }
+
+    private func take(_ item: PantryItem, _ action: PantryAction) {
+        guard let household = household.household else { return }
+        Task { await pantry.take(item, action, household: household.id, toasts: toasts) }
+    }
+
+    /// "Thrown away −200 g", "Ana · 28 Dec".
+    private func historyRow(_ event: PantryEvent) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            FlowLayout {
+                Text(event.reason.title).foregroundStyle(Color.ink)
+                if let amount = event.amount { Text(amount).monospacedDigit().foregroundStyle(Color.inkSecondary) }
+            }
+            Text([name(of: event.userID), event.date.formatted(.dateTime.day().month().hour().minute())]
+                .compactMap { $0 }.joined(separator: " · "))
+                .font(.footnote)
+                .foregroundStyle(Color.inkSecondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func name(of user: UUID?) -> String? {
+        guard let user else { return nil }
+        if user == household.household?.currentUserID { return String(localized: "You") }
+        return household.household?.members.first { $0.userID == user }?.displayName
     }
 
     @ViewBuilder

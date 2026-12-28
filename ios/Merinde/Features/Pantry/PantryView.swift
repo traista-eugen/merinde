@@ -5,23 +5,29 @@ import SwiftUI
 struct PantryView: View {
     @Environment(PantryModel.self) private var pantry
     @Environment(ToastCenter.self) private var toasts
+    @Environment(HouseholdModel.self) private var household
 
     @State private var search = ""
     @State private var showingAdd = false
     @State private var path: [PantryItem.ID] = []
+    @State private var editingAmount: PantryItem?
+    @State private var showsOut = false
 
     var body: some View {
         TabRootScaffold(title: "Pantry", path: $path) {
             list
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Add food", systemImage: "plus") { showingAdd = true }
+                        Button("Update pantry", systemImage: "plus") { showingAdd = true }
                     }
                 }
                 .navigationDestination(for: PantryItem.ID.self) { PantryItemView(id: $0) }
         }
         .task { await pantry.load() }
-        .sheet(isPresented: $showingAdd) { AddFoodSheet(onAdded: offerUndo) }
+        .sheet(isPresented: $showingAdd) { UpdatePantrySheet(onSaved: offerUndo) }
+        .sheet(item: $editingAmount) { item in
+            AmountSheet(item: item) { pantry.edit(item.id, PantryEdit(amount: $0)) }
+        }
     }
 
     private var list: some View {
@@ -34,9 +40,8 @@ struct PantryView: View {
             }
             ForEach(pantry.sections(matching: search), id: \.section) { section, items in
                 Section {
-                    ForEach(items) { item in
-                        NavigationLink(value: item.id) { PantryRow(item: item, section: section) }
-                            .listRowBackground(Color.card)
+                    if section != .out || isOutOpen {
+                        ForEach(items) { row($0, in: section) }
                     }
                 } header: {
                     header(section, count: items.count)
@@ -49,6 +54,30 @@ struct PantryView: View {
         .refreshable { await pantry.load() }
     }
 
+    /// A search shows what it found, wherever it is.
+    private var isOutOpen: Bool { showsOut || !search.isEmpty }
+
+    private func row(_ item: PantryItem, in section: PantrySection) -> some View {
+        NavigationLink(value: item.id) { PantryRow(item: item, section: section) }
+            .listRowBackground(Color.card)
+            .swipeActions(edge: .leading) {
+                if !item.amount.isOut {
+                    Button("Used up", systemImage: "checkmark") { take(item, .used) }.tint(Color.herb)
+                }
+            }
+            .swipeActions(edge: .trailing) {
+                if !item.amount.isOut {
+                    Button("Thrown away", systemImage: "trash") { take(item, .thrownAway) }.tint(Color.beet)
+                }
+                Button("Amount", systemImage: "pencil") { editingAmount = item }.tint(Color.inkSecondary)
+            }
+    }
+
+    private func take(_ item: PantryItem, _ action: PantryAction) {
+        guard let household = household.household else { return }
+        Task { await pantry.take(item, action, household: household.id, toasts: toasts) }
+    }
+
     @ViewBuilder
     private func header(_ section: PantrySection, count: Int) -> some View {
         if section == .useSoon {
@@ -56,6 +85,21 @@ struct PantryView: View {
                 .foregroundStyle(Color.saffron)
                 .fontWeight(.semibold)
                 .accessibilityAddTraits(.isHeader)
+        } else if section == .out {
+            Button { withAnimation { showsOut.toggle() } } label: {
+                HStack {
+                    Text(verbatim: "\(section.title) · \(count)")
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .rotationEffect(.degrees(isOutOpen ? 90 : 0))
+                        .accessibilityHidden(true)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!search.isEmpty)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityValue(isOutOpen ? Text("Expanded") : Text("Collapsed"))
         } else {
             Text(section.title)
         }
@@ -81,7 +125,7 @@ struct PantryView: View {
             } description: {
                 Text("Type or say what you have at home.")
             } actions: {
-                Button("Add food") { showingAdd = true }
+                Button("Update pantry") { showingAdd = true }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
             }
@@ -90,9 +134,24 @@ struct PantryView: View {
         }
     }
 
-    private func offerUndo(_ ids: [PantryItem.ID]) {
-        toasts.show(String(localized: "Added \(ids.count) items"), actionTitle: String(localized: "Undo")) {
-            Task { await pantry.undoAdd(ids) }
+    private func offerUndo(_ batch: UUID, _ changes: [PantryChange]) {
+        let message = changes.allSatisfy(\.isAdd)
+            ? String(localized: "Added \(changes.count) items") : String(localized: "\(changes.count) changes")
+        toasts.show(message, actionTitle: String(localized: "Undo")) { Task { await pantry.undo(batch) } }
+    }
+}
+
+extension PantryModel {
+    /// Uses up or throws away all of an item, and offers Undo, or to try again when it couldn't be saved.
+    func take(_ item: PantryItem, _ action: PantryAction, household: UUID, toasts: ToastCenter) async {
+        if let batch = await take(item.id, action, household: household) {
+            toasts.show("\(item.name) · \(action.title.localizedLowercase)", actionTitle: String(localized: "Undo")) {
+                Task { await self.undo(batch) }
+            }
+        } else {
+            toasts.show(String(localized: "Couldn't save the change"), actionTitle: String(localized: "Try again")) {
+                Task { await self.take(item, action, household: household, toasts: toasts) }
+            }
         }
     }
 }
@@ -112,7 +171,7 @@ struct PantryRow: View {
                 Text(item.name)
                     .font(.headline)
                     .foregroundStyle(Color.ink)
-                if section != .staples {
+                if section != .staples, section != .out {
                     Text(item.amount.text)
                         .font(.subheadline)
                         .monospacedDigit()

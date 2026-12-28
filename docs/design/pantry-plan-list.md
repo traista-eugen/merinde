@@ -14,12 +14,12 @@ _Approved by the user 2026-10-28. Stories: [#8](https://github.com/traista-eugen
 | Swipe ([#32](https://github.com/traista-eugen/merinde/issues/32)) | Leading: Used up (Herb). Trailing: Thrown away (Beet), Amount (sets a new quantity). Every change is saved with its reason: bought, cooked, used, thrown away |
 | Staples ([#33](https://github.com/traista-eugen/merinde/issues/33)) | Items in rough mode show a three-part control instead of a quantity: Have (Herb) / Low (Saffron) / Out (Beet). Section header button "Add 2 to list" puts low and out staples on the list. Cooking never subtracts from them |
 | Tap | Item |
-| Built so far | The list, sections, pills and search ([#8](https://github.com/traista-eugen/merinde/issues/8)). Swipes, staples controls and collapsing Out come with their stories. Estimates two weeks or more away show as "~3 weeks", "~5 months" |
+| Built so far | The list, sections, pills and search ([#8](https://github.com/traista-eugen/merinde/issues/8)). Swipes, Undo and the collapsed Out section came with [#32](https://github.com/traista-eugen/merinde/issues/32), the item page with [#9](https://github.com/traista-eugen/merinde/issues/9). Food that ran out shows once in Out and goes from there when there is more of it. Staples controls come with [#33](https://github.com/traista-eugen/merinde/issues/33). Estimates two weeks or more away show as "~3 weeks", "~5 months" |
 | Empty | `ContentUnavailableView`: refrigerator, "Nothing here yet", "Type or say what you have, or scan a receipt after shopping.", Update pantry |
 
-## Add food (sheet, medium → large)
+## Update pantry (sheet, medium → large)
 
-Renamed **Update pantry**: one field for adding and correcting ([#8](https://github.com/traista-eugen/merinde/issues/8), [#32](https://github.com/traista-eugen/merinde/issues/32)).
+One field for adding and correcting ([#8](https://github.com/traista-eugen/merinde/issues/8), [#32](https://github.com/traista-eugen/merinde/issues/32)).
 
 | | |
 |-|-|
@@ -28,11 +28,9 @@ Renamed **Update pantry**: one field for adding and correcting ([#8](https://git
 | Scan row | Three buttons above the action: Barcode, Receipt, Expiry date (each opens its system scanner) |
 | Action | "Read items" (`.borderedProminent`) → Review changes |
 
-Built so far ([#8](https://github.com/traista-eugen/merinde/issues/8)): the sheet opens at full height, is titled "Add food" and only adds; its placeholder names only additions. "Update pantry" and corrections come with [#32](https://github.com/traista-eugen/merinde/issues/32), the scan row with [#16](https://github.com/traista-eugen/merinde/issues/16)–[#18](https://github.com/traista-eugen/merinde/issues/18).
+Built so far: the field, mic and "Read items"; the sheet opens at full height. The scan row comes with [#16](https://github.com/traista-eugen/merinde/issues/16)–[#18](https://github.com/traista-eugen/merinde/issues/18).
 
-## Review items (pushed inside the sheet)
-
-Title "Review changes".
+## Review changes (pushed inside the sheet)
 
 | | |
 |-|-|
@@ -43,7 +41,7 @@ Title "Review changes".
 | Action | "Apply 4 changes" → sheet closes, toast "4 changes · Undo" |
 | Failed | "Couldn't read that. Your text is still here." Try again. Back keeps the text |
 
-Built so far ([#8](https://github.com/traista-eugen/merinde/issues/8)), additions only: title "Review items"; header "Found 3 items. Dates with ~ are estimates; tap to change."; each row has its amount and expiry as buttons that open an editor (name, amount or have / low / out, date, "Don't add this"). A new name drops the match; a picked date is no longer an estimate. An item that can't be saved says so in Beet and blocks "Add 3 items". Back stops the reading.
+Built so far ([#8](https://github.com/traista-eugen/merinde/issues/8), [#32](https://github.com/traista-eugen/merinde/issues/32)): the text on top; each row has its tag (a menu), its amount or "All of it", and for added food its expiry; these open an editor. Corrections show "Had 500 g", or "Which one?" when several foods fit. Food that isn't in the pantry says "It isn't in the pantry. Pick it…" and is left out of the count. A new name drops the match; a picked date is no longer an estimate. Only additions: the button says "Add 3 items". Back stops the reading. The value of wasted food comes with prices ([#20](https://github.com/traista-eugen/merinde/issues/20)).
 
 ## Item (pushed)
 
@@ -57,7 +55,7 @@ Built so far ([#8](https://github.com/traista-eugen/merinde/issues/8)), addition
 | Product | Nutrition per 100 g (if known), Price history → Product page |
 | Actions | Used up, Thrown away, Delete (confirm) |
 
-Built so far ([#9](https://github.com/traista-eugen/merinde/issues/9)): amount, expiry and Delete ("For food that was never there."). The stepper moves by 1 piece, 10 / 50 / 100 g or ml, or 0.1 kg or l; tapping the amount opens a sheet with the number, unit and "No exact amount". "Remove the date" brings the estimate back.
+Built so far ([#9](https://github.com/traista-eugen/merinde/issues/9), [#32](https://github.com/traista-eugen/merinde/issues/32)): amount, expiry, history, Used up, Thrown away and Delete ("For food that was never there."). The stepper moves by 1 piece, 10 / 50 / 100 g or ml, or 0.1 kg or l; tapping the amount opens a sheet with the number, unit and "No exact amount". "Remove the date" brings the estimate back.
 
 ## Cooked it (sheet, medium)
 

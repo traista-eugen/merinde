@@ -6,13 +6,14 @@ final class FakePantryService: PantryService, @unchecked Sendable {
     var saved: [PantryItem] = []
     var loadError: Error?
     var answer: Result<[DraftItem], Error> = .success([])
-    var addError: Error?
+    var changeError: Error?
     var undoError: Error?
     /// Runs while a call is "waiting on the network", before it answers.
     var whileWaiting: (@Sendable () async throws -> Void)?
     private(set) var texts: [String] = []
-    private(set) var added: [[DraftItem]] = []
-    private(set) var undone: [PantryItem.ID] = []
+    private(set) var changes: [[PantryChange]] = []
+    private(set) var batches: [UUID] = []
+    private(set) var undone: [UUID] = []
 
     func items() async throws -> [PantryItem] {
         let answer = saved
@@ -27,13 +28,28 @@ final class FakePantryService: PantryService, @unchecked Sendable {
         return try answer.get()
     }
 
-    func add(_ drafts: [DraftItem], household: UUID) async throws -> [PantryItem] {
-        if let addError { throw addError }
-        added.append(drafts)
-        return drafts.map {
-            PantryItem(id: UUID(), name: $0.title, amount: $0.amount, expiresOn: $0.expiresOn, isEstimated: $0.isEstimated)
+    func change(_ changes: [PantryChange], batch: UUID, household: UUID) async throws {
+        try await whileWaiting?()
+        if let changeError { throw changeError }
+        batches.append(batch)
+        self.changes.append(changes)
+        for change in changes {
+            switch change {
+            case .add(let draft):
+                saved.append(PantryItem(
+                    id: UUID(), name: draft.title, amount: draft.amount, expiresOn: draft.expiresOn, isEstimated: draft.isEstimated))
+            case .take(let id, _, _): saved[saved.firstIndex { $0.id == id }!].stock.amount = .level(.out)
+            case .set(let id, let amount): saved[saved.firstIndex { $0.id == id }!].stock.amount = amount
+            }
         }
     }
+
+    func undo(batch: UUID) async throws {
+        if let undoError { throw undoError }
+        undone.append(batch)
+    }
+
+    func history(of id: PantryItem.ID) async throws -> [PantryEvent] { [] }
 
     var editError: Error?
     private(set) var edits: [PantryEdit] = []
@@ -51,10 +67,5 @@ final class FakePantryService: PantryService, @unchecked Sendable {
     func delete(_ id: PantryItem.ID) async throws {
         if let editError { throw editError }
         deleted.append(id)
-    }
-
-    func undoAdd(_ ids: [PantryItem.ID]) async throws {
-        if let undoError { throw undoError }
-        undone += ids
     }
 }

@@ -37,7 +37,7 @@ flowchart TB
     end
     subgraph Pantry
         PA[Pantry] -->|push| PI[Item] -->|push| PP[Product: price history]
-        PA -.->|sheet| AF[Add food] --> AR[Review items]
+        PA -.->|sheet| AF[Update pantry] --> AR[Review changes]
     end
     subgraph Spending
         S[Spending] -->|push| SR[Receipt]
@@ -57,9 +57,9 @@ Solid arrows push; dotted arrows open a sheet; cameras open full screen.
 | Thing | Where | Why |
 |-------|-------|-----|
 | Scanning | No Scan tab. Each scanner opens from the screen where its result lands | HIG: tabs navigate, they don't perform actions. The three scans feed different places |
-| Receipt scan | List → Done shopping; Spending → `+`; Pantry → Add food | After shopping is when you hold the receipt |
-| Barcode scan | Pantry → Add food → Scan barcode | Result is a product to add |
-| Expiry label | Pantry item → Read date from label; the Add food review row | Result is a date on one item |
+| Receipt scan | List → Done shopping; Spending → `+`; Pantry → Update pantry | After shopping is when you hold the receipt |
+| Barcode scan | Pantry → Update pantry → Scan barcode | Result is a product to add |
+| Expiry label | Pantry item → Read date from label; the Update pantry review row | Result is a date on one item |
 | Household and settings | Household button (member initials) at the top left of every tab root → Household sheet | One household per user in MVP, so no switcher. The faces remind you the data is shared |
 | Price history | Product page, pushed from a pantry item, list item, receipt line or Spending's price changes | Prices belong to products |
 | Cooked it | Recipe: button under the steps, and the More menu | You're on the recipe when you finish cooking |

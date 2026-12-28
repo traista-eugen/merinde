@@ -4,15 +4,17 @@ import SwiftUI
 struct AmountSection: View {
     @Binding var amount: PantryAmount
     let isValid: Bool
+    let allowsLevels: Bool
 
     @State private var quantity: String
     @State private var unit: PantryUnit
     @State private var level: StockLevel
     @State private var isRough: Bool
 
-    init(amount: Binding<PantryAmount>, isValid: Bool) {
+    init(amount: Binding<PantryAmount>, isValid: Bool, allowsLevels: Bool = true) {
         _amount = amount
         self.isValid = isValid
+        self.allowsLevels = allowsLevels
         switch amount.wrappedValue {
         case .quantity(let value, let unit):
             _quantity = State(initialValue: Amount.editable(value))
@@ -29,8 +31,10 @@ struct AmountSection: View {
 
     var body: some View {
         Section {
-            Toggle("No exact amount", isOn: $isRough)
-                .tint(Color.accentColor)
+            if allowsLevels {
+                Toggle("No exact amount", isOn: $isRough)
+                    .tint(Color.accentColor)
+            }
             if isRough {
                 LevelPicker(level: $level)
             } else {

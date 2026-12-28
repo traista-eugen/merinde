@@ -40,6 +40,7 @@ enum PantryAmount: Hashable, Sendable {
 
 struct PantryItem: Identifiable, Equatable, Sendable {
     let id: UUID
+    let productID: UUID?
     let name: String
     /// The catalogue's slug, such as "dairy_fresh"; nil for foods the household named itself.
     let category: String?
@@ -49,16 +50,20 @@ struct PantryItem: Identifiable, Equatable, Sendable {
     var expiresOn: Day? { stock.expiresOn }
     var isEstimated: Bool { stock.isEstimated }
 
-    init(id: UUID, name: String, category: String? = nil, stock: PantryStock) {
+    init(id: UUID, productID: UUID? = nil, name: String, category: String? = nil, stock: PantryStock) {
         self.id = id
+        self.productID = productID
         self.name = name
         self.category = category
         self.stock = stock
     }
 
-    init(id: UUID, name: String, category: String? = nil, amount: PantryAmount, expiresOn: Day?, isEstimated: Bool) {
+    init(
+        id: UUID, productID: UUID? = nil, name: String, category: String? = nil, amount: PantryAmount, expiresOn: Day?,
+        isEstimated: Bool
+    ) {
         self.init(
-            id: id, name: name, category: category,
+            id: id, productID: productID, name: name, category: category,
             stock: PantryStock(amount: amount, expiresOn: expiresOn, isEstimated: isEstimated))
     }
 }
@@ -71,11 +76,13 @@ struct ProductMatch: Decodable, Equatable, Sendable {
     let score: Double
 }
 
-/// One food read from the typed or dictated list, to check before it is saved.
+/// One change read from the typed or dictated list, to check before it is saved.
 struct DraftItem: Identifiable, Equatable, Sendable {
     let id: UUID
     /// What the person called it.
     private(set) var name: String
+    private(set) var action: PantryAction
+    /// How much came in, went or is left. A level means all of it when the food is gone.
     var amount: PantryAmount
     private(set) var expiresOn: Day?
     /// The date is a guess, not one the person gave.
@@ -83,14 +90,19 @@ struct DraftItem: Identifiable, Equatable, Sendable {
     private(set) var match: ProductMatch?
     /// False when the person says it is something else than `match`.
     var usesMatch: Bool
+    /// The food in the pantry this is about, unless it is added.
+    var target: PantryItem?
+    /// What in the pantry it could be about.
+    private(set) var candidates: [PantryItem] = []
 
     static let maxNameLength = 80
 
     init(
-        id: UUID = UUID(), name: String, amount: PantryAmount, expiresOn: Day? = nil, isEstimated: Bool = false,
+        id: UUID = UUID(), action: PantryAction = .add, name: String, amount: PantryAmount, expiresOn: Day? = nil, isEstimated: Bool = false,
         match: ProductMatch? = nil
     ) {
         self.id = id
+        self.action = action
         self.name = name
         self.amount = amount
         self.expiresOn = expiresOn
@@ -100,18 +112,61 @@ struct DraftItem: Identifiable, Equatable, Sendable {
     }
 
     /// What it will be called in the pantry.
-    var title: String { usesMatch ? match?.name ?? name : name }
+    var title: String {
+        if action != .add, let target { return target.name }
+        return usesMatch ? match?.name ?? name : name
+    }
 
-    /// Close to a known product but not the same name, so the person picks.
-    var needsChoice: Bool { match.map { $0.score < 1 } ?? false }
+    /// Close to a known product but not the same name, or about one of several foods, so the person picks.
+    var needsChoice: Bool {
+        action == .add ? match.map { $0.score < 1 } ?? false : candidates.count > 1
+    }
 
     var isValid: Bool { hasValidName && hasValidAmount }
+
+    /// Nil when the food isn't in the pantry, so there is nothing to change.
+    var change: PantryChange? {
+        if action == .add { return .add(self) }
+        guard let target else { return nil }
+        if action == .set { return .set(target.id, amount) }
+        if case .level = amount { return .take(target.id, action, nil) }
+        return .take(target.id, action, amount)
+    }
+
+    /// Finds what it is about in the pantry. "2 eggs left" with no eggs there adds them.
+    mutating func look(in items: [PantryItem]) {
+        let found = PantryMatch.find(name, productID: match?.id, in: items)
+        let inStock = found.filter { !$0.amount.isOut }
+        candidates = inStock.isEmpty && action == .set ? found : inStock
+        target = candidates.first
+        if action == .set, target == nil { action = .add }
+    }
+
+    /// The person says something else happened.
+    mutating func setAction(_ new: PantryAction) {
+        guard new != action else { return }
+        if new.takesOut {
+            if !action.takesOut { amount = .level(.out) }
+        } else if case .level(.out) = amount {
+            amount = new == .set ? target?.amount ?? .level(.low) : .level(.have)
+        }
+        action = new
+    }
 
     var hasValidName: Bool {
         (1...Self.maxNameLength).contains(title.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.count)
     }
 
-    var hasValidAmount: Bool { amount.canBeAdded }
+    var hasValidAmount: Bool {
+        switch action {
+        case .add: return amount.canBeAdded
+        case .set: return amount.canBeSet
+        case .used, .thrownAway:
+            guard case .quantity(let value, let unit) = amount else { return true }
+            guard case .quantity(_, let other) = target?.amount else { return target == nil }
+            return value > 0 && unit.convert(value, to: other) != nil
+        }
+    }
 
     /// Another name is another food, so the match goes; saving looks for a product with the new name.
     mutating func rename(_ newName: String) {
@@ -145,8 +200,15 @@ enum PantrySection: CaseIterable, Identifiable {
         return days <= 2 ? .useSoon : days <= 7 ? .thisWeek : .later
     }
 
+    /// Food that ran out shows once, and not at all once there is more of it.
+    private static func withoutOldRows(_ items: [PantryItem]) -> [PantryItem] {
+        func food(_ item: PantryItem) -> String { item.productID?.uuidString ?? PantryMatch.key(item.name) }
+        var seen = Set(items.filter { !$0.amount.isOut }.map(food))
+        return items.filter { !$0.amount.isOut || seen.insert(food($0)).inserted }
+    }
+
     static func sort(_ items: [PantryItem], today: Day) -> [(section: PantrySection, items: [PantryItem])] {
-        let groups = Dictionary(grouping: items) { of($0, today: today) }
+        let groups = Dictionary(grouping: withoutOldRows(items)) { of($0, today: today) }
         return allCases.compactMap { section in
             guard let found = groups[section] else { return nil }
             return (section, found.sorted { a, b in

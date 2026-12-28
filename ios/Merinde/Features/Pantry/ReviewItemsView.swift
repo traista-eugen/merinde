@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// What was read from the list, to fix before saving
-/// ([Review items](../../../../docs/design/pantry-plan-list.md#review-items-pushed-inside-the-sheet)).
+/// ([Review changes](../../../../docs/design/pantry-plan-list.md#review-changes-pushed-inside-the-sheet)).
 struct ReviewItemsView: View {
     @Bindable var model: QuickAddModel
     let onRetry: () -> Void
@@ -12,7 +12,7 @@ struct ReviewItemsView: View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.paper)
-            .navigationTitle("Review items")
+            .navigationTitle("Review changes")
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden(model.isSaving)
     }
@@ -25,7 +25,7 @@ struct ReviewItemsView: View {
         case .checking where model.drafts.isEmpty:
             ContentUnavailableView(
                 "No food found", systemImage: "questionmark.circle",
-                description: Text("Go back and say what you have, for example “6 eggs, rice, spinach”."))
+                description: Text("Go back and say what you have or what ran out, for example “6 eggs, out of milk”."))
         case .checking: items
         }
     }
@@ -68,18 +68,25 @@ struct ReviewItemsView: View {
     private var items: some View {
         List {
             Section {
+                Text("“\(model.trimmedText)”")
+                    .italic()
+                    .fontDesign(.serif)
+                    .foregroundStyle(Color.inkSecondary)
+                    .lineLimit(4)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
+            }
+            Section {
                 ForEach($model.drafts) { $draft in
-                    DraftRow(draft: $draft) { onEdit(draft.id) }
+                    DraftRow(draft: $draft, isRepeated: model.isRepeated(draft)) { onEdit(draft.id) }
                         .listRowBackground(Color.card)
                         .swipeActions {
                             Button("Remove", role: .destructive) { model.remove(draft.id) }
                                 .tint(Color.beet)
                         }
                 }
-            } header: {
-                Text("Found \(model.drafts.count) items. Dates with ~ are estimates; tap to change.")
-                    .textCase(nil)
-                    .font(.footnote)
+            } footer: {
+                Text("Tap a tag to say what happened. Dates with ~ are estimates. Thrown-away food counts in the waste stats.")
             }
         }
         .scrollContentBackground(.hidden)
@@ -96,7 +103,13 @@ struct ReviewItemsView: View {
             }
             Button(action: onSave) {
                 Group {
-                    if model.isSaving { ProgressView() } else { Text("Add \(model.drafts.count) items") }
+                    if model.isSaving {
+                        ProgressView()
+                    } else if model.changes.allSatisfy(\.isAdd) {
+                        Text("Add \(model.changes.count) items")
+                    } else {
+                        Text("Apply \(model.changes.count) changes")
+                    }
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -113,6 +126,7 @@ struct ReviewItemsView: View {
 
 private struct DraftRow: View {
     @Binding var draft: DraftItem
+    let isRepeated: Bool
     let onEdit: () -> Void
 
     var body: some View {
@@ -127,32 +141,71 @@ private struct DraftRow: View {
                         .foregroundStyle(Color.saffron)
                 }
             }
-            if draft.needsChoice, let match = draft.match {
+            if draft.action != .add {
+                if draft.needsChoice {
+                    FlowLayout {
+                        ForEach(draft.candidates) { item in
+                            choice(describe(item), isOn: item.id == draft.target?.id) { draft.target = item }
+                        }
+                    }
+                } else if let target = draft.target {
+                    Text("Had \(target.amount.text)")
+                        .font(.footnote)
+                        .foregroundStyle(Color.inkSecondary)
+                        .accessibilityLabel("Had \(target.amount.spoken)")
+                }
+            } else if draft.needsChoice, let match = draft.match {
                 FlowLayout {
                     choice(match.name, isOn: draft.usesMatch) { draft.usesMatch = true }
                     choice(String(localized: "New: \(draft.name)"), isOn: !draft.usesMatch) { draft.usesMatch = false }
                 }
             }
             FlowLayout {
-                control(draft.amount.text, systemImage: nil)
-                    .accessibilityLabel("Amount: \(draft.amount.spoken)")
-                control(expiry, systemImage: "calendar")
-                    .accessibilityLabel(spokenExpiry)
-            }
-            if !draft.isValid {
-                // Not a Label: a list gives its icon a wide column and moves the divider.
-                HStack(spacing: 6) {
-                    Image(systemName: "exclamationmark.circle").accessibilityHidden(true)
-                    Text("Check the name and the amount.")
+                ActionTag(draft: $draft)
+                if draft.change != nil {
+                    if draft.action.takesOut, case .level = draft.amount {
+                        control(String(localized: "All of it"), systemImage: nil)
+                    } else {
+                        control(draft.amount.text, systemImage: nil)
+                            .accessibilityLabel("Amount: \(draft.amount.spoken)")
+                    }
                 }
-                .font(.footnote)
-                .foregroundStyle(Color.beet)
+                if draft.action == .add {
+                    control(expiry, systemImage: "calendar")
+                        .accessibilityLabel(spokenExpiry)
+                }
+            }
+            if draft.change == nil {
+                Button("It isn't in the pantry. Pick it…", action: onEdit)
+                    .buttonStyle(.plain)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.saffron)
+            } else if isRepeated {
+                problem("This food is already changed above.")
+            } else if !draft.isValid {
+                problem("Check the name and the amount.")
             }
         }
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(draft.title)
+    }
+
+    // Not a Label: a list gives its icon a wide column and moves the divider.
+    private func problem(_ text: LocalizedStringKey) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "exclamationmark.circle").accessibilityHidden(true)
+            Text(text)
+        }
+        .font(.footnote)
+        .foregroundStyle(Color.beet)
+    }
+
+    /// "Yogurt · 1 · Tomorrow": foods with the same name differ by amount and date.
+    private func describe(_ item: PantryItem) -> String {
+        [item.name, item.amount.text, item.expiresOn.map { Expiry.text($0, isEstimated: item.isEstimated) }]
+            .compactMap { $0 }.joined(separator: " · ")
     }
 
     private var expiry: String {
@@ -196,46 +249,54 @@ private struct DraftRow: View {
     }
 }
 
-/// Fixes one item: its name, amount and expiry date.
+/// What happened to the food; a tap changes it.
+private struct ActionTag: View {
+    @Binding var draft: DraftItem
+
+    var body: some View {
+        Menu {
+            Picker("What happened", selection: Binding(get: { draft.action }, set: { draft.setAction($0) })) {
+                ForEach(PantryAction.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: draft.action.symbol).imageScale(.small)
+                Text(draft.action.title)
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(draft.action.color)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(draft.action.color.opacity(0.14), in: Capsule())
+            .contentShape(Rectangle().inset(by: -6))
+        }
+        .accessibilityLabel("What happened: \(draft.action.title)")
+    }
+}
+
+/// Fixes one change: what happened, to which food, how much and its expiry date.
 struct DraftItemEditor: View {
     @Binding var draft: DraftItem
+    let pantry: [PantryItem]
     let onRemove: () -> Void
 
     @State private var name: String
 
-    init(draft: Binding<DraftItem>, onRemove: @escaping () -> Void) {
+    init(draft: Binding<DraftItem>, pantry: [PantryItem], onRemove: @escaping () -> Void) {
         _draft = draft
+        self.pantry = pantry.filter { !$0.amount.isOut || $0.id == draft.wrappedValue.target?.id }
         self.onRemove = onRemove
         _name = State(initialValue: draft.wrappedValue.title)
     }
 
     var body: some View {
         Form {
-            Section {
-                TextField("Name", text: $name)
-                    .onChange(of: name) { draft.rename(name) }
-            } header: {
-                Text("Name")
-            } footer: {
-                if !draft.hasValidName {
-                    Text("Write a name of up to 80 characters.").foregroundStyle(Color.beet)
-                }
+            Picker("What happened", selection: Binding(get: { draft.action }, set: { draft.setAction($0) })) {
+                ForEach(PantryAction.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             .listRowBackground(Color.card)
-            AmountSection(amount: $draft.amount, isValid: draft.hasValidAmount)
-            Section {
-                Toggle("Has an expiry date", isOn: hasExpiry)
-                    .tint(Color.accentColor)
-                if draft.expiresOn != nil {
-                    DatePicker("Expires on", selection: expiry, displayedComponents: .date)
-                }
-            } header: {
-                Text("Expiry date")
-            } footer: {
-                if draft.isEstimated { Text("Estimated from the kind of food.") }
-            }
-            .listRowBackground(Color.card)
-            Button("Don't add this", role: .destructive, action: onRemove)
+            if draft.action == .add { added } else { changed }
+            Button("Leave this out", role: .destructive, action: onRemove)
                 .foregroundStyle(Color.beet)
                 .listRowBackground(Color.card)
         }
@@ -244,6 +305,78 @@ struct DraftItemEditor: View {
         .background(Color.paper)
         .navigationTitle(draft.title)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder
+    private var changed: some View {
+        Picker("Food in the pantry", selection: targetID) {
+            if draft.target == nil { Text("Pick one").tag(PantryItem.ID?.none) }
+            ForEach(pantry.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) {
+                Text(verbatim: "\($0.name) · \($0.amount.text)").tag(PantryItem.ID?.some($0.id))
+            }
+        }
+        .listRowBackground(Color.card)
+        if draft.action.takesOut {
+            Section {
+                Toggle("All of it", isOn: takesAll)
+                    .tint(Color.accentColor)
+                    .disabled(!canTakePart)
+            }
+            .listRowBackground(Color.card)
+            if case .quantity = draft.amount { amountSection }
+        } else {
+            amountSection
+        }
+    }
+
+    private var targetID: Binding<PantryItem.ID?> {
+        Binding(get: { draft.target?.id }, set: { id in draft.target = pantry.first { $0.id == id } })
+    }
+
+    /// Starts again with another kind of change, which counts another amount.
+    private var amountSection: some View {
+        AmountSection(amount: $draft.amount, isValid: draft.hasValidAmount, allowsLevels: !draft.action.takesOut)
+            .id(draft.action)
+    }
+
+    /// Food without a number can only go as a whole.
+    private var canTakePart: Bool {
+        if case .quantity = draft.target?.amount { return true }
+        return false
+    }
+
+    private var takesAll: Binding<Bool> {
+        Binding(
+            get: { if case .level = draft.amount { true } else { false } },
+            set: { draft.amount = $0 ? .level(.out) : draft.target?.amount ?? .level(.out) })
+    }
+
+    @ViewBuilder
+    private var added: some View {
+        Section {
+            TextField("Name", text: $name)
+                .onChange(of: name) { draft.rename(name) }
+        } header: {
+            Text("Name")
+        } footer: {
+            if !draft.hasValidName {
+                Text("Write a name of up to 80 characters.").foregroundStyle(Color.beet)
+            }
+        }
+        .listRowBackground(Color.card)
+        amountSection
+        Section {
+            Toggle("Has an expiry date", isOn: hasExpiry)
+                .tint(Color.accentColor)
+            if draft.expiresOn != nil {
+                DatePicker("Expires on", selection: expiry, displayedComponents: .date)
+            }
+        } header: {
+            Text("Expiry date")
+        } footer: {
+            if draft.isEstimated { Text("Estimated from the kind of food.") }
+        }
+        .listRowBackground(Color.card)
     }
 
     private var hasExpiry: Binding<Bool> {

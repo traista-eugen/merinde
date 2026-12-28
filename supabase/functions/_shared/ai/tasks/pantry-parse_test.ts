@@ -28,6 +28,7 @@ const INPUT: PantryParseInput = {
 function item(overrides: Partial<PantryItem> = {}): PantryItem {
   return {
     name: "cartofi",
+    action: "add",
     quantity: 2,
     unit: "kg",
     level: null,
@@ -93,6 +94,7 @@ Deno.test("valid output: items come back as sent, after one Spark 1.3 call", asy
   ]);
   assertEquals(result.data.items[1], {
     name: "lapte",
+    action: "add",
     quantity: null,
     unit: null,
     level: "have",
@@ -156,6 +158,7 @@ Deno.test("schema rejection: wrong shapes twice end in invalid_output", async ()
     { items: [item({ expires_on: "5 nov" })] }, // not a date
     { items: [item({ level: "plenty" as never })] },
     { items: [item({ quantity: -1 })] },
+    { items: [item({ action: "eaten" as never })] },
     { items: [item({ name: "" })] },
     { list: [] }, // wrong root
   ];
@@ -211,6 +214,29 @@ Deno.test("normalise: an amount is a number with a unit, or a level", () => {
       ["zahăr", null, null, "out"],
       ["făină", 1, "kg", null],
       ["unt", null, null, "low"],
+    ],
+  );
+});
+
+Deno.test("normalise: food that is gone has no expiry, and no amount means all of it", () => {
+  const items = normalisePantryItems([
+    item({ name: "lapte", action: "used", quantity: null, unit: null }),
+    item({ name: "iaurt", action: "thrown_away", quantity: 1, unit: null }),
+    item({
+      name: "ouă",
+      action: "set",
+      quantity: 2,
+      unit: "pc",
+      expires_on: null,
+    }),
+  ], TODAY);
+
+  assertEquals(
+    items.map((i) => [i.action, i.quantity, i.unit, i.level, i.expires_on]),
+    [
+      ["used", null, null, "out", null],
+      ["thrown_away", 1, "pc", null, null],
+      ["set", 2, "pc", null, null],
     ],
   );
 });

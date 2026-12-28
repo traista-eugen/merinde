@@ -6,9 +6,9 @@ Cameras are the system ones; we only design what comes after them. Photos are se
 
 | Scan | Camera | Opens from |
 |------|--------|-----------|
-| Receipt | `VNDocumentCameraViewController` (edge detection, auto-capture, retake) | List → Done shopping, Spending `+`, Pantry → Add food |
-| Barcode | `DataScannerViewController`, EAN-13 / EAN-8, highlights the code | Pantry → Add food |
-| Expiry date | `DataScannerViewController` text mode, tap the date, then a photo goes to `label-read` | Pantry item, Review items row |
+| Receipt | `VNDocumentCameraViewController` (edge detection, auto-capture, retake) | List → Done shopping, Spending `+`, Pantry → Update pantry |
+| Barcode | `DataScannerViewController`, EAN-13 / EAN-8, highlights the code | Pantry → Update pantry |
+| Expiry date | `DataScannerViewController` text mode, tap the date, then a photo goes to `label-read` | Pantry item, Review changes row |
 
 ## Review receipt (sheet, large)
 

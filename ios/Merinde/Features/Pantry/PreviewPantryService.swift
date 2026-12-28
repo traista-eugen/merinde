@@ -2,9 +2,10 @@
 import Foundation
 
 /// A made-up pantry for SwiftUI previews and sample mode (`SampleMode`). Reads a list by its commas and
-/// numbers. "fail" doesn't read, "nothing" finds no food. Debug builds only.
+/// numbers; "out of", "threw away" and "only … left" work too. "fail" doesn't read, "nothing" finds no food. Debug builds only.
 actor PreviewPantryService: PantryService {
     private var saved: [PantryItem]
+    private var undo: [UUID: [PantryItem]] = [:]
     private let delay: Duration
 
     init(empty: Bool = false, delay: Duration = .seconds(2)) {
@@ -19,8 +20,17 @@ actor PreviewPantryService: PantryService {
         if text.lowercased().contains("fail") { throw AIFailure.interrupted }
         if text.lowercased().contains("nothing") { return [] }
         return text.split(whereSeparator: { $0 == "," || $0.isNewline }).enumerated().map { index, part in
+            var part = part.trimmingCharacters(in: .whitespaces)
+            var action = PantryAction.add
+            for (start, kind) in [
+                ("out of ", PantryAction.used), ("nu mai avem ", .used), ("threw away ", .thrownAway), ("am aruncat ", .thrownAway),
+                ("only ", .set), ("doar ", .set),
+            ] where part.lowercased().hasPrefix(start) {
+                part = String(part.dropFirst(start.count))
+                action = kind
+            }
             var words = part.split(separator: " ").map(String.init)
-            var amount = PantryAmount.level(.have)
+            var amount = PantryAmount.level(action.takesOut ? .out : .have)
             if let value = words.first.flatMap(Amount.parse) {
                 words.removeFirst()
                 let unit = words.count > 1 ? PantryUnit(rawValue: words[0].lowercased()) : nil
@@ -30,22 +40,47 @@ actor PreviewPantryService: PantryService {
             let name = words.joined(separator: " ")
             let isSourCream = ["smântână", "smantana", "sour cream"].contains(name.lowercased())
             return DraftItem(
-                name: name.prefix(1).uppercased() + name.dropFirst(), amount: amount,
-                expiresOn: today.adding(days: [21, 400, 4, 9][index % 4]), isEstimated: true,
+                action: action, name: name.prefix(1).uppercased() + name.dropFirst(), amount: amount,
+                expiresOn: action == .add ? today.adding(days: [21, 400, 4, 9][index % 4]) : nil, isEstimated: action == .add,
                 match: isSourCream ? ProductMatch(id: UUID(), name: "\(name.capitalized) 20%", score: 0.7) : nil)
         }
     }
 
-    func add(_ drafts: [DraftItem], household: UUID) async throws -> [PantryItem] {
+    func change(_ changes: [PantryChange], batch: UUID, household: UUID) async throws {
         try await Task.sleep(for: .milliseconds(500))
-        let new = drafts.map {
-            PantryItem(id: UUID(), name: $0.title, amount: $0.amount, expiresOn: $0.expiresOn, isEstimated: $0.isEstimated)
+        undo[batch] = saved
+        for change in changes {
+            switch change {
+            case .add(let draft):
+                saved.append(PantryItem(
+                    id: UUID(), name: draft.title, amount: draft.amount, expiresOn: draft.expiresOn, isEstimated: draft.isEstimated))
+            case .set(let id, let amount): set(id) { _ in amount }
+            case .take(let id, _, let part):
+                set(id) { now in
+                    guard case .quantity(let value, let unit) = now else { return .level(.out) }
+                    guard case .quantity(let less, let other) = part else { return .quantity(0, unit) }
+                    return .quantity(max(0, value - (other.convert(less, to: unit) ?? 0)), unit)
+                }
+            }
         }
-        saved += new
-        return new
     }
 
-    func undoAdd(_ ids: [PantryItem.ID]) async throws { saved.removeAll { ids.contains($0.id) } }
+    func undo(batch: UUID) async throws { saved = undo.removeValue(forKey: batch) ?? saved }
+
+    func history(of id: PantryItem.ID) async throws -> [PantryEvent] {
+        guard let item = saved.first(where: { $0.id == id }), case .quantity(let value, let unit) = item.amount else { return [] }
+        let first = PantryEvent(
+            id: UUID(), reason: .bought, change: max(value, 1) * 2, unit: unit, level: nil, unitBefore: nil, userID: nil,
+            date: .now.addingTimeInterval(-200_000))
+        let last = PantryEvent(
+            id: UUID(), reason: .used, change: -(max(value, 1) * 2 - value), unit: unit, level: nil, unitBefore: unit, userID: nil,
+            date: .now.addingTimeInterval(-90_000))
+        return [last, first]
+    }
+
+    private func set(_ id: PantryItem.ID, _ change: (PantryAmount) -> PantryAmount) {
+        if let index = saved.firstIndex(where: { $0.id == id }) { saved[index].stock.amount = change(saved[index].amount) }
+    }
 
     func edit(_ id: PantryItem.ID, _ change: PantryEdit) async throws -> PantryStock {
         try await Task.sleep(for: .milliseconds(300))

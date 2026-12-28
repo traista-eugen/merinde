@@ -194,10 +194,10 @@ Each is an edge function that calls the [AI gateway](ai-models.md#gateway) and r
 Story [#8](https://github.com/traista-eugen/merinde/issues/8); flow in [design/flows.md](design/flows.md#4-quick-add-to-the-pantry-by-text-or-voice).
 
 1. **Speech** is turned into text on the phone (on-device); `pantry-parse` only ever sees text, typed or dictated.
-2. **`pantry-parse`** (edge function, called as the signed-in user): `POST { household_id, text, locale, today }`, `today` being the user's local date. The handler checks the user's token and household membership, then runs the `pantry-parse` AI task, then matches each item to the catalogue. It answers `{ items, usage }`; each item is the task's item plus `product: { id, name, default_unit, score } | null`. `400` bad input, `401` no valid user, `403` not in that household, `502`/`504` model trouble.
+2. **`pantry-parse`** (edge function, called as the signed-in user): `POST { household_id, text, locale, today }`, `today` being the user's local date. The handler checks the user's token and household membership, then runs the `pantry-parse` AI task, then matches each item to the catalogue. It answers `{ items, usage }`; each item is the task's item plus `product: { id, name, default_unit, score } | null`. An item's `action` is `add`, `used`, `thrown_away` or `set` (what is left), see [Corrections](#pantry-corrections). `400` bad input, `401` no valid user, `403` not in that household, `502`/`504` model trouble.
 3. **Matching** is `match_products(names text[])`: trigram similarity on names without case, diacritics or punctuation (`private.normalise_name`; Latin, Greek and Cyrillic letters are kept, so "мляко Dobrogea" and "хляб Dobrogea" differ; emoji-only names normalise to nothing and match only an identical name), best product per name if the score is at least 0.5. At most 60 names of 80 characters. It is security definer and writes the household filter itself (shared products plus the caller's own household's), because with row-level security the planner can't use the trigram index: measured as `authenticated` on 30,000 products, 60 names took about 23 s that way and about 0.3 s now. A failed lookup returns the items unmatched, not an error. It doesn't handle plurals or synonyms ("ou" and "ouă" don't match), so the catalogue's names matter; the review screen lets the user pick another product.
 4. **Review**, then **`add_pantry_items(household_id, items jsonb)`** (RPC): all or nothing, at most 60 items. Per item it uses the given `product_id`, else finds a product by exact normalised name, else creates one **private to the household** (default unit from the item's unit, even when it has no amount; `pc` if none). Only shared products and the household's own are visible to it, so one household's typed names never reach another's matches. A shared product with the same name wins over a private one. Then it adds the `pantry_item` and a `bought` `pantry_event`. Items with no quantity are stored by level, "have" unless given. The function is security definer and checks membership; names are 1 to 80 characters. Promoting a private product to the shared catalogue is a backend job, not built yet. A private product has no price pooling: `record_price_observations` doesn't check for it yet, so the receipt flow should pass only shared products.
-5. **In the app** (`ios/Merinde/Features/Pantry/`): `QuickAddModel` keeps the text and the read items, so a failure or Back loses nothing. Any match with a score under 1 asks "Which one?" with the match preselected. Undo looks up the new items' `pantry_event` rows, deletes the items, then those rows; a private product made on the way stays.
+5. **In the app** (`ios/Merinde/Features/Pantry/`): `QuickAddModel` keeps the text and the read items, so a failure or Back loses nothing. Any match with a score under 1 asks "Which one?" with the match preselected. Saving goes through `change_pantry` (below), which calls `add_pantry_items`; after Undo a private product made on the way stays.
 
 ### Pantry quantities and expiry
 
@@ -210,6 +210,16 @@ Story [#9](https://github.com/traista-eugen/merinde/issues/9); screens in [desig
 - **Sorting and "use soon"** are the app's job, on the phone's local date: order by `expires_on` ascending, items without a date last; **Use soon** is expired or within 2 days ([design](design/pantry-plan-list.md#pantry-tab-root)). Realtime keeps every member's list current.
 - **In the app:** `PantryModel.edit` shows a change at once and sends it 0.6 s after the last one, so ten taps on the stepper are one `corrected` event; when saving fails the old amount or date comes back with a message.
 - **Not built yet:** `pantry-parse` doesn't return a category yet, so quick-add products made by a household have none and rely on the model's estimate.
+
+### Pantry corrections
+
+Story [#32](https://github.com/traista-eugen/merinde/issues/32); migration `20261228110000_pantry_changes.sql`.
+
+- **`change_pantry(household_id, batch_id, changes jsonb)`** (RPC, runs as the member): up to 60 changes, all or nothing. `{ action: "add", … }` as in `add_pantry_items`; `{ action: "used" | "thrown_away", item_id, quantity?, unit? }` takes that much, or all of it without a quantity, never more than there is; `{ action: "set", item_id, quantity, unit }` or `{ …, level }` is a correction. kg/g and l/ml convert; other units are `22023`. Food already gone gets no event, so waste isn't counted twice.
+- **Reasons:** every change writes a `pantry_event` with `bought`, `used`, `thrown_away`, `corrected` (or `cooked`), the signed amount, what there was before (`quantity_before`, `unit_before`, `level_before`) and `batch_id`.
+- **Retries:** the app makes the batch id and keeps it for a retry. The same id again changes nothing.
+- **`undo_pantry_changes(batch_id)`** adds what was taken back to what there is *now*, so what others used meanwhile stays used. A level or another unit goes back only if nobody changed it since. Added items go. The batch's events go too, so undone waste isn't waste.
+- **Which food a correction means** is decided on the phone (`PantryMatch`): the same product or name, else names that contain each other's words; several ask "Which one?", soonest to expire first.
 
 ### Allergy codes
 
@@ -266,7 +276,7 @@ Migrations live in `supabase/migrations/`; the tests that prove the access rules
 | `household`, `member`, `invite` | who belongs to which household (owner or member); 8-character invite code, valid 48 hours and for 5 people; each member's diets and allergies; demo flag (demo households never feed pooled prices) |
 | `pantry_item` | product, quantity and unit (or rough level: have / low / out), expires_on, whether the expiry is estimated |
 | `category_shelf_life` | product category → typical shelf life in days, for expiry estimates; read-only for members |
-| `pantry_event` | item, product, change, reason (bought, cooked, used, thrown away, corrected), member, time; feeds waste stats |
+| `pantry_event` | item, product, change, amount before, reason (bought, cooked, used, thrown away, corrected), batch (for Undo), member, time; feeds waste stats |
 | `recipe` → `recipe_variant` → `recipe_version` | recipe title, cover colour; variant name ("Original", "No eggs") and favourite flag; version content (servings, ingredients, steps) and change note |
 | `meal_plan_entry` | date, meal, recipe variant, servings |
 | `shopping_list_item` | name, product (once matched), quantity, checked, checked_by, checked_at |
