@@ -8,14 +8,14 @@ _Draft, 2026-10-28._
 |-------|--------|--------|
 | iOS app | Swift, SwiftUI; ships first | decided ([0002](decisions/0002-native-mobile-apps.md)) |
 | Android app | Kotlin, Jetpack Compose; after the hackathon | decided ([0002](decisions/0002-native-mobile-apps.md)) |
-| Backend | Our own: one Go program with Postgres, on a small EU server; plan in [backend.md](backend.md) | decided ([0010](decisions/0010-own-go-backend.md)); part 1 of 5 built |
+| Backend | Our own: one Go program with Postgres, on a small EU server; plan in [backend.md](backend.md) | decided ([0010](decisions/0010-own-go-backend.md)); parts 1 and 2 of 5 built |
 | AI | Anthropic, OpenAI, Gemini or Meta, chosen on the admin website, called only from the backend; details in [ai-models.md](ai-models.md#gateway) | decided ([0008](decisions/0008-ai-providers.md)) |
 | Barcode scanning | On device: Apple VisionKit, Google ML Kit | proposed |
 | Product and nutrition data | Open Food Facts API | decided ([#24](https://github.com/traista-eugen/merinde/issues/24)) |
 | Voice input | On-device speech-to-text, then the same text parser as typed input | proposed |
 | Reminders | Local notifications, scheduled on the phone ([below](#ios-app)); push from a scheduled edge function can come once there is a paid Apple account ([#25](https://github.com/traista-eugen/merinde/issues/25)) | built |
 
-> **Being replaced:** the code still runs on Supabase, and the rest of this page describes that. Each part of [backend.md](backend.md) updates its section here when it lands. Don't add new Supabase features.
+> **Being replaced:** the code still runs on Supabase, and the rest of this page describes that. Each part of [backend.md](backend.md) updates its section here when it lands; the pantry, plan, list and data model sections already describe `server/`, with what the app sends in [api.md](api.md). Don't add new Supabase features.
 
 ## Repo layout
 
@@ -67,7 +67,7 @@ flowchart LR
 - **Thin apps:** AI calls, ingredient matching and price maths live on the backend, so each is built once and both platforms behave the same.
 - **Household privacy:** household data (pantry, plans, lists, recipes, receipts) is only visible to that household's members, enforced by Row Level Security.
 - **Shared catalogue:** products, shops, aliases and anonymous price observations are shared by everyone ([0005](decisions/0005-pooled-price-data.md)).
-- **Live sharing:** Realtime pushes shopping list and pantry changes to every member's phone.
+- **Live sharing:** Realtime tells every member's phone which list changed. Our server does the same with one long HTTP answer ([backend.md](backend.md#live-updates)).
 
 ## Auth
 
@@ -205,7 +205,7 @@ Each is an edge function that calls the [AI gateway](ai-models.md#gateway) and r
 | `locale`, `usePantry`, `eaters`, `today` | as in `recipe-generate` | Servings are the number of eaters. All meals of a request are for the same people; the app asks once per group |
 
 - **The model sees** the pantry by expiry date, what is planned already (so it neither repeats a dish nor uses the same food twice) and up to 50 saved recipes, without those that break an eater's allergy. It answers with a saved recipe or a new one per meal. A new one becomes a recipe like any other.
-- **Other meals stay as they are.** Entries never change their recipe: a new choice deletes the entry and adds one with a new id. `plan_meals(household_id, meals)` (RPC, runs as the member, one lock per household) replaces a meal only when the entry there is still the one in `replaces`. So a meal that someone else changed meanwhile keeps theirs and comes back in `kept`, two people planning the same empty days can't make doubles, and a request sent twice changes nothing.
+- **Other meals stay as they are.** Entries never change their recipe: a new choice deletes the entry and adds one with a new id. `plan_meals(household_id, meals)` (RPC, runs as the member, one lock per household) replaces a meal only when the entry there is still the one in `replaces`. A cooked meal always stays. So a meal that someone else changed meanwhile keeps theirs and comes back in `kept`, two people planning the same empty days can't make doubles, and a request sent twice changes nothing.
 - **Allergies** are checked in code before saving, as below. A meal that breaks one isn't saved and comes back in `blocked`; the others are.
 - **Reply:** `{ planned: [{ date, meal, entryId, variantId }], kept: [{ date, meal }], blocked: [{ date, meal, title, allergyConflicts }], eaters, uncheckedAllergies }`. Errors as in `recipe-generate`; then nothing is saved.
 - **In the app** (`ios/Merinde/Features/Plan/`): `PlanModel` plans in the background, one job at a time. After any failure except "offline" it loads the plan again, because the answer may have been lost after the save. Picking a saved recipe, Undo and "Add to plan" call `plan_meals` directly. Recipes in the plan are checked again for allergies on the phone, like every saved recipe.
@@ -238,9 +238,9 @@ Story [#9](https://github.com/traista-eugen/merinde/issues/9); screens in [desig
 
 - **Every item has an amount** (`quantity` + `unit`, or a rough `level`: have / low / out) and may have `expires_on`; `expiry_estimated` says the date is a guess.
 - **Estimates, two sources:** `pantry-parse` estimates from the food when the user states no date. For every other way in (list ticks, receipts, barcodes) and when the model gave none, the trigger `set_pantry_expiry` fills a missing `expires_on` on insert or update from `category_shelf_life` (product category → typical days) and sets `expiry_estimated`. A product with no category, or a category with no row, gets no date and no mark. Products get their category from their name when nobody gave one ([below](#shopping-list)). The backend maintains `category_shelf_life` (members only read it); categories are slugs such as `dairy_fresh`, `meat_fresh`, `eggs`, `dry_goods`.
-- **Counted from the day the item was added** (`created_at`, UTC), not from today, so clearing the date of an old item can't make a spoiled one look fresh. UTC can be a day behind a phone in Romania just after midnight, which errs on the early side. `pantry-parse` uses the phone's local date.
+- **Counted from the day the food came in** (`stocked_at`, UTC), not from today, so clearing the date of an old item can't make a spoiled one look fresh. When food that ran out is back in the same row, by hand or by a tick, `stocked_at` starts again and an estimated date with it; a stated date stays. UTC can be a day behind a phone in Romania just after midnight, which errs on the early side. `pantry-parse` uses the phone's local date.
 - **Hand edits:** `edit_pantry_item(item_id, changes jsonb)` (RPC, runs as the member). Keys: `quantity` (≥ 0, with optional `unit`), `unit`, `level` (switches to rough tracking), `expires_on` (a date, which is then a stated date, not an estimate; `null` goes back to the estimate). A change of amount or level adds a `corrected` event (the difference when the unit is unchanged, else the new amount); an expiry-only edit adds none. Unknown keys, bad values, an amount together with a level, and a unit on an item with no amount are `22023`; an item that isn't the caller's household's is `P0002`. A plain `update` of `expires_on` also clears the estimate mark, via the trigger.
-- **Sorting and "use soon"** are the app's job, on the phone's local date: order by `expires_on` ascending, items without a date last; **Use soon** is expired or within 2 days ([design](design/pantry-plan-list.md#pantry-tab-root)). Realtime keeps every member's list current.
+- **Sorting and "use soon"** are the app's job, on the phone's local date: order by `expires_on` ascending, items without a date last; **Use soon** is expired or within 2 days ([design](design/pantry-plan-list.md#pantry-tab-root)). Live updates keep every member's list current.
 - **In the app:** `PantryModel.edit` shows a change at once and sends it 0.6 s after the last one, so ten taps on the stepper are one `corrected` event; when saving fails the old amount or date comes back with a message.
 
 ### Pantry corrections
@@ -250,7 +250,7 @@ Story [#32](https://github.com/traista-eugen/merinde/issues/32); migration `2026
 - **`change_pantry(household_id, batch_id, changes jsonb)`** (RPC, runs as the member): up to 60 changes, all or nothing. `{ action: "add", … }` as in `add_pantry_items`; `{ action: "used" | "thrown_away", item_id, quantity?, unit? }` takes that much, or all of it without a quantity, never more than there is; `{ action: "set", item_id, quantity, unit }` or `{ …, level }` is a correction. kg/g and l/ml convert; other units are `22023`. Food already gone gets no event, so waste isn't counted twice.
 - **Reasons:** every change writes a `pantry_event` with `bought`, `used`, `thrown_away`, `corrected` (or `cooked`), the signed amount, what there was before (`quantity_before`, `unit_before`, `level_before`) and `batch_id`.
 - **Retries:** the app makes the batch id and keeps it for a retry. The same id again changes nothing.
-- **`undo_pantry_changes(batch_id)`** adds what was taken back to what there is *now*, so what others used meanwhile stays used. A level or another unit goes back only if nobody changed it since. Added items go. The batch's events go too, so undone waste isn't waste.
+- **`undo_pantry_changes(batch_id)`** adds what was taken back to what there is *now*, so what others used meanwhile stays used. A level or another unit goes back only if nobody changed it since. Added items go. The batch's events go too, so undone waste isn't waste. An amount somebody corrected by hand after the batch stays as they set it.
 - **Cooking** ([#10](https://github.com/traista-eugen/merinde/issues/10)): `{ action: "cooked", item_id, quantity, unit? }`. The phone works out the amounts (`CookedModel`, from [`RecipeStock`](#ingredient-matching)), shows them, and sends one per food. The function takes them from what there is at that moment, with the rows locked, so two people cooking at once can't overwrite each other or go below zero. Food tracked roughly, deleted meanwhile or now in another kind of unit is left alone and isn't returned.
 - **Which food a correction means** is decided on the phone (`PantryMatch`): the same product or name, else names that contain each other's words; several ask "Which one?", soonest to expire first.
 
@@ -258,9 +258,9 @@ Story [#32](https://github.com/traista-eugen/merinde/issues/32); migration `2026
 
 Stories [#33](https://github.com/traista-eugen/merinde/issues/33) and [#7](https://github.com/traista-eugen/merinde/issues/7); migration `20261228120000_add_to_shopping_list.sql`.
 
-- **`add_to_shopping_list(household_id, items jsonb)`** (RPC, runs as the member): up to 60 `{ name, product_id?, quantity?, unit? }`; no quantity means "some".
+- **`add_to_shopping_list(household_id, items jsonb)`** (RPC, runs as the member): up to 60 `{ name, product_id?, quantity?, unit?, is_food? }`; no quantity means "some".
 - **Nothing twice:** a food on the list already (same product or name, not ticked) stays one row. Its amount only goes up, to what is needed, and only when the units convert. A lock per household covers two people tapping at once.
-- Returns the rows it added or raised with the amount before; the app's Undo deletes the new ones and puts the old amounts back.
+- Returns the rows it added or raised, with the amount now and before. Undo (`POST /v1/list/undo`) deletes the new ones and puts the old amounts back, unless they were ticked or changed since.
 - **A whole plan** ([#12](https://github.com/traista-eugen/merinde/issues/12)): because amounts are raised and not added, the phone first adds up what all planned meals still take (`PlanStock.needs`): per food, minus the pantry once, in one unit, rounded to what shops sell only after adding. Amounts nobody can compare, and spoons or cloves alone, become "some". So a second tap changes nothing. What someone wants for other reasons on top has to be raised by hand.
 - In the app: `ShoppingListModel` (`ios/Merinde/Features/List/`). It sends a food by the name it has on the list ("Ouă" for "ou"), so it stays one row.
 
@@ -269,10 +269,12 @@ Stories [#33](https://github.com/traista-eugen/merinde/issues/33) and [#7](https
 Story [#13](https://github.com/traista-eugen/merinde/issues/13); migration `20261228140000_shopping_list.sql`; screen in [design/pantry-plan-list.md](design/pantry-plan-list.md#list-tab-root).
 
 - **Adding by hand:** the text goes through `pantry-parse` with `shopping_list: true`, then `add_to_shopping_list`. The product is used only when its name is the same; a close one stays as typed, with no question asked. "Out of milk" puts milk on the list. When it can't be read, "Add as written" splits it at commas.
-- **Aisles:** triggers set `shopping_list_item.category` from the product, else from the name, with `private.food_category(name)`: a table of English and Romanian words (`private.food_keyword`), where the longest word that fits wins and what a food is made into ("suc", "conservă") beats what it is made of. The phone maps categories to six aisles (`Aisle`). No fitting word means Other. `non_food` is a category too. Products without a category get one the same way.
-- **`tick_shopping_items(household_id, ticks jsonb, sent_at)`** (RPC): the only way to tick or untick; members can't write `checked`, `checked_by` or `checked_at`. Up to 200 `{ item_id, checked, at }`. **Per item the last change wins, by when it was made** (`tick_changed_at`), not when it arrived.
+- **Aisles:** triggers set `shopping_list_item.category` from the product, else from the name, with `private.food_category(name)`: a table of English and Romanian words (`private.food_keyword`), where the longest word that fits wins and what a food is made into ("suc", "conservă") beats what it is made of. The phone maps categories to six aisles (`Aisle`). No fitting word means Other. Products without a category get one the same way.
+- **Not food:** `non_food` is a category too. Whoever knows says so with `is_food` (`pantry-parse` does, from [#95](https://github.com/traista-eugen/merinde/issues/95) on), and that beats the words: `false` always gives `non_food`, `true` never.
+- **Dates are careful where words aren't:** an aisle that is wrong is a nuisance, a date that is too late is a risk. So when the category was only guessed from the name (`product.category_from_name`), the estimate comes from `private.food_shelf_life(name)`: the shortest among the words that fit, unless the food is frozen or canned. The price: "ciocolată cu lapte" gets a date that is too early.
+- **`tick_shopping_items(household_id, ticks jsonb, sent_at)`** (RPC): the only way to tick or untick; members can't write `checked`, `checked_by` or `checked_at`. Up to 200 `{ item_id, checked, at }`, each answered by itself: `saved`, `outdated`, `gone` or `refused` ([api.md](api.md#shopping-list)), so one bad tick doesn't stop the others. **Per item the last change wins, by when it was made** (`tick_changed_at`), not when it arrived.
 - **Wrong clocks:** `at` and `sent_at` are both by the phone's clock, and the backend counts back from its own time by the difference. A clock that is wrong, but the same when tapping and sending, changes nothing. The difference is kept between 0 and 30 days.
-- **Safe to send twice:** the same tick again changes nothing. If two people tick the same item, the first keeps it. Ticks for deleted items are left out.
+- **Safe to send twice:** the same tick again changes nothing. If two people tick the same item, the first keeps it.
 - **Deleting** is a plain delete. Clear ticked deletes only the rows it showed that are still ticked.
 - In the app, `ShoppingListModel` keeps the ticks it hasn't sent apart from the rows it read, and draws them on top. So a refresh never takes back a tick, and there is one path for all of them.
 - **Who** ([#29](https://github.com/traista-eugen/merinde/issues/29)): the backend stamps `checked_by` and `created_by`; the phone turns them into names from the household it knows. Rows that are new after a refresh and added by someone else are marked for 5 seconds.
@@ -282,12 +284,13 @@ Story [#13](https://github.com/traista-eugen/merinde/issues/13); migration `2026
 
 Story [#14](https://github.com/traista-eugen/merinde/issues/14); migration `20261228150000_ticks_to_pantry.sql`; all of it in `tick_shopping_items`.
 
-- **A tick adds the food once:** when an item goes from unticked to ticked, `add_pantry_items` adds it with its amount ("have" without one), an estimated expiry and a `bought` event of the member who ticked. A tick sent twice, an older one that arrives late, or two people ticking at once don't change the item, so they add nothing. One lock per household.
-- **Not food** (`category` = `non_food`): ticked, but not added.
+- **A tick adds the food once:** when an item goes from unticked to ticked, `add_pantry_items` adds it with its amount ("have" without one), an estimated expiry and a `bought` event of the member who ticked. Date and event count from when it was ticked, not from when the phone had signal again. Food that is tracked roughly and is "low" or "out" goes back to "have" in its own row instead. A tick sent twice, an older one that arrives late, or two people ticking at once don't change the item, so they add nothing. One lock per household.
+- **Not food** (`category` = `non_food`, [above](#shopping-list)): ticked, but not added.
 - **Unticking takes back what the tick added, as far as it is still there** (`shopping_list_item.pantry_item_id`):
   - nobody touched it: the pantry item and its event go, as if never ticked;
   - some was used: that stays used; the rest goes to 0 (or "out") with a `corrected` event, so it isn't counted as waste;
   - someone raised the amount: only what the tick brought goes;
+  - a rough level the tick had refilled: the level from before comes back;
   - deleted from the pantry, or proven by a receipt: nothing happens.
 - **Link for the receipt scan** ([#16](https://github.com/traista-eugen/merinde/issues/16)): the `bought` event has `shopping_list_item_id`, which stays when the list is cleared. Food ticked and not yet on a receipt is `shopping_list_item_id is not null and receipt_line_id is null`, since the last receipt. A line that matches one (same product or name) sets `receipt_line_id` on that event, and may correct the amount, instead of adding a pantry item.
 - **In the app:** ticks go to the backend first, then the pantry is read again. Done shopping sends the ticks, then clears the ticked rows; it needs internet, because clearing a row before its tick arrives would lose the food.
@@ -345,18 +348,18 @@ Migrations live in `server/migrations/`; the tests that prove the access rules a
 | Entity | Key fields |
 |--------|------------|
 | `household`, `member`, `invite` | who belongs to which household (owner or member); 8-character invite code, valid 48 hours and for 5 people; each member's diets and allergies; demo flag (demo households never feed pooled prices) |
-| `pantry_item` | product, quantity and unit (or rough level: have / low / out), expires_on, whether the expiry is estimated |
+| `pantry_item` | product, quantity and unit (or rough level: have / low / out), expires_on, whether the expiry is estimated, when the food came in |
 | `category_shelf_life` | product category → typical shelf life in days, for expiry estimates; read-only for members |
 | `pantry_event` | item, product, change, amount before, reason (bought, cooked, used, thrown away, corrected), batch (for Undo), list item it was ticked as, receipt line, member, time; feeds waste stats |
 | `recipe` → `recipe_variant` → `recipe_version` | recipe title, cover colour; variant name ("Original", "No eggs") and favourite flag; version content (servings, ingredients, steps) and change note |
 | `meal_plan_entry` | date, meal (one entry each), recipe variant, servings, eaters (none = everyone), cooked_at |
-| `shopping_list_item` | name, product (once matched), category, quantity, checked, checked_by, checked_at, when the tick last changed, the pantry item the tick made |
+| `shopping_list_item` | name, product (once matched), category, whether it is food (when someone said), quantity, checked, checked_by, checked_at, when the tick last changed, the pantry item the tick made |
 | `receipt` → `receipt_line` | shop, date, total, currency, photo, when its prices were recorded; line: raw text, product, quantity, unit, unit price, discount, loyalty-card discount |
 | `ai_usage` | function, provider, model, whether the answer was usable, duration, prompt and completion tokens per AI call; household when known. Members can't read the provider, model, result or duration |
 
 - **Units:** `g`, `kg`, `ml`, `l`, `pc`. Money columns sit next to a currency code.
 - **Receipt photos:** private Storage bucket `receipts`, one folder per household (`<household_id>/<file>`).
-- **Live updates:** Realtime publishes `pantry_item`, `shopping_list_item` and `meal_plan_entry`, with whole old rows (`replica identity full`), so a phone that listens to one household hears of deleted rows too.
+- **Live updates:** changes to `pantry_item`, `shopping_list_item` and `meal_plan_entry`, deletes included, send a `NOTIFY` with the table and the household ([backend.md](backend.md#live-updates)). The app's Supabase copy uses Realtime.
 
 **Price comparison** is a query over `price_observation`: the latest unit price per product per shop, in the same currency, summed over the current shopping list. Money is always stored with its currency (RON first, EUR later).
 

@@ -111,7 +111,7 @@ func TestFromAnEmptyDatabase(t *testing.T) {
 			t.Errorf("shutdown: %v", err)
 		}
 	case <-time.After(10 * time.Second):
-		t.Error("it doesn't stop")
+		t.Fatal("it doesn't stop")
 	}
 	if rest, err := io.ReadAll(stream); err != nil || len(rest) != 0 {
 		t.Errorf("the open stream: %q, %v", rest, err)

@@ -57,13 +57,10 @@ func (s *api) follow(w http.ResponseWriter, r *http.Request, session auth.Sessio
 	send := func(text string) error {
 		if !started {
 			started = true
-			// The server's own limits are for normal requests: this one is read and answered for hours.
-			if err := control.SetReadDeadline(time.Time{}); err != nil {
-				return err
-			}
 			w.Header().Set("Content-Type", "text/event-stream")
 			w.WriteHeader(http.StatusOK)
 		}
+		// Replaces the server's limit, which is for a whole answer: this one takes hours.
 		if err := control.SetWriteDeadline(time.Now().Add(s.times.write)); err != nil {
 			return err
 		}

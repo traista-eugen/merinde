@@ -771,3 +771,20 @@ func TestRecipeRaces(t *testing.T) {
 	together(remove(h.ana, original), remove(h.ioana, noEggs))
 	h.isText("one variant is left", h.sql(`select count(*) from public.recipe_variant`), "1")
 }
+
+// A household's own products are private, and a foreign key alone would take any id.
+func TestAnotherHouseholdsProduct(t *testing.T) {
+	t.Parallel()
+	h := newHomes(t)
+	batch := "/v1/pantry/batches/" + nowhere
+	added := h.want("PUT", batch, h.bogdan, `{"changes": [{"action": "add", "name": "Zacusca lui Bogdan"}]}`, 200)
+	his := at(added, "items", 0, "product_id").(string)
+	h.refused("PUT", "/v1/list/"+nowhere, h.ana, `{"name": "x", "product_id": "`+his+`"}`, 404, "gone")
+	h.refused("POST", "/v1/list", h.ana, `{"items": [{"name": "x", "product_id": "`+his+`"}]}`, 404, "gone")
+	h.refused("PUT", "/v1/pantry/batches/"+anasSoup, h.ana, `{"changes": [{"action": "add", "product_id": "`+his+`"}]}`, 404, "gone")
+	// Nor does a batch id that someone else used say anything, or keep Ana from using it.
+	answer := h.want("PUT", batch, h.ana, `{"changes": [{"action": "add", "name": "Ulei"}]}`, 200)
+	h.is("her own", at(answer, "items", 0, "name"), `"Ulei"`)
+	h.want("DELETE", batch, h.ana, "", 200)
+	h.isText("his stays", h.sql(`select count(*) from public.pantry_item i join public.product p on p.id = i.product_id where p.canonical_name = 'Zacusca lui Bogdan'`), "1")
+}

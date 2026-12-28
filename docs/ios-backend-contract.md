@@ -4,6 +4,9 @@ For the Go backend ([#92](https://github.com/traista-eugen/merinde/issues/92)), 
 this lists what the app assumes and is easy to miss. The app's calls are all in
 `ios/Merinde/**/Supabase*Service.swift`, `Features/List/ShoppingListService.swift` and `Shared/LiveUpdates.swift`.
 
+The endpoints that replace these calls: [api.md](api.md). The two limits on ticks at the end are gone there: each tick is answered by itself, and more than 200
+is `too_large` instead of a refusal.
+
 ## Calls
 
 - Functions: `recipe-generate`, `recipe-edit`, `recipe-variant`, `meal-plan`, `pantry-parse`.

@@ -1,6 +1,6 @@
 # Backend
 
-_Plan, 2026-12-28 ([0010](decisions/0010-own-go-backend.md), [#92](https://github.com/traista-eugen/merinde/issues/92)). Part 1 is built; the app still uses the Supabase version in [architecture.md](architecture.md) until part 4. Run it: [server/README.md](../server/README.md)._
+_Plan, 2026-12-28 ([0010](decisions/0010-own-go-backend.md), [#92](https://github.com/traista-eugen/merinde/issues/92)). Parts 1 and 2 are built; the app still uses the Supabase version in [architecture.md](architecture.md) until part 4. Run it: [server/README.md](../server/README.md)._
 
 ## Shape
 
@@ -28,7 +28,7 @@ flowchart LR
 ```
 server/
   cmd/merinde/     the program: serve, migrate, user (later: admin, backup)
-  internal/        api, auth, config, db (later: live, photos, ai)
+  internal/        api, auth, config, db, live (later: photos, ai)
   migrations/      SQL, applied in order at start
   postgres/        makes the database and its owner in a new container
   tests/database/  access rule tests (pgTAP)
@@ -69,16 +69,53 @@ The app decides and translates by `code`, which never changes its meaning. `mess
 | 401 | `not_signed_in` | No session, or it has ended: show the sign-in screen |
 | 401 | `wrong_credentials` | Wrong email or password; never which |
 | 401 | `apple_refused` | Apple's token isn't valid for this app and this sign-in |
+| 403 | `no_household` | Signed in, but in no household. No other 403 is possible once signed in |
 | 403 | `email_not_confirmed` | Right password, but the address isn't confirmed |
 | 403 | `sign_up_closed` | New accounts are closed. Also Sign in with Apple without an account to link to |
-| 404 | `not_found` | |
+| 404 | `not_found` | No such address |
+| 404 | `gone` | The thing isn't there (any more), or belongs to others; never which |
+| 404 | `invalid_invite` | |
 | 405 | `method_not_allowed` | |
+| 409 | `changed`, `already_in_household`, `owner_only`, `last_variant` | See [api.md](api.md) |
 | 413 | `too_large` | |
 | 429 | `too_many_attempts` | `Retry-After` says how many seconds |
 | 500 | `internal` | Our fault; the log says more |
 | 503 | `unavailable` | The database or Apple doesn't answer, or too many sign-ins at once. Try again |
 
 A new code goes into `server/internal/api/problem.go` and this table.
+
+**The database's errors** become codes in one place, `problemForPostgres`:
+
+| Kind | Code |
+|------|------|
+| Can never work: a bad value, a missing row | `invalid_request`, `gone` |
+| Someone was faster | `changed` |
+| May work in a moment: lost connection, deadlock, time limit | `unavailable` |
+| "Not allowed" (42501) and everything else | `internal`: handlers ask who someone is first, so this is our mistake, and the app must not take it for a refusal and drop what it wanted to save |
+
+## Household data
+
+Addresses: [api.md](api.md).
+
+- Handlers call `s.asMember(w, r, session, work)`: one transaction as the user, with their household looked up. Read the body before it, so a slow phone holds no connection.
+- Row Level Security is the guard. Queries name the household as well, for clarity and speed.
+- Rules that more than one request needs, or that need a lock, are SQL functions; plain reads and writes are in Go.
+- **One lock per variant:** whoever adds a `recipe_version` first locks the `recipe_variant` row (`for update`), then takes the highest number plus one. Part 3 must do the same.
+- `TestNobodyElseGetsIn` calls every address signed out, without a household and from another one, and fails for an address that isn't in its list.
+
+## Live updates
+
+| Step | Where |
+|------|-------|
+| Triggers call `NOTIFY merinde_live` on commit with the table and the household; many rows of one change are one message | migration `20261228160000_live_updates.sql` |
+| One connection outside the pools listens, asks every 30 s of silence whether it is still there, and opens again after a second | `internal/db/listen.go` |
+| The hub passes it on. News for a phone adds up while it is sending, so a slow one costs no memory | `internal/live` |
+| The stream itself, which holds no database connection | `internal/api/live.go` |
+
+- **After a gap** every phone gets `connected` again and reads everything.
+- **A stream ends** when the session ends (sign-out, new password, account removed: a trigger says so), when the user leaves the household, when the phone doesn't take what is sent for 10 s, at shutdown, and as the oldest of more than 10 of one user. Every 10 minutes it looks by itself, because nothing says when a session gets too old.
+- A phone that vanishes without a word is noticed when the system gives up on a ping, which can take some minutes.
+- **For part 5:** anything between the phone and the program must not collect the answer before passing it on, nor cut connections that are quiet for less than 25 s.
 
 ## Accounts
 
@@ -114,7 +151,6 @@ The token goes into `Authorization: Bearer <token>`.
 
 ## The rest
 
-- **Live updates:** a trigger calls Postgres `NOTIFY`; the program passes it to the household's open phones over one long HTTP response (server-sent events). The message says only which list changed, and the app reads it again, as it does today.
 - **Photos:** a folder per household on disk, read and written only through the API, which checks membership.
 - **AI provider keys:** encrypted in the database with a key kept in the server's settings file. Never sent to an app or the admin website.
 - **AI calls:** the same tasks, prompts, checks and provider order as in [ai-models.md](ai-models.md). A request carries an id, so sending it again after a lost answer returns the first result instead of paying twice.
