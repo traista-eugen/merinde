@@ -1,0 +1,494 @@
+#!/usr/bin/env bash
+# The backend on a server. Guide: docs/server.md. Every command is safe to repeat.
+#
+#   sudo merinde status                        is everything all right?
+#   sudo merinde update                        the newest version; goes back by itself if that doesn't start
+#   sudo merinde user add|password|remove EMAIL
+#   sudo merinde admin add|remove|reset-code EMAIL
+#   sudo merinde backup                        make one now (one is made every night)
+#   sudo merinde restore FILE                  put a backup in place of what is here
+#   sudo merinde logs                          the last messages
+#   sudo merinde install APP-NAME ADMIN-NAME   set everything up; again to change the names
+set -euo pipefail
+umask 077
+
+# The same three places on every server.
+SETTINGS=/etc/merinde/settings # the database's password and the master key: never in a backup
+DATA=/var/lib/merinde          # the database and the certificates
+BACKUPS=/var/backups/merinde   # encrypted, so anyone who signs in to this server may copy them
+KEEP_DAYS=14
+
+self=$(readlink -f "$0")
+SOURCE=$(cd "$(dirname "$self")/../.." && pwd) # the git checkout this file is in
+
+say() { printf '%s\n' "$*"; }
+step() { printf '==> %s\n' "$*"; }
+die() { printf '\nSTOPPED: %s\n' "$*" >&2; exit 1; }
+
+# --- Settings ---
+
+setting() { [ ! -f "$SETTINGS" ] || sed -n "s/^$1=//p" "$SETTINGS"; }
+set_setting() { # <name> <value>
+  mkdir -p "$(dirname "$SETTINGS")"
+  { [ ! -f "$SETTINGS" ] || grep -v "^$1=" "$SETTINGS" || true; printf '%s=%s\n' "$1" "$2"; } > "$SETTINGS.new"
+  mv "$SETTINGS.new" "$SETTINGS"
+}
+need_installed() { [ -n "$(setting MERINDE_HOST)" ] || die "Merinde isn't installed here yet: see docs/server.md"; }
+
+# One change at a time: the nightly backup waits for an update, and the other way round.
+take_turns() {
+  exec 9> /run/merinde.lock
+  flock --wait 1800 9 || die "another merinde command is still running"
+}
+
+version() { git -C "$SOURCE" rev-parse --short=12 HEAD; }
+dc() { MERINDE_VERSION=$(version) docker compose --progress quiet --env-file "$SETTINGS" --file "$SOURCE/server/deploy/compose.yaml" "$@"; }
+in_postgres() { dc exec -T --user postgres postgres "$@"; }
+# The superuser has no password and can only be reached this way.
+sql() { in_postgres psql --quiet --tuples-only --no-align --set ON_ERROR_STOP=1 --dbname "$1" --command 'set client_min_messages to warning' --command "$2" < /dev/null; }
+accounts() { sql merinde "select count(*) from auth.users" 2>/dev/null || echo "an unknown number of"; }
+# Files others must be able to read, such as the one Postgres starts with.
+checkout() { (umask 022 && git -C "$SOURCE" checkout --quiet --detach "$1"); }
+
+# --- The server around it ---
+
+# Brings the system to what this version needs. An update runs the new version's.
+prepare() {
+  export DEBIAN_FRONTEND=noninteractive
+  local missing=() package
+  for package in age ca-certificates git ufw unattended-upgrades update-notifier-common; do
+    [ "$(dpkg-query --show --showformat='${db:Status-Status}' "$package" 2>/dev/null)" = installed ] || missing+=("$package")
+  done
+  # Docker may be there already, from Docker's own packages.
+  docker compose version >/dev/null 2>&1 || missing+=(docker.io docker-compose-v2)
+  docker buildx version >/dev/null 2>&1 || missing+=(docker-buildx)
+  if [ ${#missing[@]} -gt 0 ]; then
+    step "Installing ${missing[*]}"
+    apt-get update -qq || die "Ubuntu's packages can't be reached. Does this server have internet?"
+    apt-get install -y -qq --no-install-recommends "${missing[@]}" >/dev/null || die "a package couldn't be installed: see above"
+  fi
+
+  # The program doesn't run as root, so it may open ports 80 and 443 only if everyone may.
+  echo 'net.ipv4.ip_unprivileged_port_start = 80' > /etc/sysctl.d/60-merinde.conf
+  sysctl --quiet --load /etc/sysctl.d/60-merinde.conf
+
+  # Building the program needs more memory than a small server has.
+  if [ "$(awk '/^MemTotal/ {print int($2 / 1024)}' /proc/meminfo)" -lt 3000 ] && [ "$(wc -l < /proc/swaps)" -lt 2 ]; then
+    step "Making 2 GB of swap"
+    if ! { fallocate --length 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile; }; then
+      rm -f /swapfile
+      die "2 GB of swap can't be made: see above"
+    fi
+    grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  fi
+
+  # Security updates of the system come by themselves; when one needs a restart, that is at half past four.
+  cat > /etc/apt/apt.conf.d/60merinde <<'CONF'
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "04:30";
+CONF
+  mkdir -p /etc/systemd/journald.conf.d
+  printf '[Journal]\nSystemMaxUse=200M\n' > /etc/systemd/journald.conf.d/60-merinde.conf
+  systemctl restart systemd-journald
+
+  # Only SSH, wherever it listens, and the two web ports.
+  local port
+  for port in $(sshd -T 2>/dev/null | awk '$1 == "port" {print $2}' || true) 80 443; do
+    ufw allow "$port/tcp" >/dev/null
+  done
+  sshd -T >/dev/null 2>&1 || ufw allow 22/tcp >/dev/null
+  ufw default deny incoming >/dev/null
+  ufw --force enable >/dev/null
+
+  install -d -m 0711 "$DATA"
+  install -d -m 0700 -o 999 -g 999 "$DATA/postgres"         # as in the postgres image
+  install -d -m 0700 -o 65532 -g 65532 "$DATA/certificates" # "nonroot" in ours
+  install -d -m 0755 "$BACKUPS"
+
+  ln -sfn "$SOURCE/server/deploy/merinde" /usr/local/bin/merinde
+  cat > /etc/systemd/system/merinde-backup.service <<'CONF'
+[Unit]
+Description=Backup of Merinde
+After=docker.service network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/merinde backup
+CONF
+  cat > /etc/systemd/system/merinde-backup.timer <<'CONF'
+[Unit]
+Description=Backup of Merinde, every night
+[Timer]
+OnCalendar=*-*-* 03:15
+Persistent=true
+[Install]
+WantedBy=timers.target
+CONF
+  systemctl daemon-reload
+  systemctl enable --quiet --now merinde-backup.timer docker.service
+}
+
+build() {
+  local output
+  output=$(docker build --progress plain --pull --tag "merinde:$(version)" "$SOURCE/server" 2>&1) \
+    || { tail -n 25 <<< "$output" >&2; return 1; }
+  docker pull --quiet postgres:17-bookworm >/dev/null
+}
+start() { dc up --detach --wait --wait-timeout 180 --remove-orphans 2>&1; }
+
+# --- Install ---
+
+check_name() {
+  [[ $1 =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$ ]] \
+    || die "\"$1\" isn't a full name such as api.example.org (no https://, no slash)"
+}
+
+cmd_install() {
+  local app=${1:-$(setting MERINDE_HOST)} admin=${2:-$(setting MERINDE_ADMIN_HOST)} id release
+  # shellcheck disable=SC1091
+  id=$(. /etc/os-release && echo "$ID") release=$(. /etc/os-release && echo "$VERSION_ID")
+  [ "$id" = ubuntu ] && [ "${release%%.*}" -ge 24 ] || die "this needs Ubuntu 24.04 or newer; this server has $id $release"
+  [ -d /run/systemd/system ] || die "this needs a whole server, not a container"
+  if [ -z "$app" ] || [ -z "$admin" ]; then
+    [ -t 0 ] || die "say the two names: merinde install api.example.org admin.example.org"
+    read -rp "Name for the app, such as api.example.org: " app
+    read -rp "Name for the admin website, such as admin.example.org: " admin
+  fi
+  app=${app,,} admin=${admin,,}
+  check_name "$app"
+  check_name "$admin"
+  [ "$app" != "$admin" ] || die "the app and the admin website need two different names"
+  if [ -z "$(setting MERINDE_HOST)" ]; then
+    [ -z "$(ss --no-header --listening --tcp --numeric 'sport = :80 or sport = :443 or sport = :5432')" ] \
+      || die "something else on this server uses port 80, 443 or 5432. Take a server that has nothing else on it"
+    [ "$(df --output=avail --block-size=1M / | tail -n 1)" -ge 8000 ] || die "at least 8 GB of the disk must be free"
+  fi
+
+  prepare
+  [ -n "$(setting MERINDE_DB_PASSWORD)" ] || set_setting MERINDE_DB_PASSWORD "$(openssl rand -hex 32)"
+  [ -n "$(setting MERINDE_MASTER_KEY)" ] || set_setting MERINDE_MASTER_KEY "$(openssl rand -base64 32)"
+  set_setting MERINDE_HOST "$app"
+  set_setting MERINDE_ADMIN_HOST "$admin"
+
+  step "Building the program (5 to 15 minutes on a small server)"
+  build || die "the program couldn't be built: see above. Run the same command again"
+  step "Starting"
+  start || { dc logs --tail 20 merinde >&2; die "it doesn't start: see above"; }
+
+  step "Waiting for the certificates"
+  local problems=x _
+  for _ in $(seq 36); do
+    problems=$(health | grep PROBLEM || true)
+    [ -n "$problems" ] || break
+    sleep 5
+  done
+
+  if [ -z "$(setting MERINDE_BACKUP_TO)" ]; then
+    show_keys
+  fi
+  cmd_backup
+  say
+  if [ -n "$problems" ]; then
+    say "Merinde runs, but its addresses don't work yet:"
+    say "$problems"
+    say "Put that right; the server tries again by itself. See how it goes with: sudo merinde status"
+    exit 1
+  fi
+  say "Merinde runs."
+  say "  The app's address:  https://$app"
+  say "  The admin website:  https://$admin"
+  [ "$(accounts)" != 0 ] || say "Next, make an account for each person: sudo merinde user add NAME@EXAMPLE.ORG"
+}
+
+# Makes the backups' key and shows, once, the two things that aren't in any backup. Of the backups' key the server
+# keeps only the half that locks.
+show_keys() {
+  local key
+  key=$(age-keygen 2>/dev/null | grep '^AGE-SECRET-KEY-')
+  set_setting MERINDE_BACKUP_TO "$(age-keygen -y <(printf '%s\n' "$key"))"
+  cat <<TEXT
+
+----------------------------------------------------------------------------
+KEEP THESE TWO in your password manager, as "Merinde server".
+The backup key is shown only now. Without it no backup can ever be opened.
+
+Backup key:  $key
+Master key:  $(setting MERINDE_MASTER_KEY)
+----------------------------------------------------------------------------
+
+TEXT
+  if [ -t 0 ]; then
+    local answer=
+    until [ "$answer" = saved ]; do
+      read -rp 'Type "saved" when they are in your password manager: ' answer
+    done
+  fi
+}
+
+# --- Backup ---
+
+work=
+unfinished=
+changing= # set while an update or a restore is under way
+# shellcheck disable=SC2329 # the trap calls it
+clean_up() {
+  trap '' HUP INT TERM
+  set +e # also when nobody reads along any more
+  if [ -n "$changing" ]; then
+    step "Interrupted. Going back to what was there before"
+    go_back
+  fi
+  [ -z "$work" ] || rm -rf "$work"
+  [ -z "$unfinished" ] || rm -f "$unfinished"
+}
+trap clean_up EXIT
+make_work() { [ -n "$work" ] || work=$(mktemp -d "$DATA/work.XXXXXX"); } # on the server's own disk, only for root
+
+cmd_backup() {
+  need_installed
+  local to file
+  to=$(setting MERINDE_BACKUP_TO)
+  [ -n "$to" ] || die "there is no backup key yet: run sudo merinde install"
+  make_work
+  rm -rf "$work/backup"
+  mkdir "$work/backup"
+  # Everything in one state, also while people use the app.
+  in_postgres pg_dump --format=custom merinde < /dev/null > "$work/backup/database.dump" || die "the database couldn't be saved"
+  # Reads all of it back.
+  in_postgres pg_restore --file=/dev/null < "$work/backup/database.dump" || die "the saved database can't be read back"
+  in_postgres pg_dumpall --roles-only --no-role-passwords < /dev/null > "$work/backup/roles.sql" || die "the database's roles couldn't be saved"
+  git -C "$SOURCE" log -1 --format='%H %cs' > "$work/backup/version"
+  file=$BACKUPS/merinde-$(date --utc +%Y%m%dT%H%M%SZ).tar.age
+  unfinished=$file.part
+  tar --create --directory "$work/backup" . | age --encrypt --recipient "$to" > "$file.part" || die "the backup couldn't be written; is the disk full?"
+  chmod 644 "$file.part"
+  mv "$file.part" "$file"
+  unfinished=
+  # Only once there is a new one, so a server that can't make any keeps its last ones.
+  find "$BACKUPS" -maxdepth 1 -type f -name 'merinde-*.tar.age' -mtime "+$KEEP_DAYS" -delete
+  say "Backup made: $file ($(du --human-readable "$file" | cut -f1))"
+}
+
+# --- Changing the database with a way back ---
+# What was there before stays until the program runs with the new one: the database as merinde_before, the settings
+# as settings.before, the program and Postgres as images "before", and the version in $DATA/version-before.
+
+exists() { [ "$(sql postgres "select count(*) from pg_database where datname = '$1'")" = 1 ]; }
+rename() { sql postgres "alter database $1 rename to $2"; }
+drop() { sql postgres "drop database if exists $1 with (force)"; }
+
+keep_what_is_here() {
+  cp -p "$SETTINGS" "$SETTINGS.before"
+  docker tag "merinde:$(version)" merinde:before
+  docker tag postgres:17-bookworm merinde-postgres:before
+  git -C "$SOURCE" rev-parse HEAD > "$DATA/version-before"
+  changing=yes
+}
+
+go_back() {
+  changing=
+  dc stop merinde >/dev/null 2>&1 || true
+  if exists merinde_before; then
+    drop merinde
+    rename merinde_before merinde
+  fi
+  cp -p "$SETTINGS.before" "$SETTINGS"
+  checkout "$(cat "$DATA/version-before")"
+  docker tag merinde:before "merinde:$(version)"
+  docker tag merinde-postgres:before postgres:17-bookworm
+  "$SOURCE/server/deploy/merinde" prepare
+  forget_before
+  start || die "everything is as it was before, but the program doesn't start. See: sudo merinde logs"
+}
+
+forget_before() {
+  changing=
+  drop merinde_before
+  drop merinde_new
+  rm -f "$SETTINGS.before" "$DATA/version-before"
+  docker image rm merinde:before merinde-postgres:before >/dev/null 2>&1 || true
+}
+
+# An update or a restore was cut off so hard that clean_up couldn't run, for example by a power cut. If the new
+# program runs, the change was made and people may have used it since.
+finish_interrupted() {
+  [ -f "$DATA/version-before" ] || return 0
+  dc up --detach --wait postgres 2>&1 || die "the database doesn't start: see above"
+  if [ "$(docker inspect --format '{{.Config.Image}}' merinde-merinde-1 2>/dev/null)" = "merinde:$(version)" ] \
+    && dc exec -T merinde /merinde health < /dev/null >/dev/null 2>&1; then
+    forget_before
+  else
+    step "The last update or restore was interrupted. Going back to what was there before"
+    go_back
+  fi
+}
+
+# --- Update ---
+
+cmd_update() {
+  need_installed
+  local old new
+  [ -z "$(git -C "$SOURCE" status --porcelain)" ] || die "files in $SOURCE were changed by hand"
+  old=$(version)
+  step "Looking for a new version"
+  git -C "$SOURCE" fetch --quiet origin || die "GitHub can't be reached; try again later"
+  new=$(git -C "$SOURCE" rev-parse origin/HEAD)
+
+  step "Making a backup"
+  cmd_backup
+  keep_what_is_here
+
+  # Also without a new version of ours: there may be one of Postgres, or of what the program is built on.
+  step "Building the new version (the old one keeps running)"
+  checkout "$new"
+  if ! { "$SOURCE/server/deploy/merinde" prepare && build; }; then
+    go_back
+    die "the new version couldn't be built: see above. The old one runs, with everything as it was"
+  fi
+
+  step "Changing over"
+  dc stop merinde >/dev/null
+  drop merinde_before
+  sql postgres "create database merinde_before template merinde owner merinde"
+  if ! start; then
+    dc logs --no-log-prefix --tail 40 merinde > "$DATA/failed-update.log" 2>&1 || true
+    step "The new version doesn't start. Going back"
+    go_back
+    die "the new version doesn't work, so the old one runs again, with everything as it was. What went wrong is in $DATA/failed-update.log"
+  fi
+  forget_before
+  # What is left of old versions.
+  docker images merinde --format '{{.Repository}}:{{.Tag}}' | { grep --invert-match --line-regexp "merinde:$(version)" || true; } \
+    | xargs --no-run-if-empty docker image rm >/dev/null 2>&1 || true
+  docker image prune --force >/dev/null
+  docker builder prune --force --filter until=1000h >/dev/null 2>&1 || true
+  say
+  if [ "$old" = "$(version)" ]; then
+    say "There was no new version. What it is built on is up to date."
+  else
+    say "Updated."
+  fi
+  cmd_status
+}
+
+# --- Restore ---
+
+ask_secret() { # <question>: one line, not shown
+  local answer
+  if [ -t 0 ]; then read -rsp "$1: " answer; echo >&2; else IFS= read -r answer || true; fi
+  printf '%s' "${answer//[[:space:]]/}"
+}
+
+cmd_restore() {
+  need_installed
+  local file=${1:-} key master to people
+  [ -f "$file" ] || die "which file? For example: sudo merinde restore ~/merinde-20261228T031500Z.tar.age"
+  say "From your password manager, \"Merinde server\" as it was when this backup was made:"
+  key=$(ask_secret "Backup key")
+  to=$(age-keygen -y <(printf '%s\n' "$key") 2>/dev/null) || die "that isn't a backup key: it begins with AGE-SECRET-KEY-1"
+  master=$(ask_secret "Master key (only Enter: keep the one this server has now)")
+  [ -z "$master" ] || [ "$(base64 --decode <<< "$master" 2>/dev/null | wc -c)" -eq 32 ] || die "that isn't a master key: it has 44 characters and ends with ="
+
+  make_work
+  mkdir "$work/restore"
+  age --decrypt --identity <(printf '%s\n' "$key") "$file" 2>/dev/null | tar --extract --no-same-owner --directory "$work/restore" 2>/dev/null \
+    || die "this backup can't be opened: another backup key, or the file isn't complete"
+  [ -s "$work/restore/database.dump" ] && [ -s "$work/restore/roles.sql" ] || die "this isn't a backup of Merinde"
+  in_postgres pg_restore --file=/dev/null < "$work/restore/database.dump" || die "the database in this backup is damaged"
+
+  people=$(accounts)
+  if [ "$people" != 0 ]; then
+    say
+    say "This server has $people accounts now. Everything here since that backup was made will be gone from the app."
+    if [ -t 0 ]; then
+      local answer
+      read -rp 'Type "replace" to go on: ' answer
+      [ "$answer" = replace ] || die "nothing was changed"
+    fi
+    step "Making a backup of what is here now"
+    cmd_backup
+  fi
+
+  step "Restoring"
+  # Roles belong to the whole database server. Most are there already.
+  sed -nE "/^(ALTER ROLE|GRANT) /p; s/^CREATE ROLE ([a-z_]+);\$/select 'create role \1' where not exists (select from pg_roles where rolname = '\1') \\\\gexec/p" \
+    "$work/restore/roles.sql" | in_postgres psql --quiet --set ON_ERROR_STOP=1 --dbname postgres >/dev/null || die "the database's roles couldn't be restored; nothing was changed"
+  drop merinde_new
+  sql postgres "create database merinde_new owner merinde"
+  if ! in_postgres pg_restore --exit-on-error --role merinde --dbname merinde_new < "$work/restore/database.dump"; then
+    drop merinde_new
+    die "the database couldn't be restored; nothing was changed"
+  fi
+  keep_what_is_here
+  dc stop merinde >/dev/null
+  drop merinde_before
+  rename merinde merinde_before
+  rename merinde_new merinde
+  [ -z "$master" ] || set_setting MERINDE_MASTER_KEY "$master"
+  set_setting MERINDE_BACKUP_TO "$to"
+  if ! start; then
+    dc logs --no-log-prefix --tail 20 merinde >&2 || true
+    go_back
+    die "the program doesn't start with this backup: see above. Everything is as it was before"
+  fi
+  forget_before
+  say
+  say "Restored $(basename "$file"), with $(accounts) accounts."
+  say "From now on the two keys you just gave are this server's. Newer ones it may have shown aren't needed any more."
+  if [ -z "$master" ]; then
+    say "If the master key was another one before: enter the AI keys on the admin website again, and run"
+    say "  sudo merinde admin reset-code EMAIL     for each admin"
+  fi
+}
+
+# --- Every day ---
+
+health() { dc exec -T merinde /merinde health < /dev/null 2>&1 || echo "PROBLEM: see the line above, and: sudo merinde logs"; }
+
+cmd_status() {
+  need_installed
+  local newest
+  health
+  # The lock is free: nobody is at it right now.
+  [ ! -f "$DATA/version-before" ] || ! flock --nonblock /run/merinde.lock true || say "PROBLEM: the last update or restore was interrupted. Run: sudo merinde update"
+  newest=$(find "$BACKUPS" -maxdepth 1 -name 'merinde-*.tar.age' -size +0 | sort | tail -n 1)
+  if [ -z "$newest" ]; then
+    say "last backup: PROBLEM: there is none. Run: sudo merinde backup"
+  elif [ -n "$(find "$newest" -mmin +2160)" ]; then
+    say "last backup: PROBLEM: $(date --reference "$newest" '+%F %H:%M'), older than a day and a half. Run: sudo merinde backup"
+  else
+    say "last backup: $(date --reference "$newest" '+%F %H:%M %Z')"
+  fi
+  df --human-readable --output=avail,size / | tail -n 1 | awk '{print "disk: " $1 " free of " $2}'
+  free --mebi | awk '/^Mem/ {print "memory: " $7 " MB free of " $2 " MB"}'
+  say "version: $(git -C "$SOURCE" log -1 --format='%cs %h')"
+  [ ! -f /run/reboot-required ] || say "system: restarts by itself at 04:30 for a security update"
+}
+
+in_program() {
+  need_installed
+  if [ -t 0 ]; then dc exec merinde /merinde "$@"; else dc exec -T merinde /merinde "$@"; fi
+}
+
+main() {
+  local command=${1:-}
+  [ $# -eq 0 ] || shift
+  case $command in
+    install | update | user | admin | backup | restore | status | logs | prepare)
+      [ "$(id -u)" = 0 ] || die "start it with sudo: sudo merinde $command $*" ;;
+    *) sed -n '2,/^set /{/^#/s/^# \{0,1\}//p;}' "$self"; exit 2 ;;
+  esac
+  case $command in
+    install) take_turns; finish_interrupted; cmd_install "$@" ;;
+    update) take_turns; finish_interrupted; cmd_update ;;
+    backup) take_turns; finish_interrupted; cmd_backup ;; # so a night puts it right at the latest
+    restore) take_turns; finish_interrupted; cmd_restore "$@" ;;
+    prepare) prepare ;; # called by an update, which has the turn
+    user | admin) in_program "$command" "$@" ;;
+    status) cmd_status ;;
+    logs) need_installed; dc logs --no-log-prefix --tail 200 "$@" ;;
+  esac
+}
+main "$@"
+exit

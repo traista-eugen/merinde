@@ -1,0 +1,65 @@
+# For scripts/check-deploy.sh: two made-up servers, the authority that gives them certificates, and two visitors.
+name: merinde-check-deploy
+
+x-server: &server
+  build: .
+  image: merinde-check-deploy-server
+  # systemd and a Docker of its own. It has its own network, so its firewall is its own too.
+  privileged: true
+  cgroup: private
+  tmpfs: [/run, /tmp]
+  volumes:
+    # Docker can't keep its images on top of another Docker's.
+    - /var/lib/docker
+    - /var/lib/containerd
+    - ${ORIGIN:-/nowhere}:/origin
+
+services:
+  one:
+    <<: *server
+    networks:
+      internet:
+        aliases: [api.merinde.test, admin.merinde.test]
+  # Gets the names later.
+  two:
+    <<: *server
+    profiles: [later]
+    networks:
+      internet:
+        aliases: [api.merinde.test, admin.merinde.test]
+
+  authority:
+    image: ghcr.io/letsencrypt/pebble:latest
+    command: -config /pebble.json
+    environment:
+      PEBBLE_VA_NOSLEEP: 1
+    volumes:
+      - ./pebble.json:/pebble.json:ro
+    networks:
+      internet:
+        aliases: [pebble]
+
+  # Two homes: each has its own IPv4 address and its own IPv6 network.
+  ana: &visitor
+    image: merinde-check-deploy-server
+    command: sleep infinity
+    init: true
+    depends_on: [one]
+    networks:
+      internet:
+        ipv4_address: 10.213.0.101
+        ipv6_address: fd00:213:0:a::1
+  bogdan:
+    <<: *visitor
+    networks:
+      internet:
+        ipv4_address: 10.213.0.102
+        ipv6_address: fd00:213:0:b::1
+
+networks:
+  internet:
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: 10.213.0.0/24
+        - subnet: fd00:213::/48

@@ -1,6 +1,6 @@
 # Backend
 
-_Plan, 2026-12-28 ([0010](decisions/0010-own-go-backend.md), [#92](https://github.com/traista-eugen/merinde/issues/92)). Parts 1 to 3 are built; the app still uses the Supabase version in [architecture.md](architecture.md) until part 4. Run it: [server/README.md](../server/README.md)._
+_Plan, 2026-12-28 ([0010](decisions/0010-own-go-backend.md), [#92](https://github.com/traista-eugen/merinde/issues/92)). Parts 1 to 3 and 5 are built; the app still uses the Supabase version in [architecture.md](architecture.md) until part 4. Run it: [server/README.md](../server/README.md). Put it on a server: [server.md](server.md)._
 
 ## Shape
 
@@ -21,15 +21,16 @@ flowchart LR
 | Database | `pgx`, SQL written by hand |
 | HTTPS | Let's Encrypt from inside the program (`autocert`); no separate proxy |
 | Admin website | Plain files in `server/internal/admin/site`, built into the program, under their own host name |
-| Install | Docker Compose with two containers: `merinde` and `postgres` |
+| Install | Docker Compose with two containers, `merinde` and `postgres`, set up by one script ([0012](decisions/0012-one-server-installed-by-a-script.md)) |
 
 ## Repo layout
 
 ```
 server/
-  cmd/merinde/     the program: serve, migrate, user, admin (later: backup)
+  cmd/merinde/     the program: serve, migrate, health, user, admin
   cmd/fakeai/      made-up AI providers for development; not in the image
-  internal/        admin, ai, allergy, api, auth, config, db, live, vault (later: photos)
+  deploy/          the script for a real server, its Compose file, and its tests
+  internal/        admin, ai, allergy, api, auth, config, db, https, live, vault (later: photos)
   migrations/      SQL, applied in order at start
   postgres/        makes the database and its owner in a new container
   tests/database/  access rule tests (pgTAP)
@@ -53,7 +54,7 @@ server/
 - Requests log in separately, so no SQL inside one can reach the other roles.
 - **The rules don't protect against SQL injection:** SQL that someone smuggles into a request can set another user's id. So the text of every SQL statement is constant, and values are always arguments (`$1`), never put into the text. In requests the compiler checks it: `db.Tx` takes a `db.SQL`, which a constant becomes by itself and a string made at run time doesn't.
 - There is one database password, the owner's. The other two follow from it and are set at every start.
-- Roles aren't part of a `pg_dump`. Restoring on a new server needs them first (`pg_dumpall --roles-only`), then `merinde migrate`, which sets passwords and the rights on the database again.
+- Roles aren't part of a `pg_dump`, so a backup has them in a second file, without passwords. Starting the program sets the passwords and the rights on the database again.
 
 ## Errors
 
@@ -124,7 +125,7 @@ Addresses: [api.md](api.md).
 - **A stream ends** when the session ends (sign-out, new password, account removed: a trigger says so), when the user leaves the household, when the phone doesn't take what is sent for 10 s (only while sending: with HTTP/2 a deadline would also end a quiet stream), at shutdown, and as the oldest of more than 10 of one user. Every 10 minutes it looks by itself, because nothing says when a session gets too old.
 - A phone that vanishes without a word is noticed when the system gives up on a ping, which can take some minutes.
 - **Measured** (2026-12-28, in Docker, 10 open streams, 2,000 list items): the program 21 MB, Postgres 68 MB; a change reached every phone within 0.15 s.
-- **For part 5:** anything between the phone and the program must not collect the answer before passing it on, nor cut connections that are quiet for less than 25 s.
+- Anything between the phone and the program must not collect the answer before passing it on, nor cut connections that are quiet for less than 25 s.
 
 ## Accounts
 
@@ -158,7 +159,7 @@ The token goes into `Authorization: Bearer <token>`.
 | One account from everywhere | 40 wrong | one every 30 s |
 
 - One customer of a provider, up to a whole /48, can't use up an account's limit, so they can't lock the owner out. Nor can two. From three on they can for a while (five: about half an hour), and it takes ten to keep it locked, or twelve IPv4 addresses. It's over 30 s after they stop. Guessers in the owner's own /48 can keep them out at a new address there. In both cases the owner still gets in where they signed in since the last start, or where a phone of theirs is signed in (`auth.sessions.last_used_from`, written at sign-in and about once a day). Phones that are signed in notice nothing. Only the limit on everything together, which counts every sign-in, Apple sign-in and sign-up, can still be used up by neighbours in the same /48.
-- An address is what the connection comes from; the first 64 bits for IPv6. **For part 5:** Docker must pass on the real one. Behind a proxy, or Docker's own forwarding, everyone would share one limit.
+- An address is what the connection comes from; the first 64 bits for IPv6. So on a real server nothing may stand in between: behind a proxy, or Docker's own forwarding, everyone could share one limit. That is why the containers use the server's own network.
 
 ## Admin website
 
@@ -199,7 +200,37 @@ Providers, order and prompts: [ai-models.md](ai-models.md#gateway). Addresses: [
 
 - **Photos:** a folder per household on disk, read and written only through the API, which checks membership. Built with the receipts ([#16](https://github.com/traista-eugen/merinde/issues/16)), not in the parts below.
 - **Allergies:** one list of rules, in the backend (`internal/allergy`). The app gets the result with every recipe, instead of keeping a second copy.
-- **Backup:** every night a database dump and the photos, encrypted before a copy leaves the server, and a restore that was tried. The dump can be restored on any kind of server. The settings file holds the key for the AI provider keys, so it is kept separately, never in the same place as the dump.
+
+## On a real server
+
+For the person who runs it: [server.md](server.md). Why: [0012](decisions/0012-one-server-installed-by-a-script.md). Everything is in `server/deploy/`; `scripts/check-deploy.sh` tries it for real.
+
+| Topic | Design |
+|-------|--------|
+| HTTPS | `internal/https`: `autocert` for both names, renewed 30 days before the end. Port 80 answers the authority and otherwise leads to HTTPS |
+| Asking for a certificate | Only by the program itself, never because a visitor asks for a name, and only after the name led to this server on every address. After a refusal it waits 30 minutes |
+| Network | Both containers on the server's own; Postgres on 127.0.0.1 with a password; `ufw` lets in SSH, 80 and 443 |
+| Containers | Not root, read-only, no capabilities, a limit on memory and processes; logs of at most 3 × 10 MB each |
+| Logs | No addresses, emails, tokens or texts. Go's own messages about broken connections have the visitor's address, so `https.ErrorLog` drops them |
+| Secrets | Made at install, in `/etc/merinde/settings` (root only). Shown once: the master key and the backups' key |
+| Backup | Every night: `pg_dump`, read back once, with the roles and the version, encrypted with `age`. Kept 14 days after a newer one was made. Later also the photos |
+| A missing backup | The admin website and `merinde status` warn after a day and a half; `fetch-backup.sh` too |
+| Restore | Into a new database next to the old one, which stays until the program runs. Another master key: AI off until the keys are saved again, and `merinde admin reset-code` |
+| Update | Backup, build, stop, copy the database, start the new one. Not healthy within 3 minutes: the old database, program, Postgres image and settings come back. The same after it was cut off |
+| Health | `merinde health` asks `http://127.0.0.1/v1/health`, which only this computer can. A missing certificate doesn't make the program unhealthy |
+
+**Measured** (2026-12-28, Ubuntu 24.04 in Docker, with the containers' limits):
+
+| | Idle | Most |
+|-|------|------|
+| `merinde` (limit 256 MB) | 13 MB | 100 MB, with 28 sign-ins at once |
+| Postgres (limit 384 MB) | 37 MB | 128 MB, with its file cache |
+| Docker itself | 120 MB | |
+| Disk: images and what building left | 2.6 GB | |
+| Disk: an empty database; a backup of it | 49 MB; 0.25 MB | |
+
+- Installing and updating worked with 1 GB of memory and swap. So 1 GB is enough, and 2 GB leaves room.
+- Disk: Ubuntu 3 GB, swap 2 GB, Docker 3 to 5 GB. 20 GB leaves about 10 for the database, its copy during an update, backups and photos.
 
 ## Order of work
 

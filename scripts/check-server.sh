@@ -22,7 +22,7 @@ if $post; then
     echo "uncommitted changes: commit and push before posting a status" >&2
     exit 1
   fi
-  if ! git branch -r --contains HEAD | grep -q .; then
+  if [ -z "$(git branch -r --contains HEAD)" ]; then
     echo "commit $(git rev-parse --short HEAD) is not pushed yet; push first" >&2
     exit 1
   fi
@@ -51,6 +51,7 @@ done
 log=$(mktemp)
 # Only this project's containers and data. The name is in the file too, but COMPOSE_PROJECT_NAME would beat that.
 stack() { docker compose --progress quiet --project-name merinde-check-server --file server/tests/compose.yaml "$@"; }
+# shellcheck disable=SC2329 # the trap calls it
 cleanup() {
   stack down --volumes --timeout 1 >/dev/null 2>&1 || true
   rm -rf "$lock" "$log"
@@ -99,6 +100,14 @@ command -v go >/dev/null || finish failure "Go isn't installed (brew install go)
 
 command -v node >/dev/null || finish failure "Node isn't installed (brew install node)"
 
+scripts=(scripts/check-deploy.sh scripts/check-server.sh scripts/status.sh server/deploy/merinde server/deploy/fetch-backup.sh server/postgres/init.sh)
+for script in "${scripts[@]}"; do
+  step "bash -n $script" bash -n "$script" || finish failure "$script: $(head -n 1 "$log")"
+done
+if command -v shellcheck >/dev/null; then
+  step "shellcheck" shellcheck "${scripts[@]}" || finish failure "shellcheck: see the output"
+fi
+
 unformatted=$(gofmt -l server)
 [ -z "$unformatted" ] || finish failure "gofmt: $(echo "$unformatted" | tr '\n' ' ')"
 step "go vet" in_server go vet ./... || finish failure "go vet: $(grep -m1 '\.go:' "$log" || echo 'see the output')"
@@ -123,6 +132,7 @@ fi
 # The same address and password as in server/tests/compose.yaml.
 export MERINDE_TEST_DATABASE_URL=postgres://merinde:check-only@127.0.0.1:54390/merinde
 migrations=$(find server/migrations -name '*.sql' | wc -l | tr -d ' ')
+# shellcheck disable=SC2329 # step calls it
 migrate() { stack run --rm --no-deps -T merinde migrate; }
 step "applying $migrations migrations to a fresh database" migrate \
   || finish failure "migrations failed: $(grep -m1 '^merinde:' "$log" || echo 'see the output')"

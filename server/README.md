@@ -1,6 +1,6 @@
 # Server
 
-The backend: one Go program and Postgres 17. Design: [docs/backend.md](../docs/backend.md).
+The backend: one Go program and Postgres 17. Design: [docs/backend.md](../docs/backend.md). On a real server: [docs/server.md](../docs/server.md).
 
 ## Run it locally
 
@@ -62,6 +62,7 @@ Then open <http://admin.localhost:8080>, sign in with the code left empty, and s
 |---------|------|
 | `merinde serve` | Applies migrations, then answers requests |
 | `merinde migrate` | Only applies migrations |
+| `merinde health` | Asks the program that runs on this computer how it and its certificates are |
 | `merinde user add <email>` | Makes an account with a confirmed email. Asks for the password without showing it, or reads one line from stdin |
 | `merinde user password <email>` | Changes it and ends all the account's sessions |
 | `merinde user remove <email>` | Deletes the account. Its household's data stays |
@@ -80,6 +81,10 @@ Environment variables, checked at start.
 | `MERINDE_SIGN_UP` | `closed` | `open` is refused until confirmation emails exist ([#52](https://github.com/traista-eugen/merinde/issues/52)) |
 | `MERINDE_MASTER_KEY` | none | Encrypts the AI keys and the admins' authenticators in the database: `openssl rand -base64 32`. Without it the program doesn't start once keys are stored. **Keep a copy away from the database's backup;** if it's lost, save the AI keys again and run `reset-code` |
 | `MERINDE_ADMIN_HOST` | none: website off | The admin website's host name, such as `admin.example.org`. Needs the master key |
+| `MERINDE_HOST` | none: plain HTTP | The app's public name, such as `api.example.org`. Turns on HTTPS on port 443 for it and the admin website's, and port 80 for the certificates; `MERINDE_LISTEN` then does nothing |
+| `MERINDE_CERTIFICATES` | `/certificates` | Folder for the certificates and their keys |
+| `MERINDE_ACME_URL` | Let's Encrypt | Another certificate authority |
+| `MERINDE_BACKUPS` | none | Folder of the backups, so the admin website can show the age of the last one |
 | `MERINDE_ANTHROPIC_API_KEY`, `_OPENAI_`, `_GEMINI_`, `_META_` | none | Used for a provider without a key on the admin website |
 | `MERINDE_FAKE_AI_URL` | none | Development only: sends every AI request to this address on the same computer |
 | `GOMEMLIMIT` | none (`96MiB` in the image) | From here on Go frees memory eagerly. Not a hard limit |
