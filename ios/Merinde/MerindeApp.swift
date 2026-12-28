@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct MerindeApp: App {
@@ -42,6 +43,7 @@ struct MerindeApp: App {
                     .environment(recipes)
                     .environment(pantry)
                     .environment(list)
+                    .environment(appDelegate.reminders)
                     .environment(connectivity)
                     .environment(toasts)
                     .task { await auth.listen() }
@@ -54,7 +56,11 @@ struct MerindeApp: App {
     }
 }
 
+@MainActor
 final class AppDelegate: NSObject, UIApplicationDelegate {
+    /// Here, because a tapped notification can start the app.
+    let reminders = RemindersModel(scheduler: SystemNotifications())
+
     func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
@@ -62,6 +68,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // Not in `MerindeApp.init`: touching UIAppearance that early makes the app lose its accent
         // colour (tabs and buttons turn system blue).
         Appearance.apply()
+        UNUserNotificationCenter.current().delegate = self
+        SystemNotifications.registerActions()
         return true
     }
 }

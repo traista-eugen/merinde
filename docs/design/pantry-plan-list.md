@@ -68,17 +68,19 @@ Opened by the expiry notification ([#39](https://github.com/traista-eugen/merind
 | | |
 |-|-|
 | Title | "Use soon", large serif; "Pick what to cook with." |
-| Rows | Items expiring next, each with a check (on by default) and its expiry pill. Expired items are unchecked and offer "Thrown away" |
-| Actions | "Plan a meal with these 3" (opens Plan setup with them required), "Write a recipe with these" (New recipe, prefilled) |
+| Rows | Food that expires within 2 days, each with a check (on by default) and its expiry pill. Expired items come last, unchecked, and offer "Thrown away" |
+| Empty | "Nothing to use soon": someone may have used it since the reminder was planned |
+| Actions | "Plan a meal with these 3" (opens Plan setup with them required), "Write a recipe with these" (New recipe, prefilled: "Something with spinach and dill"). Until planning is built ([#11](https://github.com/traista-eugen/merinde/issues/11)) only the recipe button shows, as the main one |
 
 ## Reminders
 
 | | |
 |-|-|
-| Expiry notification | Title "Use soon: spinach and dill"; body "Spinach expires tomorrow, dill on Friday. Tap to plan a meal with them." Actions: Plan a meal, Remind me tomorrow. Tap → Use soon |
+| Expiry notification | Title "Use soon: spinach and dill"; body "Spinach expires tomorrow, dill on Friday. Tap for a recipe." Names 3 foods, then "2 more". Action: Remind me tomorrow (same time). Tap → Use soon. With planning ([#11](https://github.com/traista-eugen/merinde/issues/11)): "Tap to plan a meal with them." and the action Plan a meal |
 | Evening nudge | Only when nothing is planned for tomorrow: "Nothing planned for tomorrow" / "Plan the next few days? 4 things in the pantry expire this week." Tap → Plan |
-| Settings | Household sheet → You → Expiry reminders: on/off, When (the day before, 2 days before), Time (18:00); Evening nudge on/off and time (20:00). Per member |
-| Sending | A scheduled backend job sends one notification a day per member; needs the Apple Developer Program ([#25](https://github.com/traista-eugen/merinde/issues/25)) |
+| Settings | Household sheet → You → Expiry reminders: on/off, When (the day before, 2 days before), Time (18:00); Evening nudge on/off (off until planning is built) and time (20:00). Per member, on this iPhone. Says so, with Open Settings, when notifications are off for Merinde |
+| Asking | iOS asks for permission once: after adding food with an expiry date, or when changing these settings; never when the app opens |
+| Sending | The phone schedules them itself for the next 14 days, again each time the pantry changes or the app opens; no server and no paid Apple account. What others change shows after this phone opens the app |
 
 ## Plan (tab root)
 

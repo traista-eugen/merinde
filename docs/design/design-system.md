@@ -123,7 +123,7 @@ SF Symbols, `.symbolRenderingMode(.hierarchical)` where it helps. Tabs: `calenda
 | Allergy alert | **custom** card: Beet 13% fill, Beet 45% outline, `exclamationmark.triangle`, two actions | The only card with an outline: safety beats calm |
 | Have / Low / Out | `Picker` with `.segmented` style, selected segment tinted Herb / Saffron / Beet | Staples in rough mode |
 | Offline banner | **custom** Saffron-tinted row with `icloud.slash` | Also a sync icon on rows waiting to upload |
-| Notifications | `UNUserNotificationCenter`, category with two actions | Content in [pantry-plan-list.md](pantry-plan-list.md#reminders) |
+| Notifications | `UNUserNotificationCenter`, category with one action until planning is built | Content in [pantry-plan-list.md](pantry-plan-list.md#reminders) |
 | Search | `.searchable` | Recipes, Pantry |
 | Charts | Swift Charts `BarMark`, `LineMark` | Spending, price history |
 | Scanners | `VNDocumentCameraViewController` (receipt), `DataScannerViewController` (barcode, label text) | System UI, wrapped in `UIViewControllerRepresentable` |

@@ -2,7 +2,11 @@ import SwiftUI
 
 struct MainTabView: View {
     @Environment(RecipesModel.self) private var recipes
+    @Environment(PantryModel.self) private var pantry
+    @Environment(HouseholdModel.self) private var household
+    @Environment(RemindersModel.self) private var reminders
     @Environment(ToastCenter.self) private var toasts
+    @Environment(\.scenePhase) private var scenePhase
     @SceneStorage("selectedTab") private var selection = AppTab.launchDefault
 
     var body: some View {
@@ -14,6 +18,30 @@ struct MainTabView: View {
             SpendingView().tabItem { label(.spending) }.tag(AppTab.spending)
         }
         .toastOverlay()
+        .environment(\.selectedTab, $selection)
+        .task(id: household.household?.currentUserID) {
+            guard let user = household.household?.currentUserID else { return }
+            await reminders.start(for: user)
+        }
+        // On opening the app and coming back to it, so the reminders fit what others changed.
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            await pantry.load()
+            await reminders.refresh()
+        }
+        .task(id: PantrySnapshot(isLoaded: pantry.state == .loaded, items: pantry.items)) {
+            if pantry.state == .loaded { await reminders.pantryChanged(pantry.items) }
+        }
+        .onChange(of: reminders.opened, initial: true) { _, destination in
+            switch destination {
+            case .useSoon:
+                selection = .pantry
+                pantry.path = [.useSoon]
+            case .plan: selection = .plan
+            case nil: return
+            }
+            reminders.opened = nil
+        }
         .onAppear {
             recipes.onFinishedAway = { job in
                 toasts.show(message(for: job), actionTitle: String(localized: "Open")) {
@@ -50,5 +78,10 @@ struct MainTabView: View {
 
     private func label(_ tab: AppTab) -> some View {
         Label(tab.title, systemImage: tab.systemImage)
+    }
+
+    private struct PantrySnapshot: Equatable {
+        let isLoaded: Bool
+        let items: [PantryItem]
     }
 }

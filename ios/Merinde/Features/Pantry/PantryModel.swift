@@ -1,6 +1,13 @@
 import Foundation
 import Observation
 
+/// A screen pushed in the Pantry tab.
+enum PantryRoute: Hashable {
+    case item(PantryItem.ID)
+    /// From a reminder.
+    case useSoon
+}
+
 enum PantryState: Equatable {
     case loading
     case loaded
@@ -15,6 +22,8 @@ final class PantryModel {
     private(set) var state: PantryState = .loading
     private(set) var items: [PantryItem] = []
     private(set) var errorMessage: String?
+    /// The Pantry tab's navigation, so a reminder can open a screen there.
+    var path: [PantryRoute] = []
     /// Goes up when something was saved, so an item's history can follow.
     private(set) var revision = 0
 
@@ -204,6 +213,7 @@ final class PantryModel {
         resetCount += 1
         state = .loading
         items = []
+        path = []
         unsaved = [:]
         errorMessage = nil
     }

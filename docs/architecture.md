@@ -13,7 +13,7 @@ _Draft, 2026-10-28._
 | Barcode scanning | On device: Apple VisionKit, Google ML Kit | proposed |
 | Product and nutrition data | Open Food Facts API | decided ([#24](https://github.com/traista-eugen/merinde/issues/24)) |
 | Voice input | On-device speech-to-text, then the same text parser as typed input | proposed |
-| Push notifications | Apple Push Notification service, sent by a scheduled edge function | proposed |
+| Reminders | Local notifications, scheduled on the phone ([below](#ios-app)); push from a scheduled edge function can come once there is a paid Apple account ([#25](https://github.com/traista-eugen/merinde/issues/25)) | built |
 
 ## Repo layout
 
@@ -37,6 +37,7 @@ Details and run instructions: [ios/README.md](../ios/README.md).
 - Recipes ([#3](https://github.com/traista-eugen/merinde/issues/3)), in `ios/Merinde/Features/Recipes/`: `recipe-generate` writes and saves; the list is read straight from `recipe`, `recipe_variant` and `recipe_version` (each variant's newest version) through Row Level Security. A request runs in `RecipesModel`, not in a screen, so leaving the recipe keeps it going and a toast offers it when it's done. It doesn't survive closing the app, but a recipe the backend saved is in the list on the next load. Stop only stops waiting: the backend may still save the recipe.
 - Recipe history ([#6](https://github.com/traista-eugen/merinde/issues/6)): restoring reads the old version's `content` as raw JSON and inserts it with the next number, so fields this app doesn't know survive. If someone else took the number (unique per variant), it tries once more. Notes written by the app or the backend are stored in English (`Restored version 2`, `Written from "…"`) and shown in the reader's language (`ChangeNote`).
 - Pantry ([#8](https://github.com/traista-eugen/merinde/issues/8)), in `ios/Merinde/Features/Pantry/`: read straight from `pantry_item`; sections are worked out on the phone. No live updates yet: it loads when the tab opens and on pull to refresh.
+- Expiry reminders ([#39](https://github.com/traista-eugen/merinde/issues/39)), in `ios/Merinde/Features/Reminders/`: `ReminderPlan` turns the pantry and the member's settings into at most two notifications a day for 14 days; `RemindersModel` replaces the pending ones when the pantry loads or changes, and removes them on sign-out. Settings are kept per member on the phone (`UserDefaults`). Known limit: if someone else uses the spinach, this phone still reminds until the app is opened there; the Use soon screen reloads the pantry, so it is right by then.
 - Dictation, in `ios/Merinde/Shared/Dictation/`: on the phone only, never through Apple's servers. iOS 26 and newer use `DictationTranscriber`, which knows Romanian (iOS downloads the language the first time). iOS 17 and 18 use `SFSpeechRecognizer` in on-device mode, which has no Romanian; there the app points to the keyboard's own microphone.
 - **Invite link:** `merinde://join?code=ABCDEFGH` (custom URL scheme `merinde`). It opens the setup screen with the code filled in; the person still taps Join. The share text carries the link and the code, since some apps don't make custom-scheme links tappable. A web link that also works without the app needs a domain and universal links; add it once there is a domain (the scheme keeps working).
 

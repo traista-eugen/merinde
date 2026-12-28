@@ -4995,6 +4995,378 @@
           }
         }
       }
+    },
+    "Nothing planned for tomorrow": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nimic planificat pentru mâine"
+          }
+        }
+      }
+    },
+    "%@ expires %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ expiră %2$@"
+          }
+        }
+      }
+    },
+    "Use soon: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De folosit curând: %@"
+          }
+        }
+      }
+    },
+    "Plan the next few days?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planifici următoarele zile?"
+          }
+        }
+      }
+    },
+    "today": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "azi"
+          }
+        }
+      }
+    },
+    "tomorrow": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mâine"
+          }
+        }
+      }
+    },
+    "on %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@"
+          }
+        }
+      }
+    },
+    "Remind me tomorrow": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amintește-mi mâine"
+          }
+        }
+      }
+    },
+    "Notifications are off for Merinde, so nothing will show.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notificările sunt oprite pentru Merinde, așa că nu apare nimic."
+          }
+        }
+      }
+    },
+    "Remind me before food expires": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amintește-mi înainte să expire"
+          }
+        }
+      }
+    },
+    "When": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Când"
+          }
+        }
+      }
+    },
+    "The day before": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cu o zi înainte"
+          }
+        }
+      }
+    },
+    "2 days before": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cu 2 zile înainte"
+          }
+        }
+      }
+    },
+    "One notification a day, listing everything that expires next. Tap it to cook with them.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O notificare pe zi, cu tot ce expiră în curând. Atinge-o ca să gătești cu ele."
+          }
+        }
+      }
+    },
+    "Evening nudge to plan": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seara, îndemn să planific"
+          }
+        }
+      }
+    },
+    "Only when nothing is planned for tomorrow.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doar când nu e nimic planificat pentru mâine."
+          }
+        }
+      }
+    },
+    "These settings are just for you, on this iPhone. Everyone in the household chooses their own.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setările sunt doar pentru tine, pe acest iPhone. Fiecare din gospodărie și le alege pe ale lui."
+          }
+        }
+      }
+    },
+    "Time": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ora"
+          }
+        }
+      }
+    },
+    "Expiry reminders": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mementouri de expirare"
+          }
+        }
+      }
+    },
+    "Off": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oprit"
+          }
+        }
+      }
+    },
+    "Day before, %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cu o zi înainte, %@"
+          }
+        }
+      }
+    },
+    "2 days before, %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cu 2 zile înainte, %@"
+          }
+        }
+      }
+    },
+    "Pick what to cook with. Expired food can be marked as thrown away.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alege cu ce gătești. Ce a expirat poate fi marcat ca aruncat."
+          }
+        }
+      }
+    },
+    "Write a recipe with these": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scrie o rețetă cu ele"
+          }
+        }
+      }
+    },
+    "Nothing to use soon": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nimic de folosit curând"
+          }
+        }
+      }
+    },
+    "Someone may have used it already.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poate că le-a folosit deja cineva."
+          }
+        }
+      }
+    },
+    "Something with %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ceva cu %@"
+          }
+        }
+      }
+    },
+    "%lld more": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "încă %lld"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "încă %lld"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "încă %lld"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld foods in the pantry expire this week.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld food in the pantry expires this week."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld foods in the pantry expire this week."
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld aliment din cămară expiră săptămâna asta."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld alimente din cămară expiră săptămâna asta."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de alimente din cămară expiră săptămâna asta."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%@. Tap for a recipe.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@. Atinge pentru o rețetă."
+          }
+        }
+      }
     }
   }
 }

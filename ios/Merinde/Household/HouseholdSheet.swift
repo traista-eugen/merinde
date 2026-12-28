@@ -5,6 +5,7 @@ import SwiftUI
 struct HouseholdSheet: View {
     @Environment(AuthModel.self) private var auth
     @Environment(HouseholdModel.self) private var household
+    @Environment(RemindersModel.self) private var reminders
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -24,6 +25,7 @@ struct HouseholdSheet: View {
                         inviteSection
                     }
                 }
+                youSection
                 accountSection
             }
             .refreshable { await household.load() }
@@ -138,6 +140,15 @@ struct HouseholdSheet: View {
     private func shareMessage(for invite: InviteInfo) -> String {
         let link = InviteLink.url(for: invite.code).absoluteString
         return String(localized: "Join our household on Merinde. Open this link: \(link) or enter the code \(invite.code.formatted) in the app.")
+    }
+
+    private var youSection: some View {
+        Section("You") {
+            NavigationLink { ReminderSettingsView() } label: {
+                LabeledContent("Expiry reminders", value: reminders.settings.summary)
+            }
+            .listRowBackground(Color.card)
+        }
     }
 
     private var accountSection: some View {

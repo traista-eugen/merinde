@@ -7,22 +7,28 @@ struct PantryView: View {
     @Environment(ToastCenter.self) private var toasts
     @Environment(HouseholdModel.self) private var household
     @Environment(ShoppingListModel.self) private var shoppingList
+    @Environment(RemindersModel.self) private var reminders
 
     @State private var search = ""
     @State private var showingAdd = false
-    @State private var path: [PantryItem.ID] = []
     @State private var editingAmount: PantryItem?
     @State private var showsOut = false
 
     var body: some View {
-        TabRootScaffold(title: "Pantry", path: $path) {
+        @Bindable var pantry = pantry
+        TabRootScaffold(title: "Pantry", path: $pantry.path) {
             list
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Update pantry", systemImage: "plus") { showingAdd = true }
                     }
                 }
-                .navigationDestination(for: PantryItem.ID.self) { PantryItemView(id: $0) }
+                .navigationDestination(for: PantryRoute.self) { route in
+                    switch route {
+                    case .item(let id): PantryItemView(id: id)
+                    case .useSoon: UseSoonView()
+                    }
+                }
         }
         .task { await pantry.load() }
         .task { await shoppingList.load() }
@@ -60,7 +66,7 @@ struct PantryView: View {
     private var isOutOpen: Bool { showsOut || !search.isEmpty }
 
     private func row(_ item: PantryItem, in section: PantrySection) -> some View {
-        NavigationLink(value: item.id) { 
+        NavigationLink(value: PantryRoute.item(item.id)) {
             PantryRow(item: item, section: section) { pantry.edit(item.id, PantryEdit(amount: .level($0))) }
         }
             .listRowBackground(Color.card)
@@ -164,6 +170,7 @@ struct PantryView: View {
         let message = changes.allSatisfy(\.isAdd)
             ? String(localized: "Added \(changes.count) items") : String(localized: "\(changes.count) changes")
         toasts.show(message, actionTitle: String(localized: "Undo")) { Task { await pantry.undo(batch) } }
+        Task { await reminders.foodAdded() }
     }
 }
 
