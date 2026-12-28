@@ -35,7 +35,6 @@ func user(ctx context.Context, c config.Config, action, email string, in *os.Fil
 }
 
 func change(ctx context.Context, accounts *auth.Service, action, email string, in *os.File, out io.Writer) error {
-
 	if action == "remove" {
 		if err := accounts.RemoveUser(ctx, email); err != nil {
 			return err

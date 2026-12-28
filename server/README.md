@@ -61,3 +61,4 @@ From the top folder; needs Go (`brew install go`) and Docker. What it runs: [wor
 
 - `go test ./...` alone skips the tests that need a database. To run those by hand, start `tests/compose.yaml` and set `MERINDE_TEST_DATABASE_URL` as the script does.
 - A migration that was applied somewhere is never edited: the program refuses to start. Add a new file.
+- Known security holes in Go or a dependency: `go run golang.org/x/vuln/cmd/govulncheck@latest ./...`. A new Go version goes into both `go.mod` and `Dockerfile`.
