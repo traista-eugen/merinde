@@ -136,9 +136,11 @@ step "access rule tests" stack exec -T --env PGOPTIONS='--search_path=public,ext
   || finish failure "access rule tests failed: $(grep -m1 -E '^# Failed test|ERROR:' "$log" | sed -E 's/^# Failed test [0-9]+: //; s/.*ERROR: *//')"
 db_tests=$(grep -oE 'Tests=[0-9]+' "$log" | tail -n 1 | cut -d= -f2 || true)
 
-go_tests() { in_server go test -race -count=1 -json ./... >"$log" 2>&1; }
+go_tests() { in_server go test -race -count=1 -timeout 3m -json ./... >"$log" 2>&1; }
 echo "==> Go tests, with the race detector"
 if ! go_tests; then
+  # Without room for the tests they fail in odd places, so say what the database had to refuse.
+  stack logs --no-log-prefix postgres 2>/dev/null | grep -oE '(FATAL|PANIC): .*|.*No space left.*' | sort | uniq -c | sort -rn | head -n 5
   # Only what failed, and what it said.
   grep -E '"Output":"(.*(FAIL|panic|DATA RACE|_test\.go:|\.go:[0-9]+))' "$log" | sed -E 's/.*"Output":"//; s/(\\n)?"\}$//' | head -n 60
   finish failure "Go tests failed: $(grep '"Action":"fail"' "$log" | grep -oE '"Test":"[^"]+"' | head -n 3 | cut -d'"' -f4 | tr '\n' ' ')"

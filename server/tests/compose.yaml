@@ -8,8 +8,10 @@ services:
       dockerfile: tests/postgres/Dockerfile
     environment:
       POSTGRES_PASSWORD: check-only
-    # Nothing here has to survive a crash.
-    command: postgres -c shared_buffers=32MB -c max_connections=60 -c log_error_verbosity=terse -c fsync=off -c full_page_writes=off -c synchronous_commit=off
+    # Nothing here has to survive a crash. The tests of all packages run at once, each on its own database: up to
+    # 45 connections and 430 MB were seen, and half of Docker's memory is all there is for the data. So the log of
+    # changes (WAL) is kept short.
+    command: postgres -c shared_buffers=32MB -c max_connections=100 -c max_wal_size=64MB -c min_wal_size=32MB -c log_error_verbosity=terse -c fsync=off -c full_page_writes=off -c synchronous_commit=off
     ports:
       - 127.0.0.1:54390:5432
     volumes:

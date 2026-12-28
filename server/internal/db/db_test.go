@@ -122,7 +122,9 @@ func TestNothingStaysOnTheConnection(t *testing.T) {
 	held.Add(7)
 	for range 7 {
 		free.Go(func() {
-			if err := d.AsUser(ctx, ids[1], func(db.Tx) error { held.Done(); <-hold; return nil }); err != nil {
+			arrived := sync.OnceFunc(held.Done)
+			defer arrived() // also when there was no connection, or the test would wait forever
+			if err := d.AsUser(ctx, ids[1], func(db.Tx) error { arrived(); <-hold; return nil }); err != nil {
 				t.Error(err)
 			}
 		})
