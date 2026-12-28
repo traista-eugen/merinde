@@ -62,6 +62,21 @@ struct PantryCard: View {
     }
 }
 
+/// What is missing for a recipe, the worst of it.
+struct StockPill: View {
+    let stock: RecipeStock
+
+    var body: some View {
+        if stock.missing > 0 {
+            Pill(text: String(localized: "\(stock.missing) missing"), color: .beet)
+        } else if stock.notEnough > 0 {
+            Pill(text: String(localized: "\(stock.notEnough) not enough"), color: .saffron)
+        } else {
+            Pill(text: String(localized: "Have all"), color: .herb)
+        }
+    }
+}
+
 enum RecipeStockText {
     /// "1 missing, 2 not enough"; empty when nothing is short.
     static func summary(_ stock: RecipeStock) -> String {

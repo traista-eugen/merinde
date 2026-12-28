@@ -61,6 +61,15 @@ export interface SavedRecipe {
   steps?: string[];
 }
 
+/** A meal that is in the plan already and stays. */
+export interface FixedMeal {
+  date: string;
+  meal: Meal;
+  title: string;
+  /** Names of what it uses, so the new meals don't count on the same food. */
+  ingredients: string[];
+}
+
 export interface MealPlanInput {
   locale: string;
   householdId?: string | null;
@@ -71,6 +80,10 @@ export interface MealPlanInput {
   pantry: PantryItem[];
   savedRecipes?: SavedRecipe[];
   preferFavourites?: boolean;
+  /** Meals of the plan that stay as they are, around the ones to plan. */
+  planned?: FixedMeal[];
+  /** Dishes that are being replaced, so they don't come back. */
+  avoid?: string[];
   /** Optional wish, e.g. "light dinners". */
   request?: string;
   /** The household's date (YYYY-MM-DD), for expiry. */
@@ -204,7 +217,7 @@ export const MEAL_PLAN_TASK: AiTask = {
 - Use the pantry food that expires soonest first, and spread it over the days so nothing goes off. Skip expired items.
 - For each meal, either reuse a saved recipe (saved_recipe_ref: its [r…] reference) or write a new recipe (recipe). Reuse a saved recipe only when it fits the request, the pantry and everyone eating. When favourites are preferred, reuse favourites first.
 - Never reuse a saved recipe with an ingredient that contains an allergen of anyone eating.
-- Don't plan the same dish twice.
+- Don't plan the same dish twice, nor one that is already planned or listed as not wanted. Meals already planned use up their ingredients: count only on what they leave.
 - uses_pantry: the [p…] references of the pantry items the meal uses.
 - missing: what to buy: ingredients the meals need that the pantry lacks or has too little of, summed over the plan, one entry per ingredient. Give them as you'd buy them: unit g, kg, ml, l or pc only, never tsp, tbsp, cup, pinch, bunch, clove or slice (a bunch of dill is 1 pc, 3 cloves of garlic are 1 pc of garlic); quantity and unit null when the amount doesn't matter.
 - Breakfasts take at most 20 minutes. Keep new recipes to at most 8 steps.
@@ -249,6 +262,12 @@ export function buildMealPlanPrompt(input: MealPlanInput): {
     }`
     : "Saved recipes: none, so write new ones.";
 
+  const planned = (input.planned ?? []).map((m) =>
+    `- ${weekday(m.date)} ${m.date} ${m.meal}: ${m.title}${
+      m.ingredients.length > 0 ? ` (${m.ingredients.join(", ")})` : ""
+    }`
+  );
+  const avoid = input.avoid ?? [];
   const plan = days.map((day) =>
     `- ${weekday(day.date)} ${day.date}: ${day.meals.join(", ")}`
   );
@@ -259,6 +278,10 @@ export function buildMealPlanPrompt(input: MealPlanInput): {
       input: [
         `Plan these meals:\n${plan.join("\n")}`,
         `Servings per meal: ${servings}`,
+        ...(planned.length > 0
+          ? [`Already planned, not to be changed:\n${planned.join("\n")}`]
+          : []),
+        ...(avoid.length > 0 ? [`Not wanted: ${avoid.join("; ")}`] : []),
         ...(request ? [`Request: ${request}`] : []),
         describeEaters(eaters),
         pantry.text,

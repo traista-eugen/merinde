@@ -12,6 +12,7 @@ struct RecipeScreen: View {
     @State private var editing: RecipeJob?
     @State private var history: HistoryTarget?
     @State private var cooking: RecipeVariant?
+    @State private var planning: VariantTarget?
     @State private var renaming: VariantTarget?
     @State private var deleting: VariantTarget?
     /// Goes up with each tap on "+ Variant", which puts the cursor in the change bar.
@@ -33,7 +34,10 @@ struct RecipeScreen: View {
         .onAppear { if case .job(let id) = route { recipes.jobAppeared(id) } }
         .onDisappear { if case .job(let id) = route { recipes.jobDisappeared(id) } }
         .sheet(item: $history) { HistorySheet(target: $0) }
-        .sheet(item: $cooking) { CookedSheet(content: $0.current.content, servings: recipes.servings(of: $0)) }
+        .sheet(item: $cooking) { CookedSheet(variant: $0, servings: recipes.servings(of: $0)) }
+        .sheet(item: $planning) { target in
+            if let recipe = recipes.recipe(target.recipe) { AddToPlanSheet(recipe: recipe, variant: target.variant) }
+        }
         .sheet(item: $editing) { job in
             NewRecipeSheet(request: job.request) { recipes.retry(job.id, with: $0) }
         }
@@ -82,6 +86,7 @@ struct RecipeScreen: View {
             history: { history = HistoryTarget(recipe: recipe.id, variant: $0.id) },
             newVariant: { variantRequests += 1 },
             cooked: { cooking = $0 },
+            plan: { planning = VariantTarget(recipe: recipe.id, variant: $0) },
             favourite: { variant in
                 // Stays on this variant, whichever one would open by default now.
                 recipes.select(variant.id, of: recipe.id)
@@ -172,6 +177,7 @@ struct RecipePageActions {
     let history: (RecipeVariant) -> Void
     let newVariant: () -> Void
     let cooked: (RecipeVariant) -> Void
+    let plan: (RecipeVariant) -> Void
     let favourite: (RecipeVariant) -> Void
     let rename: (RecipeVariant) -> Void
     let delete: (RecipeVariant) -> Void

@@ -8,6 +8,7 @@ struct MerindeApp: App {
     @State private var household: HouseholdModel?
     @State private var recipes: RecipesModel?
     @State private var pantry: PantryModel?
+    @State private var plan: PlanModel?
     @State private var list: ShoppingListModel?
     @State private var connectivity = Connectivity()
     @State private var toasts = ToastCenter()
@@ -17,7 +18,9 @@ struct MerindeApp: App {
         if let sample = SampleMode.current {
             _auth = State(initialValue: AuthModel(service: PreviewAuthService(signedIn: sample != .signedOut)))
             _household = State(initialValue: HouseholdModel(service: PreviewHouseholdService(hasHousehold: sample != .noHousehold)))
-            _recipes = State(initialValue: RecipesModel(service: PreviewRecipeService(empty: sample == .noHousehold)))
+            let samples = PreviewRecipeService(empty: sample == .noHousehold)
+            _recipes = State(initialValue: RecipesModel(service: samples))
+            _plan = State(initialValue: PlanModel(service: PreviewPlanService(recipes: samples)))
             _pantry = State(initialValue: PantryModel(service: PreviewPantryService(empty: sample == .noHousehold)))
             _list = State(initialValue: ShoppingListModel(service: PreviewShoppingListService()))
             return
@@ -30,18 +33,20 @@ struct MerindeApp: App {
             _household = State(initialValue: HouseholdModel(service: SupabaseHouseholdService(client: client)))
             _recipes = State(initialValue: RecipesModel(service: SupabaseRecipeService(client: client)))
             _pantry = State(initialValue: PantryModel(service: SupabasePantryService(client: client)))
+            _plan = State(initialValue: PlanModel(service: SupabasePlanService(client: client)))
             _list = State(initialValue: ShoppingListModel(service: SupabaseShoppingListService(client: client)))
         }
     }
 
     var body: some Scene {
         WindowGroup {
-            if let auth, let household, let recipes, let pantry, let list {
+            if let auth, let household, let recipes, let pantry, let plan, let list {
                 RootView()
                     .environment(auth)
                     .environment(household)
                     .environment(recipes)
                     .environment(pantry)
+                    .environment(plan)
                     .environment(list)
                     .environment(appDelegate.reminders)
                     .environment(connectivity)

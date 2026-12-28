@@ -7,7 +7,7 @@ struct ReminderSettings: Codable, Equatable, Sendable {
     var daysBefore = 1
     /// Minutes after midnight.
     var minutes = 18 * 60
-    var nudges = false
+    var nudges = true
     var nudgeMinutes = 20 * 60
 }
 
@@ -44,8 +44,9 @@ enum ReminderPlan {
     /// A reminder also lists what goes bad right after.
     static let lookAhead = 2
 
+    /// `plannedDays` is nil while nobody knows what is planned.
     static func make(
-        _ items: [PantryItem], settings: ReminderSettings, snoozedTo: Day? = nil, plannedDays: Set<Day> = [], now: Date = Date(),
+        _ items: [PantryItem], settings: ReminderSettings, snoozedTo: Day? = nil, plannedDays: Set<Day>?, now: Date = Date(),
         calendar: Calendar = .current
     ) -> [Reminder] {
         let today = Day(now, calendar: calendar)
@@ -66,7 +67,7 @@ enum ReminderPlan {
                     reminders.append(.expiry(foods, on: day, minutes: settings.minutes))
                 }
             }
-            if settings.nudges, isAhead(settings.nudgeMinutes), !plannedDays.contains(day.adding(days: 1)) {
+            if settings.nudges, isAhead(settings.nudgeMinutes), let plannedDays, !plannedDays.contains(day.adding(days: 1)) {
                 let week = dated.filter { $0.expiresOn > day && $0.expiresOn <= day.adding(days: 7) }.count
                 reminders.append(Reminder(
                     kind: .nudge, day: day, minutes: settings.nudgeMinutes, title: String(localized: "Nothing planned for tomorrow"),
@@ -80,7 +81,7 @@ enum ReminderPlan {
 enum ReminderText {
     private static let shownFoods = 3
 
-    /// "Use soon: spinach and dill" / "Spinach expires tomorrow, dill on Friday. Tap for a recipe."
+    /// "Use soon: spinach and dill" / "Spinach expires tomorrow, dill on Friday. Tap to plan a meal with them."
     static func expiry(_ foods: [ReminderFood], on day: Day) -> (title: String, body: String) {
         let shown = foods.prefix(shownFoods), more = foods.count - shown.count
         let extra = more > 0 ? [String(localized: "\(more) more")] : []
@@ -91,7 +92,7 @@ enum ReminderText {
         }
         let list = (parts + extra).joined(separator: ", ")
         return (
-            String(localized: "Use soon: \((names + extra).formatted(.list(type: .and)))"), String(localized: "\(list). Tap for a recipe.")
+            String(localized: "Use soon: \((names + extra).formatted(.list(type: .and)))"), String(localized: "\(list). Tap to plan a meal.")
         )
     }
 

@@ -1,15 +1,431 @@
 import SwiftUI
 
-/// Placeholder root for the Plan tab; the feature replaces the empty state.
+/// Root of the Plan tab: the meals of the next days, or what to plan
+/// ([Plan](../../../../docs/design/pantry-plan-list.md#plan-tab-root)).
 struct PlanView: View {
+    @Environment(PlanModel.self) private var plan
+    @Environment(RecipesModel.self) private var recipes
+    @Environment(PantryModel.self) private var pantry
+    @Environment(HouseholdModel.self) private var household
+    @Environment(Connectivity.self) private var connectivity
+    @Environment(ToastCenter.self) private var toasts
+    @Environment(\.selectedTab) private var selectedTab
+
+    @State private var picking: PickTarget?
+    @State private var asksPlanAgain = false
+    @State private var asksClear = false
+
+    private struct PickTarget: Identifiable {
+        let slot: MealSlot
+        var id: MealPlace { slot.place }
+    }
+
+    private var isPlanned: Bool { !plan.meals.isEmpty || plan.isPlanning }
+
     var body: some View {
-        TabRootScaffold(title: "Plan") {
-            ContentUnavailableView(
-                "No plan yet",
-                systemImage: "calendar",
-                description: Text("Your meal plan will show up here.")
-            )
+        @Bindable var plan = plan
+        let stock = PlanStock(plan.meals, recipes: recipes.recipes, pantry: pantry.state == .loaded ? pantry.items : nil)
+        TabRootScaffold(title: "Plan", path: $plan.path) {
+            list(stock)
+                .toolbar { toolbar }
+                .navigationDestination(for: RecipeRoute.self) { RecipeScreen(route: $0) }
         }
+        .task { await load() }
+        .sheet(item: $picking) { PickRecipeSheet(slot: $0.slot) }
+        .sheet(isPresented: $plan.isChangingDays, onDismiss: { if !plan.isPlanning { plan.foods = [] } }) { PlanSetupSheet() }
+        .confirmationDialog("Plan everything again?", isPresented: $asksPlanAgain, titleVisibility: .visible) {
+            Button("Plan again") { plan.planAgain(open(plan.meals)) }
+        } message: {
+            Text("New meals replace the ones in the plan. The recipes stay in Recipes.")
+        }
+        .confirmationDialog("Clear the plan?", isPresented: $asksClear, titleVisibility: .visible) {
+            Button("Clear plan", role: .destructive) { remove(plan.meals) }
+        } message: {
+            Text("It goes for everyone in your household. The recipes stay in Recipes.")
+        }
+    }
+
+    private func load() async {
+        async let members: Void = household.load()
+        async let stock: Void = pantry.load()
+        async let known: Void = recipes.load()
+        await plan.load()
+        _ = await (members, stock, known)
+    }
+
+    private func open(_ meals: [PlannedMeal]) -> [PlannedMeal] { meals.filter { !$0.isCooked } }
+
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            if plan.isPlanning {
+                Button("Stop") { plan.stop() }
+            } else if !plan.meals.isEmpty {
+                Menu("More", systemImage: "ellipsis") {
+                    Button("Change days", systemImage: "calendar.badge.plus") { plan.isChangingDays = true }
+                    Button("Plan again", systemImage: "arrow.triangle.2.circlepath") { asksPlanAgain = true }
+                        .disabled(!connectivity.isOnline || open(plan.meals).isEmpty)
+                    Button("Clear plan", systemImage: "trash", role: .destructive) { asksClear = true }
+                }
+            }
+        }
+    }
+
+    // MARK: The list
+
+    private func list(_ stock: PlanStock) -> some View {
+        List {
+            if plan.state == .loaded || isPlanned {
+                Section { summary(stock) }
+                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            if let job = plan.job, case .failed(let failure) = job.status { failed(job, failure) }
+            ForEach(plan.blocked) { blocked($0) }
+            if isPlanned {
+                days(stock)
+            } else if plan.state == .loaded {
+                if plan.foods.isEmpty { useSoon }
+                PlanSetupSections()
+            }
+        }
+        .listSectionSpacing(16)
+        .scrollContentBackground(.hidden)
+        .overlay { placeholder }
+        .refreshable { await load() }
+    }
+
+    @ViewBuilder
+    private var placeholder: some View {
+        switch plan.state {
+        case .loading where !isPlanned:
+            ProgressView()
+        case .failed(let message) where !isPlanned:
+            ContentUnavailableView {
+                Label("Couldn't load", systemImage: "exclamationmark.circle")
+            } description: {
+                Text(message)
+            } actions: {
+                Button("Try again") { Task { await load() } }.buttonStyle(.borderedProminent)
+            }
+        default: EmptyView()
+        }
+    }
+
+    @ViewBuilder
+    private func summary(_ stock: PlanStock) -> some View {
+        let count = Set(plan.meals.map(\.place)).union(plan.isPlanning ? plan.job!.places : []).count
+        VStack(alignment: .leading, spacing: 10) {
+            Text(isPlanned ? "\(PlanText.range(plan.days)) · \(String(localized: "\(count) meals"))" : String(localized: "Nothing planned yet"))
+                .foregroundStyle(Color.inkSecondary)
+            if let message = plan.errorMessage {
+                Label(message, systemImage: "exclamationmark.circle").foregroundStyle(Color.beet)
+            }
+            if let job = plan.job, job.isRunning {
+                HStack(spacing: 8) {
+                    ProgressView().accessibilityHidden(true)
+                    Text(PlanText.working(job, expiring: soonest(from: job.places.min()!.day, until: job.places.max()!.day).map(\.name), people: people(for: job)))
+                        .foregroundStyle(Color.inkSecondary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.updatesFrequently)
+            } else if !plan.meals.isEmpty, stock.expiring > 0 {
+                let all = stock.used == stock.expiring
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: all ? "checkmark" : "clock").foregroundStyle(all ? Color.herb : .saffron).accessibilityHidden(true)
+                    Text(all ? "Uses all \(stock.expiring) items expiring this week" : "Uses \(stock.used) of \(stock.expiring) items expiring this week")
+                        .foregroundStyle(Color.ink)
+                }
+            }
+        }
+        .font(.subheadline)
+    }
+
+    /// Those eating any of the meals.
+    private func people(for job: PlanJob) -> [AllergyCheck.Person] {
+        let everyone = household.household?.people ?? []
+        guard !job.slots.contains(where: { $0.eaters == nil }) else { return everyone }
+        let eating = job.slots.reduce(into: Set<UUID>()) { $0.formUnion($1.eaters ?? []) }
+        return everyone.filter { eating.contains($0.id) }
+    }
+
+    /// In the pantry, going bad between these days.
+    private func soonest(from first: Day = Day(), until last: Day) -> [PantryItem] {
+        pantry.items
+            .filter { item in !item.amount.isOut && item.expiresOn.map { $0 >= first && $0 <= last } ?? false }
+            .sorted { ($0.expiresOn!, $0.name) < ($1.expiresOn!, $1.name) }
+    }
+
+    @ViewBuilder
+    private var useSoon: some View {
+        let items = soonest(until: Day().adding(days: plan.setup.days - 1))
+        if !items.isEmpty {
+            Section {
+                FlowLayout(spacing: 6) {
+                    ForEach(items) { item in
+                        let day = item.expiresOn!
+                        Button {
+                            pantry.path = [.item(item.id)]
+                            selectedTab.wrappedValue = .pantry
+                        } label: {
+                            (Text(verbatim: item.name) + Text(verbatim: "  \(Expiry.text(day, isEstimated: item.isEstimated))").fontWeight(.regular))
+                                .modifier(SaffronChip())
+                        }
+                        .accessibilityLabel(Text(verbatim: "\(item.name), \(Expiry.spoken(day, isEstimated: item.isEstimated))"))
+                    }
+                }
+                .buttonStyle(.plain)
+            } header: {
+                Label("Use soon", systemImage: "clock").foregroundStyle(Color.saffron).fontWeight(.semibold)
+            }
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+        }
+    }
+
+    private func failed(_ job: PlanJob, _ failure: AIFailure) -> some View {
+        Section {
+            PlanCard(color: .beet, symbol: "exclamationmark.circle", title: String(localized: "Couldn't plan \(job.slots.count) meals")) {
+                Text(failure.planExplanation)
+                Text("Nothing in the plan changed.")
+            } actions: {
+                if failure != .refused {
+                    Button("Try again") { plan.retry() }.buttonStyle(.borderedProminent).disabled(!connectivity.isOnline)
+                }
+                Button("Dismiss") { plan.stop() }.buttonStyle(.bordered)
+            }
+        }
+    }
+
+    private func blocked(_ meal: BlockedMeal) -> some View {
+        let ingredients = meal.conflicts.map(\.ingredient).uniqued().formatted(.list(type: .and))
+        let everyone = household.household?.members.count ?? 0
+        let eating = Set(meal.eaters.map(\.userID))
+        return Section {
+            PlanCard(color: .beet, symbol: "exclamationmark.triangle", title: String(localized: "Not planned: \(meal.place.title)")) {
+                Text("“\(meal.title)” contains \(ingredients).")
+                ForEach(meal.conflicts.map(\.person).uniqued(), id: \.self) { person in
+                    let allergies = meal.conflicts.filter { $0.person == person }.map(\.allergyName).uniqued()
+                    Text("\(person) is allergic to \(allergies.formatted(.list(type: .and))).")
+                }
+            } actions: {
+                Button("Plan another") { plan.planAgain(meal, eaters: eating.count == everyone ? nil : eating) }
+                    .buttonStyle(.borderedProminent)
+                if eating.count > 1 {
+                    ForEach(meal.eaters.filter { eater in meal.conflicts.contains { $0.person == eater.name } }) { person in
+                        Button("\(person.name) isn't eating") { plan.planAgain(meal, eaters: eating.subtracting([person.userID])) }
+                            .buttonStyle(.bordered)
+                    }
+                }
+                Button("Dismiss") { plan.dismissBlocked(meal.place) }.buttonStyle(.bordered)
+            }
+            .disabled(plan.isPlanning || !connectivity.isOnline)
+        }
+    }
+
+    // MARK: Days
+
+    private func days(_ stock: PlanStock) -> some View {
+        let planning = plan.isPlanning ? plan.job!.places : []
+        return ForEach(plan.days, id: \.self) { day in
+            let places = Set(plan.meals.map(\.place)).union(planning).filter { $0.day == day }.sorted()
+            Section {
+                ForEach(places, id: \.self) { place in
+                    if planning.contains(place) {
+                        PlanningRow(meal: place.meal)
+                    } else if let dish = stock.dishes.first(where: { $0.meal.place == place }) {
+                        row(dish)
+                    }
+                }
+                .listRowBackground(Color.card)
+            } header: {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(day.weekdayName)
+                        .font(.title3.bold())
+                        .fontDesign(.serif)
+                        .foregroundStyle(Color.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    let meals = open(plan.meals.filter { $0.place.day == day })
+                    if !meals.isEmpty {
+                        Button { plan.planAgain(meals) } label: {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .frame(width: 44, height: 32)
+                                .contentShape(Rectangle())
+                        }
+                        .foregroundStyle(Color.inkSecondary)
+                        .accessibilityLabel("\(day.weekdayName): plan this day again")
+                        .disabled(plan.isPlanning || !connectivity.isOnline)
+                    }
+                }
+                .textCase(nil)
+            }
+        }
+    }
+
+    private func row(_ dish: PlannedDish) -> some View {
+        let people = household.household?.people ?? []
+        let eating = dish.meal.eaters.map { eaters in people.filter { eaters.contains($0.id) } } ?? people
+        let canPlan = !plan.isPlanning && connectivity.isOnline && !dish.meal.isCooked
+        return Button { show(dish) } label: {
+            MealRow(dish: dish, warnings: dish.content.map { AllergyCheck($0, for: eating).summaries } ?? [])
+        }
+        .buttonStyle(.plain)
+        .disabled(dish.recipe == nil)
+        .swipeActions(edge: .trailing) {
+            // Not the destructive role: the row goes when the plan does.
+            Button("Remove", systemImage: "trash") { remove([dish.meal]) }.tint(Color.beet)
+            Button("Pick a recipe", systemImage: "book.closed") { picking = PickTarget(slot: MealSlot(replacing: dish.meal)) }
+                .tint(Color.inkSecondary)
+        }
+        .swipeActions(edge: .leading) {
+            if canPlan {
+                Button("Plan again", systemImage: "arrow.triangle.2.circlepath") { plan.planAgain([dish.meal]) }.tint(Color.accentColor)
+            }
+        }
+        .contextMenu {
+            Button("Plan this meal again", systemImage: "arrow.triangle.2.circlepath") { plan.planAgain([dish.meal]) }.disabled(!canPlan)
+            Button("Pick a saved recipe", systemImage: "book.closed") { picking = PickTarget(slot: MealSlot(replacing: dish.meal)) }
+            Button("Remove", systemImage: "trash", role: .destructive) { remove([dish.meal]) }
+        }
+    }
+
+    /// Opens the recipe as planned: that variant, for those servings and people.
+    private func show(_ dish: PlannedDish) {
+        guard let recipe = dish.recipe, let variant = dish.variant else { return }
+        recipes.select(variant.id, of: recipe.id)
+        if let servings = dish.meal.servings { recipes.setServings(servings, of: variant) }
+        recipes.setEaters(dish.meal.eaters, of: recipe.id)
+        plan.path = [.recipe(recipe.id)]
+    }
+
+    private func remove(_ meals: [PlannedMeal]) {
+        Task {
+            guard await plan.remove(meals) else {
+                return toasts.show(String(localized: "Couldn't save the change"), actionTitle: String(localized: "Try again")) { remove(meals) }
+            }
+            // One without a recipe has nothing to put back.
+            let choices = meals.compactMap { meal in
+                meal.variantID.map { MealChoice(slot: MealSlot(meal.place, eaters: meal.eaters), variantID: $0, servings: meal.servings ?? 1) }
+            }
+            toasts.show(String(localized: "Removed \(meals.count) meals"), actionTitle: String(localized: "Undo")) { putBack(choices) }
+        }
+    }
+
+    private func putBack(_ choices: [MealChoice]) {
+        guard let household = household.household, !choices.isEmpty else { return }
+        Task {
+            if await plan.set(choices, household: household.id) == .failed {
+                toasts.show(String(localized: "Couldn't undo"), actionTitle: String(localized: "Try again")) { putBack(choices) }
+            }
+        }
+    }
+}
+
+/// A tinted card with a title, some lines and buttons.
+private struct PlanCard<Lines: View, Actions: View>: View {
+    let color: Color
+    let symbol: String
+    let title: String
+    @ViewBuilder let lines: Lines
+    @ViewBuilder let actions: Actions
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Label(title, systemImage: symbol).font(.headline).foregroundStyle(color)
+                lines
+            }
+            .font(.subheadline)
+            .foregroundStyle(Color.ink)
+            .accessibilityElement(children: .combine)
+            FlowLayout { actions }
+                .buttonBorderShape(.roundedRectangle(radius: 17))
+                .font(.subheadline.weight(.semibold))
+        }
+        .padding(.vertical, 6)
+        .listRowBackground(color.opacity(0.1).background(Color.card))
+    }
+}
+
+private struct MealRow: View {
+    let dish: PlannedDish
+    let warnings: [String]
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        // With very large text there is no room beside the name.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            if let recipe = dish.recipe { CoverTile(title: recipe.title, cover: recipe.cover) }
+            VStack(alignment: .leading, spacing: 2) {
+                MealLabel(meal: dish.meal.place.meal)
+                Text(dish.recipe?.title ?? String(localized: "This recipe was deleted"))
+                    .font(.headline)
+                    .fontDesign(.serif)
+                    .foregroundStyle(dish.recipe == nil ? Color.inkSecondary : .ink)
+                if let recipe = dish.recipe, let variant = dish.variant, recipe.variants.count > 1 {
+                    Text(verbatim: variant.name).font(.footnote).foregroundStyle(Color.inkSecondary)
+                }
+                if !dish.expiring.isEmpty {
+                    Text("uses \(dish.expiring.joined(separator: ", "))")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Color.saffron)
+                }
+                if !warnings.isEmpty { AllergyPills(warnings: warnings) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+            if dish.meal.isCooked {
+                Pill(text: String(localized: "Cooked"), color: .herb)
+            } else if let stock = dish.stock, warnings.isEmpty {
+                StockPill(stock: stock)
+            }
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// "LUNCH", above a meal's name.
+private struct MealLabel: View {
+    let meal: Meal
+
+    var body: some View {
+        Text(meal.title)
+            .textCase(.uppercase)
+            .font(.caption2.bold())
+            .kerning(0.5)
+            .foregroundStyle(Color.inkSecondary)
+            .accessibilityLabel(meal.title)
+    }
+}
+
+/// Where a meal is being planned.
+private struct PlanningRow: View {
+    let meal: Meal
+    @ScaledMetric(relativeTo: .title3) private var size: CGFloat = 46
+
+    var body: some View {
+        HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.fill).frame(width: size, height: size)
+            VStack(alignment: .leading, spacing: 8) {
+                MealLabel(meal: meal)
+                bar(width: 190, height: 16)
+                bar(width: 120, height: 11)
+            }
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: meal.title))
+        .accessibilityValue("Planning")
+    }
+
+    private func bar(width: CGFloat, height: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.fill).frame(maxWidth: width).frame(height: height)
     }
 }
 

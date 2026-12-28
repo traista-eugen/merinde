@@ -5,6 +5,7 @@ import UserNotifications
 struct SystemNotifications: NotificationScheduler {
     static let expiryCategory = "expiry"
     static let snoozeAction = "snooze"
+    static let planAction = "plan"
     private static let foodsKey = "foods"
 
     private var center: UNUserNotificationCenter { .current() }
@@ -47,7 +48,10 @@ struct SystemNotifications: NotificationScheduler {
         UNUserNotificationCenter.current().setNotificationCategories([
             UNNotificationCategory(
                 identifier: expiryCategory,
-                actions: [UNNotificationAction(identifier: snoozeAction, title: String(localized: "Remind me tomorrow"))],
+                actions: [
+                    UNNotificationAction(identifier: planAction, title: String(localized: "Plan a meal"), options: .foreground),
+                    UNNotificationAction(identifier: snoozeAction, title: String(localized: "Remind me tomorrow")),
+                ],
                 intentIdentifiers: [])
         ])
     }
@@ -67,8 +71,11 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
             if let again = await reminders.snooze(SystemNotifications.foods(in: content), minutes: minutes) {
                 await SystemNotifications().add(again)
             }
+        } else if response.actionIdentifier == SystemNotifications.planAction {
+            // What has expired since is nothing to cook with.
+            reminders.opened = .plan(SystemNotifications.foods(in: content).filter { $0.expiresOn >= Day() }.map(\.name))
         } else if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
-            reminders.opened = content.categoryIdentifier == SystemNotifications.expiryCategory ? .useSoon : .plan
+            reminders.opened = content.categoryIdentifier == SystemNotifications.expiryCategory ? .useSoon : .plan([])
         }
     }
 }

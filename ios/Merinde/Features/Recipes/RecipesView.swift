@@ -80,11 +80,7 @@ struct RecipesView: View {
     /// "Mihai: nuts" for each person the recipe, as it opens, isn't safe for.
     private func warnings(for recipe: Recipe) -> [String] {
         guard let content = recipes.selectedVariant(of: recipe)?.current.content, let info = household.household else { return [] }
-        let conflicts = AllergyCheck(content, for: recipes.eating(recipe.id, of: info.people)).conflicts
-        return conflicts.map(\.person).uniqued().map { person in
-            let allergies = conflicts.filter { $0.person == person }.map(\.allergyName).uniqued()
-            return "\(person): \(allergies.formatted(.list(type: .and)))"
-        }
+        return AllergyCheck(content, for: recipes.eating(recipe.id, of: info.people)).summaries
     }
 
     private var found: [Recipe] {
@@ -235,25 +231,14 @@ private struct RecipeRowView: View {
                     .font(.subheadline)
                     .foregroundStyle(Color.inkSecondary)
                 if !warnings.isEmpty {
-                    FlowLayout(spacing: 4) {
-                        ForEach(warnings, id: \.self) { Pill(text: $0, color: .beet) }
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text("Allergy warning: \(warnings.joined(separator: ", "))"))
+                    AllergyPills(warnings: warnings)
                 } else if let stock {
-                    pill(stock)
+                    StockPill(stock: stock)
                 }
             }
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
-    }
-
-    /// The worst of it, in one pill.
-    private func pill(_ stock: RecipeStock) -> Pill {
-        if stock.missing > 0 { return Pill(text: String(localized: "\(stock.missing) missing"), color: .beet) }
-        if stock.notEnough > 0 { return Pill(text: String(localized: "\(stock.notEnough) not enough"), color: .saffron) }
-        return Pill(text: String(localized: "Have all"), color: .herb)
     }
 
     private var title: Text {

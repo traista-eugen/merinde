@@ -167,6 +167,38 @@ actor PreviewRecipeService: RecipeService {
         throw AIFailure.unavailable
     }
 
+    /// The recipe of the next planned meal: a saved one, then new ones, which are saved too.
+    func nextForPlan() -> RecipeVariant.ID {
+        let ro = AppLocale.language == "ro"
+        defer { planned += 1 }
+        switch planned % 4 {
+        case 0 where !saved.isEmpty: return saved[0].variants[0].id
+        case 1:
+            return add(ro ? "Omletă cu spanac" : "Spinach omelette", 2, [
+                Self.item(ro ? "ouă" : "eggs", 4, "pc", "eggs"), Self.item(ro ? "spanac" : "spinach", 200, "g"),
+                Self.item(ro ? "telemea" : "telemea cheese", 100, "g", "milk"), Self.item(ro ? "sare" : "salt", nil, nil),
+            ])
+        case 2:
+            return add(ro ? "Pilaf cu pui" : "Chicken pilaf", 5, [
+                Self.item(ro ? "piept de pui" : "chicken breast", 500, "g"), Self.item(ro ? "orez" : "rice", 300, "g"),
+                Self.item(ro ? "ceapă" : "onion", 1, "pc"), Self.item(ro ? "morcov" : "carrot", 2, "pc"),
+            ])
+        default:
+            return add(ro ? "Orez cu lapte" : "Rice pudding", 6, [
+                Self.item(ro ? "orez" : "rice", 200, "g"), Self.item(ro ? "lapte" : "milk", 1, "l", "milk"), Self.item(ro ? "zahăr" : "sugar", 3, "tbsp"),
+            ])
+        }
+    }
+
+    private var planned = 0
+
+    private func add(_ title: String, _ cover: Int, _ ingredients: [Ingredient]) -> RecipeVariant.ID {
+        let steps = AppLocale.language == "ro" ? ["Pregătește ingredientele.", "Gătește 20 de minute."] : ["Prepare the ingredients.", "Cook for 20 minutes."]
+        let recipe = Self.recipe(title, cover, RecipeContent(servings: 3, totalMinutes: 30, ingredients: ingredients, steps: steps))
+        saved.append(recipe)
+        return recipe.variants[0].id
+    }
+
     func pantrySummary(today: Day) async throws -> PantrySummary {
         PantrySummary(itemCount: 23, expiringSoon: ["spanac", "iaurt", "mărar"])
     }

@@ -3,6 +3,7 @@ import SwiftUI
 struct MainTabView: View {
     @Environment(RecipesModel.self) private var recipes
     @Environment(PantryModel.self) private var pantry
+    @Environment(PlanModel.self) private var plan
     @Environment(HouseholdModel.self) private var household
     @Environment(RemindersModel.self) private var reminders
     @Environment(ToastCenter.self) private var toasts
@@ -26,23 +27,41 @@ struct MainTabView: View {
         // On opening the app and coming back to it, so the reminders fit what others changed.
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
+            async let meals: Void = plan.load()
             await pantry.load()
+            await meals
             await reminders.refresh()
         }
         .task(id: PantrySnapshot(isLoaded: pantry.state == .loaded, items: pantry.items)) {
             if pantry.state == .loaded { await reminders.pantryChanged(pantry.items) }
+        }
+        .task(id: PlannedDays(isLoaded: plan.state == .loaded, days: Set(plan.meals.map(\.place.day)))) {
+            if plan.state == .loaded { await reminders.planChanged(Set(plan.meals.map(\.place.day))) }
         }
         .onChange(of: reminders.opened, initial: true) { _, destination in
             switch destination {
             case .useSoon:
                 selection = .pantry
                 pantry.path = [.useSoon]
-            case .plan: selection = .plan
+            case .plan(let foods):
+                selection = .plan
+                plan.path = []
+                if !foods.isEmpty { plan.start(with: foods) }
             case nil: return
             }
             reminders.opened = nil
         }
         .onAppear {
+            plan.reloadRecipes = { await recipes.load() }
+            plan.onFinished = { outcome in
+                if outcome.failure != nil {
+                    if selection != .plan { offerPlan(String(localized: "Couldn't plan your meals")) }
+                } else if !outcome.result.kept.isEmpty {
+                    toasts.show(String(localized: "Someone else changed \(outcome.result.kept.count) meals. Those stay."), actionTitle: String(localized: "OK")) {}
+                } else if selection != .plan {
+                    offerPlan(outcome.result.blocked.isEmpty ? String(localized: "Your plan is ready") : String(localized: "Not all meals are planned: allergy warning"))
+                }
+            }
             recipes.onFinishedAway = { job in
                 toasts.show(message(for: job), actionTitle: String(localized: "Open")) {
                     selection = .recipes
@@ -55,6 +74,13 @@ struct MainTabView: View {
                     recipes.path = [.recipe(recipe.id)]
                 }
             }
+        }
+    }
+
+    private func offerPlan(_ message: String) {
+        toasts.show(message, actionTitle: String(localized: "Open")) {
+            selection = .plan
+            plan.path = []
         }
     }
 
@@ -78,6 +104,11 @@ struct MainTabView: View {
 
     private func label(_ tab: AppTab) -> some View {
         Label(tab.title, systemImage: tab.systemImage)
+    }
+
+    private struct PlannedDays: Equatable {
+        let isLoaded: Bool
+        let days: Set<Day>
     }
 
     private struct PantrySnapshot: Equatable {

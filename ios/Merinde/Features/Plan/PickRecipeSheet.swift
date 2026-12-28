@@ -1,0 +1,117 @@
+import SwiftUI
+
+/// Puts a saved recipe in place of a planned meal: every variant, favourites first.
+struct PickRecipeSheet: View {
+    @Environment(PlanModel.self) private var plan
+    @Environment(RecipesModel.self) private var recipes
+    @Environment(PantryModel.self) private var pantry
+    @Environment(HouseholdModel.self) private var household
+    @Environment(Connectivity.self) private var connectivity
+    @Environment(\.dismiss) private var dismiss
+
+    let slot: MealSlot
+
+    @State private var search = ""
+    @State private var isSaving = false
+    @State private var didFail = false
+    /// Picked, though it breaks an allergy.
+    @State private var risky: Option?
+
+    private struct Option: Identifiable {
+        let recipe: Recipe
+        let variant: RecipeVariant
+        let warnings: [String]
+        var id: RecipeVariant.ID { variant.id }
+    }
+
+    private var eating: [AllergyCheck.Person] {
+        let people = household.household?.people ?? []
+        return slot.eaters.map { eaters in people.filter { eaters.contains($0.id) } } ?? people
+    }
+
+    private var options: [Option] {
+        let all = recipes.search(search).flatMap { recipe in
+            recipe.variants.map { Option(recipe: recipe, variant: $0, warnings: AllergyCheck($0.current.content, for: eating).summaries) }
+        }
+        return all.filter(\.variant.isFavourite) + all.filter { !$0.variant.isFavourite }
+    }
+
+    var body: some View {
+        let options = options
+        let index = pantry.state == .loaded ? PantryIndex(pantry.items) : nil
+        NavigationStack {
+            List {
+                if didFail {
+                    Label("Couldn't save the change", systemImage: "exclamationmark.circle")
+                        .foregroundStyle(Color.beet)
+                        .listRowBackground(Color.card)
+                }
+                ForEach(options) { option in
+                    Button { option.warnings.isEmpty ? pick(option) : (risky = option) } label: { row(option, index) }
+                        .buttonStyle(.plain)
+                        .listRowBackground(Color.card)
+                }
+            }
+            .disabled(isSaving || !connectivity.isOnline)
+            .scrollContentBackground(.hidden)
+            .background(Color.paper)
+            .overlay {
+                if options.isEmpty {
+                    if search.isEmpty {
+                        ContentUnavailableView("No recipes yet", systemImage: "book.closed")
+                    } else {
+                        ContentUnavailableView.search(text: search)
+                    }
+                }
+            }
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search recipes")
+            .navigationTitle(Text(verbatim: slot.place.title))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .alert("Plan it anyway?", isPresented: .init(get: { risky != nil }, set: { if !$0 { risky = nil } }), presenting: risky) { option in
+                Button("Cancel", role: .cancel) {}
+                Button("Plan it anyway", role: .destructive) { pick(option) }
+            } message: { option in
+                Text("It breaks an allergy. \(option.warnings.joined(separator: ", "))")
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .task { await recipes.load() }
+    }
+
+    private func row(_ option: Option, _ index: PantryIndex?) -> some View {
+        HStack(spacing: 12) {
+            CoverTile(title: option.recipe.title, cover: option.recipe.cover)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(verbatim: option.recipe.title).font(.headline).fontDesign(.serif).foregroundStyle(Color.ink)
+                    if option.variant.isFavourite {
+                        Image(systemName: "heart.fill").font(.footnote).foregroundStyle(Color.accentColor).accessibilityLabel("Favourite")
+                    }
+                }
+                if option.recipe.variants.count > 1 {
+                    Text(verbatim: option.variant.name).font(.footnote).foregroundStyle(Color.inkSecondary)
+                }
+                if !option.warnings.isEmpty {
+                    AllergyPills(warnings: option.warnings)
+                } else if let index {
+                    StockPill(stock: RecipeStock(option.variant.current.content.scaled(to: max(eating.count, 1)).ingredients, in: index))
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 2)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    private func pick(_ option: Option) {
+        guard let household = household.household else { return }
+        (isSaving, didFail) = (true, false)
+        Task {
+            let choice = MealChoice(slot: slot, variantID: option.variant.id, servings: max(eating.count, 1))
+            if await plan.set([choice], household: household.id) == .failed { didFail = true } else { dismiss() }
+            isSaving = false
+        }
+    }
+}

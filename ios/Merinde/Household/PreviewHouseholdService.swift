@@ -66,12 +66,19 @@ actor PreviewHouseholdService: HouseholdService {
 struct PreviewEnvironment: ViewModifier {
     @State private var auth = AuthModel(service: PreviewAuthService())
     @State private var household = HouseholdModel(service: PreviewHouseholdService())
-    @State private var recipes = RecipesModel(service: PreviewRecipeService())
+    @State private var recipes: RecipesModel
+    @State private var plan: PlanModel
     @State private var pantry = PantryModel(service: PreviewPantryService())
     @State private var list = ShoppingListModel(service: PreviewShoppingListService())
     @State private var reminders = RemindersModel(scheduler: SystemNotifications())
     @State private var connectivity = Connectivity(fixed: true)
     @State private var toasts = ToastCenter()
+
+    init() {
+        let samples = PreviewRecipeService()
+        _recipes = State(initialValue: RecipesModel(service: samples))
+        _plan = State(initialValue: PlanModel(service: PreviewPlanService(recipes: samples)))
+    }
 
     func body(content: Content) -> some View {
         content
@@ -79,6 +86,7 @@ struct PreviewEnvironment: ViewModifier {
             .environment(household)
             .environment(recipes)
             .environment(pantry)
+            .environment(plan)
             .environment(list)
             .environment(reminders)
             .environment(connectivity)

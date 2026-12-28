@@ -5,6 +5,7 @@ struct RootView: View {
     @Environment(HouseholdModel.self) private var household
     @Environment(RecipesModel.self) private var recipes
     @Environment(PantryModel.self) private var pantry
+    @Environment(PlanModel.self) private var plan
     @Environment(ShoppingListModel.self) private var shoppingList
     @Environment(RemindersModel.self) private var reminders
     @Environment(ToastCenter.self) private var toasts
@@ -19,6 +20,7 @@ struct RootView: View {
                     household.reset()
                     recipes.reset()
                     pantry.reset()
+                    plan.reset()
                     shoppingList.reset()
                     toasts.dismiss()
                     Task { await reminders.reset() }

@@ -89,7 +89,7 @@ struct NewRecipeSheet: View {
                 .padding(.vertical, 10)
             if members.count > 1 {
                 Divider().overlay(Color.hairline)
-                eaters
+                EatersPicker(eaters: $request.eaters).padding(.vertical, 6)
             }
             Divider().overlay(Color.hairline)
             Stepper(value: $request.servings, in: RecipeRequest.servingsRange) {
@@ -102,43 +102,6 @@ struct NewRecipeSheet: View {
         .foregroundStyle(Color.ink)
         .padding(.horizontal, 16)
         .background(Color.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-
-    private var eaters: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack {
-                Text("Who's eating")
-                Spacer(minLength: 12)
-                eaterButtons
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Who's eating")
-                FlowLayout { eaterToggles }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.vertical, 6)
-    }
-
-    private var eaterButtons: some View {
-        HStack(spacing: 0) { eaterToggles }
-    }
-
-    private var eaterToggles: some View {
-        ForEach(members) { member in
-            let isEating = isEating(member)
-            Button { toggle(member) } label: {
-                InitialsCircle(
-                    initials: member.initials, size: 34,
-                    foreground: isEating ? .white : .inkSecondary, background: isEating ? .accentColor : .fill)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(name(of: member))
-            .accessibilityValue(isEating ? Text("Eating") : Text("Not eating"))
-            .accessibilityAddTraits(isEating ? .isSelected : [])
-        }
     }
 
     private var footer: some View {
@@ -194,23 +157,6 @@ struct NewRecipeSheet: View {
     private func add(_ suggestion: String) {
         let typed = request.trimmedText
         request.text = typed.isEmpty ? suggestion : "\(typed), \(suggestion.lowercased())"
-    }
-
-    private func isEating(_ member: HouseholdMember) -> Bool {
-        request.eaters?.contains(member.userID) ?? true
-    }
-
-    private func toggle(_ member: HouseholdMember) {
-        let everyone = Set(members.map(\.userID))
-        var eating = request.eaters ?? everyone
-        if eating.remove(member.userID) == nil { eating.insert(member.userID) }
-        // "Everyone" stays nil, so someone who joins meanwhile is included too.
-        request.eaters = eating == everyone ? nil : eating
-    }
-
-    private func name(of member: HouseholdMember) -> String {
-        if member.userID == household.household?.currentUserID { return String(localized: "You") }
-        return member.displayName ?? String(localized: "Member")
     }
 }
 

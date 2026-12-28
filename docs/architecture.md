@@ -130,7 +130,7 @@ Each is an edge function that calls the [AI gateway](ai-models.md#gateway) and r
 | `recipe-edit` | current version, change request | next version of the same variant |
 | `recipe-variant` | recipe, missing items or wanted change | new variant |
 | `pantry-parse` | free text (typed or transcribed) | items with quantity, unit, estimated expiry |
-| `meal-plan` | pantry with expiry dates, number of days, diets and allergies | meals for the next n days and missing items |
+| `meal-plan` | the meals to plan, who eats, favourites or not; the backend adds pantry, saved recipes, diets and allergies | those meals in the plan, with saved or new recipes |
 | `receipt-parse` | receipt photo | shop, date, lines (name, quantity, price), matched products |
 | `label-read` | label photo | expiry date |
 
@@ -178,7 +178,26 @@ Each is an edge function that calls the [AI gateway](ai-models.md#gateway) and r
 - **Saved next to the source,** which stays as it is, through `create_recipe_variant(...)`: the variant and its version 1 in one transaction, with the caller's rights. The name is the model's, 1 to 4 words; one the recipe already has gets a number ("No eggs 2").
 - **Reply:** `{ saved, variant: { id, name, version }, eaters, allergyConflicts, uncheckedAllergies }`; `version` as in `recipe-edit`. On an allergy conflict `variant` is null.
 - **Renaming and deleting** are plain table calls under Row Level Security. A variant's versions go with it; planned meals that used it stay in the plan without a recipe. The app never deletes the last variant.
-- **Planning a variant:** `meal_plan_entry.recipe_variant_id` already points to a variant; the plan screen comes with [#11](https://github.com/traista-eugen/merinde/issues/11).
+- **Planning a variant:** `meal_plan_entry.recipe_variant_id` already points to a variant; so a planned meal is always one variant ([`meal-plan`](#meal-plan-11)).
+
+### `meal-plan` ([#11](https://github.com/traista-eugen/merinde/issues/11))
+
+`POST /functions/v1/meal-plan`, signed in as above. The code is `supabase/functions/meal-plan/`; migration `20261228130000_meal_plan.sql`.
+
+| Body | Default | |
+|------|---------|--|
+| `meals` | required | 1–28 of `{ date, meal, replaces }`: the meals to plan, and only those. `replaces` is the id of the entry on screen, or `null` for an empty one |
+| `preferFavourites` | `false` | Saved favourites first ([#31](https://github.com/traista-eugen/merinde/issues/31)) |
+| `request` | none | A wish in words ("Use spinach and dill") |
+| `locale`, `usePantry`, `eaters`, `today` | as in `recipe-generate` | Servings are the number of eaters. All meals of a request are for the same people; the app asks once per group |
+
+- **The model sees** the pantry by expiry date, what is planned already (so it neither repeats a dish nor uses the same food twice) and up to 50 saved recipes, without those that break an eater's allergy. It answers with a saved recipe or a new one per meal. A new one becomes a recipe like any other.
+- **Other meals stay as they are.** Entries never change their recipe: a new choice deletes the entry and adds one with a new id. `plan_meals(household_id, meals)` (RPC, runs as the member, one lock per household) replaces a meal only when the entry there is still the one in `replaces`. So a meal that someone else changed meanwhile keeps theirs and comes back in `kept`, two people planning the same empty days can't make doubles, and a request sent twice changes nothing.
+- **Allergies** are checked in code before saving, as below. A meal that breaks one isn't saved and comes back in `blocked`; the others are.
+- **Reply:** `{ planned: [{ date, meal, entryId, variantId }], kept: [{ date, meal }], blocked: [{ date, meal, title, allergyConflicts }], eaters, uncheckedAllergies }`. Errors as in `recipe-generate`; then nothing is saved.
+- **In the app** (`ios/Merinde/Features/Plan/`): `PlanModel` plans in the background, one job at a time. After any failure except "offline" it loads the plan again, because the answer may have been lost after the save. Picking a saved recipe, Undo and "Add to plan" call `plan_meals` directly. Recipes in the plan are checked again for allergies on the phone, like every saved recipe.
+- **What a plan needs** is worked out on the phone (`PlanStock`): meals in order, each counting on what the ones before it leave. Food that expires before the day of the meal doesn't count.
+- **Cooked:** "Cooked it" sets `cooked_at` on the next planned meal with that variant; its food isn't needed any more. Undo clears it.
 
 **Allergy check:** before any recipe, variant or plan is saved, code checks its ingredients and steps against the allergies of everyone eating (`supabase/functions/_shared/allergy.ts`). The prompt alone isn't trusted for safety.
 
@@ -188,7 +207,7 @@ Each is an edge function that calls the [AI gateway](ai-models.md#gateway) and r
 - **Result:** every AI function returns `allergyConflicts` and `uncheckedAllergies`. A dish is safe to save without a warning only when both are empty.
 - **Fails safe:** an allergy, or any part of one, that no EU allergen accounts for (the text under "Other", e.g. "kiwi") is still matched by its own words, but always comes back in `uncheckedAllergies`, and the app must tell the cook to check it themselves.
 - **Saved recipes** are checked again on the phone (`ios/Merinde/Features/Recipes/AllergyCheck.swift`), because an allergy may have been added since. It uses the allergens stored with each ingredient, which already include the keyword matches, and the member's own words in ingredients and steps. Gap: an EU allergen that only a step names isn't found there. Everyone counts, unless the recipe was asked for some or the cook taps "isn't eating"; that lasts while the app runs.
-- **Shopping units:** `meal-plan` returns `missing` items in `g`, `kg`, `ml`, `l` or `pc` only, so they fit `shopping_list_item.unit`. Recipe content may also use `tsp`, `tbsp`, `cup`, `pinch`, `bunch`, `clove` and `slice`.
+- **Shopping units:** the `meal-plan` task returns `missing` items in `g`, `kg`, `ml`, `l` or `pc` only, so they fit `shopping_list_item.unit`; the function leaves them out, because the phone works out what is missing. Recipe content may also use `tsp`, `tbsp`, `cup`, `pinch`, `bunch`, `clove` and `slice`.
 
 ### Quick-add pantry by text or voice
 
@@ -289,14 +308,14 @@ Migrations live in `supabase/migrations/`; the tests that prove the access rules
 | `category_shelf_life` | product category → typical shelf life in days, for expiry estimates; read-only for members |
 | `pantry_event` | item, product, change, amount before, reason (bought, cooked, used, thrown away, corrected), batch (for Undo), member, time; feeds waste stats |
 | `recipe` → `recipe_variant` → `recipe_version` | recipe title, cover colour; variant name ("Original", "No eggs") and favourite flag; version content (servings, ingredients, steps) and change note |
-| `meal_plan_entry` | date, meal, recipe variant, servings |
+| `meal_plan_entry` | date, meal (one entry each), recipe variant, servings, eaters (none = everyone), cooked_at |
 | `shopping_list_item` | name, product (once matched), quantity, checked, checked_by, checked_at |
 | `receipt` → `receipt_line` | shop, date, total, currency, photo, when its prices were recorded; line: raw text, product, quantity, unit, unit price, discount, loyalty-card discount |
 | `ai_usage` | function, provider, model, whether the answer was usable, duration, prompt and completion tokens per AI call; household when known. Members can't read the provider, model, result or duration |
 
 - **Units:** `g`, `kg`, `ml`, `l`, `pc`. Money columns sit next to a currency code.
 - **Receipt photos:** private Storage bucket `receipts`, one folder per household (`<household_id>/<file>`).
-- **Live updates:** Realtime publishes `pantry_item` and `shopping_list_item`.
+- **Live updates:** Realtime publishes `pantry_item`, `shopping_list_item` and `meal_plan_entry`.
 
 **Price comparison** is a query over `price_observation`: the latest unit price per product per shop, in the same currency, summed over the current shopping list. Money is always stored with its currency (RON first, EUR later).
 

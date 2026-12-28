@@ -92,6 +92,7 @@ final class RecipesModel {
     }
 
     func recipe(_ id: Recipe.ID) -> Recipe? { recipes.first { $0.id == id } }
+    func recipe(ofVariant id: RecipeVariant.ID) -> Recipe? { recipes.first { $0.variants.contains { $0.id == id } } }
     func job(_ id: RecipeJob.ID) -> RecipeJob? { jobs.first { $0.id == id } }
 
     func search(_ text: String) -> [Recipe] {

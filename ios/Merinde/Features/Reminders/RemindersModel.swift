@@ -19,7 +19,11 @@ enum ReminderPermission: Sendable {
 @Observable
 final class RemindersModel {
     /// Where a tapped notification leads.
-    enum Destination: Equatable { case useSoon, plan }
+    enum Destination: Equatable {
+        case useSoon
+        /// With the food a reminder was about, or none.
+        case plan([String])
+    }
 
     private(set) var settings = ReminderSettings()
     private(set) var permission = ReminderPermission.notAsked
@@ -31,6 +35,8 @@ final class RemindersModel {
     @ObservationIgnored private var user: UUID?
     /// Nil until the pantry has loaded, so nothing is unscheduled because of a slow connection.
     @ObservationIgnored private var items: [PantryItem]?
+    /// Days with meals in the plan. Nil until the plan has loaded: no nudge about what isn't known.
+    @ObservationIgnored private var plannedDays: Set<Day>?
     /// One at a time, so an older plan never lands on top of a newer one.
     @ObservationIgnored private var scheduling: Task<Void, Never>?
 
@@ -57,6 +63,11 @@ final class RemindersModel {
 
     func pantryChanged(_ items: [PantryItem]) async {
         self.items = items
+        await reschedule()
+    }
+
+    func planChanged(_ days: Set<Day>) async {
+        plannedDays = days
         await reschedule()
     }
 
@@ -91,7 +102,7 @@ final class RemindersModel {
 
     /// When the person signs out: the next one must not hear about this pantry.
     func reset() async {
-        (user, items, opened, settings) = (nil, nil, nil, ReminderSettings())
+        (user, items, plannedDays, opened, settings) = (nil, nil, nil, nil, ReminderSettings())
         store.removeObject(forKey: Self.snoozeKey)
         await schedule([])
     }
@@ -99,8 +110,8 @@ final class RemindersModel {
     private func reschedule() async {
         guard user != nil, let items else { return }
         let snoozed = store.string(forKey: Self.snoozeKey).flatMap(Day.init)
-        // Planning meals (#11) will pass the planned days; until then every day is unplanned.
-        await schedule(permission == .allowed ? ReminderPlan.make(items, settings: settings, snoozedTo: snoozed) : [])
+        await schedule(
+            permission == .allowed ? ReminderPlan.make(items, settings: settings, snoozedTo: snoozed, plannedDays: plannedDays) : [])
     }
 
     private func schedule(_ reminders: [Reminder]) async {

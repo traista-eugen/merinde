@@ -64,14 +64,18 @@ final class CookedModel {
 struct CookedSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(PantryModel.self) private var pantry
+    @Environment(PlanModel.self) private var plan
     @Environment(HouseholdModel.self) private var household
     @Environment(Connectivity.self) private var connectivity
     @Environment(ToastCenter.self) private var toasts
 
     @State private var model: CookedModel
 
-    init(content: RecipeContent, servings: Int) {
-        _model = State(initialValue: CookedModel(content, servings: servings))
+    private let variant: RecipeVariant.ID
+
+    init(variant: RecipeVariant, servings: Int) {
+        self.variant = variant.id
+        _model = State(initialValue: CookedModel(variant.current.content, servings: servings))
     }
 
     var body: some View {
@@ -139,8 +143,12 @@ struct CookedSheet: View {
             guard saved.count > 0 else {
                 return toasts.show(String(localized: "Someone used these already"), actionTitle: String(localized: "OK")) {}
             }
+            let planned = await plan.cooked(variant)
             toasts.show(String(localized: "Subtracted \(saved.count) items"), actionTitle: String(localized: "Undo")) {
-                Task { await pantry.undoCooking(saved.batch, toasts: toasts) }
+                Task {
+                    await pantry.undoCooking(saved.batch, toasts: toasts)
+                    if let planned { await plan.setCooked(false, planned) }
+                }
             }
         }
     }

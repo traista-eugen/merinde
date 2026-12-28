@@ -12,7 +12,7 @@ final class ReminderPlanTests: XCTestCase {
         PantryItem(id: UUID(), name: name, amount: amount, expiresOn: day.map { today.adding(days: $0) }, isEstimated: false)
     }
 
-    private func plan(_ items: [PantryItem], _ settings: ReminderSettings = ReminderSettings(), snoozedTo: Day? = nil, planned: Set<Day> = [], at date: Date? = nil) -> [Reminder] {
+    private func plan(_ items: [PantryItem], _ settings: ReminderSettings = ReminderSettings(), snoozedTo: Day? = nil, planned: Set<Day>? = nil, at date: Date? = nil) -> [Reminder] {
         ReminderPlan.make(items, settings: settings, snoozedTo: snoozedTo, plannedDays: planned, now: date ?? now, calendar: calendar)
     }
 
@@ -45,14 +45,15 @@ final class ReminderPlanTests: XCTestCase {
         XCTAssertTrue(plan([food("Spanac", 1, .level(.out))], snoozedTo: tomorrow).isEmpty)
     }
 
-    func testNudgesOnlyWhenAskedForAndNothingIsPlanned() {
-        var settings = ReminderSettings()
+    func testNudgesWhenThePlanIsKnownAndHasNothingForTomorrow() {
         XCTAssertTrue(plan([]).isEmpty)
-        settings.nudges = true
-        let nudges = plan([], settings, planned: [today.adding(days: 1)])
+        let nudges = plan([], planned: [today.adding(days: 1)])
         XCTAssertEqual(nudges.first?.day, today.adding(days: 1))
         XCTAssertEqual(nudges.count, ReminderPlan.horizon - 1)
-        XCTAssertLessThanOrEqual(plan((0..<30).map { (day: Int) in food("F\(day)", day) }, settings).count, 64)
+        XCTAssertLessThanOrEqual(plan((0..<30).map { (day: Int) in food("F\(day)", day) }, planned: []).count, 64)
+        var settings = ReminderSettings()
+        settings.nudges = false
+        XCTAssertTrue(plan([], settings, planned: []).isEmpty)
     }
 
     @MainActor

@@ -27,7 +27,8 @@ struct IngredientStock: Equatable, Sendable {
     var isRough = false
     /// How much more it takes, for the shopping list; nil for "some".
     var lacking: PantryAmount?
-    /// The first to go bad of what would be used.
+    /// The first to go bad of what would be used, and its date.
+    var item: PantryItem.ID?
     var expiresOn: Day?
     var isEstimated = false
     var uses: [Use] = []
@@ -47,8 +48,13 @@ struct RecipeStock: Equatable, Sendable {
     /// `leavingOut` are positions of ingredients that don't come from the pantry; those use nothing.
     init(_ ingredients: [Ingredient], in pantry: PantryIndex, leavingOut: Set<Int> = []) {
         var left: [PantryItem.ID: PantryAmount] = [:]
+        self.init(ingredients, in: pantry, leavingOut: leavingOut, left: &left)
+    }
+
+    /// `left` is what recipes cooked before this one leave, and then what this one leaves.
+    init(_ ingredients: [Ingredient], in pantry: PantryIndex, leavingOut: Set<Int> = [], left: inout [PantryItem.ID: PantryAmount]) {
         self.ingredients = ingredients.enumerated().map { index, ingredient in
-            var stock = Self.look(up: ingredient, in: pantry) { left[$0.id] ?? $0.amount }
+            var stock = Self.look(up: ingredient, in: pantry) { [left] in left[$0.id] ?? $0.amount }
             if leavingOut.contains(index) { stock.uses = [] }
             for use in stock.uses { left[use.item] = use.left }
             return stock
@@ -69,7 +75,7 @@ struct RecipeStock: Equatable, Sendable {
             if ingredient.quantity == nil, found.isEmpty { return IngredientStock(state: .untracked) }
             return IngredientStock(state: .missing, lacking: ingredient.quantity.flatMap { shoppingAmount($0, ingredient.unit) })
         }
-        var stock = IngredientStock(state: .have, expiresOn: first.expiresOn, isEstimated: first.isEstimated)
+        var stock = IngredientStock(state: .have, item: first.id, expiresOn: first.expiresOn, isEstimated: first.isEstimated)
         let rough = there.filter { amount($0).isLevel }
         stock.isRough = rough.count == there.count
 

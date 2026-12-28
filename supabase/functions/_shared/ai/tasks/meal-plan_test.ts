@@ -122,6 +122,24 @@ Deno.test("meal-plan: the prompt lists the days, eaters, pantry by expiry and fa
   assertEquals(savedRefs.get("r1")?.variantId, "var-soup");
 });
 
+Deno.test("meal-plan: the prompt names the meals that stay and the dishes to leave out", () => {
+  const text = buildMealPlanPrompt({
+    ...INPUT,
+    planned: [{
+      date: "2026-10-31",
+      meal: "lunch",
+      title: "Pilaf",
+      ingredients: ["orez", "ciuperci"],
+    }],
+    avoid: ["Ciorbă de legume"],
+  }).call.input as string;
+  assertStringIncludes(
+    text,
+    "Already planned, not to be changed:\n- Saturday 2026-10-31 lunch: Pilaf (orez, ciuperci)",
+  );
+  assertStringIncludes(text, "Not wanted: Ciorbă de legume");
+});
+
 Deno.test("meal-plan: a valid plan maps saved recipes, new recipes, pantry use and missing items", async () => {
   const { deps, requests } = aiDeps(PLAN);
 

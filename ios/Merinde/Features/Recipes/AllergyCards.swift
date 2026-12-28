@@ -113,6 +113,29 @@ struct UncheckedAllergyCard: View {
     }
 }
 
+/// "Mihai: nuts", one per person, in a list of recipes.
+struct AllergyPills: View {
+    let warnings: [String]
+
+    var body: some View {
+        FlowLayout(spacing: 4) {
+            ForEach(warnings, id: \.self) { Pill(text: $0, color: .beet) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Allergy warning: \(warnings.joined(separator: ", "))"))
+    }
+}
+
+extension AllergyCheck {
+    /// "Mihai: nuts and milk" for each person it isn't safe for.
+    var summaries: [String] {
+        conflicts.map(\.person).uniqued().map { person in
+            let allergies = conflicts.filter { $0.person == person }.map(\.allergyName).uniqued()
+            return "\(person): \(allergies.formatted(.list(type: .and)))"
+        }
+    }
+}
+
 extension Sequence where Element: Hashable {
     /// The elements without repeats, in their first order.
     func uniqued() -> [Element] {

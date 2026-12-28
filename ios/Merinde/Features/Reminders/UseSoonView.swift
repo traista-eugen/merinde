@@ -6,6 +6,7 @@ struct UseSoonView: View {
     @Environment(PantryModel.self) private var pantry
     @Environment(HouseholdModel.self) private var household
     @Environment(RecipesModel.self) private var recipes
+    @Environment(PlanModel.self) private var plan
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.selectedTab) private var selectedTab
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -43,10 +44,16 @@ struct UseSoonView: View {
                         .textCase(nil)
                 }
                 Section {
-                    Button { write(with: picked) } label: { Text("Write a recipe with these").frame(maxWidth: .infinity) }
+                    VStack(spacing: 10) {
+                        Button { planMeal(with: picked) } label: {
+                            Text("Plan a meal with these \(picked.count)").frame(maxWidth: .infinity)
+                        }
                         .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                        .disabled(picked.isEmpty)
+                        Button { write(with: picked) } label: { Text("Write a recipe with these").frame(maxWidth: .infinity) }
+                            .buttonStyle(.bordered)
+                    }
+                    .controlSize(.large)
+                    .disabled(picked.isEmpty)
                 }
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
@@ -120,6 +127,12 @@ struct UseSoonView: View {
     private func write(with items: [PantryItem]) {
         let names = items.prefix(10).map { $0.name.prefix(1).lowercased() + $0.name.dropFirst() }
         request = PrefilledRequest(request: RecipeRequest(text: String(localized: "Something with \(names.formatted(.list(type: .and)))")))
+    }
+
+    private func planMeal(with items: [PantryItem]) {
+        plan.path = []
+        plan.start(with: items.prefix(10).map(\.name))
+        selectedTab.wrappedValue = .plan
     }
 
     private func throwAway(_ item: PantryItem) {

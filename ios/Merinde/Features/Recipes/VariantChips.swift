@@ -90,7 +90,10 @@ struct VariantActions: View {
     var isInToolbar = false
 
     var body: some View {
-        if isInToolbar { Button("Cooked it", systemImage: "fork.knife") { actions.cooked(variant) } }
+        if isInToolbar {
+            Button("Add to plan", systemImage: "calendar.badge.plus") { actions.plan(variant) }
+            Button("Cooked it", systemImage: "fork.knife") { actions.cooked(variant) }
+        }
         Button("Rename variant", systemImage: "pencil") { actions.rename(variant) }
         if recipe.variants.count > 1 {
             Button("Delete variant", systemImage: "trash", role: .destructive) { actions.delete(variant) }
@@ -98,10 +101,12 @@ struct VariantActions: View {
     }
 }
 
-/// A variant to rename or delete.
-struct VariantTarget {
+/// A variant to rename, delete or plan.
+struct VariantTarget: Identifiable {
     let recipe: Recipe.ID
     let variant: RecipeVariant
+
+    var id: RecipeVariant.ID { variant.id }
 }
 
 /// Asks for the new name, or whether to really delete.
