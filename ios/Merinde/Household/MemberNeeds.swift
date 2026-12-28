@@ -1,0 +1,139 @@
+import Foundation
+
+/// What a member doesn't eat, as stored on `member`: diets in English, allergies as EU codes or the
+/// member's own words ([codes](../../../docs/architecture.md#allergy-codes)). Values the app doesn't
+/// know are kept and shown as they are, never dropped.
+struct MemberNeeds: Equatable, Sendable {
+    static let maxOtherLength = 60
+
+    var diets: [String] = []
+    var allergies: [String] = []
+
+    var isEmpty: Bool { diets.isEmpty && allergies.isEmpty }
+
+    func has(_ diet: Diet) -> Bool { diets.contains(diet.rawValue) }
+    func has(_ chip: AllergyChip) -> Bool { chip.codes.allSatisfy { allergies.contains($0.rawValue) } }
+
+    /// Stored diets without a chip of their own.
+    var otherDiets: [String] { diets.filter { Diet(rawValue: $0) == nil } }
+
+    /// Stored allergies that no chip shows: the member's own words, and codes without a chip.
+    var otherAllergies: [String] {
+        let shown = Set(AllergyChip.allCases.filter(has).flatMap(\.codes).map(\.rawValue))
+        return allergies.filter { !shown.contains($0) }
+    }
+
+    mutating func toggle(_ diet: Diet) {
+        if has(diet) { diets.removeAll { $0 == diet.rawValue } } else { diets.append(diet.rawValue) }
+    }
+
+    mutating func toggle(_ chip: AllergyChip) {
+        let codes = chip.codes.map(\.rawValue)
+        let isOn = has(chip)
+        allergies.removeAll(where: codes.contains)
+        if !isOn { allergies += codes }
+    }
+
+    /// Adds what was typed under "Other". A name the app knows ("nuts", "lapte") is stored as its code,
+    /// which the check covers fully.
+    mutating func addAllergy(_ text: String) {
+        let text = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxOtherLength))
+        guard !text.isEmpty else { return }
+        let new = Allergen.named(text).map(\.rawValue)
+        for value in new.isEmpty ? [text] : new
+        where !allergies.contains(where: { $0.foldedForMatching == value.foldedForMatching }) {
+            allergies.append(value)
+        }
+    }
+
+    /// "Vegetarian, no pork", or nil.
+    var dietSummary: String? {
+        diets.isEmpty ? nil : diets.map { Diet(rawValue: $0)?.title ?? $0 }.formatted(.list(type: .and))
+    }
+
+    /// "Allergic to nuts and milk", or nil.
+    var allergySummary: String? {
+        guard !allergies.isEmpty else { return nil }
+        let names = allergies.map { Allergen(rawValue: $0)?.name ?? $0 }
+        return String(localized: "Allergic to \(names.formatted(.list(type: .and)))")
+    }
+}
+
+/// The diets with a chip. The raw values go into the AI prompt as they are.
+enum Diet: String, CaseIterable, Identifiable, Sendable {
+    case vegetarian, vegan, pescatarian
+    case noPork = "no pork"
+    case halal
+    case lowSalt = "low salt"
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .vegetarian: String(localized: "Vegetarian")
+        case .vegan: String(localized: "Vegan")
+        case .pescatarian: String(localized: "Pescatarian")
+        case .noPork: String(localized: "No pork")
+        case .halal: String(localized: "Halal")
+        case .lowSalt: String(localized: "Low salt")
+        }
+    }
+}
+
+/// The allergies with a chip, and the EU codes each stands for.
+enum AllergyChip: CaseIterable, Identifiable, Sendable {
+    case nuts, peanuts, gluten, lactose, eggs, fish, shellfish, soy, sesame, celery, mustard
+
+    var id: Self { self }
+
+    var codes: [Allergen] {
+        switch self {
+        case .nuts: [.nuts]
+        case .peanuts: [.peanuts]
+        case .gluten: [.gluten]
+        case .lactose: [.milk]
+        case .eggs: [.eggs]
+        case .fish: [.fish]
+        case .shellfish: [.crustaceans, .molluscs]
+        case .soy: [.soy]
+        case .sesame: [.sesame]
+        case .celery: [.celery]
+        case .mustard: [.mustard]
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .nuts: String(localized: "Nuts")
+        case .peanuts: String(localized: "Peanuts")
+        case .gluten: String(localized: "Gluten")
+        case .lactose: String(localized: "Lactose")
+        case .eggs: String(localized: "Eggs")
+        case .fish: String(localized: "Fish")
+        case .shellfish: String(localized: "Shellfish")
+        case .soy: String(localized: "Soy")
+        case .sesame: String(localized: "Sesame")
+        case .celery: String(localized: "Celery")
+        case .mustard: String(localized: "Mustard")
+        }
+    }
+}
+
+extension Allergen {
+    /// The allergens a text is exactly the name of: a code, a chip's title, or the name in the app's language.
+    /// Empty for anything else, which then counts as the member's own words.
+    static func named(_ text: String) -> [Allergen] {
+        let text = text.foldedForMatching
+        if let chip = AllergyChip.allCases.first(where: { $0.title.foldedForMatching == text }) { return chip.codes }
+        return allCases.filter { $0.rawValue == text || $0.name.foldedForMatching == text }
+    }
+}
+
+extension String {
+    /// Lower case, without diacritics or punctuation, words one space apart.
+    var foldedForMatching: String {
+        folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en"))
+            .split { !$0.isLetter && !$0.isNumber }
+            .joined(separator: " ")
+    }
+}

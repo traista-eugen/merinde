@@ -86,7 +86,7 @@ actor PreviewRecipeService: RecipeService {
         return [
             recipe(ro ? "Ciorbă de pui" : "Chicken ciorbă", 1, pie(language, servings: 6), hoursAgo: 5, number: 3, note: ro ? "Mai multe porții, pentru duminică" : "More servings, for Sunday"),
             recipe(ro ? "Iahnie de fasole" : "White bean stew", 3, pie(language, servings: 4), hoursAgo: 30),
-            recipe(ro ? "Clătite cu gem de prune" : "Clătite with plum jam", 4, trout(language), hoursAgo: 60),
+            recipe(ro ? "Păstrăv la cuptor cu migdale" : "Baked trout with almonds", 4, trout(language), hoursAgo: 60),
         ]
     }()
 
@@ -117,8 +117,8 @@ actor PreviewRecipeService: RecipeService {
             ])
     }
 
-    private static func item(_ name: String, _ quantity: Double?, _ unit: String?, pantry: Bool = false) -> Ingredient {
-        Ingredient(name: name, quantity: quantity, unit: unit, allergens: [], productID: pantry ? UUID() : nil)
+    private static func item(_ name: String, _ quantity: Double?, _ unit: String?, pantry: Bool = false, _ allergens: String...) -> Ingredient {
+        Ingredient(name: name, quantity: quantity, unit: unit, allergens: allergens, productID: pantry ? UUID() : nil)
     }
 
     private static func pie(_ language: String, servings: Int) -> RecipeContent {
@@ -126,9 +126,9 @@ actor PreviewRecipeService: RecipeService {
             ? RecipeContent(
                 servings: servings, totalMinutes: 50,
                 ingredients: [
-                    item("spanac", 500, "g", pantry: true), item("telemea", 250, "g", pantry: true),
-                    item("ouă", 3, "pc", pantry: true), item("mărar", 1, "bunch", pantry: true),
-                    item("usturoi", 2, "clove"), item("ulei", 2, "tbsp"), item("foi de plăcintă", 1.5, "kg"), item("sare", nil, nil),
+                    item("spanac", 500, "g", pantry: true), item("telemea", 250, "g", pantry: true, "milk"),
+                    item("ouă", 3, "pc", pantry: true, "eggs"), item("mărar", 1, "bunch", pantry: true),
+                    item("usturoi", 2, "clove"), item("ulei", 2, "tbsp"), item("foi de plăcintă", 1.5, "kg", "gluten"), item("sare", nil, nil),
                 ],
                 steps: [
                     "Încălzește cuptorul la 190 °C.", "Călește spanacul cu usturoiul în ulei, până se înmoaie, apoi lasă-l să se răcească.",
@@ -137,9 +137,9 @@ actor PreviewRecipeService: RecipeService {
             : RecipeContent(
                 servings: servings, totalMinutes: 50,
                 ingredients: [
-                    item("spinach", 500, "g", pantry: true), item("telemea cheese", 250, "g", pantry: true),
-                    item("eggs", 3, "pc", pantry: true), item("dill", 1, "bunch", pantry: true),
-                    item("garlic", 2, "clove"), item("oil", 2, "tbsp"), item("filo sheets", 1.5, "kg"), item("salt", nil, nil),
+                    item("spinach", 500, "g", pantry: true), item("telemea cheese", 250, "g", pantry: true, "milk"),
+                    item("eggs", 3, "pc", pantry: true, "eggs"), item("dill", 1, "bunch", pantry: true),
+                    item("garlic", 2, "clove"), item("oil", 2, "tbsp"), item("filo sheets", 1.5, "kg", "gluten"), item("salt", nil, nil),
                 ],
                 steps: [
                     "Heat the oven to 190 °C.", "Soften the spinach with the garlic in the oil, then let it cool.",
@@ -151,11 +151,11 @@ actor PreviewRecipeService: RecipeService {
         language == "ro"
             ? RecipeContent(
                 servings: 4, totalMinutes: 35,
-                ingredients: [item("file de păstrăv", 4, "pc", pantry: true), item("migdale", 35, "g"), item("unt", 0.5, "tbsp"), item("lămâie", 1, "pc")],
+                ingredients: [item("file de păstrăv", 4, "pc", pantry: true, "fish"), item("migdale", 35, "g", "nuts"), item("unt", 0.5, "tbsp", "milk"), item("lămâie", 1, "pc")],
                 steps: ["Încălzește cuptorul la 200 °C.", "Pune peștele în tavă cu untul și lămâia.", "Presară migdalele și coace 20 de minute."])
             : RecipeContent(
                 servings: 4, totalMinutes: 35,
-                ingredients: [item("trout fillets", 4, "pc", pantry: true), item("flaked almonds", 35, "g"), item("butter", 0.5, "tbsp"), item("lemon", 1, "pc")],
+                ingredients: [item("trout fillets", 4, "pc", pantry: true, "fish"), item("flaked almonds", 35, "g", "nuts"), item("butter", 0.5, "tbsp", "milk"), item("lemon", 1, "pc")],
                 steps: ["Heat the oven to 200 °C.", "Lay the fish in a dish with the butter and lemon.", "Scatter the almonds and bake for 20 minutes."])
     }
 }

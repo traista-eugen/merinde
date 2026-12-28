@@ -3309,6 +3309,386 @@
           }
         }
       }
+    },
+    "Allergic to %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alergie la %@"
+          }
+        }
+      }
+    },
+    "Pescatarian": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pescatarian"
+          }
+        }
+      }
+    },
+    "Vegan": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vegan"
+          }
+        }
+      }
+    },
+    "No pork": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fără porc"
+          }
+        }
+      }
+    },
+    "Halal": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Halal"
+          }
+        }
+      }
+    },
+    "Low salt": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puțină sare"
+          }
+        }
+      }
+    },
+    "Nuts": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuci"
+          }
+        }
+      }
+    },
+    "Peanuts": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arahide"
+          }
+        }
+      }
+    },
+    "Gluten": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gluten"
+          }
+        }
+      }
+    },
+    "Lactose": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lactoză"
+          }
+        }
+      }
+    },
+    "Eggs": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouă"
+          }
+        }
+      }
+    },
+    "Fish": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pește"
+          }
+        }
+      }
+    },
+    "Shellfish": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fructe de mare"
+          }
+        }
+      }
+    },
+    "Soy": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soia"
+          }
+        }
+      }
+    },
+    "Sesame": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Susan"
+          }
+        }
+      }
+    },
+    "Celery": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Țelină"
+          }
+        }
+      }
+    },
+    "Mustard": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muștar"
+          }
+        }
+      }
+    },
+    "Member %lld": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Membrul %lld"
+          }
+        }
+      }
+    },
+    "Other": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altceva"
+          }
+        }
+      }
+    },
+    "Other allergy": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altă alergie"
+          }
+        }
+      }
+    },
+    "Kiwi, for example": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kiwi, de exemplu"
+          }
+        }
+      }
+    },
+    "Add": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adaugă"
+          }
+        }
+      }
+    },
+    "Merinde can't fully check for these, so each recipe will ask you to check it yourself.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu poate verifica complet aceste alergii, așa că fiecare rețetă îți va cere să o verifici și tu."
+          }
+        }
+      }
+    },
+    "Diets and allergies": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diete și alergii"
+          }
+        }
+      }
+    },
+    "Every recipe and plan you eat respects these.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fiecare rețetă și plan din care mănânci le respectă."
+          }
+        }
+      }
+    },
+    "Every recipe and plan %@ eats respects these.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fiecare rețetă și plan din care mănâncă %@ le respectă."
+          }
+        }
+      }
+    },
+    "Diet": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dietă"
+          }
+        }
+      }
+    },
+    "Allergies and intolerances": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alergii și intoleranțe"
+          }
+        }
+      }
+    },
+    "Adds an allergy that isn't listed": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adaugă o alergie care nu e în listă"
+          }
+        }
+      }
+    },
+    "No diets or allergies": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fără diete sau alergii"
+          }
+        }
+      }
+    },
+    "Only %@ can change this, on their own phone.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doar %@ poate schimba asta, de pe telefonul propriu."
+          }
+        }
+      }
+    },
+    "Merinde checks recipes and plans against allergies itself, not only by asking the AI. For serious allergies, still read the labels.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde verifică singură rețetele și planurile pentru alergii, nu doar întrebând AI-ul. La alergii grave, citește totuși etichetele."
+          }
+        }
+      }
+    },
+    "Shows diets and allergies": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arată dietele și alergiile"
+          }
+        }
+      }
+    },
+    "Recipes and plans respect everyone who's eating.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rețetele și planurile îi respectă pe toți cei care mănâncă."
+          }
+        }
+      }
+    },
+    "Your last change to diets and allergies wasn't saved. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ultima schimbare la diete și alergii nu s-a salvat. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Not eating: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu mănâncă: %@"
+          }
+        }
+      }
+    },
+    "Allergy warning: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avertizare de alergie: %@"
+          }
+        }
+      }
+    },
+    "Allergies are checked by the allergens stored with each ingredient. Still read the labels.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alergiile se verifică după alergenii salvați la fiecare ingredient. Citește totuși etichetele."
+          }
+        }
+      }
     }
   }
 }

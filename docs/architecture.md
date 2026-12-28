@@ -160,6 +160,7 @@ Each is an edge function that calls the [AI gateway](ai-models.md#gateway) and r
 - **When unsure, it warns:** an unknown "pastă de …" counts as pasta, bare "alune" as peanuts and tree nuts, a composite food as everything it usually contains (clătite: gluten, eggs, milk).
 - **Result:** every AI function returns `allergyConflicts` and `uncheckedAllergies`. A dish is safe to save without a warning only when both are empty.
 - **Fails safe:** an allergy, or any part of one, that no EU allergen accounts for (the text under "Other", e.g. "kiwi") is still matched by its own words, but always comes back in `uncheckedAllergies`, and the app must tell the cook to check it themselves.
+- **Saved recipes** are checked again on the phone (`ios/Merinde/Features/Recipes/AllergyCheck.swift`), because an allergy may have been added since. It uses the allergens stored with each ingredient, which already include the keyword matches, and the member's own words in ingredients and steps. Gap: an EU allergen that only a step names isn't found there. Everyone counts, unless the recipe was asked for some or the cook taps "isn't eating"; that lasts while the app runs.
 - **Shopping units:** `meal-plan` returns `missing` items in `g`, `kg`, `ml`, `l` or `pc` only, so they fit `shopping_list_item.unit`. Recipe content may also use `tsp`, `tbsp`, `cup`, `pinch`, `bunch`, `clove` and `slice`.
 
 ### Quick-add pantry by text or voice
@@ -191,6 +192,8 @@ Story [#8](https://github.com/traista-eugen/merinde/issues/8); flow in [design/f
 | Mustard | `mustard` |
 | Other | the member's own text, e.g. `kiwi` (never the word "Other") |
 
+- **Diets** go into `member.diets` in English, as the prompt reads them: `vegetarian`, `vegan`, `pescatarian`, `no pork`, `halal`, `low salt`. They are only in the prompt, not checked in code.
+- **In the app:** each member edits only their own (RLS). Every tap is saved at once and checked against the row that comes back; if it isn't stored, the screen goes back to what is and says so. Values the app doesn't know are kept. A text under "Other" that is exactly a chip's or allergen's name is stored as its code.
 - **No chip yet:** `sulphites` and `lupin` are valid codes without a chip.
 - **Other wordings** still work, as a safety net rather than a contract: the backend maps chip labels and common names by keyword ("Lactose intolerance", "lapte de vacă", "Gluten (celiac)", "shellfish"). "alune" alone counts as both `peanuts` and `nuts`.
 - **Several allergies in one text** are split on any punctuation, a dash with a space beside it, new lines, and "și", "sau", "and", "or". Each part is handled on its own: "kiwi și nuci" checks `nuts` and reports "kiwi".

@@ -1,33 +1,36 @@
 import SwiftUI
 
-/// Shown on a recipe that breaks someone's allergy. The backend checks this in code and doesn't save
-/// such a recipe, so the card offers the two ways forward.
+/// Shown on a recipe that breaks someone's allergy, with the ways forward. The backend doesn't save such a
+/// recipe; a saved one can still break an allergy that was added later.
 struct AllergyCard: View {
-    let result: GeneratedRecipe
-    let onWithout: ([String]) -> Void
+    let conflicts: [AllergyConflict]
+    let eaters: [Eater]
+    /// Only for a recipe that isn't saved. A saved one needs a variant, which is
+    /// [#5](https://github.com/traista-eugen/merinde/issues/5).
+    var onWithout: (([String]) -> Void)?
     let onNotEating: (Eater) -> Void
 
     private var ingredients: [String] {
-        result.conflicts.filter { !$0.isInStep }.map(\.ingredient).uniqued()
+        conflicts.filter { !$0.isInStep }.map(\.ingredient).uniqued()
     }
 
     /// One line per person: "Mihai is allergic to nuts and milk."
     private var lines: [String] {
-        result.conflicts.map(\.person).uniqued().map { person in
-            let allergies = result.conflicts.filter { $0.person == person }.map(\.allergyName).uniqued()
+        conflicts.map(\.person).uniqued().map { person in
+            let allergies = conflicts.filter { $0.person == person }.map(\.allergyName).uniqued()
             return String(localized: "\(person) is allergic to \(allergies.formatted(.list(type: .and))).")
         }
     }
 
     private var people: [Eater] {
         // Someone has to be eating.
-        guard result.eaters.count > 1 else { return [] }
-        return result.eaters.filter { eater in result.conflicts.contains { $0.person == eater.name } }
+        guard eaters.count > 1 else { return [] }
+        return eaters.filter { eater in conflicts.contains { $0.person == eater.name } }
     }
 
     /// What to leave out: the ingredients, or the allergens when only the steps mention one.
     private var avoid: [String] {
-        ingredients.isEmpty ? result.conflicts.map(\.allergyName).uniqued() : ingredients
+        ingredients.isEmpty ? conflicts.map(\.allergyName).uniqued() : ingredients
     }
 
     var body: some View {
@@ -37,15 +40,17 @@ struct AllergyCard: View {
                     .font(.headline)
                     .foregroundStyle(Color.beet)
                 ForEach(lines, id: \.self) { Text($0) }
-                Text("This recipe isn't saved.")
+                if onWithout != nil { Text("This recipe isn't saved.") }
             }
             .font(.subheadline)
             .foregroundStyle(Color.ink)
             .accessibilityElement(children: .combine)
 
             FlowLayout {
-                Button("Write it without \(avoid.formatted(.list(type: .and)))") { onWithout(avoid) }
-                    .buttonStyle(.borderedProminent)
+                if let onWithout {
+                    Button("Write it without \(avoid.formatted(.list(type: .and)))") { onWithout(avoid) }
+                        .buttonStyle(.borderedProminent)
+                }
                 ForEach(people) { person in
                     Button("\(person.name) isn't eating") { onNotEating(person) }
                         .buttonStyle(.bordered)
@@ -67,6 +72,23 @@ struct AllergyCard: View {
         ingredients.isEmpty
             ? String(localized: "A step breaks an allergy")
             : String(localized: "Contains \(ingredients.formatted(.list(type: .and)))")
+    }
+}
+
+/// People with an allergy who aren't counted for this recipe, so a missing warning is explained.
+struct NotEatingRow: View {
+    let names: [String]
+    let onUndo: () -> Void
+
+    var body: some View {
+        HStack {
+            Label("Not eating: \(names.formatted(.list(type: .and)))", systemImage: "person.slash")
+                .foregroundStyle(Color.inkSecondary)
+            Spacer(minLength: 12)
+            Button("Undo", action: onUndo).fontWeight(.semibold)
+        }
+        .font(.subheadline)
+        .frame(minHeight: 44)
     }
 }
 

@@ -9,6 +9,7 @@ struct HouseholdMember: Equatable, Sendable, Identifiable {
     /// From Sign in with Apple, if the person shared a name; they can change it later.
     let displayName: String?
     let role: Role
+    var needs = MemberNeeds()
 
     var id: UUID { userID }
 
@@ -29,6 +30,12 @@ struct HouseholdInfo: Equatable, Sendable {
 
     var me: HouseholdMember? { members.first { $0.userID == currentUserID } }
     var isOwner: Bool { me?.role == .owner }
+
+    func with(myNeeds needs: MemberNeeds) -> HouseholdInfo {
+        var members = members
+        for index in members.indices where members[index].userID == currentUserID { members[index].needs = needs }
+        return HouseholdInfo(id: id, name: name, members: members, currentUserID: currentUserID)
+    }
 }
 
 /// An invite code the owner can share. A code works for a short time and for a few people.

@@ -50,7 +50,7 @@ Run the unit tests and the check for missing Romanian texts (and post `local/ios
 | `Merinde/` | App code, a folder-synced group: new files are picked up without editing `project.pbxproj` |
 | `Merinde/App/` | Root view, tabs, `AppTab` |
 | `Merinde/Auth/` | Sign-in screen, `AuthModel`, `AuthService` (protocol) and its Supabase implementation |
-| `Merinde/Household/` | Create, join and invite: `HouseholdModel`, `HouseholdService` (protocol) and its Supabase implementation, `InviteCode` and `InviteLink`, the setup screen and the Household sheet |
+| `Merinde/Household/` | Create, join and invite: `HouseholdModel`, `HouseholdService` (protocol) and its Supabase implementation, `InviteCode` and `InviteLink`, the setup screen, the Household sheet and each member's diets and allergies (`MemberNeeds`) |
 | `Merinde/Features/<Tab>/` | One folder per tab; each feature builds in its own folder |
 | `Merinde/Features/Recipes/` | `RecipesModel` (list, and the recipes being written), `RecipeService` (protocol) and its Supabase and sample implementations, the list, the New recipe sheet, the recipe page and its history |
 | `Merinde/Features/Pantry/` | `PantryModel` (list, add, undo) and `QuickAddModel` (one Add food sheet), `PantryService` (protocol) and its Supabase and sample implementations, the list, the Add food sheet and the review screen |

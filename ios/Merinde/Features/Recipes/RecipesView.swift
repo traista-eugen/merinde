@@ -4,6 +4,7 @@ import SwiftUI
 /// ([recipe list](../../../../docs/design/recipes.md#recipe-list-recipes-tab-root)).
 struct RecipesView: View {
     @Environment(RecipesModel.self) private var recipes
+    @Environment(HouseholdModel.self) private var household
 
     @State private var search = ""
     @State private var showingNewRecipe = false
@@ -20,7 +21,7 @@ struct RecipesView: View {
                 }
                 .navigationDestination(for: RecipeRoute.self) { RecipeScreen(route: $0) }
         }
-        .task { await recipes.load() }
+        .task { await load() }
         .sheet(isPresented: $showingNewRecipe) {
             NewRecipeSheet { recipes.path = [.job(recipes.write($0))] }
         }
@@ -65,6 +66,16 @@ struct RecipesView: View {
         }
     }
 
+    /// "Mihai: nuts" for each person the recipe, as it opens, isn't safe for.
+    private func warnings(for recipe: Recipe) -> [String] {
+        guard let content = recipe.original?.current.content, let info = household.household else { return [] }
+        let conflicts = AllergyCheck(content, for: recipes.eating(recipe.id, of: info.people)).conflicts
+        return conflicts.map(\.person).uniqued().map { person in
+            let allergies = conflicts.filter { $0.person == person }.map(\.allergyName).uniqued()
+            return "\(person): \(allergies.formatted(.list(type: .and)))"
+        }
+    }
+
     private var list: some View {
         let found = recipes.search(search)
         return List {
@@ -88,7 +99,7 @@ struct RecipesView: View {
             }
             Section {
                 ForEach(found) { recipe in
-                    NavigationLink(value: RecipeRoute.recipe(recipe.id)) { RecipeRowView(recipe: recipe) }
+                    NavigationLink(value: RecipeRoute.recipe(recipe.id)) { RecipeRowView(recipe: recipe, warnings: warnings(for: recipe)) }
                         .listRowBackground(Color.card)
                         .swipeActions {
                             // Not the destructive role: the row must stay until the person confirms.
@@ -101,7 +112,14 @@ struct RecipesView: View {
         .scrollContentBackground(.hidden)
         .overlay { placeholder }
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search recipes")
-        .refreshable { await recipes.load() }
+        .refreshable { await load() }
+    }
+
+    /// The household too: someone may have added an allergy on their phone.
+    private func load() async {
+        async let members: Void = household.load()
+        await recipes.load()
+        await members
     }
 }
 
@@ -142,6 +160,7 @@ extension Color {
 
 private struct RecipeRowView: View {
     let recipe: Recipe
+    let warnings: [String]
 
     var body: some View {
         HStack(spacing: 12) {
@@ -154,6 +173,13 @@ private struct RecipeRowView: View {
                 Text(meta)
                     .font(.subheadline)
                     .foregroundStyle(Color.inkSecondary)
+                if !warnings.isEmpty {
+                    FlowLayout(spacing: 4) {
+                        ForEach(warnings, id: \.self) { Pill(text: $0, color: .beet) }
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text("Allergy warning: \(warnings.joined(separator: ", "))"))
+                }
             }
         }
         .padding(.vertical, 4)

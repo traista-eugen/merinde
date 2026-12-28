@@ -10,6 +10,8 @@ protocol HouseholdService: Sendable {
     func join(code: InviteCode) async throws
     /// The caller's own name in their household (members can edit only their own).
     func setDisplayName(_ name: String) async throws
+    /// The caller's own diets and allergies. Throws unless they were really stored.
+    func setNeeds(_ needs: MemberNeeds) async throws
     /// Owners only. Makes a fresh code, valid for 48 hours and for 5 people.
     func newInvite() async throws -> InviteInfo
     /// The newest code that still works, if there is one. The database lets every member read invites;

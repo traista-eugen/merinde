@@ -243,6 +243,7 @@ private struct VersionView: View {
     let onRestore: () -> Void
 
     @Environment(Connectivity.self) private var connectivity
+    @Environment(HouseholdModel.self) private var household
 
     var body: some View {
         ScrollView {
@@ -264,7 +265,9 @@ private struct VersionView: View {
                     .foregroundStyle(Color.inkSecondary)
                     VersionStamp(version: version)
                 }
-                RecipeBody(content: version.content)
+                RecipeBody(
+                    content: version.content,
+                    conflicts: AllergyCheck(version.content, for: household.household?.people ?? []).conflicts)
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)

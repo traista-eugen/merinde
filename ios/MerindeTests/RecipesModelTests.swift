@@ -114,13 +114,22 @@ final class RecipesModelTests: XCTestCase {
         XCTAssertEqual(model.openJobs.map(\.id), [id], "It stays in the list until it is dealt with")
     }
 
-    func testUncheckedAllergiesStayWithTheRecipe() async {
-        let pie = FakeRecipeService.recipe("Pie")
-        let kiwi = UncheckedAllergy(person: "Ioana", allergy: "kiwi")
-        fake.answers = [.success(FakeRecipeService.generated(pie, unchecked: [kiwi]))]
-        model.write(RecipeRequest(text: "pie"))
+    func testARecipeWrittenForSomeIsCheckedForThem() async {
+        let ana = AllergyCheck.Person(id: UUID(), name: "Ana", allergies: [])
+        let mihai = AllergyCheck.Person(id: UUID(), name: "Mihai", allergies: ["nuts"])
+        let pie = FakeRecipeService.recipe("Pie"), soup = FakeRecipeService.recipe("Soup")
+        fake.answers = [.success(FakeRecipeService.generated(pie)), .success(FakeRecipeService.generated(soup))]
+        model.write(RecipeRequest(text: "pie", eaters: [ana.id]))
         await model.waitForJobs()
-        XCTAssertEqual(model.unchecked[pie.id], [kiwi])
+        model.write(RecipeRequest(text: "soup"))
+        await model.waitForJobs()
+        XCTAssertEqual(model.eating(pie.id, of: [ana, mihai]), [ana])
+        XCTAssertEqual(model.eating(soup.id, of: [ana, mihai]), [ana, mihai])
+        model.setEaters(nil, of: pie.id)
+        XCTAssertEqual(model.eating(pie.id, of: [ana, mihai]), [ana, mihai])
+        model.setEaters([ana.id], of: pie.id)
+        model.reset()
+        XCTAssertEqual(model.eating(pie.id, of: [ana, mihai]), [ana, mihai])
     }
 
     func testStoppingForgetsTheRequestAndItsLateAnswer() async {

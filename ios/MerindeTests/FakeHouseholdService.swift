@@ -49,6 +49,18 @@ final class FakeHouseholdService: HouseholdService, @unchecked Sendable {
         if let setNameError { throw setNameError }
     }
 
+    var needsErrors: [Error?] = []
+    private(set) var savedNeeds: [MemberNeeds] = []
+
+    /// Fails with the next of `needsErrors`, if there is one.
+    func setNeeds(_ needs: MemberNeeds) async throws {
+        calls.append("setNeeds")
+        await whileWaiting?()
+        if !needsErrors.isEmpty, let error = needsErrors.removeFirst() { throw error }
+        savedNeeds.append(needs)
+        household = household?.with(myNeeds: needs)
+    }
+
     func newInvite() async throws -> InviteInfo {
         calls.append("newInvite")
         await whileWaiting?()

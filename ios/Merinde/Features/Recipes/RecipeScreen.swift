@@ -3,6 +3,7 @@ import SwiftUI
 /// A recipe, or the request it is being written from: the same screen from "Write recipe" to the result.
 struct RecipeScreen: View {
     @Environment(RecipesModel.self) private var recipes
+    @Environment(HouseholdModel.self) private var household
     let route: RecipeRoute
 
     @State private var editing: RecipeJob?
@@ -64,25 +65,35 @@ struct RecipeScreen: View {
     }
 
     private func saved(_ recipe: Recipe) -> some View {
-        RecipePage(title: recipe.title, cover: recipe.cover, variants: recipe.variants) { variant in
+        let everyone = household.household?.people ?? []
+        let eating = recipes.eating(recipe.id, of: everyone)
+        let away = everyone.filter { !$0.allergies.isEmpty && !eating.contains($0) }
+        return RecipePage(title: recipe.title, cover: recipe.cover, variants: recipe.variants, eating: eating) { variant in
             history = HistoryTarget(recipe: recipe.id, variant: variant)
-        } cards: {
-            if let unchecked = recipes.unchecked[recipe.id] { UncheckedAllergyCard(unchecked: unchecked) }
+        } cards: { check in
+            if !check.conflicts.isEmpty {
+                AllergyCard(conflicts: check.conflicts, eaters: eating.map { Eater(userID: $0.id, name: $0.name) }) { person in
+                    recipes.setEaters(Set(eating.map(\.id)).subtracting([person.userID]), of: recipe.id)
+                }
+            }
+            if !check.unchecked.isEmpty { UncheckedAllergyCard(unchecked: check.unchecked) }
+            if !away.isEmpty { NotEatingRow(names: away.map(\.name)) { recipes.setEaters(nil, of: recipe.id) } }
         }
     }
 
     private func conflicting(_ job: RecipeJob, _ result: GeneratedRecipe) -> some View {
         RecipePage(
-            title: result.title, cover: result.cover, content: result.content, conflicts: result.conflicts
-        ) {
-            AllergyCard(result: result) { ingredients in
+            title: result.title, cover: result.cover, content: result.content,
+            check: AllergyCheck(conflicts: result.conflicts, unchecked: result.unchecked)
+        ) { check in
+            AllergyCard(conflicts: check.conflicts, eaters: result.eaters) { ingredients in
                 recipes.retry(job.id, with: job.request.without(ingredients))
             } onNotEating: { person in
                 var request = job.request
                 request.eaters = Set(result.eaters.map(\.userID)).subtracting([person.userID])
                 recipes.retry(job.id, with: request)
             }
-            if !result.unchecked.isEmpty { UncheckedAllergyCard(unchecked: result.unchecked) }
+            if !check.unchecked.isEmpty { UncheckedAllergyCard(unchecked: check.unchecked) }
         }
     }
 
@@ -104,34 +115,42 @@ struct RecipePage<Cards: View>: View {
     /// Empty for a recipe that isn't saved.
     let variants: [RecipeVariant]
     private let unsaved: RecipeContent?
-    let conflicts: [AllergyConflict]
+    /// The backend's check, for a recipe that isn't saved.
+    private let unsavedCheck: AllergyCheck?
+    /// Whose allergies a saved recipe is checked against.
+    private let eating: [AllergyCheck.Person]
     private let onHistory: ((RecipeVariant.ID) -> Void)?
-    let cards: Cards
+    private let cards: (AllergyCheck) -> Cards
 
     @State private var selectedVariant: RecipeVariant.ID?
     @State private var isTitleHidden = false
 
     init(
-        title: String, cover: Int, variants: [RecipeVariant], onHistory: @escaping (RecipeVariant.ID) -> Void,
-        @ViewBuilder cards: () -> Cards
+        title: String, cover: Int, variants: [RecipeVariant], eating: [AllergyCheck.Person],
+        onHistory: @escaping (RecipeVariant.ID) -> Void, @ViewBuilder cards: @escaping (AllergyCheck) -> Cards
     ) {
         self.title = title
         self.cover = cover
         self.variants = variants
         unsaved = nil
-        conflicts = []
+        unsavedCheck = nil
+        self.eating = eating
         self.onHistory = onHistory
-        self.cards = cards()
+        self.cards = cards
     }
 
-    init(title: String, cover: Int, content: RecipeContent, conflicts: [AllergyConflict], @ViewBuilder cards: () -> Cards) {
+    init(
+        title: String, cover: Int, content: RecipeContent, check: AllergyCheck,
+        @ViewBuilder cards: @escaping (AllergyCheck) -> Cards
+    ) {
         self.title = title
         self.cover = cover
         variants = []
         unsaved = content
-        self.conflicts = conflicts
+        unsavedCheck = check
+        eating = []
         onHistory = nil
-        self.cards = cards()
+        self.cards = cards
     }
 
     private var variant: RecipeVariant? { variants.first { $0.id == selectedVariant } ?? variants.first }
@@ -148,13 +167,19 @@ struct RecipePage<Cards: View>: View {
             VStack(alignment: .leading, spacing: 24) {
                 header
                 if let content, let shown {
+                    let check = unsavedCheck ?? AllergyCheck(content, for: eating)
                     VStack(alignment: .leading, spacing: 24) {
                         if variants.count > 1 { variantChips }
-                        cards
+                        cards(check)
                         if let variant { servings(variant) }
                         RecipeBody(
-                            content: shown, conflicts: conflicts,
+                            content: shown, conflicts: check.conflicts,
                             stepsAreFor: shown.servings == content.servings ? nil : content.servings)
+                        if variant != nil, eating.contains(where: { !$0.allergies.isEmpty }) {
+                            Text("Allergies are checked by the allergens stored with each ingredient. Still read the labels.")
+                                .font(.footnote)
+                                .foregroundStyle(Color.inkSecondary)
+                        }
                         if let variant { footer(variant) }
                     }
                     .padding(.horizontal, 20)

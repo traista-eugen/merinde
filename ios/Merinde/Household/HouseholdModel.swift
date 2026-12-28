@@ -1,3 +1,4 @@
+import Accessibility
 import Foundation
 import Observation
 
@@ -28,6 +29,12 @@ final class HouseholdModel {
     /// Counts sign-outs, so a `load()` that was waiting on the network when one happened drops its result
     /// instead of showing the previous person's household to the next one.
     private var resetCount = 0
+    /// Counts changes to the person's own needs, so a load that began before one doesn't undo it on screen.
+    private var needsChanges = 0
+    /// Shown on screen but not stored yet.
+    private var unsavedNeeds: MemberNeeds?
+    /// The `resetCount` for which needs are being saved, or nil.
+    private var savingNeeds: Int?
 
     init(service: any HouseholdService) {
         self.service = service
@@ -42,16 +49,17 @@ final class HouseholdModel {
     /// Household sheet opens or is pulled down (members join and codes expire while the app is open), and to
     /// retry after a failure. A failed refresh keeps what is on screen.
     func load() async {
-        let generation = resetCount
+        let (generation, changes) = (resetCount, needsChanges)
         do {
             let info = try await service.current()
             guard generation == resetCount else { return }
+            guard changes == needsChanges else { return await load() }
             guard let info else {
                 state = .none
                 invite = nil
                 return
             }
-            state = .member(info)
+            state = .member(unsavedNeeds.map(info.with(myNeeds:)) ?? info)
             pendingInviteCode = nil
             guard info.isOwner else {
                 invite = nil
@@ -85,6 +93,7 @@ final class HouseholdModel {
     func reset() {
         resetCount += 1
         state = .loading
+        unsavedNeeds = nil
         invite = nil
         errorMessage = nil
     }
@@ -123,6 +132,38 @@ final class HouseholdModel {
         await perform(.invite) {
             let latest = try await self.service.newInvite()
             if generation == self.resetCount { self.invite = latest }
+        }
+    }
+
+    /// Shows the person's own diets and allergies at once and stores them. Quick taps are saved one after the
+    /// other, the latest last. If saving fails, the screen goes back to what is stored and says so.
+    func setNeeds(_ needs: MemberNeeds) async {
+        guard let before = household, var stored = before.me?.needs else { return }
+        let generation = resetCount
+        unsavedNeeds = needs
+        needsChanges += 1
+        errorMessage = nil
+        state = .member(before.with(myNeeds: needs))
+        // The save that is running picks this one up.
+        guard savingNeeds != generation else { return }
+        savingNeeds = generation
+        defer { if savingNeeds == generation { savingNeeds = nil } }
+        while let next = unsavedNeeds {
+            do {
+                try await service.setNeeds(next)
+                guard generation == resetCount else { return }
+                stored = next
+                needsChanges += 1
+                if unsavedNeeds == next { unsavedNeeds = nil }
+            } catch {
+                guard generation == resetCount else { return }
+                unsavedNeeds = nil
+                needsChanges += 1
+                if let household { state = .member(household.with(myNeeds: stored)) }
+                errorMessage = HouseholdFailure.message(for: error, action: .needs)
+                AccessibilityNotification.Announcement(errorMessage ?? "").post()
+                return
+            }
         }
     }
 

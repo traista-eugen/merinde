@@ -15,7 +15,7 @@ struct SupabaseHouseholdService: HouseholdService {
         try await mapped {
             let userID = try await client.auth.session.user.id
             let members: [MemberRow] = try await client.from("member")
-                .select("household_id, user_id, role, display_name")
+                .select("household_id, user_id, role, display_name, diets, allergies")
                 .order("joined_at", ascending: true)
                 .execute().value
             guard let householdID = members.first?.householdID else { return nil }
@@ -55,6 +55,19 @@ struct SupabaseHouseholdService: HouseholdService {
         }
     }
 
+    func setNeeds(_ needs: MemberNeeds) async throws {
+        let stored: [NeedsRow] = try await mapped {
+            let userID = try await client.auth.session.user.id
+            return try await client.from("member")
+                .update(NeedsRow(diets: needs.diets, allergies: needs.allergies))
+                .eq("user_id", value: userID)
+                .select("diets, allergies")
+                .execute().value
+        }
+        // Changing no row isn't an error to the database, but an allergy that isn't stored is one to us.
+        guard stored.first == NeedsRow(diets: needs.diets, allergies: needs.allergies) else { throw HouseholdError.notAllowed }
+    }
+
     func newInvite() async throws -> InviteInfo {
         let row: InviteRow = try await mapped {
             try await client.rpc("create_invite").execute().value
@@ -90,16 +103,23 @@ private struct HouseholdRow: Decodable {
     let name: String
 }
 
+private struct NeedsRow: Codable, Equatable {
+    let diets: [String]
+    let allergies: [String]
+}
+
 private struct MemberRow: Decodable {
     let householdID: UUID
     let userID: UUID
     let role: String
     let displayName: String?
+    let diets: [String]
+    let allergies: [String]
 
     enum CodingKeys: String, CodingKey {
         case householdID = "household_id"
         case userID = "user_id"
-        case role
+        case role, diets, allergies
         case displayName = "display_name"
     }
 
@@ -107,7 +127,8 @@ private struct MemberRow: Decodable {
         HouseholdMember(
             userID: userID,
             displayName: displayName,
-            role: HouseholdMember.Role(rawValue: role) ?? .member
+            role: HouseholdMember.Role(rawValue: role) ?? .member,
+            needs: MemberNeeds(diets: diets, allergies: allergies)
         )
     }
 }

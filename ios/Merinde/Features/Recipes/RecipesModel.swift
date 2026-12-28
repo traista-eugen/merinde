@@ -41,8 +41,9 @@ final class RecipesModel {
     var errorMessage: String?
     /// The Recipes tab's navigation, here so that a toast on another tab can open a recipe.
     var path: [RecipeRoute] = []
-    /// Allergies the backend couldn't check, per recipe written since the app opened.
-    private(set) var unchecked: [Recipe.ID: [UncheckedAllergy]] = [:]
+    /// Who eats a recipe, when that isn't everyone: picked in New recipe, or with "isn't eating" on the
+    /// recipe. Kept only while the app runs, so the next time everyone counts again.
+    private(set) var eaters: [Recipe.ID: Set<UUID>] = [:]
 
     /// How many servings each variant is shown for, when it isn't the recipe's own number. Kept while the app
     /// runs, so a look at the pantry doesn't lose it.
@@ -172,6 +173,15 @@ final class RecipesModel {
         servings[variant.id] = count == variant.current.content.servings ? nil : count
     }
 
+    /// Nil for everyone.
+    func setEaters(_ people: Set<UUID>?, of recipe: Recipe.ID) { eaters[recipe] = people }
+
+    /// Those of `people` who eat this recipe.
+    func eating(_ recipe: Recipe.ID, of people: [AllergyCheck.Person]) -> [AllergyCheck.Person] {
+        guard let chosen = eaters[recipe] else { return people }
+        return people.filter { chosen.contains($0.id) }
+    }
+
     func versions(of variant: RecipeVariant.ID) async throws -> [RecipeVersion] {
         try await service.versions(of: variant)
     }
@@ -212,7 +222,7 @@ final class RecipesModel {
         pantry = nil
         errorMessage = nil
         path = []
-        unchecked = [:]
+        eaters = [:]
         servings = [:]
         visibleJob = nil
     }
@@ -237,7 +247,7 @@ final class RecipesModel {
         jobs[index].status = status
         if case .done(let result) = status, let saved = result.saved {
             recipes = Self.sorted(recipes.filter { $0.id != saved.id } + [saved])
-            if !result.unchecked.isEmpty { unchecked[saved.id] = result.unchecked }
+            eaters[saved.id] = jobs[index].request.eaters
         }
         if visibleJob != id { onFinishedAway?(jobs[index]) }
     }

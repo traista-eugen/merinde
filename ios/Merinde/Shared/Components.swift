@@ -25,7 +25,7 @@ struct InitialsCircle: View {
 
     var body: some View {
         Text(initials)
-            .font(.footnote.weight(.semibold))
+            .font((size < 50 ? Font.footnote : .title2).weight(.semibold))
             .minimumScaleFactor(0.5)
             .foregroundStyle(foreground)
             .frame(width: size, height: size)

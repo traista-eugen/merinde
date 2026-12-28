@@ -18,8 +18,10 @@ actor PreviewHouseholdService: HouseholdService {
         name: "Popescu",
         members: [
             HouseholdMember(userID: me, displayName: "Ana", role: .owner),
-            HouseholdMember(userID: UUID(uuidString: "33333333-3333-3333-3333-333333333333")!, displayName: "Ioana", role: .member),
-            HouseholdMember(userID: UUID(uuidString: "44444444-4444-4444-4444-444444444444")!, displayName: "Mihai", role: .member),
+            HouseholdMember(userID: UUID(uuidString: "33333333-3333-3333-3333-333333333333")!, displayName: "Ioana", role: .member,
+                needs: MemberNeeds(diets: ["vegetarian"])),
+            HouseholdMember(userID: UUID(uuidString: "44444444-4444-4444-4444-444444444444")!, displayName: "Mihai", role: .member,
+                needs: MemberNeeds(diets: ["no pork"], allergies: ["nuts"])),
         ],
         currentUserID: me)
 
@@ -39,9 +41,16 @@ actor PreviewHouseholdService: HouseholdService {
         household = HouseholdInfo(
             id: old.id, name: old.name,
             members: old.members.map {
-                $0.userID == Self.me ? HouseholdMember(userID: Self.me, displayName: name, role: $0.role) : $0
+                $0.userID == Self.me ? HouseholdMember(userID: Self.me, displayName: name, role: $0.role, needs: $0.needs) : $0
             },
             currentUserID: Self.me)
+    }
+
+    func setNeeds(_ needs: MemberNeeds) async throws {
+        try await Task.sleep(for: .milliseconds(300))
+        // To see the failure: add "fail" under Other.
+        if needs.allergies.contains("fail") { throw HouseholdError.notAllowed }
+        household = household?.with(myNeeds: needs)
     }
 
     func newInvite() async throws -> InviteInfo {

@@ -47,28 +47,46 @@ struct HouseholdSheet: View {
     }
 
     private func membersSection(_ info: HouseholdInfo) -> some View {
-        Section("Members") {
+        Section {
             ForEach(info.members) { member in
-                HStack(spacing: 12) {
-                    Text(member.initials)
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Color.ink)
-                        .frame(width: 30, height: 30)
-                        .background(Color.paper, in: Circle())
-                        .accessibilityHidden(true)
-                    Text(name(of: member, in: info))
-                        .foregroundStyle(Color.ink)
-                    Spacer()
-                    if member.role == .owner {
-                        Text("Owner")
-                            .font(.footnote)
-                            .foregroundStyle(Color.inkSecondary)
+                NavigationLink { MemberNeedsView(memberID: member.userID) } label: {
+                    HStack(spacing: 12) {
+                        InitialsCircle(initials: member.initials, background: .paper)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(name(of: member, in: info))
+                                .foregroundStyle(Color.ink)
+                            if let details = details(of: member) {
+                                Text(details)
+                                    .font(.footnote)
+                                    .foregroundStyle(Color.inkSecondary)
+                            }
+                            if let allergies = member.needs.allergySummary {
+                                Text(allergies)
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(Color.beet)
+                            }
+                        }
                     }
                 }
                 .accessibilityElement(children: .combine)
+                .accessibilityHint("Shows diets and allergies")
                 .listRowBackground(Color.card)
             }
+        } header: {
+            Text("Members")
+        } footer: {
+            Text("Recipes and plans respect everyone who's eating.")
         }
+    }
+
+    /// "Owner · Vegetarian"; without an allergy or a diet it says so, because that is worth checking too.
+    private func details(of member: HouseholdMember) -> String? {
+        let parts = [
+            member.role == .owner ? String(localized: "Owner") : nil,
+            member.needs.isEmpty ? String(localized: "No diets or allergies") : member.needs.dietSummary,
+        ].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private func name(of member: HouseholdMember, in info: HouseholdInfo) -> String {

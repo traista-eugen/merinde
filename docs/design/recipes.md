@@ -75,7 +75,8 @@ Top to bottom, in one `ScrollView` on `Paper`:
 - Above it: the request in italics, and one status line from real data: "Using 23 pantry items · 3 expire soon".
 - Stop in the toolbar. Change bar hidden.
 - A new recipe with an allergy conflict isn't saved yet, so its card says so and the first button is "Write it without almonds": it asks again with that added. "Mihai isn't eating" asks again for the others. Both save the result when nothing conflicts.
-- An allergy the app can't check (free text such as "kiwi") gets a Saffron card on the new recipe: check the ingredients yourself. Saved recipes get it with [#28](https://github.com/traista-eugen/merinde/issues/28).
+- An allergy the app can't check (free text such as "kiwi") gets a Saffron card on the new recipe: check the ingredients yourself. A saved recipe keeps it as long as someone eating has such an allergy.
+- A saved recipe that breaks an allergy has "Mihai isn't eating" on its card; after it, a line says "Not eating: Mihai" with Undo. "Variant without almonds" comes with variants ([#5](https://github.com/traista-eugen/merinde/issues/5)). Under the steps: "Allergies are checked by the allergens stored with each ingredient. Still read the labels."
 
 ### Errors
 

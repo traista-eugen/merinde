@@ -293,9 +293,85 @@ final class HouseholdModelTests: XCTestCase {
         await model.load()
         XCTAssertEqual(model.invite?.code.rawValue, "ABCDEFGH")
     }
+
+    // MARK: Diets and allergies
+
+    func testNeedsShowAtOnceAndAreStored() async {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .member)
+        await model.load()
+        let nuts = MemberNeeds(diets: ["vegan"], allergies: ["nuts"])
+        fake.whileWaiting = { @MainActor in XCTAssertEqual(model.household?.me?.needs, nuts) }
+        await model.setNeeds(nuts)
+        XCTAssertEqual(fake.savedNeeds, [nuts])
+        XCTAssertEqual(model.household?.me?.needs, nuts)
+        XCTAssertNil(model.errorMessage)
+    }
+
+    func testNeedsThatArentStoredAreTakenBackAndSaidSo() async {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .owner)
+        await model.load()
+        await model.setNeeds(MemberNeeds(allergies: ["nuts"]))
+        fake.needsErrors = [URLError(.notConnectedToInternet)]
+        await model.setNeeds(MemberNeeds(allergies: ["nuts", "milk"]))
+        XCTAssertEqual(model.household?.me?.needs.allergies, ["nuts"], "The screen never shows an allergy that isn't stored")
+        XCTAssertEqual(model.errorMessage, HouseholdFailure.message(for: URLError(.timedOut), action: .needs))
+        // And the next try works.
+        await model.setNeeds(MemberNeeds(allergies: ["nuts", "milk"]))
+        XCTAssertEqual(fake.savedNeeds.last?.allergies, ["nuts", "milk"])
+        XCTAssertNil(model.errorMessage)
+    }
+
+    func testQuickTapsAreSavedInOrder() async {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .member)
+        await model.load()
+        let once = Once()
+        fake.whileWaiting = { @MainActor in
+            guard once.first() else { return }
+            await model.setNeeds(MemberNeeds(allergies: ["nuts", "milk"]))
+            await model.setNeeds(MemberNeeds(allergies: ["milk"]))
+        }
+        await model.setNeeds(MemberNeeds(allergies: ["nuts"]))
+        XCTAssertEqual(fake.savedNeeds.map(\.allergies), [["nuts"], ["milk"]])
+        XCTAssertEqual(model.household?.me?.needs.allergies, ["milk"])
+    }
+
+    func testARefreshDoesntUndoAChange() async {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .member)
+        await model.load()
+        let once = Once()
+        fake.whileWaiting = { @MainActor in
+            if once.first() { await model.setNeeds(MemberNeeds(allergies: ["nuts"])) }
+        }
+        await model.load()
+        XCTAssertEqual(model.household?.me?.needs.allergies, ["nuts"])
+    }
+
+    func testNeedsSavedAfterSigningOutDontShow() async {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .member)
+        await model.load()
+        fake.whileWaiting = { @MainActor in model.reset() }
+        fake.needsErrors = [URLError(.timedOut)]
+        await model.setNeeds(MemberNeeds(allergies: ["nuts"]))
+        XCTAssertEqual(model.state, .loading)
+        XCTAssertNil(model.errorMessage)
+    }
 }
 
 private actor Counter {
     private var count = 0
     func next() -> Int { count += 1; return count }
+}
+
+@MainActor
+private final class Once {
+    private var done = false
+    func first() -> Bool {
+        defer { done = true }
+        return !done
+    }
 }
