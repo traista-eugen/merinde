@@ -264,6 +264,7 @@ Story [#13](https://github.com/traista-eugen/merinde/issues/13); migration `2026
 - **Deleting** is a plain delete. Clear ticked deletes only the rows it showed that are still ticked.
 - In the app, `ShoppingListModel` keeps the ticks it hasn't sent apart from the rows it read, and draws them on top. So a refresh never takes back a tick, and there is one path for all of them.
 - **Who** ([#29](https://github.com/traista-eugen/merinde/issues/29)): the backend stamps `checked_by` and `created_by`; the phone turns them into names from the household it knows. Rows that are new after a refresh and added by someone else are marked for 5 seconds.
+- **Offline** ([#36](https://github.com/traista-eugen/merinde/issues/36)): the phone keeps the household, the list and the unsent ticks (the last one per item) in files (`PhoneStore`: encrypted until the first unlock, not backed up). So the app opens without signal and a tick survives closing it. Unsent ticks go out when the network is back, when the app opens or comes to the front, with the next tick, and every 20 seconds while a shop's weak signal makes requests fail. Signing out erases the files, unsent ticks too. Adding, amounts and removing need internet; the other tabs aren't kept.
 
 ### Allergy codes
 

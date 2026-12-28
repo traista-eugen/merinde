@@ -25,7 +25,10 @@ actor PreviewHouseholdService: HouseholdService {
         ],
         currentUserID: me)
 
-    func current() async throws -> HouseholdInfo? { household }
+    func current() async throws -> HouseholdInfo? {
+        if UserDefaults.standard.bool(forKey: "sampleOffline") { throw URLError(.notConnectedToInternet) }
+        return household
+    }
 
     func create(name: String) async throws {
         household = HouseholdInfo(

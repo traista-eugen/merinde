@@ -3,7 +3,7 @@ import Foundation
 /// What a member doesn't eat, as stored on `member`: diets in English, allergies as EU codes or the
 /// member's own words ([codes](../../../docs/architecture.md#allergy-codes)). Values the app doesn't
 /// know are kept and shown as they are, never dropped.
-struct MemberNeeds: Equatable, Sendable {
+struct MemberNeeds: Equatable, Codable, Sendable {
     static let maxOtherLength = 60
 
     var diets: [String] = []

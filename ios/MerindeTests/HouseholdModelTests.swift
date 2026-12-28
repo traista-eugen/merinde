@@ -14,6 +14,39 @@ final class HouseholdModelTests: XCTestCase {
             currentUserID: FakeHouseholdService.me)
     }
 
+    func testOpensOfflineWithTheLastHousehold() async {
+        let store = PhoneStore(folder: .temporaryDirectory.appending(path: "household-\(UUID().uuidString)"))
+        let fake = FakeHouseholdService()
+        let known = household(role: .member)
+        fake.household = known
+        await HouseholdModel(service: fake, store: store).load()
+
+        fake.currentError = URLError(.notConnectedToInternet)
+        let model = HouseholdModel(service: fake, store: store)
+        model.restore(for: UUID())
+        XCTAssertEqual(model.state, .loading, "someone else's stays hidden")
+        model.restore(for: FakeHouseholdService.me)
+        await model.load()
+        XCTAssertEqual(model.state, .member(known))
+
+        fake.currentError = nil
+        fake.household = nil
+        await model.load()
+        XCTAssertEqual(model.state, HouseholdState.none)
+        XCTAssertNil(store.read(HouseholdInfo.self, from: "household.json"), "no longer in it")
+    }
+
+    func testSigningOutForgetsTheHousehold() async {
+        let store = PhoneStore(folder: .temporaryDirectory.appending(path: "household-\(UUID().uuidString)"))
+        let fake = FakeHouseholdService()
+        fake.household = household(role: .member)
+        let model = HouseholdModel(service: fake, store: store)
+        await model.load()
+        model.reset()
+        model.restore(for: FakeHouseholdService.me)
+        XCTAssertEqual(model.state, .loading)
+    }
+
     func testStartsLoading() {
         XCTAssertEqual(makeModel().0.state, .loading)
     }

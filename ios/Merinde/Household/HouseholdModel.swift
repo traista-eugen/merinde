@@ -17,7 +17,16 @@ enum HouseholdState: Equatable {
 @MainActor
 @Observable
 final class HouseholdModel {
-    private(set) var state: HouseholdState = .loading
+    private(set) var state: HouseholdState = .loading {
+        // For opening the app without internet.
+        didSet {
+            switch state {
+            case .member(let info) where state != oldValue: store?.write(info, to: Self.file)
+            case .none: store?.erase(Self.file)
+            default: break
+            }
+        }
+    }
     /// The owner's newest invite code that still works.
     private(set) var invite: InviteInfo?
     private(set) var isWorking = false
@@ -26,6 +35,8 @@ final class HouseholdModel {
     private(set) var pendingInviteCode: InviteCode?
 
     private let service: any HouseholdService
+    private let store: PhoneStore?
+    private static let file = "household.json"
     /// Counts sign-outs, so a `load()` that was waiting on the network when one happened drops its result
     /// instead of showing the previous person's household to the next one.
     private var resetCount = 0
@@ -36,8 +47,15 @@ final class HouseholdModel {
     /// The `resetCount` for which needs are being saved, or nil.
     private var savingNeeds: Int?
 
-    init(service: any HouseholdService) {
+    init(service: any HouseholdService, store: PhoneStore? = nil) {
         self.service = service
+        self.store = store
+    }
+
+    /// Shows the household as this phone last knew it, until `load()` has the current one.
+    func restore(for user: UUID) {
+        guard state == .loading, let known = store?.read(HouseholdInfo.self, from: Self.file), known.currentUserID == user else { return }
+        state = .member(known)
     }
 
     var household: HouseholdInfo? {
@@ -93,6 +111,7 @@ final class HouseholdModel {
     func reset() {
         resetCount += 1
         state = .loading
+        store?.erase(Self.file)
         unsavedNeeds = nil
         invite = nil
         errorMessage = nil

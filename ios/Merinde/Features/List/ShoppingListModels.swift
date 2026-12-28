@@ -1,7 +1,7 @@
 import Foundation
 
 /// A row of the household's shopping list.
-struct ListItem: Identifiable, Equatable, Sendable {
+struct ListItem: Identifiable, Equatable, Codable, Sendable {
     let id: UUID
     let productID: UUID?
     let name: String
@@ -34,6 +34,15 @@ struct ListTick: Equatable, Codable, Sendable {
     /// By this phone's clock. The backend only uses how long ago that was when it arrives.
     let at: Date
     let by: UUID
+}
+
+/// The list as this phone keeps it, to open and tick without internet.
+struct SavedList: Codable, Equatable {
+    let household: UUID
+    let user: UUID
+    var items: [ListItem]
+    /// Not sent yet.
+    var ticks: [ListTick]
 }
 
 /// The parts of a shop, in the order one walks through it.

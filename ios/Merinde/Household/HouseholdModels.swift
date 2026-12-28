@@ -1,7 +1,7 @@
 import Foundation
 
-struct HouseholdMember: Equatable, Sendable, Identifiable {
-    enum Role: String, Equatable, Sendable {
+struct HouseholdMember: Equatable, Codable, Sendable, Identifiable {
+    enum Role: String, Codable, Equatable, Sendable {
         case owner, member
     }
 
@@ -22,7 +22,7 @@ struct HouseholdMember: Equatable, Sendable, Identifiable {
 }
 
 /// The signed-in user's household, with everyone in it.
-struct HouseholdInfo: Equatable, Sendable {
+struct HouseholdInfo: Equatable, Codable, Sendable {
     let id: UUID
     let name: String
     let members: [HouseholdMember]

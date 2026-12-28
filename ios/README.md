@@ -20,7 +20,7 @@ To try the screens without a backend, start a debug build on made-up data (`Samp
 xcrun simctl launch --terminate-running-process booted app.merinde.ios -sample signed-in -AppleLanguages "(ro)"
 ```
 
-`-sample` takes `signed-out`, `no-household` or `signed-in`; `-sampleTab list` opens that tab. With `-sampleLive YES` Ioana adds and ticks something on the list after a few seconds. On made-up data nothing is written by AI; words in a recipe request pick the outcome (`PreviewRecipeService`):
+`-sample` takes `signed-out`, `no-household` or `signed-in`; `-sampleTab list` opens that tab. `-sampleOffline YES` opens the list as the last start left it, without internet. With `-sampleLive YES` Ioana adds and ticks something on the list after a few seconds. On made-up data nothing is written by AI; words in a recipe request pick the outcome (`PreviewRecipeService`):
 
 | Request contains | You get |
 |------------------|---------|
@@ -61,7 +61,7 @@ Run the unit tests and the check for missing Romanian texts (and post `local/ios
 | `Merinde/Features/Pantry/` | `PantryModel` (list, edits, corrections, undo) and `QuickAddModel` (one Update pantry sheet), `PantryService` (protocol) and its Supabase and sample implementations, the list, the item page, the Update pantry sheet and the review screen, `PantryMatch` (which food a name means) |
 | `Merinde/Features/List/` | `ShoppingListModel` (rows, unsent ticks, adding), `ShoppingListService` (protocol) and its Supabase and sample implementations, the list |
 | `Merinde/Shared/Dictation/` | Speech to text on the phone: `Dictation` (state), `SpeechListener` (protocol) and the system one, `MicButton` |
-| `Merinde/Shared/` | Pieces every tab uses: `TabRootScaffold`, appearance, pills and initials (`Components`), toasts, `Connectivity`, `LiveUpdates` (what others change), amounts and units (`Amount`), AI failures (`AIFailure`), `Allergen`, dates sent to the backend (`Day`) |
+| `Merinde/Shared/` | Pieces every tab uses: `TabRootScaffold`, appearance, pills and initials (`Components`), toasts, `Connectivity`, `LiveUpdates` (what others change), `PhoneStore` (files for offline use), amounts and units (`Amount`), AI failures (`AIFailure`), `Allergen`, dates sent to the backend (`Day`) |
 | `Merinde/Assets.xcassets` | Colour sets from the [design system](../docs/design/design-system.md#colour) |
 | `Merinde/Localizable.xcstrings` | English and Romanian strings ([0006](../docs/decisions/0006-app-languages.md)); every user-facing string goes here, except the permission texts in `InfoPlist.xcstrings` |
 | `MerindeTests/` | Unit tests. Logic goes in plain Swift types (like `AuthModel`) so it can be tested without UI |

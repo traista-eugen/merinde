@@ -20,9 +20,11 @@ final class ShoppingListModel {
     private(set) var justAdded: Set<ListItem.ID> = []
 
     /// As the backend has it.
-    private var saved: [ListItem] = []
+    private var saved: [ListItem] = [] { didSet { if saved != oldValue { keep() } } }
     /// Ticks made here that the backend doesn't have yet, the last one per item.
-    private(set) var unsent: [ListItem.ID: ListTick] = [:]
+    private(set) var unsent: [ListItem.ID: ListTick] = [:] { didSet { if unsent != oldValue { keep() } } }
+    /// The backend couldn't be reached with the last ticks.
+    private(set) var isWaiting = false
 
     /// The whole list, as it shows.
     var items: [ListItem] {
@@ -59,32 +61,70 @@ final class ShoppingListModel {
     @ObservationIgnored private var changeCount = 0
     /// Sending the ticks, one request at a time.
     @ObservationIgnored private var sending: Task<Void, Never>?
+    @ObservationIgnored private var retry: Task<Void, Never>?
 
+    /// Whose list this is. Nil before `start` and after signing out.
+    @ObservationIgnored private var owner: (household: UUID, user: UUID)?
+    @ObservationIgnored private let store: PhoneStore?
+    private static let file = "shopping-list.json"
     /// How long a new row is marked.
     @ObservationIgnored private let markTime: Duration
+    /// Until ticks that couldn't be sent are tried again.
+    @ObservationIgnored private let retryTime: Duration
 
-    init(service: any ShoppingListService, markTime: Duration = .seconds(5)) {
+    init(service: any ShoppingListService, store: PhoneStore? = nil, markTime: Duration = .seconds(5), retryTime: Duration = .seconds(20)) {
         self.service = service
+        self.store = store
         self.markTime = markTime
+        self.retryTime = retryTime
+    }
+
+    /// Whose list to show, as this phone last knew it and with the ticks it didn't send.
+    func start(for household: HouseholdInfo) {
+        let new = (household: household.id, user: household.currentUserID)
+        if let owner {
+            guard owner != new else { return }
+            reset()
+        }
+        let known = store?.read(SavedList.self, from: Self.file)
+        if let known, known.household == new.household, known.user == new.user {
+            if state != .loaded {
+                saved = known.items
+                state = .loaded
+            }
+            for tick in known.ticks where unsent[tick.item] == nil { unsent[tick.item] = tick }
+        }
+        owner = new
+        keep()
+    }
+
+    /// At once, since iOS may end the app any time.
+    private func keep() {
+        guard let owner, state == .loaded else { return }
+        store?.write(SavedList(household: owner.household, user: owner.user, items: saved, ticks: Array(unsent.values)), to: Self.file)
     }
 
     /// Sends what wasn't sent, then reads the list. A failed refresh keeps the list on screen.
-    func load(household: UUID? = nil) async {
-        if let household { await send(household: household) }
+    func load() async {
+        await send()
         let (generation, changes) = (resetCount, changeCount)
         do {
             let latest = try await service.items()
             guard generation == resetCount else { return }
             guard changes == changeCount else { return await load() }
+            let isFirst = state != .loaded
             show(latest)
             state = .loaded
+            if isFirst { keep() }
             errorMessage = nil
         } catch {
             guard !Self.isCancellation(error), generation == resetCount else { return }
-            let message = AIFailure(error) == .offline
+            let isOffline = AIFailure(error) == .offline
+            let message = isOffline
                 ? String(localized: "Needs internet. Check your connection and try again.")
                 : String(localized: "Couldn't load the list. Try again.")
-            if state == .loaded { errorMessage = message } else { state = .failed(message) }
+            // Offline the list is as good as it gets, and the screen says so.
+            if state == .loaded { errorMessage = isOffline ? nil : message } else { state = .failed(message) }
         }
     }
 
@@ -104,17 +144,17 @@ final class ShoppingListModel {
     // MARK: Ticking
 
     /// Shows at once, also without internet, and is sent as soon as possible.
-    func setTicked(_ id: ListItem.ID, _ isTicked: Bool, household: HouseholdInfo) {
-        guard let item = items.first(where: { $0.id == id }), item.isTicked != isTicked else { return }
-        unsent[id] = ListTick(item: id, isTicked: isTicked, at: Date(), by: household.currentUserID)
-        Task { await send(household: household.id) }
+    func setTicked(_ id: ListItem.ID, _ isTicked: Bool) {
+        guard let owner, let item = items.first(where: { $0.id == id }), item.isTicked != isTicked else { return }
+        unsent[id] = ListTick(item: id, isTicked: isTicked, at: Date(), by: owner.user)
+        Task { await send() }
     }
 
     /// Sends the ticks that weren't. Those it can't send stay for the next time.
-    func send(household: UUID) async {
+    func send() async {
         while let running = sending { await running.value }
-        guard !unsent.isEmpty else { return }
-        let task = Task { await sendAll(household: household) }
+        guard !unsent.isEmpty, let owner else { return }
+        let task = Task { await sendAll(household: owner.household) }
         sending = task
         await task.value
     }
@@ -131,12 +171,14 @@ final class ShoppingListModel {
             } catch ShoppingListError.refused {
                 isRefused = true
             } catch {
-                if generation == resetCount, AIFailure(error) != .offline, !Self.isCancellation(error) {
-                    errorMessage = String(localized: "Couldn't save your ticks. They are sent again later.")
-                }
+                guard generation == resetCount, !Self.isCancellation(error) else { return }
+                isWaiting = error is URLError
+                if !isWaiting { errorMessage = String(localized: "Couldn't save your ticks. They are sent again later.") }
+                sendLater()
                 return
             }
             guard generation == resetCount else { return }
+            isWaiting = false
             // Someone else may have changed the same items later, so the backend has the last word.
             let latest = try? await service.items()
             guard generation == resetCount else { return }
@@ -152,6 +194,15 @@ final class ShoppingListModel {
         }
     }
 
+    /// The phone may think it has internet when the shop's signal is too weak, so a new connection isn't enough.
+    private func sendLater() {
+        retry?.cancel()
+        retry = Task {
+            try? await Task.sleep(for: retryTime)
+            if !Task.isCancelled { await send() }
+        }
+    }
+
     /// For tests: waits until the ticks are sent or have to wait.
     func waitForTicks() async {
         await Task.yield()
@@ -160,8 +211,8 @@ final class ShoppingListModel {
 
     /// Takes the ticked items off the list, but not one somebody unticked meanwhile. False when it couldn't.
     @discardableResult
-    func clearTicked(household: UUID) async -> Bool {
-        await send(household: household)
+    func clearTicked() async -> Bool {
+        await send()
         let ids = ticked.map(\.id)
         guard !ids.isEmpty else { return true }
         return await change { try await self.service.clear(ids) } locally: { $0.removeAll { ids.contains($0.id) } }
@@ -322,9 +373,13 @@ final class ShoppingListModel {
         await load()
     }
 
-    /// Back to the start when the person signs out.
+    /// Back to the start when the person signs out. Ticks that weren't sent are lost.
     func reset() {
         resetCount += 1
+        owner = nil
+        store?.erase(Self.file)
+        retry?.cancel()
+        isWaiting = false
         state = .loading
         saved = []
         unsent = [:]

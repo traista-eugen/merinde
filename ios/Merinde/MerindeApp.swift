@@ -17,14 +17,17 @@ struct MerindeApp: App {
     init() {
         #if DEBUG
         if let sample = SampleMode.current {
+            let store = PhoneStore(name: "Sample")
             _auth = State(initialValue: AuthModel(service: PreviewAuthService(signedIn: sample != .signedOut)))
-            _household = State(initialValue: HouseholdModel(service: PreviewHouseholdService(hasHousehold: sample != .noHousehold)))
+            _household = State(initialValue: HouseholdModel(service: PreviewHouseholdService(hasHousehold: sample != .noHousehold), store: store))
+            // `-sampleOffline YES` opens what the last start kept on the phone.
+            _connectivity = State(initialValue: Connectivity(fixed: !UserDefaults.standard.bool(forKey: "sampleOffline")))
             let samplesList = PreviewShoppingListService(empty: sample == .noHousehold)
             let samples = PreviewRecipeService(empty: sample == .noHousehold)
             _recipes = State(initialValue: RecipesModel(service: samples))
             _plan = State(initialValue: PlanModel(service: PreviewPlanService(recipes: samples)))
             _pantry = State(initialValue: PantryModel(service: PreviewPantryService(empty: sample == .noHousehold)))
-            _list = State(initialValue: ShoppingListModel(service: samplesList))
+            _list = State(initialValue: ShoppingListModel(service: samplesList, store: store))
             live = PreviewLiveUpdates(list: samplesList)
             return
         }
@@ -33,11 +36,11 @@ struct MerindeApp: App {
             // One client, so auth and household requests share the signed-in session.
             let client = SupabaseBackend.makeClient(config: config)
             _auth = State(initialValue: AuthModel(service: SupabaseAuthService(client: client)))
-            _household = State(initialValue: HouseholdModel(service: SupabaseHouseholdService(client: client)))
+            _household = State(initialValue: HouseholdModel(service: SupabaseHouseholdService(client: client), store: PhoneStore()))
             _recipes = State(initialValue: RecipesModel(service: SupabaseRecipeService(client: client)))
             _pantry = State(initialValue: PantryModel(service: SupabasePantryService(client: client)))
             _plan = State(initialValue: PlanModel(service: SupabasePlanService(client: client)))
-            _list = State(initialValue: ShoppingListModel(service: SupabaseShoppingListService(client: client)))
+            _list = State(initialValue: ShoppingListModel(service: SupabaseShoppingListService(client: client), store: PhoneStore()))
             live = SupabaseLiveUpdates(client: client)
         }
     }

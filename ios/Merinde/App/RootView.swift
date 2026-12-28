@@ -28,7 +28,10 @@ struct RootView: View {
         case .signedIn(let user):
             signedIn
                 // Reads the household when someone signs in, and again if a different person does.
-                .task(id: user.id) { await household.load() }
+                .task(id: user.id) {
+                    household.restore(for: user.id)
+                    await household.load()
+                }
         }
     }
 
@@ -39,6 +42,8 @@ struct RootView: View {
             progress
         case .none:
             HouseholdSetupView()
+                // Left or removed: the old household's list goes from the phone.
+                .onAppear { shoppingList.reset() }
         case .member:
             MainTabView()
         case .failed(let message):

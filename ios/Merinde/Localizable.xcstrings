@@ -6537,6 +6537,26 @@
           }
         }
       }
+    },
+    "Not sent yet": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Încă netrimis"
+          }
+        }
+      }
+    },
+    "Offline. Ticks are saved on this phone and sync when you're back online.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fără internet. Bifele se păstrează pe telefon și se trimit când revine conexiunea."
+          }
+        }
+      }
     }
   }
 }

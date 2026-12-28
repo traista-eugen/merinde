@@ -7,6 +7,7 @@ struct ShoppingListView: View {
     @Environment(HouseholdModel.self) private var household
     @Environment(PantryModel.self) private var pantry
     @Environment(ToastCenter.self) private var toasts
+    @Environment(Connectivity.self) private var connectivity
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var editing: ListItem?
@@ -18,7 +19,7 @@ struct ShoppingListView: View {
         TabRootScaffold(title: "List") {
             content.toolbar { toolbar }
         }
-        .task { await list.load(household: household.household?.id) }
+        .task { await list.load() }
         .sheet(item: $editing) { item in
             ListAmountSheet(item: item) { quantity, unit in
                 Task { await list.setAmount(item.id, quantity: quantity, unit: unit) }
@@ -26,8 +27,7 @@ struct ShoppingListView: View {
         }
         .confirmationDialog("Clear the ticked items?", isPresented: $asksClear, titleVisibility: .visible) {
             Button("Clear ticked", role: .destructive) {
-                guard let id = household.household?.id else { return }
-                Task { await list.clearTicked(household: id) }
+                Task { await list.clearTicked() }
             }
         } message: {
             Text("They go from the list for everyone in your household.")
@@ -61,6 +61,7 @@ struct ShoppingListView: View {
             .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
+            if isOffline { Section { banner } }
             ForEach(list.aisles, id: \.aisle) { aisle, items in
                 Section(aisle.title) { ForEach(items) { row($0) } }
             }
@@ -72,10 +73,19 @@ struct ShoppingListView: View {
         .listSectionSpacing(16)
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.immediately)
-        .refreshable { await list.load(household: household.household?.id) }
+        .refreshable { await list.load() }
         // Also when someone else changes the list.
         .animation(reduceMotion ? nil : .snappy, value: list.items)
         .animation(reduceMotion ? nil : .snappy, value: list.entries)
+    }
+
+    private var isOffline: Bool { !connectivity.isOnline || list.isWaiting }
+
+    private var banner: some View {
+        Label("Offline. Ticks are saved on this phone and sync when you're back online.", systemImage: "wifi.slash")
+            .font(.subheadline)
+            .foregroundStyle(Color.saffron)
+            .listRowBackground(Color.saffron.opacity(0.14))
     }
 
     // Under the field, which stays usable.
@@ -105,7 +115,11 @@ struct ShoppingListView: View {
 
     private func row(_ item: ListItem) -> some View {
         let adder = list.justAdded.contains(item.id) ? other(item.addedBy) : nil
-        return Button { toggle(item) } label: { ListRow(item: item, ticker: item.isTicked ? member(item.tickedBy) : nil, adder: adder) }
+        return Button { toggle(item) } label: { 
+            ListRow(
+                item: item, ticker: item.isTicked ? member(item.tickedBy) : nil, adder: adder,
+                isUnsent: isOffline && list.unsent[item.id] != nil)
+         }
             .buttonStyle(.plain)
             .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
             .listRowBackground(Color.card.overlay(adder == nil ? Color.clear : Color.herb.opacity(0.14)))
@@ -134,9 +148,8 @@ struct ShoppingListView: View {
     }
 
     private func toggle(_ item: ListItem) {
-        guard let household = household.household else { return }
         ticks += 1
-        list.setTicked(item.id, !item.isTicked, household: household)
+        list.setTicked(item.id, !item.isTicked)
     }
 
     // MARK: Adding
@@ -195,6 +208,8 @@ private struct ListRow: View {
     var ticker: Person?
     /// Someone else who just added it.
     var adder: Person?
+    /// Its last tick or untick is only on this phone.
+    var isUnsent = false
 
     var body: some View {
         HStack(spacing: 14) {
@@ -218,13 +233,16 @@ private struct ListRow: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            if isUnsent {
+                Image(systemName: "arrow.triangle.2.circlepath").font(.subheadline).foregroundStyle(Color.saffron)
+            }
         }
         .padding(.vertical, 8)
         .frame(minHeight: 60)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([item.name, Amount.spoken(item.quantity, item.unit?.rawValue)].compactMap(\.self).joined(separator: ", "))
-        .accessibilityValue([item.isTicked ? String(localized: "In the cart") : nil, ticker?.name, addedText].compactMap(\.self).joined(separator: ", "))
+        .accessibilityValue([item.isTicked ? String(localized: "In the cart") : nil, ticker?.name, addedText, isUnsent ? String(localized: "Not sent yet") : nil].compactMap(\.self).joined(separator: ", "))
         .accessibilityAddTraits(item.isTicked ? [.isButton, .isSelected] : .isButton)
     }
 

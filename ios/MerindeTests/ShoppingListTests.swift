@@ -65,11 +65,13 @@ final class FakeShoppingListService: ShoppingListService, @unchecked Sendable {
 @MainActor
 final class ShoppingListModelTests: XCTestCase {
     private let fake = FakeShoppingListService()
-    private lazy var list = ShoppingListModel(service: fake)
+    private lazy var list = ShoppingListModel(service: fake, retryTime: .seconds(60))
     private let toasts = ToastCenter()
     private let salt = NeededFood(name: "Sare", productID: UUID())
     private let home = HouseholdInfo(id: UUID(), name: "A", members: [], currentUserID: UUID())
     private let ioana = UUID()
+
+    override func setUp() async throws { list.start(for: home) }
 
     private func item(_ name: String, _ category: String? = nil, _ quantity: Double? = nil, _ unit: PantryUnit? = nil) -> ListItem {
         ListItem(id: UUID(), productID: nil, name: name, quantity: quantity, unit: unit, category: category)
@@ -199,13 +201,13 @@ final class ShoppingListModelTests: XCTestCase {
         fake.saved = [item("Lapte"), item("Ouă")]
         await list.load()
         let milk = fake.saved[0].id
-        list.setTicked(milk, true, household: home)
+        list.setTicked(milk, true)
         XCTAssertEqual(list.open.map(\.name), ["Ouă"])
         XCTAssertEqual(list.ticked.map(\.tickedBy), [home.currentUserID])
         await until { list.unsent.isEmpty }
         XCTAssertEqual(fake.ticked.map { $0.map(\.item) }, [[milk]])
         XCTAssertEqual(list.ticked.map(\.name), ["Lapte"])
-        list.setTicked(milk, false, household: home)
+        list.setTicked(milk, false)
         await until { list.unsent.isEmpty }
         XCTAssertEqual(list.open.count, 2)
     }
@@ -214,13 +216,14 @@ final class ShoppingListModelTests: XCTestCase {
         fake.saved = [item("Lapte"), item("Ouă")]
         await list.load()
         fake.tickError = URLError(.notConnectedToInternet)
-        list.setTicked(fake.saved[0].id, true, household: home)
+        list.setTicked(fake.saved[0].id, true)
         await until { fake.ticked.count == 1 }
         await list.waitForTicks()
         await list.load()
         XCTAssertEqual(list.ticked.map(\.name), ["Lapte"], "a refresh doesn't take it back")
+        XCTAssertTrue(list.isWaiting)
         fake.tickError = nil
-        await list.load(household: home.id)
+        await list.load()
         XCTAssertTrue(list.unsent.isEmpty)
         XCTAssertEqual(fake.saved.filter(\.isTicked).map(\.name), ["Lapte"])
     }
@@ -229,8 +232,8 @@ final class ShoppingListModelTests: XCTestCase {
         fake.saved = [item("Lapte")]
         await list.load()
         let milk = fake.saved[0].id
-        fake.meanwhile = { @MainActor [list, home] in list.setTicked(milk, false, household: home) }
-        list.setTicked(milk, true, household: home)
+        fake.meanwhile = { @MainActor [list] in list.setTicked(milk, false) }
+        list.setTicked(milk, true)
         await until { list.unsent.isEmpty }
         XCTAssertEqual(fake.ticked.map { $0.map(\.isTicked) }, [[true], [false]])
         XCTAssertFalse(list.items[0].isTicked)
@@ -240,7 +243,7 @@ final class ShoppingListModelTests: XCTestCase {
         fake.saved = [item("Lapte")]
         await list.load()
         fake.tickError = ShoppingListError.refused
-        list.setTicked(fake.saved[0].id, true, household: home)
+        list.setTicked(fake.saved[0].id, true)
         await until { list.unsent.isEmpty }
         XCTAssertFalse(list.items[0].isTicked)
         XCTAssertNotNil(list.errorMessage)
@@ -251,8 +254,119 @@ final class ShoppingListModelTests: XCTestCase {
         for index in [0, 1] { fake.saved[index].isTicked = true }
         await list.load()
         fake.saved[1].isTicked = false
-        await list.clearTicked(household: home.id)
+        await list.clearTicked()
         XCTAssertEqual(list.items.map(\.name), ["Ouă", "Pâine"])
+    }
+
+    // MARK: Offline
+
+    private let store = PhoneStore(folder: .temporaryDirectory.appending(path: "list-\(UUID().uuidString)"))
+    private let offline = URLError(.notConnectedToInternet)
+
+    /// The app as it opens in a shop without signal, after the list was read at home.
+    private func openedOffline() async -> ShoppingListModel {
+        let atHome = ShoppingListModel(service: fake, store: store)
+        atHome.start(for: home)
+        await atHome.load()
+        (fake.error, fake.tickError) = (offline, offline)
+        let list = ShoppingListModel(service: fake, store: store, retryTime: .seconds(60))
+        list.start(for: home)
+        await list.load()
+        return list
+    }
+
+    private func signalIsBack() { (fake.error, fake.tickError) = (nil, nil) }
+
+    func testTheListOpensOfflineAndTicksSurviveARestart() async {
+        fake.saved = [item("Lapte", "dairy_fresh", 2, .l), item("Ouă")]
+        let list = await openedOffline()
+        XCTAssertEqual(list.state, .loaded)
+        XCTAssertNil(list.errorMessage)
+        XCTAssertEqual(list.items, fake.saved)
+
+        list.setTicked(fake.saved[0].id, true)
+        await until { list.isWaiting }
+        let again = ShoppingListModel(service: fake, store: store)
+        again.start(for: home)
+        XCTAssertEqual(again.ticked.map(\.name), ["Lapte"])
+        signalIsBack()
+        await again.load()
+        XCTAssertTrue(again.unsent.isEmpty)
+        XCTAssertEqual(fake.saved.map(\.isTicked), [true, false])
+        XCTAssertEqual(store.read(SavedList.self, from: "shopping-list.json")?.ticks, [])
+    }
+
+    func testOfflineTickLosesToALaterUntick() async {
+        fake.saved = [item("Lapte")]
+        let list = await openedOffline(), milk = fake.saved[0].id
+        list.setTicked(milk, true)
+        await until { list.isWaiting }
+        fake.receive(ListTick(item: milk, isTicked: true, at: Date().addingTimeInterval(5), by: ioana))
+        fake.receive(ListTick(item: milk, isTicked: false, at: Date().addingTimeInterval(10), by: ioana))
+        signalIsBack()
+        await list.load()
+        XCTAssertFalse(list.items[0].isTicked)
+        XCTAssertTrue(list.unsent.isEmpty)
+    }
+
+    func testOfflineTickWinsOverAnEarlierUntick() async {
+        fake.saved = [item("Lapte")]
+        let list = await openedOffline(), milk = fake.saved[0].id
+        fake.receive(ListTick(item: milk, isTicked: false, at: Date().addingTimeInterval(-10), by: ioana))
+        list.setTicked(milk, true)
+        await until { list.isWaiting }
+        signalIsBack()
+        await list.load()
+        XCTAssertEqual(list.items[0].tickedBy, home.currentUserID)
+    }
+
+    func testOnlyTheLastTapPerItemIsSentAndTwiceDoesNoHarm() async {
+        fake.saved = [item("Lapte"), item("Ouă")]
+        let list = await openedOffline(), ids = fake.saved.map(\.id)
+        for isTicked in [true, false, true] { list.setTicked(ids[0], isTicked) }
+        list.setTicked(ids[1], true)
+        await until { list.isWaiting }
+        signalIsBack()
+        await list.send()
+        let sent = fake.ticked.last!
+        XCTAssertEqual(sent.count, 2)
+        // The answer got lost, so the phone sends them again.
+        for tick in sent { fake.receive(tick) }
+        XCTAssertEqual(fake.saved.map(\.isTicked), [true, true])
+    }
+
+    func testTicksAreTriedAgainByThemselves() async {
+        fake.saved = [item("Lapte")]
+        let list = ShoppingListModel(service: fake, retryTime: .milliseconds(20))
+        list.start(for: home)
+        await list.load()
+        // The phone thinks it is online, but the signal is too weak.
+        fake.tickError = URLError(.timedOut)
+        list.setTicked(fake.saved[0].id, true)
+        await until { list.isWaiting }
+        fake.tickError = nil
+        while !list.unsent.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertTrue(fake.saved[0].isTicked)
+        XCTAssertFalse(list.isWaiting)
+    }
+
+    func testSigningOutErasesTheListAndSomeoneElseDoesntSeeIt() async {
+        fake.saved = [item("Lapte")]
+        let list = await openedOffline()
+        let other = HouseholdInfo(id: home.id, name: "A", members: [], currentUserID: UUID())
+        let theirs = ShoppingListModel(service: fake, store: store)
+        theirs.start(for: other)
+        XCTAssertTrue(theirs.items.isEmpty)
+        XCTAssertEqual(theirs.state, .loading)
+        list.reset()
+        XCTAssertNil(store.read(SavedList.self, from: "shopping-list.json"))
+    }
+
+    func testAnotherHouseholdStartsEmpty() async {
+        fake.saved = [item("Lapte")]
+        await list.load()
+        list.start(for: HouseholdInfo(id: UUID(), name: "B", members: [], currentUserID: home.currentUserID))
+        XCTAssertTrue(list.items.isEmpty)
     }
 
     // MARK: Others
@@ -282,7 +396,7 @@ final class ShoppingListModelTests: XCTestCase {
         fake.saved = [item("Lapte")]
         await list.load()
         fake.receive(ListTick(item: fake.saved[0].id, isTicked: true, at: Date().addingTimeInterval(-10), by: ioana))
-        list.setTicked(list.items[0].id, true, household: home)
+        list.setTicked(list.items[0].id, true)
         await until { list.unsent.isEmpty }
         XCTAssertEqual(list.ticked.map(\.tickedBy), [ioana])
     }

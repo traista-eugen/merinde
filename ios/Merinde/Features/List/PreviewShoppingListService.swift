@@ -12,7 +12,14 @@ actor PreviewShoppingListService: ShoppingListService {
         saved = empty ? [] : Self.samples
     }
 
-    func items() async throws -> [ListItem] { saved }
+    func items() async throws -> [ListItem] {
+        try checkOnline()
+        return saved
+    }
+
+    private func checkOnline() throws {
+        if UserDefaults.standard.bool(forKey: "sampleOffline") { throw URLError(.notConnectedToInternet) }
+    }
 
     func add(_ foods: [NeededFood], household: UUID) async throws -> [ListAddition] {
         try await Task.sleep(for: .milliseconds(300))
@@ -35,6 +42,7 @@ actor PreviewShoppingListService: ShoppingListService {
     }
 
     func tick(_ ticks: [ListTick], household: UUID) async throws {
+        try checkOnline()
         try await Task.sleep(for: .milliseconds(300))
         for tick in ticks where changes[tick.item].map({ $0 <= tick.at }) ?? true {
             guard let index = saved.firstIndex(where: { $0.id == tick.item }) else { continue }
@@ -44,6 +52,7 @@ actor PreviewShoppingListService: ShoppingListService {
     }
 
     func setAmount(_ id: ListItem.ID, quantity: Double?, unit: PantryUnit?) async throws {
+        try checkOnline()
         guard let index = saved.firstIndex(where: { $0.id == id }) else { return }
         (saved[index].quantity, saved[index].unit) = (quantity, unit)
     }

@@ -8,6 +8,7 @@ struct MainTabView: View {
     @Environment(HouseholdModel.self) private var household
     @Environment(RemindersModel.self) private var reminders
     @Environment(ToastCenter.self) private var toasts
+    @Environment(Connectivity.self) private var connectivity
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.liveUpdates) private var live
     @SceneStorage("selectedTab") private var selection = AppTab.launchDefault
@@ -26,11 +27,17 @@ struct MainTabView: View {
             guard let user = household.household?.currentUserID else { return }
             await reminders.start(for: user)
         }
+        .onChange(of: household.household?.id, initial: true) {
+            if let home = household.household { shoppingList.start(for: home) }
+        }
+        .onChange(of: connectivity.isOnline) { _, isOnline in
+            if isOnline { Task { await shoppingList.load() } }
+        }
         // On opening the app and coming back to it, so the reminders fit what others changed.
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             async let meals: Void = plan.load()
-            async let list: Void = shoppingList.load(household: household.household?.id)
+            async let list: Void = shoppingList.load()
             await pantry.load()
             _ = await (meals, list)
             await reminders.refresh()
@@ -39,7 +46,7 @@ struct MainTabView: View {
         .task(id: scenePhase == .active ? household.household?.id : nil) {
             guard scenePhase == .active, let live, let id = household.household?.id else { return }
             await live.follow(household: id) { tables in
-                if tables.contains(.list) { await shoppingList.load(household: id) }
+                if tables.contains(.list) { await shoppingList.load() }
                 if tables.contains(.pantry) { await pantry.load() }
                 if tables.contains(.plan) { await plan.load() }
             }
