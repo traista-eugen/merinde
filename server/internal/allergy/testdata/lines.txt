@@ -435,6 +435,25 @@ soy cheese: soy,milk
 tortilla de porumb: gluten
 nucă de cocos sau lime: nuts
 
+# Round 3: for someone, "non", and crushed tomatoes.
+paste (fără gluten pentru Ana): gluten
+pâine (fără gluten pentru Ana): gluten
+paste fără gluten pentru Ana: gluten
+unt (fără lactate pentru Ana): milk
+butter (dairy-free for Ana): milk
+gluten-free pasta for Ana: gluten
+pentru Ana paste fără gluten: gluten
+făină fără gluten pentru presărat: gluten
+lapte de cocos pentru servit: -
+non-vegan butter: milk
+unt non vegan: milk
+non gluten-free pasta: gluten
+non-dairy milk: -
+polpa de tomate: -
+roșii polpa: -
+polpa di pomodoro: -
+polpo: molluscs
+
 [steps]
 Fry the vegan sausages using butter.: milk
 Prăjește cârnații vegani folosind unt.: milk
@@ -565,3 +584,135 @@ Fierbe pastele fără gluten și adaugă smântână.: milk
 Amestecă făina fără ou, lapte și zahăr.: gluten,milk
 Use gluten-free or regular pasta.: gluten
 Pune unt de migdale și unt.: milk,nuts
+Fierbe pastele fără gluten pentru Ana.: gluten
+Add the non-vegan butter.: milk
+Boil the non gluten-free pasta.: gluten
+# Still a choice between foods, or not sure.
+Toarnă laptele de cocos ori cel de vacă.: milk
+Toarnă fie lapte de cocos, fie de vacă.: milk
+Add the coconut milk or 200 ml of whole.: milk
+Toarnă laptele de cocos sau 200 ml de vacă.: milk
+Fierbe pastele fără gluten 3 sau 4 minute, sau pe cele normale.: gluten
+Add the coconut milk/whole milk.: milk
+Stir once or twice, then add the coconut milk or the regular.: milk
+Adaugă laptele de cocos sau smântâna.: milk
+Boil the gluten-free pasta or the regular one.: gluten
+
+# Without diacritics "peste" counts as fish, but the coconut milk stays excused.
+Pune semintele de chia in laptele de cocos si lasa 4 ore sau peste noapte.: fish
+
+# Ordinary steps of someone who can't have milk or gluten. None may warn, or their recipes aren't saved.
+Adaugă laptele de cocos și amestecă de câteva ori.: -
+Fierbe pastele fără gluten, amestecând de două ori.: -
+Laptele de cocos trebuie să fie la temperatura camerei.: -
+Pune semințele de chia în laptele de cocos și lasă 4 ore sau peste noapte.: -
+Toarnă laptele de cocos și fierbe 3 sau 4 minute.: -
+Toarnă laptele de cocos și mai fierbe 10 minute.: -
+Toarnă laptele de cocos treptat, amestecând continuu.: -
+Toarnă laptele de cocos peste legume.: -
+Adaugă laptele de cocos, sarea și piperul.: -
+Adaugă laptele de cocos și lasă să dea în clocot.: -
+Adaugă laptele de cocos o dată sau de două ori.: -
+Adaugă laptele de cocos, câte puțin, de trei ori.: -
+Încălzește laptele de cocos la foc mic.: -
+Încălzește laptele de cocos la foc mic/mediu.: -
+Încălzește laptele de cocos la foc mic sau mediu.: -
+Încălzește laptele de cocos într-o cratiță.: -
+Încălzește laptele de cocos într-o cratiță sau într-o tigaie.: -
+Încălzește laptele de cocos, dar nu îl fierbe.: -
+Nu lăsa laptele de cocos să fiarbă.: -
+Amestecă laptele de cocos cu un tel sau o furculiță.: -
+Amestecă laptele de cocos cu zahărul până se dizolvă.: -
+Amestecă laptele de cocos cu pasta de curry roșu.: mustard
+Mixează mango cu laptele de cocos.: -
+Mixează totul cu laptele de cocos până devine cremos.: -
+Bate laptele de cocos rece 2-3 minute.: -
+Sosul de lapte de cocos nu trebuie să fie prea gros.: -
+Dacă laptele de cocos e prea gros, adaugă puțină apă.: -
+Fierbe orezul în laptele de cocos 15-20 de minute.: -
+Fierbe orezul în laptele de cocos și apă, acoperit.: -
+Lasă laptele de cocos să se răcească.: -
+Lasă deoparte 1/2 cană de lapte de cocos.: -
+Păstrează 2 sau 3 linguri de lapte de cocos pentru servit.: -
+Servește cu un strop de lapte de cocos și coriandru.: -
+Stropește cu lapte de cocos înainte de servire.: -
+Stinge cu laptele de cocos și supa de legume.: celery
+Presară făină de orez pe blat.: -
+Îngroașă sosul cu făină de porumb.: -
+Amestecă făina de migdale cu făina de cocos.: nuts
+Întinde untul vegan pe tavă.: -
+Topește unt de cocos la foc mic.: -
+Fierbe pastele fără gluten în apă cu sare.: -
+Fierbe pastele fără gluten conform instrucțiunilor de pe pachet.: -
+Fierbe pastele fără gluten al dente, 8 minute sau cât scrie pe pachet.: -
+Fierbe pastele fără gluten 8-10 minute.: -
+Fierbe pastele fără gluten 8 sau 9 minute.: -
+Fierbe pastele fără gluten până sunt al dente.: -
+Fierbe pastele fără gluten 10 minute sau până se înmoaie.: -
+Fierbe pastele fără gluten în mod obișnuit.: -
+Pastele fără gluten trebuie să fie al dente.: -
+Pastele fără gluten nu trebuie să fie prea moi.: -
+Scurge pastele fără gluten și păstrează o cană de apă.: -
+Scurge pastele fără gluten și clătește-le de câteva ori cu apă rece.: -
+Amestecă pastele fără gluten cu sosul de roșii.: -
+Amestecă pastele fără gluten cu ulei de măsline ca să nu se lipească.: -
+Pune pastele fără gluten în farfurii și servește imediat.: -
+Pune sosul peste pastele fără gluten.: -
+Adaugă pastele fără gluten în tigaie și amestecă de două-trei ori.: -
+Prăjește pâinea fără gluten pe ambele părți.: -
+Coace pâinea fără gluten 40 de minute la 180 de grade.: -
+Taie pâinea fără gluten felii.: -
+Cerne făina fără gluten cu praful de copt.: -
+Adaugă făina fără gluten treptat, de 3 ori.: -
+Înmoaie tăițeii de orez în apă caldă 5 sau 6 minute.: -
+Înmoaie tăițeii de orez 10 minute sau conform pachetului.: -
+Pour in the coconut milk and bring to a simmer.: -
+Pour in the coconut milk, a little at a time.: -
+Pour the coconut milk over the vegetables.: -
+Simmer the coconut milk for 3 or 4 minutes.: -
+Simmer the coconut milk for 10 minutes or so.: -
+Simmer the coconut milk for about 5 minutes.: -
+Simmer the coconut milk over low or medium heat.: -
+Simmer the coconut milk, stirring once or twice.: -
+Simmer the coconut milk, stirring at regular intervals.: -
+Add the coconut milk and stir once or twice.: -
+Add the coconut milk and stir two or three times.: -
+Add the coconut milk, lime juice and sugar.: -
+Add the coconut milk and cook for another 5 minutes.: -
+Add 1 or 2 tablespoons of coconut milk.: -
+Add the coconut milk, then season to taste.: -
+Do not let the coconut milk boil.: -
+Don't boil the coconut milk.: -
+If the curry is too thick, add more coconut milk.: -
+Heat the coconut milk in a saucepan or wok.: -
+Heat the coconut milk in a non-stick pan.: -
+Whisk the coconut milk with a fork or a whisk.: -
+Shake the can of coconut milk before opening.: -
+Chill the coconut milk for 4 hours or overnight.: -
+Reserve 1/4 cup of the coconut milk.: -
+Stir the coconut milk into the rice.: -
+Blend the coconut milk with the mango until smooth.: -
+Cook the rice in the coconut milk until tender.: -
+Drizzle with coconut milk and serve.: -
+Serve with coconut milk on the side.: -
+Cook the gluten-free pasta according to the package.: -
+Cook the gluten-free pasta as usual.: -
+Cook the gluten-free pasta for 8 minutes.: -
+Cook the gluten-free pasta for 8 or 9 minutes.: -
+Cook the gluten-free pasta for 10 minutes or until tender.: -
+Cook the gluten-free pasta until al dente, stirring twice.: -
+Drain the gluten-free pasta and rinse it.: -
+Drain the gluten-free pasta, reserving a cup of water.: -
+Toss the gluten-free pasta with the sauce.: -
+Toss the gluten-free pasta with olive oil so it does not stick.: -
+Return the gluten-free pasta to the pot or pan.: -
+Divide the gluten-free pasta between two or three plates.: -
+Bake the gluten-free bread at 180°C/gas 4.: -
+Bake the gluten-free bread at 180°C/160°C fan.: -
+Bake the gluten-free bread for 40 to 45 minutes.: -
+Knead the gluten-free flour with the water.: -
+Sift the gluten-free flour once or twice.: -
+Soak the rice noodles for 5 or 6 minutes.: -
+Soak the rice noodles in hot water until soft.: -
+Stir-fry the rice noodles for 2 minutes.: -
+Add the rice noodles to the wok or pan.: -

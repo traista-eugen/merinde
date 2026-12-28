@@ -171,7 +171,7 @@ var foodWords = map[Allergen][]string{
 		paella, sos xo, xo sauce, calmar, rapan, escargot, abalone, cockle, whelk, saint jacques, st jacques, midii,
 		mussel, mussels, scoica, clam, clams, stridii, stridie, midie, oyster, oysters, calamar, calamari, squid,
 		caracatita, octopus, sepie, cuttlefish, melc, snail, shellfish, scallop, vongole, fructe de mare, seafood,
-		octopi, polpo, pulpo$, cozze, coquille, conch, limpet, periwinkle, geoduck, bouillabaisse
+		octopi, polpo$, pulpo$, cozze, coquille, conch, limpet, periwinkle, geoduck, bouillabaisse
 	`),
 }
 
