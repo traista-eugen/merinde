@@ -33,6 +33,7 @@ const usage = `usage:
   merinde serve                    apply migrations, then answer requests
   merinde migrate                  only apply migrations
   merinde health                   ask the program that runs here how it is
+  merinde master-key               count the stored secrets that MERINDE_MASTER_KEY opens, and all of them
   merinde user add <email>         make an account; asks for its password, or reads it from stdin
   merinde user password <email>    change a password and end the account's sessions
   merinde user remove <email>      delete an account
@@ -65,7 +66,7 @@ func run(ctx context.Context, args []string, in *os.File, out io.Writer) error {
 		command = args[0]
 	}
 	switch {
-	case command == "serve" && len(args) == 1, command == "migrate" && len(args) == 1, command == "health" && len(args) == 1, (command == "user" || command == "admin") && len(args) == 3:
+	case command == "serve" && len(args) == 1, command == "migrate" && len(args) == 1, command == "health" && len(args) == 1, command == "master-key" && len(args) == 1, (command == "user" || command == "admin") && len(args) == 3:
 	default:
 		return errUsage
 	}
@@ -81,6 +82,8 @@ func run(ctx context.Context, args []string, in *os.File, out io.Writer) error {
 		return migrate(ctx, c, log)
 	case "health":
 		return health(ctx, c, out)
+	case "master-key":
+		return masterKey(ctx, c, out)
 	case "admin":
 		return admins(ctx, c, args[1], args[2], out)
 	default:

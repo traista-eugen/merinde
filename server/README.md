@@ -63,6 +63,7 @@ Then open <http://admin.localhost:8080>, sign in with the code left empty, and s
 | `merinde serve` | Applies migrations, then answers requests |
 | `merinde migrate` | Only applies migrations |
 | `merinde health` | Asks the program that runs on this computer how it and its certificates are |
+| `merinde master-key` | Prints how many of the stored secrets `MERINDE_MASTER_KEY` opens, and how many there are |
 | `merinde user add <email>` | Makes an account with a confirmed email. Asks for the password without showing it, or reads one line from stdin |
 | `merinde user password <email>` | Changes it and ends all the account's sessions |
 | `merinde user remove <email>` | Deletes the account. Its household's data stays |
