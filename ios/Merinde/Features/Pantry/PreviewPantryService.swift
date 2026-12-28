@@ -62,6 +62,15 @@ actor PreviewPantryService: PantryService {
         return changes.count
     }
 
+    /// Ticked on the sample shopping list, and unticked.
+    func stock(_ item: ListItem) {
+        saved.append(PantryItem(
+            id: item.id, name: item.name, category: item.category,
+            amount: PantryAmount(quantity: item.quantity, unit: item.unit, level: .have), expiresOn: Day().adding(days: 7), isEstimated: true))
+    }
+
+    func unstock(_ id: ListItem.ID) { saved.removeAll { $0.id == id } }
+
     private func take(_ part: PantryAmount?, of id: PantryItem.ID) {
         set(id) { now in
             guard case .quantity(let value, let unit) = now else { return .level(.out) }

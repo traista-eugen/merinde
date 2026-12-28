@@ -22,11 +22,12 @@ struct MerindeApp: App {
             _household = State(initialValue: HouseholdModel(service: PreviewHouseholdService(hasHousehold: sample != .noHousehold), store: store))
             // `-sampleOffline YES` opens what the last start kept on the phone.
             _connectivity = State(initialValue: Connectivity(fixed: !UserDefaults.standard.bool(forKey: "sampleOffline")))
-            let samplesList = PreviewShoppingListService(empty: sample == .noHousehold)
+            let samplesPantry = PreviewPantryService(empty: sample == .noHousehold)
+            let samplesList = PreviewShoppingListService(empty: sample == .noHousehold, pantry: samplesPantry)
             let samples = PreviewRecipeService(empty: sample == .noHousehold)
             _recipes = State(initialValue: RecipesModel(service: samples))
             _plan = State(initialValue: PlanModel(service: PreviewPlanService(recipes: samples)))
-            _pantry = State(initialValue: PantryModel(service: PreviewPantryService(empty: sample == .noHousehold)))
+            _pantry = State(initialValue: PantryModel(service: samplesPantry))
             _list = State(initialValue: ShoppingListModel(service: samplesList, store: store))
             live = PreviewLiveUpdates(list: samplesList)
             return

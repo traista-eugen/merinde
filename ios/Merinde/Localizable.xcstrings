@@ -6508,16 +6508,6 @@
         }
       }
     },
-    "They go from the list for everyone in your household.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dispar de pe listă pentru toți din gospodărie."
-          }
-        }
-      }
-    },
     "some": {
       "localizations": {
         "ro": {
@@ -6554,6 +6544,122 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fără internet. Bifele se păstrează pe telefon și se trimit când revine conexiunea."
+          }
+        }
+      }
+    },
+    "All done": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gata"
+          }
+        }
+      }
+    },
+    "Done shopping": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gata cumpărăturile"
+          }
+        }
+      }
+    },
+    "Open the pantry": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deschide cămara"
+          }
+        }
+      }
+    },
+    "Their expiry dates are estimates. You can change them in the pantry.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datele de expirare sunt estimate. Le poți schimba în cămară."
+          }
+        }
+      }
+    },
+    "They go from the list for everyone in your household. The food stays in the pantry.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dispar de pe listă pentru toți din gospodărie. Mâncarea rămâne în cămară."
+          }
+        }
+      }
+    },
+    "Ticked items go to the pantry": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce bifezi intră în cămară"
+          }
+        }
+      }
+    },
+    "Ticked on the list": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bifat pe listă"
+          }
+        }
+      }
+    },
+    "%lld items went to the pantry": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld item went to the pantry"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld items went to the pantry"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld produs a intrat în cămară"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld produse au intrat în cămară"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de produse au intrat în cămară"
+                }
+              }
+            }
           }
         }
       }

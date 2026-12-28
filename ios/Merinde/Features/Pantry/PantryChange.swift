@@ -43,6 +43,10 @@ struct PantryEvent: Identifiable, Equatable, Sendable {
     let unitBefore: PantryUnit?
     let userID: UUID?
     let date: Date
+    /// Bought by ticking it on the shopping list.
+    var isFromList = false
+
+    var title: String { isFromList ? String(localized: "Ticked on the list") : reason.title }
 
     /// "−200 g", "+6", "500 ml", "Low".
     var amount: String? {

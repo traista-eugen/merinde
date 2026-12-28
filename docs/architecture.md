@@ -266,6 +266,20 @@ Story [#13](https://github.com/traista-eugen/merinde/issues/13); migration `2026
 - **Who** ([#29](https://github.com/traista-eugen/merinde/issues/29)): the backend stamps `checked_by` and `created_by`; the phone turns them into names from the household it knows. Rows that are new after a refresh and added by someone else are marked for 5 seconds.
 - **Offline** ([#36](https://github.com/traista-eugen/merinde/issues/36)): the phone keeps the household, the list and the unsent ticks (the last one per item) in files (`PhoneStore`: encrypted until the first unlock, not backed up). So the app opens without signal and a tick survives closing it. Unsent ticks go out when the network is back, when the app opens or comes to the front, with the next tick, and every 20 seconds while a shop's weak signal makes requests fail. Signing out erases the files, unsent ticks too. Adding, amounts and removing need internet; the other tabs aren't kept.
 
+### Ticked food in the pantry
+
+Story [#14](https://github.com/traista-eugen/merinde/issues/14); migration `20261228150000_ticks_to_pantry.sql`; all of it in `tick_shopping_items`.
+
+- **A tick adds the food once:** when an item goes from unticked to ticked, `add_pantry_items` adds it with its amount ("have" without one), an estimated expiry and a `bought` event of the member who ticked. A tick sent twice, an older one that arrives late, or two people ticking at once don't change the item, so they add nothing. One lock per household.
+- **Not food** (`category` = `non_food`): ticked, but not added.
+- **Unticking takes back what the tick added, as far as it is still there** (`shopping_list_item.pantry_item_id`):
+  - nobody touched it: the pantry item and its event go, as if never ticked;
+  - some was used: that stays used; the rest goes to 0 (or "out") with a `corrected` event, so it isn't counted as waste;
+  - someone raised the amount: only what the tick brought goes;
+  - deleted from the pantry, or proven by a receipt: nothing happens.
+- **Link for the receipt scan** ([#16](https://github.com/traista-eugen/merinde/issues/16)): the `bought` event has `shopping_list_item_id`, which stays when the list is cleared. Food ticked and not yet on a receipt is `shopping_list_item_id is not null and receipt_line_id is null`, since the last receipt. A line that matches one (same product or name) sets `receipt_line_id` on that event, and may correct the amount, instead of adding a pantry item.
+- **In the app:** ticks go to the backend first, then the pantry is read again. Done shopping sends the ticks, then clears the ticked rows; it needs internet, because clearing a row before its tick arrives would lose the food.
+
 ### Allergy codes
 
 `member.allergies` is a `text[]`. The app stores **EU allergen codes**, one per selected chip, plus the text typed under "Other". The codes are the 14 allergens of EU Regulation 1169/2011, Annex II, and are also the tags on recipe ingredients.
@@ -321,10 +335,10 @@ Migrations live in `supabase/migrations/`; the tests that prove the access rules
 | `household`, `member`, `invite` | who belongs to which household (owner or member); 8-character invite code, valid 48 hours and for 5 people; each member's diets and allergies; demo flag (demo households never feed pooled prices) |
 | `pantry_item` | product, quantity and unit (or rough level: have / low / out), expires_on, whether the expiry is estimated |
 | `category_shelf_life` | product category → typical shelf life in days, for expiry estimates; read-only for members |
-| `pantry_event` | item, product, change, amount before, reason (bought, cooked, used, thrown away, corrected), batch (for Undo), member, time; feeds waste stats |
+| `pantry_event` | item, product, change, amount before, reason (bought, cooked, used, thrown away, corrected), batch (for Undo), list item it was ticked as, receipt line, member, time; feeds waste stats |
 | `recipe` → `recipe_variant` → `recipe_version` | recipe title, cover colour; variant name ("Original", "No eggs") and favourite flag; version content (servings, ingredients, steps) and change note |
 | `meal_plan_entry` | date, meal (one entry each), recipe variant, servings, eaters (none = everyone), cooked_at |
-| `shopping_list_item` | name, product (once matched), category, quantity, checked, checked_by, checked_at, when the tick last changed |
+| `shopping_list_item` | name, product (once matched), category, quantity, checked, checked_by, checked_at, when the tick last changed, the pantry item the tick made |
 | `receipt` → `receipt_line` | shop, date, total, currency, photo, when its prices were recorded; line: raw text, product, quantity, unit, unit price, discount, loyalty-card discount |
 | `ai_usage` | function, provider, model, whether the answer was usable, duration, prompt and completion tokens per AI call; household when known. Members can't read the provider, model, result or duration |
 

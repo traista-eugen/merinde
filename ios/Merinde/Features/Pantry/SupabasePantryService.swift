@@ -44,7 +44,7 @@ struct SupabasePantryService: PantryService {
 
     func history(of id: PantryItem.ID) async throws -> [PantryEvent] {
         let rows: [PantryEventRow] = try await client.from("pantry_event")
-            .select("id, reason, change, unit, level, unit_before, user_id, occurred_at")
+            .select("id, reason, change, unit, level, unit_before, user_id, occurred_at, shopping_list_item_id")
             .eq("pantry_item_id", value: id).order("occurred_at", ascending: false).limit(10)
             .execute().value
         return rows.map(\.event)
@@ -217,10 +217,11 @@ struct PantryEventRow: Decodable {
     let unit_before: PantryUnit?
     let user_id: UUID?
     let occurred_at: Date
+    let shopping_list_item_id: UUID?
 
     var event: PantryEvent {
         PantryEvent(
             id: id, reason: reason, change: change, unit: unit, level: level, unitBefore: unit_before, userID: user_id,
-            date: occurred_at)
+            date: occurred_at, isFromList: shopping_list_item_id != nil)
     }
 }

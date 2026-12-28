@@ -114,9 +114,9 @@ Plans the next 1–7 days ([#11](https://github.com/traista-eugen/merinde/issues
 | Row | ≥ 60 pt; tick circle (28 pt) on the leading edge; name (Headline), quantity (Meta); the whole row ticks. Swipe or long press: Amount, Remove (Undo) |
 | Tick | Haptic, strike-through, moves to **In the cart**; adds to the pantry with an estimated expiry ([#14](https://github.com/traista-eugen/merinde/issues/14)); first time only, toast "Ticked items go to the pantry · Undo" |
 | Who ticked ([#29](https://github.com/traista-eugen/merinde/issues/29)) | Ticked rows show the member's initials and name ("Ioana", "You"); others' ticks appear live. The latest tick is first. Someone who left the household shows no name |
-| Untick | Back to its aisle; removed from the pantry |
+| Untick | Back to its aisle; removed from the pantry, except what was used already ([rules](../architecture.md#ticked-food-in-the-pantry)) |
 | Live | Changes from others animate in; a new row is tinted Herb and shows "Ioana added" for 5 seconds |
-| Done shopping | Prominent button pinned above the tab bar once something is ticked → Done shopping sheet |
+| Done shopping | Prominent button pinned above the tab bar once something is ticked → clears the ticked items, then the Done shopping sheet. Needs internet |
 | Empty | "The list is empty", "Plan the next days to fill it, or add items above." |
 
 ## Compare shops (sheet, medium)
@@ -128,5 +128,7 @@ Plans the next 1–7 days ([#11](https://github.com/traista-eugen/merinde/issues
 
 ## Done shopping (sheet, medium)
 
-- "6 items went to the pantry." "Scan the receipt to record what you paid."
+- Herb check, "6 items went to the pantry", their names as chips, "Their expiry dates are estimates. You can change them in the pantry." Things that aren't food aren't counted.
+- Until the receipt scan is there ([#16](https://github.com/traista-eugen/merinde/issues/16)): Done and Open the pantry.
+- With it: "Scan the receipt to record what you paid."
 - Scan receipt (`.borderedProminent`) → receipt scanner; Not now. Ticked items are cleared from the list either way.

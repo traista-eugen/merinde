@@ -99,7 +99,7 @@ struct PantryItemView: View {
     private func historyRow(_ event: PantryEvent) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             FlowLayout {
-                Text(event.reason.title).foregroundStyle(Color.ink)
+                Text(event.title).foregroundStyle(Color.ink)
                 if let amount = event.amount { Text(amount).monospacedDigit().foregroundStyle(Color.inkSecondary) }
             }
             Text([name(of: event.userID), event.date.formatted(.dateTime.day().month().hour().minute())]

@@ -8,7 +8,10 @@ actor PreviewShoppingListService: ShoppingListService {
     private var saved: [ListItem]
     private var changes: [ListItem.ID: Date] = [:]
 
-    init(empty: Bool = false) {
+    private let pantry: PreviewPantryService?
+
+    init(empty: Bool = false, pantry: PreviewPantryService? = nil) {
+        self.pantry = pantry
         saved = empty ? [] : Self.samples
     }
 
@@ -47,7 +50,10 @@ actor PreviewShoppingListService: ShoppingListService {
         for tick in ticks where changes[tick.item].map({ $0 <= tick.at }) ?? true {
             guard let index = saved.firstIndex(where: { $0.id == tick.item }) else { continue }
             changes[tick.item] = tick.at
+            guard saved[index].isTicked != tick.isTicked else { continue }
             saved[index].apply(tick)
+            let item = saved[index]
+            if item.isTicked, item.isFood { await pantry?.stock(item) } else { await pantry?.unstock(item.id) }
         }
     }
 
@@ -96,7 +102,7 @@ actor PreviewShoppingListService: ShoppingListService {
             item("Wholemeal bread", "Pâine integrală", "bread"),
             item("Chicken breast", "Piept de pui", "meat_fresh", 600, .g),
             item("Flour", "Făină", "dry_goods", 1, .kg),
-            item("Dishwasher tablets", "Tablete pentru mașina de vase", nil),
+            item("Dishwasher tablets", "Tablete pentru mașina de vase", "non_food"),
             item("Eggs", "Ouă", "eggs", 10, .pc, tickedBy: ioana),
             item("Parsley", "Pătrunjel", "vegetables_fresh", nil, nil, tickedBy: me),
         ]

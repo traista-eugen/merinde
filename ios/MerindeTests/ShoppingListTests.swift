@@ -70,6 +70,7 @@ final class ShoppingListModelTests: XCTestCase {
     private let salt = NeededFood(name: "Sare", productID: UUID())
     private let home = HouseholdInfo(id: UUID(), name: "A", members: [], currentUserID: UUID())
     private let ioana = UUID()
+    private let offlineError = URLError(.notConnectedToInternet)
 
     override func setUp() async throws { list.start(for: home) }
 
@@ -249,6 +250,36 @@ final class ShoppingListModelTests: XCTestCase {
         XCTAssertNotNil(list.errorMessage)
     }
 
+    func testThePantryIsReadAgainOnceTicksAreSaved() async {
+        fake.saved = [item("Lapte")]
+        await list.load()
+        var reads = 0
+        list.onTicksSaved = { reads += 1 }
+        fake.tickError = offlineError
+        list.setTicked(fake.saved[0].id, true)
+        await until { list.isWaiting }
+        XCTAssertEqual(reads, 0)
+        fake.tickError = nil
+        await list.load()
+        await until { reads == 1 }
+    }
+
+    func testDoneShoppingWaitsForTheTicks() async {
+        fake.saved = [item("Lapte"), item("Detergent", "non_food"), item("Ouă")]
+        await list.load()
+        fake.tickError = offlineError
+        for item in fake.saved.prefix(2) { list.setTicked(item.id, true) }
+        await until { list.isWaiting }
+        let failed = await list.finishShopping()
+        XCTAssertNil(failed)
+        XCTAssertEqual(list.items.count, 3, "cleared now, the food would never reach the pantry")
+        fake.tickError = nil
+        let done = await list.finishShopping()
+        XCTAssertEqual(done.map { Set($0.map(\.name)) }, ["Lapte", "Detergent"])
+        XCTAssertEqual(done?.filter(\.isFood).map(\.name), ["Lapte"])
+        XCTAssertEqual(list.items.map(\.name), ["Ouă"])
+    }
+
     func testClearingKeepsWhatSomeoneUntickedMeanwhile() async {
         fake.saved = [item("Lapte"), item("Ouă"), item("Pâine")]
         for index in [0, 1] { fake.saved[index].isTicked = true }
@@ -261,14 +292,13 @@ final class ShoppingListModelTests: XCTestCase {
     // MARK: Offline
 
     private let store = PhoneStore(folder: .temporaryDirectory.appending(path: "list-\(UUID().uuidString)"))
-    private let offline = URLError(.notConnectedToInternet)
 
     /// The app as it opens in a shop without signal, after the list was read at home.
     private func openedOffline() async -> ShoppingListModel {
         let atHome = ShoppingListModel(service: fake, store: store)
         atHome.start(for: home)
         await atHome.load()
-        (fake.error, fake.tickError) = (offline, offline)
+        (fake.error, fake.tickError) = (offlineError, offlineError)
         let list = ShoppingListModel(service: fake, store: store, retryTime: .seconds(60))
         list.start(for: home)
         await list.load()

@@ -38,6 +38,7 @@ struct FlowLayout: Layout {
     var spacing: CGFloat = 8
     /// Pushes the last of a row to the far edge.
     var isSpread = false
+    var isCentered = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let rows = rows(width: proposal.width ?? .infinity, subviews: subviews)
@@ -49,7 +50,7 @@ struct FlowLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var y = bounds.minY
         for row in rows(width: bounds.width, subviews: subviews) {
-            var x = bounds.minX
+            var x = bounds.minX + (isCentered ? max(0, bounds.width - row.width) / 2 : 0)
             for index in row.indices {
                 let size = subviews[index].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
                 if isSpread, index == row.indices.last, row.indices.count > 1 { x = bounds.maxX - size.width }

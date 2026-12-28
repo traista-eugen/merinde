@@ -12,13 +12,26 @@ struct ShoppingListView: View {
 
     @State private var editing: ListItem?
     @State private var asksClear = false
+    /// What was bought, for the sheet after shopping.
+    @State private var bought: Bought?
+    @State private var isFinishing = false
+    /// The first tick says where it goes.
+    @AppStorage("list.explainedTicks") private var hasExplainedTicks = false
     /// Counts own ticks, for the haptic.
     @State private var ticks = 0
 
+    private struct Bought: Identifiable {
+        let id = UUID()
+        let items: [ListItem]
+    }
+
     var body: some View {
         TabRootScaffold(title: "List") {
-            content.toolbar { toolbar }
+            content
+                .toolbar { toolbar }
+                .safeAreaInset(edge: .bottom) { if !list.ticked.isEmpty { doneButton } }
         }
+        .sheet(item: $bought) { DoneShoppingSheet(items: $0.items) }
         .task { await list.load() }
         .sheet(item: $editing) { item in
             ListAmountSheet(item: item) { quantity, unit in
@@ -30,7 +43,7 @@ struct ShoppingListView: View {
                 Task { await list.clearTicked() }
             }
         } message: {
-            Text("They go from the list for everyone in your household.")
+            Text("They go from the list for everyone in your household. The food stays in the pantry.")
         }
         .sensoryFeedback(.impact, trigger: ticks)
     }
@@ -77,6 +90,31 @@ struct ShoppingListView: View {
         // Also when someone else changes the list.
         .animation(reduceMotion ? nil : .snappy, value: list.items)
         .animation(reduceMotion ? nil : .snappy, value: list.entries)
+    }
+
+    private var doneButton: some View {
+        VStack(spacing: 6) {
+            Button {
+                isFinishing = true
+                Task {
+                    if let items = await list.finishShopping(), !items.isEmpty { bought = Bought(items: items) }
+                    isFinishing = false
+                }
+            } label: {
+                Text("Done shopping").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(isOffline || isFinishing)
+            if isOffline { Text("Needs internet").font(.footnote).foregroundStyle(Color.inkSecondary) }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(Color.paper)
+        // Pinned, so at the largest sizes it would hide what it is about.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) { toasts.lift = $0 }
+        .onDisappear { toasts.lift = 0 }
     }
 
     private var isOffline: Bool { !connectivity.isOnline || list.isWaiting }
@@ -150,6 +188,11 @@ struct ShoppingListView: View {
     private func toggle(_ item: ListItem) {
         ticks += 1
         list.setTicked(item.id, !item.isTicked)
+        guard !item.isTicked, item.isFood, !hasExplainedTicks else { return }
+        hasExplainedTicks = true
+        toasts.show(String(localized: "Ticked items go to the pantry"), actionTitle: String(localized: "Undo")) {
+            list.setTicked(item.id, false)
+        }
     }
 
     // MARK: Adding
@@ -194,6 +237,62 @@ struct ShoppingListView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
+    }
+}
+
+/// After shopping: what went to the pantry.
+struct DoneShoppingSheet: View {
+    let items: [ListItem]
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.selectedTab) private var selectedTab
+
+    private var foods: [ListItem] { items.filter(\.isFood) }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 56))
+                    .foregroundStyle(Color.herb)
+                    .accessibilityHidden(true)
+                Text(foods.isEmpty ? String(localized: "All done") : String(localized: "\(foods.count) items went to the pantry"))
+                    .font(.title2.weight(.semibold))
+                    .fontDesign(.serif)
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+                FlowLayout(isCentered: true) {
+                    ForEach(foods) { Pill(text: $0.name, color: .herb) }
+                }
+                if !foods.isEmpty {
+                    Text("Their expiry dates are estimates. You can change them in the pantry.")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.inkSecondary)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 32)
+            .padding(.bottom, 16)
+            .frame(maxWidth: .infinity)
+        }
+        .background(Color.paper)
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 8) {
+                Button { dismiss() } label: { Text("Done").frame(maxWidth: .infinity) }
+                    .buttonStyle(.borderedProminent)
+                Button {
+                    dismiss()
+                    selectedTab.wrappedValue = .pantry
+                } label: { Text("Open the pantry").frame(maxWidth: .infinity) }
+                    .buttonStyle(.bordered)
+            }
+            .controlSize(.large)
+            .padding(16)
+            .background(Color.paper)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 

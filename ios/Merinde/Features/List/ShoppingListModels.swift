@@ -16,6 +16,8 @@ struct ListItem: Identifiable, Equatable, Codable, Sendable {
     var addedBy: UUID? = nil
 
     var aisle: Aisle { Aisle(category: category) }
+    /// What isn't food is ticked too, but doesn't go to the pantry.
+    var isFood: Bool { category != "non_food" }
     var amountText: String? { Amount.text(quantity, unit?.rawValue) }
 
     /// As it shows until the backend has the tick.

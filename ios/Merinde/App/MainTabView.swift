@@ -71,6 +71,7 @@ struct MainTabView: View {
             reminders.opened = nil
         }
         .onAppear {
+            shoppingList.onTicksSaved = { await pantry.load() }
             plan.reloadRecipes = { await recipes.load() }
             plan.onFinished = { outcome in
                 if outcome.failure != nil {

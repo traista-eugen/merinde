@@ -54,6 +54,9 @@ final class ShoppingListModel {
     /// The most the backend takes at once.
     private static let batch = 60
 
+    /// Ticks were saved, which changes the pantry too.
+    @ObservationIgnored var onTicksSaved: () async -> Void = {}
+
     @ObservationIgnored private let service: any ShoppingListService
     /// Counts sign-outs, so answers that arrive after one are dropped.
     @ObservationIgnored private var resetCount = 0
@@ -191,6 +194,7 @@ final class ShoppingListModel {
             }
             if isRefused { errorMessage = String(localized: "Couldn't save your ticks.") }
             for (id, tick) in ticks where unsent[id] == tick { unsent[id] = nil }
+            if !isRefused { Task { await onTicksSaved() } }
         }
     }
 
@@ -211,11 +215,19 @@ final class ShoppingListModel {
 
     /// Takes the ticked items off the list, but not one somebody unticked meanwhile. False when it couldn't.
     @discardableResult
-    func clearTicked() async -> Bool {
+    func clearTicked() async -> Bool { await finishShopping() != nil }
+
+    /// What was in the cart and is off the list now. Nil when that couldn't be saved.
+    func finishShopping() async -> [ListItem]? {
         await send()
-        let ids = ticked.map(\.id)
-        guard !ids.isEmpty else { return true }
-        return await change { try await self.service.clear(ids) } locally: { $0.removeAll { ids.contains($0.id) } }
+        // Clearing an item before its tick arrives would lose it for the pantry.
+        guard unsent.isEmpty else {
+            errorMessage = String(localized: "Needs internet. Check your connection and try again.")
+            return nil
+        }
+        let done = ticked, ids = done.map(\.id)
+        guard !ids.isEmpty else { return [] }
+        return await change { try await self.service.clear(ids) } locally: { $0.removeAll { ids.contains($0.id) } } ? done : nil
     }
 
     // MARK: Changing items
