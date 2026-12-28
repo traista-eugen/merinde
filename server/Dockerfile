@@ -1,0 +1,19 @@
+# One static program, run as nobody in particular, on an image without a shell.
+FROM golang:1.27-bookworm AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY cmd cmd
+COPY internal internal
+COPY migrations migrations
+# Two packages at a time, so it also builds on a server with 1 GB.
+RUN --mount=type=cache,target=/root/.cache/go-build \
+  CGO_ENABLED=0 go build -p 2 -trimpath -ldflags='-s -w' -o /merinde ./cmd/merinde
+
+# Has the certificates for calling Apple, and a user "nonroot" (65532).
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=build /merinde /merinde
+ENV MERINDE_LISTEN=:8080
+EXPOSE 8080
+ENTRYPOINT ["/merinde"]
+CMD ["serve"]

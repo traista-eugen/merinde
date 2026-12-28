@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# Checks for the Go backend: format, vet, migrations on a fresh Postgres, access rule tests (pgTAP), and unit and
+# API tests with the race detector. Needs Go and Docker. Runs take turns through a lock, and each one removes its
+# containers and data again.
+# Usage: scripts/check-server.sh [--post]
+#   --post  also posts the result as the local/server status of the checked-out commit, which must be pushed
+set -euo pipefail
+
+post=false
+case "${1:-}" in
+  "") ;;
+  --post) post=true ;;
+  *) echo "usage: $0 [--post]" >&2; exit 2 ;;
+esac
+
+cd "$(git rev-parse --show-toplevel)"
+
+# A status describes a commit, so check exactly what was pushed.
+if $post; then
+  if [ -n "$(git status --porcelain)" ]; then
+    echo "uncommitted changes: commit and push before posting a status" >&2
+    exit 1
+  fi
+  if ! git branch -r --contains HEAD | grep -q .; then
+    echo "commit $(git rev-parse --short HEAD) is not pushed yet; push first" >&2
+    exit 1
+  fi
+fi
+
+# One check at a time. mkdir is atomic, so only one run can create the lock.
+lock=/tmp/merinde-server-check.lock
+waited=0
+until mkdir "$lock" 2>/dev/null; do
+  # Older than 30 minutes: left behind by a run that was killed.
+  if [ -n "$(find "$lock" -maxdepth 0 -mmin +30 2>/dev/null)" ]; then
+    echo "removing a stale lock from: $(cat "$lock/owner" 2>/dev/null)" >&2
+    rm -rf "$lock"
+    continue
+  fi
+  if [ "$waited" -ge 1200 ]; then
+    echo "gave up after 20 minutes; still running: $(cat "$lock/owner" 2>/dev/null)" >&2
+    exit 1
+  fi
+  if [ "$waited" -eq 0 ]; then
+    echo "waiting for another server check: $(cat "$lock/owner" 2>/dev/null)" >&2
+  fi
+  sleep 2
+  waited=$((waited + 2))
+done
+log=$(mktemp)
+# Only this project's containers and data: the name is in the file.
+stack() { docker compose --file server/tests/compose.yaml "$@"; }
+cleanup() {
+  stack down --volumes --timeout 1 >/dev/null 2>&1 || true
+  rm -rf "$lock" "$log"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+echo "$(git rev-parse --abbrev-ref HEAD) (pid $$, since $(date '+%H:%M'))" > "$lock/owner"
+
+# step <title> <command...>: runs one check, showing its output and keeping it in $log
+step() {
+  echo "==> $1"
+  shift
+  "$@" 2>&1 | tee "$log"
+}
+
+# finish <success|failure> <summary>: reports the result, posts it with --post, and exits
+finish() {
+  echo
+  echo "local/server $1: $2"
+  if $post; then
+    scripts/status.sh local/server "$1" "$2"
+  fi
+  if [ "$1" = success ]; then
+    exit 0
+  fi
+  exit 1
+}
+
+if $post; then
+  scripts/status.sh local/server pending "running migrations and tests"
+fi
+
+in_server() { (cd server && "$@"); }
+command -v go >/dev/null || finish failure "Go isn't installed (brew install go)"
+
+unformatted=$(gofmt -l server)
+[ -z "$unformatted" ] || finish failure "gofmt: $(echo "$unformatted" | tr '\n' ' ')"
+step "go vet" in_server go vet ./... || finish failure "go vet found a problem"
+
+echo "==> starting Postgres"
+stack down --volumes --timeout 1 >/dev/null 2>&1 || true # left behind by a run that was killed
+if ! stack up --build --detach --wait >"$log" 2>&1; then
+  tail -n 30 "$log"
+  finish failure "Postgres didn't start (is Docker running?)"
+fi
+
+# The same address and password as in server/tests/compose.yaml.
+export MERINDE_TEST_DATABASE_URL=postgres://merinde:check-only@127.0.0.1:54390/merinde
+migrations=$(find server/migrations -name '*.sql' | wc -l | tr -d ' ')
+migrate() { MERINDE_DATABASE_URL=$MERINDE_TEST_DATABASE_URL in_server go run ./cmd/merinde migrate; }
+step "applying $migrations migrations to a fresh database" migrate \
+  || finish failure "migrations failed: $(grep -m1 '^merinde:' "$log")"
+grep -q "\"applied\":$migrations}" "$log" || finish failure "not every migration was applied"
+step "and again, which must change nothing" migrate || finish failure "migrating twice failed"
+grep -q '"applied":0}' "$log" || finish failure "a second start applied migrations again"
+
+# As the superuser, who may become any role; the tests then switch to the role they are about.
+step "access rule tests" stack exec -T --env PGOPTIONS='--search_path=public,extensions' postgres \
+  sh -c 'pg_prove --username postgres --dbname merinde /tests/*.test.sql' \
+  || finish failure "access rule tests failed: $(grep -m1 -E '^# Failed test|ERROR:' "$log" | sed -E 's/^# Failed test [0-9]+: //; s/.*ERROR: *//')"
+db_tests=$(grep -oE 'Tests=[0-9]+' "$log" | tail -n 1 | cut -d= -f2 || true)
+
+go_tests() { in_server go test -race -count=1 -json ./... >"$log" 2>&1; }
+echo "==> Go tests, with the race detector"
+if ! go_tests; then
+  # Only what failed, and what it said.
+  grep -E '"Output":"(.*(FAIL|panic|DATA RACE|_test\.go:|\.go:[0-9]+))' "$log" | sed -E 's/.*"Output":"//; s/(\\n)?"\}$//' | head -n 60
+  finish failure "Go tests failed: $(grep '"Action":"fail"' "$log" | grep -oE '"Test":"[^"]+"' | head -n 3 | cut -d'"' -f4 | tr '\n' ' ')"
+fi
+grep '"Action":"pass"' "$log" | grep -v '"Test"' | sed -E 's/.*"Package":"([^"]+)".*"Elapsed":([0-9.]+).*/ok  \1  \2s/'
+# Without the database these tests skip themselves, which would look like success.
+if grep -q '"Action":"skip".*"Test"' "$log"; then
+  finish failure "Go tests were skipped: $(grep '"Action":"skip".*"Test"' "$log" | grep -oE '"Test":"[^"]+"' | head -n 3 | cut -d'"' -f4 | tr '\n' ' ')"
+fi
+passed=$(grep '"Action":"pass"' "$log" | grep -c '"Test"')
+
+finish success "$migrations migrations; ${db_tests:-?} access rule and $passed Go tests passed"

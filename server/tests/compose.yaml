@@ -1,0 +1,22 @@
+# The database for scripts/check-server.sh. Its own project name, port and data, which lives in memory.
+name: merinde-check-server
+
+services:
+  postgres:
+    build:
+      context: ..
+      dockerfile: tests/postgres/Dockerfile
+    environment:
+      POSTGRES_PASSWORD: check-only
+    # Nothing here has to survive a crash.
+    command: postgres -c shared_buffers=32MB -c max_connections=60 -c log_error_verbosity=terse -c fsync=off -c full_page_writes=off -c synchronous_commit=off
+    ports:
+      - 127.0.0.1:54390:5432
+    volumes:
+      - ./database:/tests:ro
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: pg_isready --quiet --host 127.0.0.1 --username merinde
+      interval: 1s
+      retries: 60

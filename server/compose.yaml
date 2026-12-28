@@ -1,0 +1,38 @@
+# The backend for local development: docker compose up --build, then http://127.0.0.1:8080/v1/health.
+# Both ports are only on this computer. Part 5 (#97) brings the one for the server.
+name: merinde
+
+services:
+  postgres:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_PASSWORD: ${MERINDE_DB_PASSWORD:-local-only}
+    # Small: this is for a few households on a server with 1 to 2 GB. "terse" keeps values, such as an email that
+    # is taken, out of the log.
+    command: postgres -c shared_buffers=64MB -c max_connections=30 -c log_error_verbosity=terse
+    ports:
+      - 127.0.0.1:${MERINDE_DB_PORT:-5433}:5432
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./postgres/init.sh:/docker-entrypoint-initdb.d/10-merinde.sh:ro
+    healthcheck:
+      # Over TCP: while init.sh runs, Postgres listens on the socket only.
+      test: pg_isready --quiet --host 127.0.0.1 --username merinde
+      interval: 1s
+      retries: 60
+
+  merinde:
+    build: .
+    environment:
+      MERINDE_DATABASE_URL: postgres://merinde:${MERINDE_DB_PASSWORD:-local-only}@postgres:5432/merinde
+    ports:
+      - 127.0.0.1:${MERINDE_PORT:-8080}:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    cap_drop: [all]
+    security_opt: [no-new-privileges:true]
+
+volumes:
+  postgres:
