@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/traista-eugen/merinde/server/internal/ai"
 	"github.com/traista-eugen/merinde/server/internal/auth"
 	"github.com/traista-eugen/merinde/server/internal/db"
 	"github.com/traista-eugen/merinde/server/internal/live"
@@ -20,16 +21,44 @@ import (
 const requestTime = 20 * time.Second
 
 type api struct {
-	db    *db.DB
-	auth  *auth.Service
-	live  *live.Hub
-	log   *slog.Logger
-	times liveTimes
+	db      *db.DB
+	auth    *auth.Service
+	live    *live.Hub
+	gateway *ai.Gateway
+	jobs    *jobs
+	log     *slog.Logger
+	times   liveTimes
 }
 
-// New returns the handler for the whole API.
-func New(d *db.DB, a *auth.Service, l *live.Hub, log *slog.Logger) http.Handler {
-	return handlerFor(&api{db: d, auth: a, live: l, log: log, times: defaultLiveTimes})
+// API answers the requests.
+type API struct {
+	http.Handler
+	inside *api
+}
+
+// New makes the whole API.
+func New(d *db.DB, a *auth.Service, l *live.Hub, g *ai.Gateway, log *slog.Logger) *API {
+	inside := &api{db: d, auth: a, live: l, gateway: g, jobs: newJobs(log), log: log, times: defaultLiveTimes}
+	return &API{handlerFor(inside), inside}
+}
+
+// Finish waits for AI requests that are running, also those no phone waits for any more, and takes no new ones.
+// Call it together with the server's Shutdown.
+func (a *API) Finish(ctx context.Context) error { return a.inside.jobs.finish(ctx) }
+
+// Clean deletes the answers of AI requests, now and every hour, a day after they were asked. It returns when ctx
+// ends.
+func (a *API) Clean(ctx context.Context) {
+	for {
+		if err := a.inside.cleanAIRequests(ctx); err != nil && ctx.Err() == nil {
+			a.inside.log.WarnContext(ctx, "couldn't delete old AI answers", "error", db.SafeError(err))
+		}
+		select {
+		case <-time.After(time.Hour):
+		case <-ctx.Done():
+			return
+		}
+	}
 }
 
 func handlerFor(s *api) http.Handler {
@@ -80,6 +109,14 @@ func handlerFor(s *api) http.Handler {
 	signedIn("PATCH /v1/list/{id}", s.setAmount)
 	signedIn("PUT /v1/list/{id}", s.restoreListItem)
 	signedIn("DELETE /v1/list/{id}", s.deleteListItem)
+
+	// These wait for a provider, so they have their own limits (ai.go).
+	slow := func(pattern string, h userHandler) { mux.Handle(pattern, s.answer(s.needsUser(h), aiWait)) }
+	slow("POST /v1/ai/recipes", s.makeRecipe)
+	slow("POST /v1/ai/edits", s.editRecipe)
+	slow("POST /v1/ai/variants", s.makeVariant)
+	slow("POST /v1/ai/plan", s.planWithAI)
+	slow("POST /v1/ai/list", s.readList)
 
 	// No time limit: it stays open.
 	mux.Handle("GET /v1/live", s.answer(s.needsUser(s.follow), 0))

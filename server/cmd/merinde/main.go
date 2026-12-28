@@ -15,11 +15,14 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/traista-eugen/merinde/server/internal/ai"
+	"github.com/traista-eugen/merinde/server/internal/ai/store"
 	"github.com/traista-eugen/merinde/server/internal/api"
 	"github.com/traista-eugen/merinde/server/internal/auth"
 	"github.com/traista-eugen/merinde/server/internal/config"
 	"github.com/traista-eugen/merinde/server/internal/db"
 	"github.com/traista-eugen/merinde/server/internal/live"
+	"github.com/traista-eugen/merinde/server/internal/vault"
 	"github.com/traista-eugen/merinde/server/migrations"
 )
 
@@ -83,6 +86,22 @@ func migrate(ctx context.Context, c config.Config, log *slog.Logger) error {
 	return nil
 }
 
+// aiSettings opens the AI settings, and stops the start when they can't be read for want of the master key.
+func aiSettings(ctx context.Context, c config.Config, d *db.DB, log *slog.Logger) (*store.Store, error) {
+	var keys *vault.Vault
+	if c.MasterKey != nil {
+		var err error
+		if keys, err = vault.New(c.MasterKey); err != nil {
+			return nil, err
+		}
+	}
+	if c.FakeAI != "" {
+		log.WarnContext(ctx, "MERINDE_FAKE_AI_URL is set: every AI request goes to a made-up provider. Never set it on a real server.")
+	}
+	settings := store.New(d, keys, log)
+	return settings, settings.Check(ctx)
+}
+
 func serve(ctx context.Context, c config.Config, log *slog.Logger) error {
 	if err := migrate(ctx, c, log); err != nil {
 		return err
@@ -93,9 +112,17 @@ func serve(ctx context.Context, c config.Config, log *slog.Logger) error {
 	}
 	defer d.Close()
 
+	settings, err := aiSettings(ctx, c, d, log)
+	if err != nil {
+		return err
+	}
+	router := ai.NewRouter(settings.Settings, c.AIKeys, log)
+	gateway := &ai.Gateway{Targets: router.Targets, Record: settings.Record, Log: log, FakeURL: c.FakeAI}
+
 	hub := live.New(log)
+	answers := api.New(d, auth.New(d.Backend(), auth.Options{AppleAudience: c.AppleAudience}), hub, gateway, log)
 	server := &http.Server{
-		Handler: api.New(d, auth.New(d.Backend(), auth.Options{AppleAudience: c.AppleAudience}), hub, log),
+		Handler: answers,
 		// A client that sends or reads slowly can't hold a connection for long.
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
@@ -114,6 +141,7 @@ func serve(ctx context.Context, c config.Config, log *slog.Logger) error {
 	hearing, stopHearing := context.WithCancel(ctx)
 	var listening sync.WaitGroup
 	listening.Go(func() { hub.Run(hearing, d) })
+	listening.Go(func() { answers.Clean(hearing) })
 	defer func() { stopHearing(); listening.Wait() }()
 
 	failed := make(chan error, 1)
@@ -127,7 +155,11 @@ func serve(ctx context.Context, c config.Config, log *slog.Logger) error {
 	log.Info("stopping")
 	last, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
-	if err := server.Shutdown(last); err != nil {
+	// An AI answer is paid for, so those get the time too, whether a phone still waits for them or not.
+	finished := make(chan error, 1)
+	go func() { finished <- answers.Finish(last) }()
+	err = server.Shutdown(last)
+	if err := errors.Join(err, <-finished); err != nil {
 		return fmt.Errorf("some requests were cut off: %w", err)
 	}
 	log.Info("stopped")

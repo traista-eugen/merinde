@@ -202,6 +202,12 @@ var endpoints = []struct{ route, path, body, bogdan string }{
 	{"PATCH /v1/list/{id}", anasButter, `{"quantity": 3, "unit": "kg"}`, "gone"},
 	{"PUT /v1/list/{id}", anasButter, `{"name": "Hacked"}`, "gone"},
 	{"DELETE /v1/list/{id}", anasButter, "", ""},
+	// No AI answers in this test: whatever gets as far as asking it is about Bogdan's own household (ai_test.go).
+	{"POST /v1/ai/recipes", "", `{"id": "` + nowhere + `", "today": "2026-10-28", "request": "x"}`, "ai_unavailable"},
+	{"POST /v1/ai/edits", "", `{"id": "` + nowhere + `", "today": "2026-10-28", "change": "x", "variant_id": "` + original + `", "version": 2}`, "gone"},
+	{"POST /v1/ai/variants", "", `{"id": "` + nowhere + `", "today": "2026-10-28", "request": "x", "variant_id": "` + original + `", "version": 2}`, "gone"},
+	{"POST /v1/ai/plan", "", `{"id": "` + nowhere + `", "today": "2026-10-28", "meals": [{"planned_on": "2026-10-30", "meal": "lunch", "replaces": "` + anasLunch + `"}]}`, ""},
+	{"POST /v1/ai/list", "", `{"id": "` + original + `", "today": "2026-10-28", "text": "x"}`, "ai_unavailable"},
 }
 
 func TestNobodyElseGetsIn(t *testing.T) {
@@ -257,7 +263,7 @@ func TestNobodyElseGetsIn(t *testing.T) {
 
 	// The same requests do work for Ana, so the refusals above aren't for another reason.
 	for _, e := range endpoints {
-		if e.bogdan != "gone" {
+		if e.bogdan != "gone" || strings.Contains(e.route, "/v1/ai/") {
 			continue
 		}
 		method, path, _ := strings.Cut(e.route, " ")

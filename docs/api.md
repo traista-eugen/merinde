@@ -22,8 +22,12 @@ What the apps call for a household's data ([#94](https://github.com/traista-euge
 | `last_variant` | 409 | A recipe keeps one variant: delete the recipe |
 | `invalid_invite` | 404 | Wrong, used up or expired |
 | `too_large` | 413 | Send less at once |
+| `ai_busy` | 429 | The household has 2 AI requests running: try again after `Retry-After` |
+| `invalid_output` | 502 | The AI's answer couldn't be used |
+| `ai_unavailable` | 503 | No AI provider answers |
+| `timeout` | 504 | The AI took too long |
 
-**Send again or give up?** 5xx and no answer: send the same request again later. 401: sign in, keep what is unsent. 413: split it. Only 400, 403, 404 and 409 are final.
+**Send again or give up?** 5xx and no answer: send the same request again later. 401: sign in, keep what is unsent. 413: split it. 429: wait. Only 400, 403, 404 and 409 are final. An [AI request](#ai) keeps its `id` when it is sent again.
 
 ## Household
 
@@ -63,7 +67,7 @@ What the apps call for a household's data ([#94](https://github.com/traista-euge
 
 ## Recipes
 
-`Recipe` = `id`, `title`, `cover_colour`, `variants`: [`id`, `name`, `is_favourite`, `current`: `Version`]. `Version` = `id`, `number`, `content`, `change_note`, `created_by`, `created_at`.
+`Recipe` = `id`, `title`, `cover_colour`, `variants`: [`id`, `name`, `is_favourite`, `current`: `Version`]. `Version` = `id`, `number`, `content`, `change_note`, `created_by`, `created_at`, `check`: `Check`.
 
 | Address | Sends | Gets | Codes |
 |---------|-------|------|-------|
@@ -76,7 +80,19 @@ What the apps call for a household's data ([#94](https://github.com/traista-euge
 
 - **`content`** goes out as it is stored, with fields the app may not know. The database copies it for a restore, so nothing gets lost.
 - **A restore** is a new version with the note `Restored version N`, which the app translates. The server picks the number.
-- New recipes, variants and edits come with the AI functions ([#95](https://github.com/traista-eugen/merinde/issues/95)).
+- New recipes, variants and edits: [AI](#ai).
+
+### Allergies
+
+The rules are only on the server ([architecture.md](architecture.md#allergy-check)). Every `Version` has the result for everyone in the household, made anew for each answer; read the recipes again after someone changes an allergy.
+
+`Check` = `conflicts`, `unchecked`. **Without a warning only when both are empty.**
+
+| Part | Has |
+|------|-----|
+| `conflicts` | `person_id`, `person` (their name, or `Member 2`), `allergy` (as they wrote it), `allergen` (one of the [14](architecture.md#allergy-check), null for a word of their own), `ingredient`, `found_by`: `tag`, `keyword` (a word in the name), `step` (then `ingredient` is the step's text) |
+| `unchecked` | `person_id`, `person`, `allergy`: no list of words covers it ("kiwi"), so the cook must look |
+| `people` | `id`, `name`: who it was checked for. Only in an answer to an AI request |
 
 ## Meal plan
 
@@ -109,7 +125,7 @@ What the apps call for a household's data ([#94](https://github.com/traista-euge
 
 - **Adding** a food that is there already raises its amount, never adds up. Rows that didn't change aren't in `additions`.
 - **Undo** leaves alone what was ticked or got another amount since.
-- **`is_food: false`** (from `pantry-parse`) gives the category `non_food`: ticked, it doesn't go into the pantry.
+- **`is_food: false`** (from [`/v1/ai/list`](#ai)) gives the category `non_food`: ticked, it doesn't go into the pantry.
 
 | Tick's `result` | Means |
 |-----------------|-------|
@@ -119,6 +135,38 @@ What the apps call for a household's data ([#94](https://github.com/traista-euge
 | `refused` | It can't be used: no id, time or `checked` |
 
 The phone can forget a tick with any of these results. Read the list for how things are. One bad tick doesn't hold up the others.
+
+## AI
+
+An answer can take up to 2 minutes; let the phone wait 165 seconds. No answer says which provider or model it came from.
+
+| Address | Sends, besides `id`, `today`, `locale?` | Gets | Codes |
+|---------|-------|------|-------|
+| `POST /v1/ai/recipes` | `request`, `servings?` (4), `eaters?`, `use_pantry?` | `saved`, `recipe`: `Recipe`, `draft`: `title`, `cover_colour`, `content`; `check` | |
+| `POST /v1/ai/edits` | `variant_id`, `version`, `change`, `eaters?`, `use_pantry?` | `saved`, `version`: `Version`, `changes`: places of new or different `ingredients` and `steps`; `check` | `gone`, `changed` |
+| `POST /v1/ai/variants` | `variant_id`, `version`, `request`, `eaters?`, `use_pantry?` | `saved`, `variant` with its `current`; `check` | `gone`, `changed` |
+| `POST /v1/ai/plan` | `meals`: 1 to 28 of `planned_on`, `meal`, `replaces`, on at most 7 days; `request?`, `prefer_favourites?`, `eaters?`, `use_pantry?` | `meals`, `people`, `unchecked` | |
+| `POST /v1/ai/list` | `text` (up to 5,000 characters), `shopping?` | `items` | |
+
+All of them also `ai_busy`, `invalid_output`, `ai_unavailable`, `timeout`.
+
+- **`id`** is a UUID the phone makes for each tap, and keeps until it has an answer. Sent again with the same body it is paid for once: the server waits for the first one, or gives its answer again for a day. After an error it is a new try. With another body it is `invalid_request`.
+- **Hanging up** doesn't stop it: what it made is saved, and is in the lists. Ask again with the same `id` for the answer.
+- **`today`** is the phone's date. **`eaters`** are member ids, null for everyone; their allergies decide. **`use_pantry`** is true unless sent. Texts have up to 500 characters.
+- **`saved: false`**: it goes against an eater's allergy, so nothing was saved, and what would have been is null. `check` says why. A new recipe's text is in `draft`.
+- **`version`** is the number on the phone's screen. When there is a newer one: `changed`, and nothing is paid.
+- **`change_note`** of a new recipe is `Written from "…"`, which the app translates.
+
+**`meals` of a plan**, in the order they were asked for: `planned_on`, `meal`, `planned`, `kept`, `id`, `variant_id`, `title`, `conflicts`.
+
+| `kept` | Means |
+|--------|-------|
+| null | It is `planned`, with `id` and `variant_id` |
+| `changed` | Someone changed the meal, or deleted the recipe meanwhile |
+| `cooked` | It is cooked already |
+| `allergy` | What the AI wanted goes against someone's; `title` and `conflicts` say what |
+
+**`items` of a list** aren't saved: show them first. `name`, `is_food`, `action` (`add`, `used`, `thrown_away`, `set`), `quantity` + `unit` or `level`, `expires_on`, `expiry_estimated`, and `product`: `id`, `name`, `default_unit`, `score` (0.5 to 1), or null when the catalogue has nothing close. With `shopping` every action is `add`, and household goods come too, with `is_food: false`. Send `is_food` on to `POST /v1/list`.
 
 ## Live updates
 

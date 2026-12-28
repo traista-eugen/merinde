@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/traista-eugen/merinde/server/internal/ai"
 	"github.com/traista-eugen/merinde/server/internal/auth"
 )
 
@@ -76,6 +77,9 @@ var (
 func problemFor(err error) *Problem {
 	if p, ok := errors.AsType[*Problem](err); ok {
 		return p
+	}
+	if failed, ok := errors.AsType[*ai.Error](err); ok {
+		return aiProblem(failed)
 	}
 	if t, ok := errors.AsType[auth.TooManyAttempts](err); ok {
 		return &Problem{Status: http.StatusTooManyRequests, Code: "too_many_attempts", Message: "Too many attempts. Try again later.", RetryAfter: t.Wait}

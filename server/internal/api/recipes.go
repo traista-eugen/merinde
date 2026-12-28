@@ -34,6 +34,8 @@ type recipeVersion struct {
 	ChangeNote *string         `json:"change_note"`
 	CreatedBy  pgtype.UUID     `json:"created_by"`
 	CreatedAt  stamp           `json:"created_at"`
+	// Check is the allergy check for everyone in the household, made anew for every answer.
+	Check *check `json:"check" db:"-"`
 }
 
 const versionColumns = `id, version as number, content, change_note, created_by, created_at`
@@ -41,6 +43,10 @@ const versionColumns = `id, version as number, content, change_note, created_by,
 // recipes has every variant with its newest version, oldest first.
 func (s *api) recipes(w http.ResponseWriter, r *http.Request, session auth.Session) error {
 	return s.asMember(w, r, session, func(ctx context.Context, tx db.Tx, m member) (any, error) {
+		members, err := newSaved(ctx, tx, m)
+		if err != nil {
+			return nil, err
+		}
 		found, err := tx.Query(ctx, `
 			select r.id, r.title, r.cover_colour, v.id, v.name, v.is_favourite,
 				n.id, n.version, n.content, n.change_note, n.created_by, n.created_at
@@ -65,6 +71,7 @@ func (s *api) recipes(w http.ResponseWriter, r *http.Request, session auth.Sessi
 			if err != nil {
 				return nil, err
 			}
+			n.Check = members.check(n.Content)
 			v.Current = &n
 			if len(list) == 0 || list[len(list)-1].ID != one.ID {
 				list = append(list, one)
@@ -153,6 +160,13 @@ func (s *api) versions(w http.ResponseWriter, r *http.Request, session auth.Sess
 		list, err := rows[recipeVersion](ctx, tx, `
 			select `+versionColumns+` from public.recipe_version
 			where recipe_variant_id = $1 and household_id = $2 order by version desc`, id, m.household)
+		if err != nil {
+			return nil, err
+		}
+		members, err := newSaved(ctx, tx, m)
+		for i := range list {
+			list[i].Check = members.check(list[i].Content)
+		}
 		return map[string][]recipeVersion{"versions": list}, err
 	})
 }
@@ -178,7 +192,7 @@ func (s *api) restoreVersion(w http.ResponseWriter, r *http.Request, session aut
 		if err := mustExist(ctx, tx, `select from public.recipe_variant where id = $1 and household_id = $2 for update`, id, m.household); err != nil {
 			return nil, err
 		}
-		return row[recipeVersion](ctx, tx, `
+		v, err := row[recipeVersion](ctx, tx, `
 			insert into public.recipe_version (household_id, recipe_variant_id, version, content, change_note)
 			select old.household_id, old.recipe_variant_id,
 				(select max(n.version) + 1 from public.recipe_version n where n.recipe_variant_id = $1),
@@ -186,5 +200,6 @@ func (s *api) restoreVersion(w http.ResponseWriter, r *http.Request, session aut
 			from public.recipe_version old
 			where old.id = $3 and old.recipe_variant_id = $1 and old.household_id = $2
 			returning `+versionColumns, id, m.household, body.Restore)
+		return withCheck(ctx, tx, m, v, err)
 	})
 }

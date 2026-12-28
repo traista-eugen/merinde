@@ -12,6 +12,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/traista-eugen/merinde/server/internal/ai/aitest"
 	"github.com/traista-eugen/merinde/server/internal/auth"
 	"github.com/traista-eugen/merinde/server/internal/live"
 	"github.com/traista-eugen/merinde/server/internal/testdb"
@@ -48,7 +49,7 @@ func newServerWith(t *testing.T, change func(*api, *http.Server)) *server {
 	log := &lockedBuffer{}
 	logger := slog.New(slog.NewJSONHandler(log, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	hub := live.New(logger)
-	inside := &api{db: d.DB, auth: a, live: hub, log: logger, times: defaultLiveTimes}
+	inside := &api{db: d.DB, auth: a, live: hub, gateway: aitest.New().Gateway(aitest.Spark), jobs: newJobs(logger), log: logger, times: defaultLiveTimes}
 	s := httptest.NewUnstartedServer(nil)
 	if change != nil {
 		change(inside, s.Config)
