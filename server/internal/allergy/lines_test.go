@@ -87,6 +87,81 @@ func TestAnExcuseNeverReachesTheNextFood(t *testing.T) {
 	}
 }
 
+// Every excuse, with a food that has what it excuses. Whatever joins the two, it warns.
+func TestEveryExcuseBesideARealAllergen(t *testing.T) {
+	foods := map[Allergen][]string{
+		Gluten: {"pâine", "spaghetti", "flour"}, Milk: {"unt", "cheese", "lapte"}, Eggs: {"ouă", "mayonnaise"}, Fish: {"somon", "tuna"},
+		Crustaceans: {"creveți", "prawns"}, Molluscs: {"midii", "squid"}, Soy: {"tofu", "soia"}, Nuts: {"migdale", "walnuts"},
+		Peanuts: {"arahide", "satay"}, Celery: {"țelină", "celery"}, Mustard: {"muștar", "mustard"}, Sesame: {"susan", "tahini"},
+		Sulphites: {"vin", "wine"}, Lupin: {"lupin"},
+	}
+	joins := []string{" sau ", " or ", " cu ", " with ", ", ", " și ", " and ", "/", " (", " fără zahăr, "}
+	count := 0
+	try := func(a Allergen, excuse string, isStep bool) {
+		for i, join := range joins {
+			food := foods[a][(count+i)%len(foods[a])]
+			for _, text := range []string{excuse + join + food, food + join + excuse} {
+				if !isStep && !slices.Contains(InName(text), a) {
+					t.Errorf("%q: no %s", text, a)
+				}
+				if step := "Adaugă " + text + "."; !slices.Contains(InStep(step), a) {
+					t.Errorf("step %q: no %s", step, a)
+				}
+			}
+		}
+		count++
+	}
+	for _, a := range All {
+		for _, text := range lookAlikes[a] {
+			text = strings.ReplaceAll(text, "$", "")
+			try(a, text, false)
+			// Alone it is fine, or it wouldn't be here. And it is needed: with a choice, a phrase warns.
+			if slices.Contains(InName(text), a) {
+				t.Errorf("%q has %s", text, a)
+			}
+			if !strings.Contains(text, " ") {
+				continue
+			}
+			for _, other := range []string{" sau normal", " or regular", " / alt fel"} {
+				if !slices.Contains(InName(text+other), a) {
+					t.Errorf("%q: no %s", text+other, a)
+				}
+			}
+		}
+		for _, text := range inSteps[a] {
+			try(a, strings.ReplaceAll(text, "$", ""), true)
+		}
+	}
+	for x, a := range plainNames {
+		for _, food := range foods[a] {
+			for _, text := range []string{food + " fără " + x, food + " without " + x, x + "-free " + food, food + " free from " + x, x + "free " + food} {
+				try(a, text, false)
+				for _, more := range []string{text + " sau normal", text + " or regular", "with or " + text} {
+					if !slices.Contains(InName(more), a) {
+						t.Errorf("%q: no %s", more, a)
+					}
+				}
+			}
+			if x == "gluten" {
+				continue
+			}
+			for _, narrow := range []string{"praf", "de casă", "crud", "afumat", "powder", "adăugat"} {
+				if text := food + " fără " + x + " " + narrow; !slices.Contains(InName(text), a) {
+					t.Errorf("%q: no %s", text, a)
+				}
+			}
+			for _, narrow := range []string{"cow", "raw", "smoked", "added"} {
+				if text := narrow + " " + x + " free " + food; !slices.Contains(InName(text), a) {
+					t.Errorf("%q: no %s", text, a)
+				}
+			}
+		}
+	}
+	if count < 1000 {
+		t.Errorf("only %d excuses", count)
+	}
+}
+
 func TestEmojiAreRead(t *testing.T) {
 	for text, want := range map[string]string{
 		"🥜":            "🥜 peanuts,nuts",

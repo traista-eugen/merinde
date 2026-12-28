@@ -1,72 +1,148 @@
 package allergy
 
-// lookAlikes are phrases removed before matching one allergen, because they
-// contain a keyword but not the allergen. When a food by that name often has
-// the allergen after all, it isn't here: "coconut yogurt" can be a flavour,
-// "tăiței de hrișcă" usually have wheat, "frișcă vegetală" milk protein.
+// lookAlikes are what contains a keyword but not the allergen. Two kinds:
+//   - one word that only starts like a keyword ("butternut");
+//   - a whole phrase we are sure of ("lapte de cocos"). A choice cancels it ("lapte de cocos sau de vacă"), and in a
+//     name also a list ("făină de porumb și albă").
+//
+// If a food by that name often has the allergen after all, it isn't here, and it warns: "coconut yogurt" can be a
+// flavour, "tăiței de hrișcă" and "corn tortillas" often have wheat, "vegetable pasta" is wheat with some spinach.
 var lookAlikes = map[Allergen][]string{
-	Gluten: join(notPasta(), flours(), plantPasta(), list(`
-		blat de lucru, pitaya, flourless$, breadfruit, spaghetti squash, ginger beer, root beer, bere de ghimbir,
-		ginger ale, rice bran, tarate de orez, tarate de psyllium, graunte$, graunti$, grauntele$,
-		grauntelor$, goji beri$, gris de porumb, gris de orez, cuscus de porumb, cuscus de conopida, cauliflower couscous,
-		sandwich press,
-
-		toasted$, toasting$, toast the seeds, toast the nuts, toast the spices, toast the almonds, toast the walnuts,
-		toast the hazelnuts, toast the pecans, toast the cashews, toast the pistachios, toast the pine nuts,
-		toast the sesame, toast the cumin, toast the coriander, toast the fennel, toast the mustard seeds,
-		toast the pumpkin seeds, toast the sunflower seeds, toast the rice, toast the coconut, toast the quinoa,
-		toast the buckwheat, toast the pepper,
-
-		a paste$, the paste$, smooth paste$, thick paste$, fine paste$, coarse paste$, rough paste$, wet paste$,
-		thin paste$, loose paste$, sticky paste$, herb paste$, spice paste$, to paste$, into paste$,
-		o pasta$, pasta$ omogena, pasta$ fina, pasta$ groasa, pasta$ obtinuta, pasta$ rezultata,
-
-		resemble breadcrumbs, resembles breadcrumbs, resembling breadcrumbs, resemble fine breadcrumbs,
-		resembles fine breadcrumbs, resemble coarse breadcrumbs, resembles coarse breadcrumbs, like breadcrumbs,
-		like fine breadcrumbs, like coarse breadcrumbs, ca pesmetul, ca un pesmet, ca de pesmet, aspect de pesmet,
-		consistency of pancake batter, like pancake batter, pancake batter consistency
-	`)),
-	Milk: join(plantDairy(), list(`
-		coconut cream, bean curd, unt de cacao, cocoa butter, butternut, butter$ bean, butterbean, cream of tartar,
-		butter$ lettuce, butterhead, butterfly pea, butterfish, milk thistle, branzino, branzini, black pudding,
-		curdle, curdling, blat de pizza, aluat de pizza, sos de pizza, pizza dough, pizza base, pizza crust, pizza sauce,
-
-		apa inghetata, mazare inghetata, fasole inghetata, zmeura inghetata, legume inghetate, fructe inghetate, capsuni inghetate, afine inghetate,
-		banana inghetata, banane inghetate, carne inghetata,
-
-		consistency of cream, consistency of double cream, consistency of single cream, consistency of heavy cream,
-		consistency of thick cream, consistency of sour cream, consistency of yogurt, consistency of yoghurt,
-		consistency of pancake batter, like pancake batter, pancake batter consistency,
-		consistenta smantanii, consistenta unei smantani, consistenta de smantana, consistenta iaurtului,
-		consistenta unui iaurt, consistenta de iaurt, ca smantana, ca o smantana, ca de smantana,
-
-		caramel colour, caramel color, caramel coloured, caramel colored, caramel brown$, caramel in colour,
-		caramel in color, golden caramel$, amber caramel$, culoarea caramelului, culoare caramel$, culoare de caramel$
-	`)),
-	Eggs: list(`
-		boeuf bourguignon, size of an egg, size of eggs, size of a small egg, egg sized, egg size, egg timer, egg shaped,
-		cat un ou, marimea unui ou, marimea oului, marimea oualor,
-		consistency of pancake batter, like pancake batter, pancake batter consistency
+	Gluten: join(pastes(), list(`
+		toasted$, pitaya, flourless$, breadfruit, graunte$, graunti$, grauntele$, grauntelor$,
+		goji beri$, ginger beer, ginger ale, root beer, bere de ghimbir, spaghetti squash, rice cake,
+		tarate de orez, tarate de psyllium, gris de porumb, gris de orez, cuscus de porumb, cuscus de conopida, cauliflower couscous
 	`),
-	Fish:        list(`fish slice$, fish kettle, fish spatula`),
-	Crustaceans: list(`crab apple, crabapple, se raci$, a raci$, va raci$, vor raci$`),
-	Molluscs:    list(`oyster mushroom, king oyster$, scalloped, clamp, clamped, clamping`),
-	Soy:         list(`tamarind`),
+		// Flours not made from wheat, rye, barley, oats or their kin.
+		each(`faina de, faina din, faina integrala de, faina alba de`, `
+			migdale, porumb, malai, orez, cocos, naut, hrisca, cartofi, tapioca, mei, sorg, quinoa, amarant, manioc, linte,
+			mazare, soia, castane, in, canepa, psyllium, roscove, banane, teff, susan, alune, nuci, arahide, lupin`),
+		each(`
+			almond, corn$, maize, rice, coconut, chickpea, gram, buckwheat, potato, tapioca, millet, sorghum, quinoa, amaranth,
+			cassava, lentil, soy, soya, chestnut, flax, hemp, carob, banana, teff, hazelnut, peanut, lupin`, `flour`),
+		// Pasta made of something else.
+		each(`taitei, taietei, fidea, paste$, pastele$, pastelor$, spaghete, noodles`,
+			`de orez, din orez, de porumb, din porumb, de naut, din naut, de linte, din linte, de konjac, de dovlecel`),
+		each(`rice, corn$, chickpea, lentil, konjac, shirataki, kelp, glass, cellophane, zucchini, courgette, sweet potato`,
+			`noodle, pasta$, spaghetti, vermicelli`)),
+	Milk: join(veganDairy(), list(`
+		butternut, butterbean, butterhead, butterfish, butterfly, branzino, branzini, curdle, curdling,
+		butter$ bean, butter$ lettuce, cream of tartar, cocoa butter, milk thistle, bean curd, black pudding, coconut cream, rice cake,
+		pizza dough, pizza base, pizza sauce, blat de pizza, aluat de pizza, sos de pizza, lapte vegetal, iaurt vegetal,
+		apa inghetata, mazare inghetata, fasole inghetata, zmeura inghetata, legume inghetate, fructe inghetate, capsuni inghetate, afine inghetate,
+		banana inghetata, banane inghetate, carne inghetata
+	`),
+		each(`lapte de, lapte din, lapte praf de`, `cocos, migdale, soia, ovaz, orez, caju, canepa, mazare, alune, nuci, fistic, macadamia`),
+		each(`smantana de, frisca de`, `cocos`),
+		each(`smantana de, iaurt de, iaurt din, branza de`, `soia`),
+		each(`unt de, unt din`, `arahide, cacao, migdale, cocos, caju, alune, nuci, fistic, macadamia, susan, seminte, floarea soarelui, dovleac, shea`),
+		each(`coconut, almond, soy, soya, oat, rice, cashew, hazelnut, hemp, pea, macadamia, pistachio, walnut, nut, plant, plant based, non dairy`, `milk$`),
+		each(`soy, soya, oat, plant based`, `yogurt, yoghurt, cream$`),
+		each(`peanut, almond, cashew, hazelnut, pistachio, macadamia, walnut, pecan, nut, seed, sunflower, sunflower seed, pumpkin seed, sesame, coconut, shea, apple,
+			creamy peanut, creamy almond, creamy cashew, creamy hazelnut, creamy nut`, `butter$`)),
+	Eggs:        join(list(`boeuf bourguignon, rice cake`), each(`vegan`, `mayonnaise, mayo`), each(`maioneza`, `vegana, de post`)),
+	Crustaceans: list(`crab apple, crabapple`),
+	Molluscs:    list(`scalloped, clamp, clamped, clamping, oyster mushroom`),
 	Mustard:     list(`curry leaf, curry leaves, frunze de curry, frunza de curry`),
-	Sulphites:   list(`raising$, for the sake$, sake of`),
-	Nuts: join(walnutSized(), list(`
-		alune de pamant, nuca de cocos, nuci de cocos, nut milk bag, aluneca, alunece, alunecos, alunecoasa, alunecoase
-	`)),
-	Peanuts: join(walnutSized(), list(`alune de padure, aluneca, alunece, alunecos, alunecoasa, alunecoase`)),
+	Sulphites:   list(`raising$`),
+	Nuts:        list(`aluneca, alunece, alunecos, alunecoasa, alunecoase, alune de pamant, nuca de cocos, nuci de cocos`),
+	Peanuts:     list(`aluneca, alunece, alunecos, alunecoasa, alunecoase, alune de padure`),
+}
+
+// inSteps are phrases that are no food in a step, but may be one in a name. What notInSteps skips anyway isn't here. A choice doesn't matter: no word of them is
+// a food.
+var inSteps = map[Allergen][]string{
+	Gluten: join(list(`
+		toasting$, to paste$, into paste$, o pasta$ fina, o pasta$ omogena, o pasta$ groasa,
+		ca pesmetul, ca un pesmet, ca de pesmet, aspect de pesmet
+	`),
+		each(`toast the`, `seeds, nuts, spices, almonds, walnuts, hazelnuts, pecans, cashews, pistachios, pine nuts, sesame, cumin, coriander, fennel`),
+		each(`a, the, smooth, thick, fine, coarse, rough, wet, thin, sticky, herb, spice`, `paste$`),
+		each(`devine, obtii, obtine, formezi, ca`, `o pasta$`),
+		each(`resemble, resembles, resembling, like`, `breadcrumbs, fine breadcrumbs, coarse breadcrumbs`)),
+	Milk: join(
+		each(`consistency of`, `cream, double cream, single cream, heavy cream, thick cream, sour cream, yogurt, yoghurt`),
+		each(`consistenta`, `smantanii, unei smantani, de smantana, iaurtului, unui iaurt, de iaurt`),
+		each(`ca, ca o`, `smantana`),
+		each(`caramel`, `colour, color, coloured, colored, brown$`),
+		each(`golden, amber, culoare, culoare de`, `caramel$`), list(`culoarea caramelului`)),
+	Eggs: join(sized(`egg, eggs`, `ou, oului, oualor`), list(`marimea unui ou`)),
+	Fish: list(`fish slice$, fish kettle, fish spatula`),
+	// "a se răci" is to cool. A noun can't follow these.
+	Crustaceans: list(`se raci$, va raci$, vor raci$`),
+	Sulphites:   list(`for the sake$`),
+	Nuts:        join(nutSized(), list(`nut milk bag`)),
+	Peanuts:     nutSized(),
 }
 
 func init() {
-	// Things to cook with are no food, whichever allergens the word has: a "muffin tin" has none of muffin's three.
-	// Nor has a rice cake any of a cake's.
 	for _, a := range All {
-		lookAlikes[a] = append(lookAlikes[a], tools()...)
+		inSteps[a] = append(inSteps[a], tools()...)
 	}
 	compile()
+}
+
+// tools are things to cook with, for every allergen: a "muffin tin" has none of muffin's three. Not what can be food as
+// well: "tart case", "cheese board", "coșulețe de biscuiți".
+func tools() []string {
+	return join(
+		each(`muffin, cupcake, brownie, bread, pie, pizza, waffle, omelette`, `tin, tins$, pan, pans$`),
+		each(`muffin, cupcake`, `tray, case, cases, liner, paper, cup, cups$, mould, mold`),
+		each(`cookie, biscuit, pizza, pastry`, `cutter`),
+		each(`pizza`, `stone, steel, peel, oven, wheel`),
+		each(`bread, cheese, butter, oyster`, `knife`),
+		each(`bread, pasta$, waffle, ice cream`, `machine, maker, iron`),
+		each(`pastry`, `brush, bag, blender`),
+		each(`forma, forme, formele, tava$, tavi$, tavita`, `de briose, pentru briose, de cozonac, pentru cozonac, de paine, pentru paine, de pizza, pentru pizza`),
+		each(`masina de`, `paine, paste$, inghetata`),
+		list(`
+			cookie sheet, pie dish, cheese cloth, cheese grater, ice cream scoop,
+			egg whisk, egg beater, egg timer, milk pan, piatra de pizza, cutit de paine, cutitul de paine, cutit de unt,
+			razatoare de branza, razatoarea de branza
+		`),
+	)
+}
+
+// pastes are the "pastă de …" that aren't pasta. Any other counts as pasta ("pastă de casă").
+func pastes() []string {
+	return join(
+		each(`pasta$ de`, `
+			tomate, rosii, ardei, bulion, curry, chili, harissa, usturoi, ghimbir, susan, arahide, migdale, alune, fistic, nuci, caju,
+			masline, hamsii, ansoa, peste, creveti, ton, somon, ficat, miso, soia, tamarind, cacao, vanilie, trufe, ciuperci,
+			wasabi, hrean, mustar, curmale, zahar, avocado, naut, linte, fasole, ceapa, lamaie, vinete, branza, telemea`),
+		each(`
+			tomato, curry, chili, chilli, miso, shrimp, anchovy, almond, tahini, sesame, garlic, ginger, harissa, tamarind, vanilla, date,
+			bean, olive, peanut, truffle, pepper, onion, avocado, chickpea, hazelnut, pistachio, cashew, gochujang, wasabi`, `paste$`))
+}
+
+// veganDairy: "vegan" isn't a rule of its own, as in "vegan burgers with feta".
+func veganDairy() []string {
+	return join(
+		each(`vegan`, `butter$, milk$, cheese$, cream$ cheese$, cream$, sour cream$, yogurt, yoghurt, mozzarella, parmesan, feta, chocolate, ice cream$`),
+		each(`unt, lapte, iaurt, cascaval, parmezan`, `vegan, de post`),
+		each(`branza, smantana, frisca, mozzarella, ciocolata, inghetata, crema de branza`, `vegana, de post`))
+}
+
+func nutSized() []string {
+	return join(sized(`walnut, hazelnut, almond, peanut, nut`, `nuca, nucii, aluna, alunei, migdala, migdalei`),
+		each(`marimea unei`, `nuci, alune, migdale`))
+}
+
+// sized: "roll into walnut-sized balls", "bucăți cât o nucă".
+func sized(english, romanian string) []string {
+	return join(each(english, `sized, size`), each(`size of a, size of an, size of`, english),
+		each(`cat o, cat un, cat, marimea`, romanian))
+}
+
+// each puts every one of the first list before every one of the second.
+func each(firsts, seconds string) []string {
+	var phrases []string
+	for _, first := range list(firsts) {
+		for _, second := range list(seconds) {
+			phrases = append(phrases, first+" "+second)
+		}
+	}
+	return phrases
 }
 
 func join(lists ...[]string) []string {
@@ -75,143 +151,6 @@ func join(lists ...[]string) []string {
 		all = append(all, l...)
 	}
 	return all
-}
-
-// notPasta lists the "pastă de …" that isn't pasta. Any other "pastă de"
-// counts as pasta ("pastă de casă"), so an unknown paste warns.
-func notPasta() []string {
-	var phrases []string
-	for _, of := range list(`
-		tomate, rosii, ardei, bulion, curry, chili, harissa, usturoi, ghimbir, susan, arahide,
-		migdale, alune, fistic, nuci, caju, masline, hamsii, ansoa, peste, creveti, ton, somon,
-		ficat, miso, soia, tamarind, cacao, vanilie, trufe, ciuperci, wasabi, hrean, mustar,
-		curmale, zahar, dinti, condimente, avocado, naut, linte, fasole, ceapa, lamaie, lime, capere, vinete, branza,
-		telemea, seminte, floarea soarelui, dovleac, prune, caise, lemongrass, galangal, gochujang
-	`) {
-		phrases = append(phrases, "pasta$ de "+of, "pastei$ de "+of)
-	}
-	for _, of := range list(`
-		tomato, curry, chili, chilli, miso, shrimp, anchovy, almond, tahini, sesame, garlic,
-		ginger, harissa, tamarind, vanilla, date, bean, olive, peanut, truffle, pepper, onion, avocado, chickpea,
-		hazelnut, pistachio, cashew, gochujang, wasabi, sugar, lemongrass, achiote, umami
-	`) {
-		phrases = append(phrases, of+" paste$")
-	}
-	return phrases
-}
-
-// flours are the ones not made from wheat, rye, barley, oats or their kin.
-func flours() []string {
-	var phrases []string
-	for _, of := range list(`
-		migdale, porumb, malai, orez, cocos, naut, hrisca, cartofi, tapioca, mei, sorg, quinoa, amarant, manioc, cassava,
-		linte, mazare, fasole, soia, castane, in, canepa, psyllium, roscove, banane, teff, susan, alune, nuci, dovleac,
-		floarea soarelui, arahide, lupin
-	`) {
-		for _, made := range []string{"de ", "din "} {
-			phrases = append(phrases, "faina "+made+of, "faina integrala "+made+of, "faina alba "+made+of)
-		}
-	}
-	for _, of := range list(`
-		almond, corn$, rice, coconut, chickpea, gram, garbanzo, buckwheat, potato, tapioca, millet, sorghum, quinoa, amaranth,
-		cassava, manioc, lentil, pea, soy, soya, chestnut, flax, flaxseed, hemp, carob, banana, plantain, teff, hazelnut,
-		walnut, peanut, lupin, bean, maize, arrowroot, nut, sesame, tigernut
-	`) {
-		phrases = append(phrases, of+" flour")
-	}
-	return phrases
-}
-
-// plantPasta is pasta made of rice, corn, pulses or vegetables. Buckwheat pasta often has wheat too, so it warns.
-func plantPasta() []string {
-	var phrases []string
-	for _, of := range list(`orez, porumb, naut, linte, mazare, fasole, quinoa, konjac, dovlecel, dovlecei, cartofi dulci`) {
-		for _, what := range list(`taitei, taietei, fidea, paste$, pastele$, pastelor$, spaghete, spaghetti, penne, fusilli, noodles, vermicelli`) {
-			phrases = append(phrases, what+" de "+of, what+" din "+of)
-		}
-	}
-	for _, of := range list(`
-		rice, corn$, chickpea, lentil, pea, bean, quinoa, konjac, shirataki, kelp, glass, cellophane, mung bean, zucchini, courgette,
-		vegetable, sweet potato
-	`) {
-		for _, what := range list(`noodle, pasta$, spaghetti, vermicelli, penne, fusilli`) {
-			phrases = append(phrases, of+" "+what)
-		}
-	}
-	return append(phrases, list(`
-		tortilla de porumb, tortilla din porumb, tortilla de malai, corn tortilla, lipie de porumb, lipii de porumb, taitei celofan, taitei de sticla, taitei shirataki
-	`)...)
-}
-
-// plantDairy is the milk, butter, yogurt and cheese that isn't.
-func plantDairy() []string {
-	var phrases []string
-	add := func(whats, ofs string, say func(what, of string) []string) {
-		for _, what := range list(whats) {
-			for _, of := range list(ofs) {
-				phrases = append(phrases, say(what, of)...)
-			}
-		}
-	}
-	ro := func(what, of string) []string { return []string{what + " de " + of, what + " din " + of} }
-	en := func(what, of string) []string { return []string{of + " " + what} }
-	add(`lapte, lapte praf, lapte condensat, iaurt, smantana, frisca, crema, branza, kefir`,
-		`cocos, migdale, soia, ovaz, orez, caju, canepa, mazare`, ro)
-	add(`lapte`, `alune, nuci, fistic, macadamia, quinoa, mei, hrisca, spelta, susan, in, arahide`, ro)
-	add(`unt`, `arahide, cacao, migdale, cocos, caju, alune, nuci, fistic, macadamia, susan, seminte, floarea soarelui, dovleac, shea, mere, soia`, ro)
-	add(`milk$`, `coconut, almond, soy, soya, oat, rice, cashew, hazelnut, hemp, pea, macadamia, pistachio, walnut, nut, flax,
-		quinoa, plant, plant based, non dairy, peanut, sesame`, en)
-	add(`yogurt, yoghurt`, `soy, soya, oat, cashew, plant based`, en)
-	add(`butter$`, `peanut, almond, cashew, hazelnut, pistachio, macadamia, walnut, pecan, nut, seed, sunflower, sunflower seed,
-		pumpkin seed, sesame, coconut, shea, apple`, en)
-	add(`cream$, cheese$`, `soy, soya, oat, cashew`, en)
-	for _, nut := range list(`peanut, almond, cashew, hazelnut, nut`) {
-		phrases = append(phrases, "creamy "+nut+" butter$")
-	}
-	return append(phrases, "lapte vegetal", "iaurt vegetal")
-}
-
-// walnutSized: "formează bile de mărimea unei nuci".
-func walnutSized() []string {
-	var phrases []string
-	for _, nut := range list(`nuca, nuci, nucile, nucii, nucilor, aluna, alune, alunei, migdala, migdale`) {
-		for _, size := range list(`cat, cat o, marimea, marimea unei`) {
-			phrases = append(phrases, size+" "+nut)
-		}
-	}
-	for _, nut := range list(`walnut, hazelnut, almond, peanut, nut`) {
-		phrases = append(phrases, nut+" sized", nut+" size", "size of a "+nut, "size of an "+nut, "size of "+nut)
-	}
-	return phrases
-}
-
-func tools() []string {
-	var phrases []string
-	add := func(firsts, seconds string) {
-		for _, first := range list(firsts) {
-			for _, second := range list(seconds) {
-				phrases = append(phrases, first+" "+second)
-			}
-		}
-	}
-	add(`muffin, cupcake, brownie, cake, cookie, bread, biscuit, pie, tart$, pizza, loaf, waffle, pancake, omelette, omelet, egg, pudding`,
-		`tin, tins$, tray, pan, pans$, mould, mold, sheet, rack`)
-	add(`muffin, cupcake, cake, tart$`, `case, cases, liner, paper, cup, cups$, ring`)
-	add(`cookie, biscuit, pizza, pastry, dough, pasta$, noodle, egg, ravioli`, `cutter, wheel, roller, slicer, scoop, press`)
-	add(`pizza`, `stone, steel, peel, oven, board`)
-	add(`bread, cheese, butter, oyster, cake, pastry`, `knife, board, slicer`)
-	add(`bread, pasta$, noodle, waffle, ice cream, yogurt, yoghurt`, `machine, maker, iron`)
-	add(`pastry`, `brush, bag, blender, scraper, mat`)
-	add(`pie`, `dish, dishes$, plate, weights`)
-	add(`tava$, tavi$, tavita, forma, forme, formele, hartie, hartii, cosulete`,
-		`de briose, pentru briose, de paine, pentru paine, de pizza, pentru pizza, de cozonac, pentru cozonac, de placinta, de biscuiti, de fursecuri`)
-	return append(phrases, list(`
-		cheesecloth, cheese cloth, cheese grater, cheese grating, ice cream scoop, butter dish, butter paper, flour sieve, flour sifter,
-		milk pan, cling wrap, plastic wrap, stretch wrap, bubble wrap, wrap paper, egg whisk, egg beater,
-		masina de paine, masina de paste$, masina de inghetata, piatra de pizza, piatra pentru pizza, feliator de pizza,
-		rice cake, cutit de paine, cutit pentru paine, cutit de unt, cutitul de paine, razatoare de branza, razatoarea de branza,
-		forma de biscuiti, decupator de biscuiti, forma de fursecuri
-	`)...)
 }
 
 // notInSteps are keywords skipped in steps because they name what the recipe

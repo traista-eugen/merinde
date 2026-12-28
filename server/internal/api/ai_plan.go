@@ -134,15 +134,22 @@ func recipesFor(ctx context.Context, tx db.Tx, m member, eaters []allergy.Eater,
 		return nil, err
 	}
 	checker := allergy.NewChecker(eaters)
-	// What can't be checked in any dish. A recipe with more than that has allergens nobody is sure of.
-	always := len(checker.Check(allergy.Dish{}).Unchecked)
+	cantHave := map[allergy.Allergen]bool{}
+	for _, e := range eaters {
+		for _, text := range e.Allergies {
+			for _, a := range allergy.For(text) {
+				cantHave[a] = true
+			}
+		}
+	}
 	var list []tasks.SavedRecipe
 	for _, v := range found {
 		var c tasks.Content
 		if json.Unmarshal(v.Content, &c) != nil {
 			continue
 		}
-		if result := checker.Check(c.Dish()); len(result.Conflicts) > 0 || len(result.Unchecked) > always {
+		// Nobody is sure that the unsure ones aren't in it, and the plan has no way to say so.
+		if len(checker.Check(c.Dish()).Conflicts) > 0 || slices.ContainsFunc(c.Unsure, func(a allergy.Allergen) bool { return cantHave[a] }) {
 			continue
 		}
 		title := v.Title

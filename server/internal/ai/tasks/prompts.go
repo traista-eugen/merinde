@@ -19,7 +19,7 @@ const fullNames = `- An ingredient that stands in for one with an allergen has i
 
 // sameFood is how an ingredient keeps the allergens it is known to have when it gets another name.
 const sameFood = `
-- from_ref: the ref of the ingredient in the current version that this one is, also when you rename it, translate it or change its amount. Null when it is new or a different food.
+- from_ref: the ref of the ingredient in the current version that this one is, also when you rename it, translate it or change its amount. Null when it is new or a different food, such as a version without an allergen ("gluten-free pasta" for "pasta", "lapte de cocos" for "lapte"): then the old one is removed.
 - removed: the refs of all ingredients of the current version that are no longer used. Every ref is in one of the two.`
 
 const coverRule = `cover: the card colour for the dish's main ingredient: 1 soups, stews, tomato; 2 greens, salads, spinach pies; 3 beans, grains, baking; 4 desserts, fruit, jam; 5 fish, special occasions; 6 mushrooms, meat, roasts.`

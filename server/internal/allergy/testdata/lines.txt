@@ -186,7 +186,7 @@ gluten-free flour blend: -
 gluten-free all-purpose flour: -
 gluten-free oats: -
 fulgi de ovăz fără gluten: -
-gluten and dairy free bread: -
+gluten and dairy free bread: gluten
 clătite fără gluten: eggs,milk
 gluten-free egg noodles: eggs
 făină de hrișcă: -
@@ -217,7 +217,7 @@ paste de tomate: gluten
 pastă de tomate: -
 tomato paste: -
 rice cakes: -
-corn tortillas: -
+corn tortillas: gluten
 ginger ale: -
 ginger beer: -
 spaghetti squash: -
@@ -366,7 +366,101 @@ brown sugar: -
 cornstarch: -
 vanilla extract: -
 
+# Round 2 of the review: what narrows X, or leaves a choice, excuses nothing.
+brânză de capră fără lapte de vacă: milk
+goat cheese without cow milk: milk
+goat cheese without cow's milk: milk
+cow milk free goat cheese: milk
+iaurt fără lapte praf: milk
+smântână fără lapte praf: milk
+maioneză fără ouă crude: eggs,mustard
+tiramisu fără ouă crude: gluten,eggs,milk
+salată de icre fără pește afumat: fish
+6 eggs free of hormones: eggs
+eggs free from caged hens: eggs
+milk free from antibiotics: milk
+yogurt free from milk: -
+pasta free of gluten: -
+paste fără gluten adăugat: gluten
+paste de orez sau normale: gluten
+paste de orez / normale: gluten
+paste de orez ori de grâu: gluten
+rice noodles or regular: gluten
+rice noodles/regular: gluten
+făină de porumb sau albă: gluten
+făină de porumb și albă: gluten
+făină de migdale sau obișnuită: gluten,nuts
+lapte de migdale sau de vacă: milk,nuts
+lapte de cocos sau de vacă: milk
+lapte de cocos & de vacă: milk
+almond milk or whole: milk,nuts
+lapte vegetal sau normal: milk
+iaurt de soia sau grecesc: soy,milk
+paste cu/fără gluten: gluten
+paste cu sau fără gluten: gluten
+paste cu și/sau fără gluten: gluten
+1/2 lapte de cocos: -
+tart case: gluten
+ready-made tart case: gluten
+cheese board: milk
+butter board: milk
+coșulețe de plăcintă: gluten
+coșulețe de biscuiți: gluten
+tăviță de biscuiți: gluten
+1 tavă de pizza: gluten,milk
+vegetable pasta: gluten
+vegetable fusilli: gluten
+instant vegetable noodles: gluten
+vegetable noodle soup: gluten
+o pastă scurtă: gluten
+pastă fină cu ou: gluten,eggs
+vegan burgers with feta: milk
+pulpe de pui: -
+pulpele de pui: -
+pulpă de porc: -
+pulpă de vită: -
+pulpo: molluscs
+toasted walnuts or almonds: nuts
+# Safe as a rule, but not surely, so they warn.
+lapte de soia sau de migdale: soy,milk,nuts
+gluten and dairy free pasta: gluten
+wheat-free pasta: gluten
+clătite vegane: gluten,eggs,milk
+iaurt de cocos: milk
+iaurt de migdale: milk,nuts
+black bean noodles: gluten
+quinoa pasta: gluten
+smântână de ovăz: gluten,milk
+soy cheese: soy,milk
+tortilla de porumb: gluten
+nucă de cocos sau lime: nuts
+
 [steps]
+Fry the vegan sausages using butter.: milk
+Prăjește cârnații vegani folosind unt.: milk
+Pune cașcaval deasupra burgerilor vegani.: milk
+Serve the vegan burgers alongside feta.: milk
+Beat the butter without milk until pale.: milk
+Bate untul fără lapte.: milk
+Pentru varianta vegană omite untul.: milk
+Use gluten-free pasta otherwise spaghetti.: gluten
+Keep the fish free of bones.: fish
+Serve the cheese board with crackers.: gluten,milk
+Pour in the coconut milk or regular.: milk
+Fierbe tăițeii de orez sau pe cei normali.: gluten
+Simmer the coconut milk for 5 minutes or until thick.: -
+Fierbe laptele de cocos 5 minute sau până se îngroașă.: -
+Bake the gluten-free bread at 180°C/350°F.: -
+Season the coconut milk with salt & pepper.: -
+Add the gluten-free flour. Use butter or oil.: milk
+Add dairy-free yogurt.: -
+Do not boil the coconut milk.: -
+If the coconut milk is thick, add water.: -
+Nu fierbe laptele de cocos.: -
+Add pasta that is not gluten-free.: gluten
+Boil the not gluten-free pasta.: gluten
+Fierbe o pastă scurtă.: gluten
+Line the tart case with paper.: gluten
 # Ordinary cooking words
 Blend the soup until smooth and creamy.: -
 Stir until creamy, about 5 minutes.: -
