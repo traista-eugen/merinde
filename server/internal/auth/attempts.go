@@ -3,6 +3,7 @@ package auth
 import (
 	"fmt"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 )
@@ -20,7 +21,8 @@ func (e TooManyAttempts) Error() string {
 //   - Per account from one network: what stops a single guesser. Even the widest network uses up only a tenth
 //     of what the account's own limit gives back, so it takes ten of them to keep an account locked.
 //   - Per account from everywhere: what stops many networks guessing together. Where the owner signed in before,
-//     or has a session, it doesn't hold, so they still get in at home while that goes on.
+//     or has a session, it doesn't hold, and neither do the wider networks of the limit above, which neighbours
+//     share. So they still get in at home while that goes on.
 type attempts struct {
 	network     perNetwork
 	accountFrom perNetwork
@@ -71,7 +73,11 @@ type perNetwork [3]*limiter
 // take uses up one attempt in every network of the address, or in none. The widest comes first, so that someone
 // with very many small ones doesn't fill the memory with them.
 func (p perNetwork) take(from netip.Addr, account string) (giveBack func(), err error) {
-	keys := networks(from)
+	return p.takeIn(networks(from), account)
+}
+
+func (p perNetwork) takeIn(networks []string, account string) (giveBack func(), err error) {
+	keys := slices.Clone(networks)
 	for i := range keys {
 		keys[i] += " " + account
 	}
@@ -105,7 +111,11 @@ func (a *attempts) onAccount(email string, from netip.Addr, hasSession bool) (do
 	known := hasSession || a.known[pair]
 	a.mu.Unlock()
 
-	giveBack, err := a.accountFrom.take(from, email)
+	in := networks(from)
+	if known {
+		in = in[:1]
+	}
+	giveBack, err := a.accountFrom.takeIn(in, email)
 	if err != nil {
 		return nil, err
 	}

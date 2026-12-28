@@ -475,6 +475,33 @@ func TestAFewWideNetworksDontLockTheOwnerOut(t *testing.T) {
 	}
 }
 
+// Guessers with the same provider as the owner share the wider networks with them. Where the owner is known, that
+// must not hold them up.
+func TestNeighboursDontLockTheOwnerOutAtHome(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	home := netip.MustParseAddr("2001:db8:0:1::1")
+	for name, hasSession := range map[string]bool{"signed in before": false, "has a session": true} {
+		a := newAttempts(func() time.Time { return now })
+		if !hasSession {
+			done, err := a.onAccount("ana@example.test", home, false)
+			want(t, name, err, nil)
+			done(signedIn)
+		}
+		for minute := range 3 * 60 {
+			for i := range 80 { // from two other /56s and from the owner's own
+				from := netip.AddrFrom16([16]byte{0x20, 0x01, 0x0d, 0xb8, 6: byte(i % 3), 7: byte(2 + i/3)})
+				a.onAccount("ana@example.test", from, false) // every guess is wrong
+			}
+			done, err := a.onAccount("ana@example.test", home, hasSession)
+			if err != nil {
+				t.Fatalf("%s, minute %d: %v", name, minute, err)
+			}
+			done(notChecked)
+			now = now.Add(time.Minute)
+		}
+	}
+}
+
 // Attempts that are refused in the small network must not use up the wide one for the neighbours.
 func TestRefusedAttemptsDontCount(t *testing.T) {
 	a := newAttempts(time.Now)
