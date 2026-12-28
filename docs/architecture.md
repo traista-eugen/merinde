@@ -8,14 +8,14 @@ _Draft, 2026-10-28._
 |-------|--------|--------|
 | iOS app | Swift, SwiftUI; ships first | decided ([0002](decisions/0002-native-mobile-apps.md)) |
 | Android app | Kotlin, Jetpack Compose; after the hackathon | decided ([0002](decisions/0002-native-mobile-apps.md)) |
-| Backend | Our own: one Go program with Postgres, on a small EU server; plan in [backend.md](backend.md) | decided ([0010](decisions/0010-own-go-backend.md)); parts 1 to 3 of 5 built |
+| Backend | Our own: one Go program with Postgres, on a small EU server; plan in [backend.md](backend.md) | decided ([0010](decisions/0010-own-go-backend.md)); parts 1 to 3 and 5 of 5 built |
 | AI | Anthropic, OpenAI, Gemini or Meta, chosen on the admin website, called only from the backend; details in [ai-models.md](ai-models.md#gateway) | decided ([0008](decisions/0008-ai-providers.md)) |
 | Barcode scanning | On device: Apple VisionKit, Google ML Kit | proposed |
 | Product and nutrition data | Open Food Facts API | decided ([#24](https://github.com/traista-eugen/merinde/issues/24)) |
 | Voice input | On-device speech-to-text, then the same text parser as typed input | proposed |
 | Reminders | Local notifications, scheduled on the phone ([below](#ios-app)); push from a scheduled job in the backend can come once there is a paid Apple account ([#25](https://github.com/traista-eugen/merinde/issues/25)) | built |
 
-> **Being replaced:** the app still runs on Supabase, and the rest of this page describes that. Each part of [backend.md](backend.md) updates its section here when it lands; the pantry, plan, list, data model, AI, allergy and admin sections already describe `server/`, with what the app sends in [api.md](api.md). Don't add new Supabase features.
+> **The iOS app is still moving** to the Go backend ([#96](https://github.com/traista-eugen/merinde/issues/96)); until that lands, [iOS app](#ios-app) describes the version that talks to Supabase. Everything else here describes `server/`, with what the app sends in [api.md](api.md).
 
 ## Repo layout
 
@@ -23,7 +23,6 @@ _Draft, 2026-10-28._
 ios/         SwiftUI app
 android/     Kotlin / Compose app
 server/      our Go backend with the admin website: program, migrations, access rule tests
-supabase/    migrations (schema, RLS) and edge functions; replaced by server/, deleted in part 5
 docs/        product and technical docs
 ```
 
@@ -48,18 +47,11 @@ Details and run instructions: [ios/README.md](../ios/README.md).
 
 ```mermaid
 flowchart LR
-    iOS[iOS app] --> Supabase
-    Android[Android app] --> Supabase
-    Admin[Admin website] --> Go[merinde, our Go program]
-    Go -->|"text"| AI
-    subgraph Supabase
-        Auth[Auth]
-        DB[(Postgres + RLS)]
-        RT[Realtime]
-        Store[Storage: photos]
-        Fn[Edge functions]
-    end
-    Fn -->|"text and images"| AI["Anthropic, OpenAI, Gemini, Meta"]
+    iOS[iOS app] --> Go[merinde, our Go program]
+    Android[Android app] --> Go
+    Admin[Admin website] --> Go
+    Go --> DB[(Postgres + RLS)]
+    Go -->|"text and images"| AI["Anthropic, OpenAI, Gemini, Meta"]
     iOS -->|"barcode lookup"| OFF[Open Food Facts]
     Android -->|"barcode lookup"| OFF
 ```
@@ -67,42 +59,26 @@ flowchart LR
 - **Thin apps:** AI calls, ingredient matching and price maths live on the backend, so each is built once and both platforms behave the same.
 - **Household privacy:** household data (pantry, plans, lists, recipes, receipts) is only visible to that household's members, enforced by Row Level Security.
 - **Shared catalogue:** products, shops, aliases and anonymous price observations are shared by everyone ([0005](decisions/0005-pooled-price-data.md)).
-- **Live sharing:** Realtime tells every member's phone which list changed. Our server does the same with one long HTTP answer ([backend.md](backend.md#live-updates)).
+- **Live sharing:** one long HTTP answer tells every member's phone which list changed ([backend.md](backend.md#live-updates)).
 
 ## Auth
 
-**Moving to our own server.** Accounts, sessions and Sign in with Apple are built in `server/internal/auth/` ([backend.md](backend.md#accounts)), with the addresses, limits and error codes the app will use. The app switches in part 4 ([#96](https://github.com/traista-eugen/merinde/issues/96)); until then it signs in as described here.
-
-| | Supabase (the app today) | Our server |
-|-|--------------------------|------------|
-| Session | Access and refresh token | One token, kept in the Keychain |
-| New accounts | Open, with a confirmation email | Closed; `merinde user add <email>` |
-| Apple without an account | Makes one | Refused (`sign_up_closed`) |
-| Same nonce and at least 8 characters | yes | yes |
-
-Today: Supabase Auth ([0004](decisions/0004-backend.md)); the app side is `ios/Merinde/Auth/` (iOS PR [#49](https://github.com/traista-eugen/merinde/pull/49)). Config for local development is in `supabase/config.toml`; a hosted project has to be set to match (checklist below).
+Accounts, sessions and Sign in with Apple are in `server/internal/auth/`; addresses, limits and error codes: [backend.md](backend.md#accounts). The app's side is `ios/Merinde/Auth/`.
 
 | Method | How it works |
 |--------|--------------|
-| Email and password | Sign up and sign in through the SDK; passwords are at least 8 characters (the app and `minimum_password_length` agree) |
-| Sign in with Apple | Native only: the app sends a SHA-256 nonce to Apple, then `signInWithIdToken(provider: apple, idToken, nonce)`. No web flow, so no Apple client secret or redirect URL is needed |
-| Session | The SDK keeps the access and refresh tokens in the iOS Keychain and refreshes them (refresh-token rotation is on); it survives restarts. Sign out removes them on the device and revokes them on the server |
+| Email and password | At least 8 characters. New accounts are closed: `merinde user add <email>` makes one on the server |
+| Sign in with Apple | Native only: the app sends a SHA-256 nonce to Apple, then the identity token and the raw nonce to the server. No web flow, so no Apple client secret. Without an account to link to it is refused (`sign_up_closed`) |
+| Session | One token, kept in the iOS Keychain; it survives restarts. Signing out ends it on the server too |
 
-- **Accounts don't need an email or a name.** Apple may return a "Hide My Email" relay address or none, and sends the name only to the app (not in the ID token), so the app has to save it. It doesn't yet, so `member.display_name` is usually null until the app asks for one. `email_optional = true`. `supabase/tests/database/auth.test.sql` inserts such users straight into `auth.users` and shows the schema works without an email or a name (create a household, join with an invite). It does not exercise the Auth config.
-- **Email confirmation is on** (`enable_confirmations = true`). Supabase links one person's Apple and email sign-ins into one account when the email matches, which is only safe if the password account's email was confirmed; otherwise someone could sign up with another person's address and later share the account when the owner uses Apple. The app already shows "check your email"; the link is opened in the browser, then the user signs in in the app, so no deep link is needed yet. Supabase's built-in email sender only reaches the project team and is limited to a few emails an hour, so **set up custom SMTP before anyone outside the team signs up** ([#52](https://github.com/traista-eugen/merinde/issues/52); until then, test with team addresses). Locally, mail goes to the Supabase Studio's mail catcher (Mailpit, port 54324), the `email_sent = 2` limit isn't enforced without SMTP (three sign-ups in a row worked), and the confirmation link lands on `127.0.0.1:3000`, where nothing runs; the address is still confirmed.
-- **Changing auth settings locally:** `npx supabase db reset` (and so `scripts/check-backend.sh`) doesn't reload `config.toml` on a stack that is already running. Run `npx supabase stop` and `npx supabase start` (while no check is running; checks share one stack) before trying a new setting.
+- **Accounts don't need an email or a name.** Apple may return a "Hide My Email" relay address or none, and sends the name only to the app (not in the ID token), so the app has to save it. It doesn't yet, so `member.display_name` is usually null until the app asks for one.
+- **An email counts only when it's confirmed.** Apple and password sign-ins with the same address become one account, which is only safe if the password account's address was confirmed. `merinde user add` counts as confirming; sign-up in the app needs confirmation emails first ([#52](https://github.com/traista-eugen/merinde/issues/52)).
 
-### Hosted project checklist
+**Sign in with Apple needs the paid Apple Developer Program** ([#25](https://github.com/traista-eugen/merinde/issues/25)); until then the button fails with a message:
 
-Needs the paid Apple Developer Program ([#25](https://github.com/traista-eugen/merinde/issues/25)); until then email sign-in works and the Apple button fails with a message.
-
-1. Supabase dashboard → Authentication → Providers → **Email**: enabled, **Confirm email on**, minimum password length 8. Under Authentication → URL configuration, set the **Site URL** to a static page we control ("Email confirmed, go back to the app"), with no third-party scripts or analytics: the confirmation link redirects there with the new session's `access_token` and `refresh_token` in the URL fragment (seen on the local stack; not yet tried on a hosted project, so check what the hosted link appends).
-2. Providers → **Apple**: enabled; **Client IDs** = the app's bundle ID (placeholder `app.merinde.ios`; use the real one once the Team exists). Leave the secret empty. Keep "Skip nonce checks" off, and allow users without an email.
-3. In Apple's developer portal, the App ID needs the Sign in with Apple capability (the app's entitlement is already in `ios/` once PR #49 is merged).
-4. Put the project URL and **publishable (anon)** key in `ios/Config/Local.xcconfig` (never the secret key).
-5. Try it on a real iPhone: Apple sign-in, email sign-up (confirm the email, then sign in), force-quit and reopen (still signed in), sign out.
-
-Set the hosted project in the dashboard rather than with `npx supabase config push`: that pushes the whole local `config.toml` (local `site_url`, the placeholder bundle ID, and possibly the literal `env(...)` text as the Apple secret if the variable is unset; not tried). If you do use it, read the diff it prints first.
+1. In Apple's developer portal, give the App ID the Sign in with Apple capability. The app's entitlement is already in `ios/`.
+2. If the bundle ID isn't `app.merinde.ios`, set `MERINDE_APPLE_AUDIENCE` on the server.
+3. Try it on a real iPhone: Apple sign-in, force-quit and reopen (still signed in), sign out.
 
 ## Web admin
 
@@ -278,7 +254,7 @@ Story [#14](https://github.com/traista-eugen/merinde/issues/14); migration `2026
 
 ## Data model
 
-Migrations live in `server/migrations/`; the tests that prove the access rules are in `server/tests/database/`. The app still runs on the older copy in `supabase/`; change only `server/`.
+Migrations live in `server/migrations/`; the tests that prove the access rules are in `server/tests/database/`.
 
 **Shared by everyone:**
 
@@ -305,7 +281,7 @@ Migrations live in `server/migrations/`; the tests that prove the access rules a
 
 - **Units:** `g`, `kg`, `ml`, `l`, `pc`. Money columns sit next to a currency code.
 - **Receipt photos:** private Storage bucket `receipts`, one folder per household (`<household_id>/<file>`).
-- **Live updates:** changes to `pantry_item`, `shopping_list_item`, `meal_plan_entry`, `member` and `recipe` (with its variants and versions), deletes included, send a `NOTIFY` with the table and the household ([backend.md](backend.md#live-updates)). The app's Supabase copy uses Realtime.
+- **Live updates:** changes to `pantry_item`, `shopping_list_item`, `meal_plan_entry`, `member` and `recipe` (with its variants and versions), deletes included, send a `NOTIFY` with the table and the household ([backend.md](backend.md#live-updates)).
 
 **Price comparison** is a query over `price_observation`: the latest unit price per product per shop, in the same currency, summed over the current shopping list. Money is always stored with its currency (RON first, EUR later).
 

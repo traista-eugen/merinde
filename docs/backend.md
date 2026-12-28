@@ -1,6 +1,6 @@
 # Backend
 
-_Plan, 2026-12-28 ([0010](decisions/0010-own-go-backend.md), [#92](https://github.com/traista-eugen/merinde/issues/92)). Parts 1 to 3 and 5 are built; the app still uses the Supabase version in [architecture.md](architecture.md) until part 4. Run it: [server/README.md](../server/README.md). Put it on a server: [server.md](server.md)._
+_Plan, 2026-12-28 ([0010](decisions/0010-own-go-backend.md), [#92](https://github.com/traista-eugen/merinde/issues/92)). Parts 1 to 3 and 5 are built; the app moves over in part 4. Run it: [server/README.md](../server/README.md). Put it on a server: [server.md](server.md)._
 
 ## Shape
 
@@ -35,8 +35,6 @@ server/
   postgres/        makes the database and its owner in a new container
   tests/database/  access rule tests (pgTAP)
 ```
-
-`supabase/` is deleted when the last part has moved.
 
 ## Who sees what
 
@@ -242,4 +240,4 @@ One part at a time. Each ends with working code and tests.
 | 2. Data ([#94](https://github.com/traista-eugen/merinde/issues/94)) | Household, pantry, recipes, plan, shopping list, live updates |
 | 3. AI ([#95](https://github.com/traista-eugen/merinde/issues/95)) | Providers, all AI tasks, admin website and keys |
 | 4. App ([#96](https://github.com/traista-eugen/merinde/issues/96)) | iOS talks to the new backend; the Supabase SDK is removed |
-| 5. Server ([#97](https://github.com/traista-eugen/merinde/issues/97)) | Install, HTTPS, backup and restore; `supabase/` is deleted |
+| 5. Server ([#97](https://github.com/traista-eugen/merinde/issues/97)) | Install, HTTPS, backup and restore; `supabase/` was deleted |

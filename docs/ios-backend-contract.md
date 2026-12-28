@@ -65,9 +65,9 @@ is `too_large` instead of a refusal.
 - Receipt link for #16: `pantry_event.shopping_list_item_id` set and `receipt_line_id` null = bought by ticking, not yet
   on a receipt. Match those first and set `receipt_line_id`; don't add the food again.
 
-## Tests worth porting
+## Tests
 
-`supabase/tests/database/`: `ticks_to_pantry`, `shopping_list`, `add_to_shopping_list`, `isolation`, `integrity`, and the
+`server/tests/database/`: `ticks_to_pantry`, `shopping_list`, `add_to_shopping_list`, `isolation`, `integrity`, and the
 meal plan and pantry ones. The race checks were throwaway scripts: three connections ticking the same 20 items in
 opposite orders must give 20 pantry items; the same for 14 meals planned by two members.
 
