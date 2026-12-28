@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -70,6 +72,16 @@ func applyFiles(ctx context.Context, owner *pgx.Conn, files fs.FS, log *slog.Log
 	names, err := fs.Glob(files, "*.sql") // sorted
 	if err != nil {
 		return 0, err
+	}
+	// A fresh database would run such a file in the middle. Run last here, it could fail, or put an older version of
+	// a function or an access rule in place of a newer one.
+	if len(done) > 0 {
+		newest := slices.Max(slices.Collect(maps.Keys(done)))
+		for _, name := range names {
+			if _, ok := done[name]; !ok && name < newest {
+				return 0, fmt.Errorf("%s is new, but sorts before %s, which this database has already; give it a later time in its name", name, newest)
+			}
+		}
 	}
 	applied := 0
 	for _, name := range names {

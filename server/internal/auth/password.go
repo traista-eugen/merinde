@@ -17,7 +17,7 @@ import (
 )
 
 // ErrBusy: too many passwords are being checked right now.
-var ErrBusy = errors.New("auth: busy")
+var ErrBusy error = fault("auth: busy")
 
 // argon says how much work one password costs.
 type argon struct {
@@ -26,15 +26,20 @@ type argon struct {
 	keyLen    uint32
 }
 
-// For a server with 1 to 2 GB: above OWASP's minimum (19 MiB, 2 passes). Two at once is 64 MiB at most.
+// For a server with 1 to 2 GB: above OWASP's minimum (19 MiB, 2 passes). Two at once use 64 MiB. Go keeps
+// what earlier ones used until it collects garbage, which GOMEMLIMIT (set in the image) makes it do in time.
 var defaultArgon = argon{memoryKiB: 32 * 1024, passes: 3, keyLen: 32}
 
-const hashesAtOnce = 2
+const (
+	hashesAtOnce  = 2
+	hashesWaiting = 20 // about a second's work
+)
 
 // passwords hashes and checks, a few at a time: each one takes real memory and CPU, and strangers can ask for it.
 type passwords struct {
 	argon argon
 	slots chan struct{}
+	queue chan struct{} // whoever has a slot or waits for one
 	wait  time.Duration
 	// decoy is checked when there is no account or no password, so that takes as long as a wrong password. Its
 	// key is random, so no password fits.
@@ -44,16 +49,33 @@ type passwords struct {
 func newPasswords(a argon) *passwords {
 	key := make([]byte, a.keyLen)
 	rand.Read(key)
-	return &passwords{argon: a, slots: make(chan struct{}, hashesAtOnce), wait: 5 * time.Second, decoy: a.format(newSalt(), key)}
+	return &passwords{
+		argon: a,
+		slots: make(chan struct{}, hashesAtOnce),
+		queue: make(chan struct{}, hashesAtOnce+hashesWaiting),
+		wait:  5 * time.Second,
+		decoy: a.format(newSalt(), key),
+	}
 }
 
 func (p *passwords) slot(ctx context.Context) (release func(), err error) {
+	select {
+	case p.queue <- struct{}{}:
+	default:
+		return nil, ErrBusy
+	}
+	defer func() {
+		if err != nil {
+			<-p.queue
+		}
+	}()
 	timer := time.NewTimer(p.wait)
 	defer timer.Stop()
 	select {
 	case p.slots <- struct{}{}:
 		return func() {
 			<-p.slots
+			<-p.queue
 			if len(p.slots) == 0 {
 				// Go would keep the memory of the last passwords for minutes, more than all the rest takes.
 				debug.FreeOSMemory()

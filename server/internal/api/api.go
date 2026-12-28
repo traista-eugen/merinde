@@ -79,7 +79,7 @@ func (s *api) needsUser(h userHandler) handler {
 		if !ok {
 			return auth.ErrNotSignedIn
 		}
-		session, err := s.auth.Session(r.Context(), token)
+		session, err := s.auth.Session(r.Context(), token, address(r))
 		if err != nil {
 			return err
 		}

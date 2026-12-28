@@ -75,7 +75,7 @@ The Supabase check (`local/backend`), until `supabase/` is deleted:
 ### Keeping parallel branches apart
 
 - **Xcode:** use folder-synced groups (Xcode 16) so adding files doesn't edit `project.pbxproj`.
-- **Database:** one new timestamped migration per change, in `server/migrations/`; never edit a merged migration.
+- **Database:** one new timestamped migration per change, in `server/migrations/`; never edit a merged migration. If a later one was merged first, rename yours: the program refuses a new file that sorts before one it has applied.
 - **Folders:** each area keeps to its own folders, e.g. `ios/Merinde/Features/Recipes/` and `supabase/functions/recipe-*`.
 - **Shared code** (design system, shared models) changes in its own small PR, merged first.
 

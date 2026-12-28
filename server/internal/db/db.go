@@ -6,6 +6,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -108,8 +112,10 @@ func (d *DB) AsUser(ctx context.Context, user pgtype.UUID, fn func(Tx) error) er
 	})
 }
 
-// SafeError describes an error for the log. A Postgres message can quote what someone typed, so of those it
-// keeps only the code and the names of our own tables and constraints.
+// SafeError describes an error for the log without what someone typed. A Postgres message can quote that, so of
+// those it keeps only the code and the names of our own tables and constraints. pgx quotes a value that it can't
+// convert, and any other error might too, so words are kept only of kinds known to be safe, and of errors that say
+// so themselves with LogText. Of the rest there is the type.
 func SafeError(err error) string {
 	if err == nil {
 		return ""
@@ -124,5 +130,27 @@ func SafeError(err error) string {
 		}
 		return s
 	}
-	return err.Error()
+	for _, known := range []error{context.Canceled, context.DeadlineExceeded, io.EOF, io.ErrUnexpectedEOF,
+		pgx.ErrNoRows, pgx.ErrTooManyRows, pgx.ErrTxClosed, pgx.ErrTxCommitRollback, pgconn.ErrConnClosed, errNoUser} {
+		if err == known {
+			return err.Error()
+		}
+	}
+	switch e := err.(type) {
+	case interface{ LogText() string }:
+		return e.LogText()
+	case *pgconn.ConnectError, *url.Error, *net.OpError, *net.DNSError: // addresses, all of them ours
+		return e.Error()
+	case interface{ Unwrap() error }:
+		if inner := e.Unwrap(); inner != nil {
+			return SafeError(inner)
+		}
+	case interface{ Unwrap() []error }:
+		var all []string
+		for _, inner := range e.Unwrap() {
+			all = append(all, SafeError(inner))
+		}
+		return strings.Join(all, ": ")
+	}
+	return fmt.Sprintf("%T", err)
 }

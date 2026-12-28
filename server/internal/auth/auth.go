@@ -29,6 +29,12 @@ var (
 	ErrNoSuchUser = errors.New("there is no account with that email")
 )
 
+// fault is an error of ours that may go to the log word for word: nothing in it comes from a request.
+type fault string
+
+func (f fault) Error() string   { return string(f) }
+func (f fault) LogText() string { return string(f) }
+
 const (
 	// A phone that is used at least this often stays signed in ...
 	sessionIdle = 90 * 24 * time.Hour
@@ -94,7 +100,16 @@ func (s *Service) SignIn(ctx context.Context, email, password string, from netip
 	if !ok {
 		return "", User{}, ErrCredentials
 	}
-	done, err := s.attempts.onAccount(email, from)
+	// After a restart this is all there is to tell the owner's home from a stranger.
+	var hasSession bool
+	err = s.db.QueryRow(ctx, `
+		select exists (
+			select from auth.sessions s join auth.users u on u.id = s.user_id
+			where u.email = $1 and s.last_used_from = $2 and s.expires_at > now())`, email, place(from)).Scan(&hasSession)
+	if err != nil {
+		return "", User{}, err
+	}
+	done, err := s.attempts.onAccount(email, from, hasSession)
 	if err != nil {
 		return "", User{}, err
 	}
@@ -123,7 +138,7 @@ func (s *Service) SignIn(ctx context.Context, email, password string, from netip
 		result = signedIn // the password was right
 		return "", User{}, ErrEmailNotConfirmed
 	}
-	token, err = s.startSession(ctx, u.ID, hash)
+	token, err = s.startSession(ctx, u.ID, hash, from)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", User{}, ErrCredentials // the password was changed meanwhile
 	}
@@ -166,7 +181,7 @@ func (s *Service) SignInWithApple(ctx context.Context, identityToken, rawNonce s
 	if err != nil {
 		return "", User{}, err
 	}
-	token, err = s.startSession(ctx, u.ID, nil)
+	token, err = s.startSession(ctx, u.ID, nil, from)
 	return token, u, err
 }
 
@@ -182,7 +197,7 @@ func (s *Service) SignUp(from netip.Addr) error {
 // startSession makes a session and returns its token. With checkedHash it does so only while that is still the
 // account's password, and otherwise returns pgx.ErrNoRows: SetPassword waits for the lock or is waited for, so
 // a sign-in with the old password can't outlive the change.
-func (s *Service) startSession(ctx context.Context, user pgtype.UUID, checkedHash *string) (string, error) {
+func (s *Service) startSession(ctx context.Context, user pgtype.UUID, checkedHash *string, from netip.Addr) (string, error) {
 	raw := make([]byte, 32)
 	rand.Read(raw)
 	hash := sha256.Sum256(raw)
@@ -192,11 +207,11 @@ func (s *Service) startSession(ctx context.Context, user pgtype.UUID, checkedHas
 	}
 	var id pgtype.UUID
 	err := s.db.QueryRow(ctx, `
-		insert into auth.sessions (user_id, token_hash, expires_at)
-		select id, $2, now() + $3::interval from auth.users
+		insert into auth.sessions (user_id, token_hash, expires_at, last_used_from)
+		select id, $2, now() + $3::interval, $5 from auth.users
 		where id = $1 and ($4::text is null or password_hash = $4)
 		for share
-		returning id`, user, hash[:], sessionIdle, checkedHash).Scan(&id)
+		returning id`, user, hash[:], sessionIdle, checkedHash, place(from)).Scan(&id)
 	if err != nil {
 		return "", err
 	}
@@ -213,7 +228,7 @@ func tokenHash(token string) ([]byte, bool) {
 }
 
 // Session finds the session of a token and keeps it alive.
-func (s *Service) Session(ctx context.Context, token string) (Session, error) {
+func (s *Service) Session(ctx context.Context, token string, from netip.Addr) (Session, error) {
 	hash, ok := tokenHash(token)
 	if !ok {
 		return Session{}, ErrNotSignedIn
@@ -234,8 +249,8 @@ func (s *Service) Session(ctx context.Context, token string) (Session, error) {
 	if touch {
 		_, err = s.db.Exec(ctx, `
 			update auth.sessions
-			set last_used_at = now(), expires_at = least(now() + $2::interval, created_at + $3::interval)
-			where id = $1`, found.ID, sessionIdle, sessionMax)
+			set last_used_at = now(), last_used_from = $4, expires_at = least(now() + $2::interval, created_at + $3::interval)
+			where id = $1`, found.ID, sessionIdle, sessionMax, place(from))
 	}
 	return found, err
 }

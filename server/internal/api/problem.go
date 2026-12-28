@@ -31,6 +31,9 @@ type Problem struct {
 
 func (p *Problem) Error() string { return p.Code + ": " + p.Message }
 
+// LogText leaves out the message, which can say what was wrong with a request.
+func (p *Problem) LogText() string { return p.Code }
+
 // invalid is for a request the app should never have sent. The message says what is wrong with it.
 func invalid(format string, args ...any) *Problem {
 	return &Problem{Status: http.StatusBadRequest, Code: "invalid_request", Message: fmt.Sprintf(format, args...)}

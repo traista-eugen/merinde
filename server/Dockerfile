@@ -15,6 +15,9 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /merinde /merinde
 ENV MERINDE_LISTEN=:8080
+# Go frees the 32 MiB of a password check when it has to, not before. Without this, many sign-ins at once took
+# 146 MB.
+ENV GOMEMLIMIT=96MiB
 EXPOSE 8080
 ENTRYPOINT ["/merinde"]
 CMD ["serve"]

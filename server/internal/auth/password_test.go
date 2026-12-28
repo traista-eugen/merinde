@@ -60,6 +60,33 @@ func TestNewPassword(t *testing.T) {
 	}
 }
 
+func TestAQueueThatIsTooLongIsRefusedAtOnce(t *testing.T) {
+	p := newPasswords(cheap)
+	p.wait = time.Minute
+	for range hashesAtOnce {
+		if _, err := p.slot(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx, leave := context.WithCancel(context.Background())
+	var waiting sync.WaitGroup
+	for range hashesWaiting {
+		waiting.Go(func() { p.matches(ctx, "x", nil) })
+	}
+	for len(p.queue) < cap(p.queue) {
+		time.Sleep(time.Millisecond)
+	}
+	start := time.Now()
+	if _, err := p.matches(context.Background(), "x", nil); !errors.Is(err, ErrBusy) || time.Since(start) > 10*time.Second {
+		t.Errorf("one too many: %v after %s, want ErrBusy at once", err, time.Since(start))
+	}
+	leave()
+	waiting.Wait()
+	if len(p.queue) != hashesAtOnce {
+		t.Errorf("%d are still in the queue, want %d", len(p.queue), hashesAtOnce)
+	}
+}
+
 func TestOnlyAFewHashesAtOnce(t *testing.T) {
 	p := newPasswords(cheap)
 	p.wait = 20 * time.Millisecond

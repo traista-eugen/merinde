@@ -81,6 +81,9 @@ create table auth.sessions (
   token_hash bytea not null unique check (octet_length(token_hash) = 32),
   created_at timestamptz not null default now(),
   last_used_at timestamptz not null default now(),
+  -- The network it was used from then (for IPv6 the /64), written about once a day. There the owner can still sign
+  -- in while strangers use up the account's attempts. It goes with the session.
+  last_used_from text,
   expires_at timestamptz not null,
   -- When this session passed the authenticator step of the admin website; null for everyone else.
   second_factor_at timestamptz
