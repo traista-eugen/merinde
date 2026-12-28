@@ -18,61 +18,65 @@ import (
 	"github.com/traista-eugen/merinde/server/internal/db"
 )
 
-// check is the allergy check of a recipe. The rules are only here (internal/allergy); the app shows the result.
-// A recipe is safe without a warning only when both lists are empty.
-type check struct {
-	// People are who it was checked for. Only for a new recipe; a saved one is checked for the whole household.
-	People []person `json:"people,omitempty"`
-	// Conflicts are ingredients and steps that go against someone's allergy.
+// memberCheck is the allergy check of a recipe for one member. The rules are only here (internal/allergy); the app
+// shows the result. Members without allergies have none. Safe without a warning only when both lists are empty.
+type memberCheck struct {
+	UserID string `json:"user_id"`
+	// Conflicts are ingredients and steps that go against an allergy.
 	Conflicts []conflict `json:"conflicts"`
 	// Unchecked are allergies no list of words can cover, such as "kiwi": the cook must look.
-	Unchecked []unchecked `json:"unchecked"`
-}
-
-type person struct {
-	ID   string `json:"id"`
-	Name string `json:"name"` // "Member 2" for someone without a name
+	Unchecked []string `json:"unchecked"`
 }
 
 type conflict struct {
-	PersonID string `json:"person_id"`
-	Person   string `json:"person"`
 	// Allergy is as the member wrote it, and Allergen the EU allergen behind it, or null.
 	Allergy  string            `json:"allergy"`
 	Allergen *allergy.Allergen `json:"allergen"`
-	// Ingredient is its name, or the text of a step when FoundBy is "step".
-	Ingredient string   `json:"ingredient"`
-	FoundBy    []string `json:"found_by"` // tag, keyword, step
+	// Ingredient or Step is the place in the content; the other is null.
+	Ingredient *int `json:"ingredient"`
+	Step       *int `json:"step"`
+	// Text is the ingredient's name or the step, for a recipe that isn't in the answer.
+	Text string `json:"text"`
 }
 
-type unchecked struct {
-	PersonID string `json:"person_id"`
-	Person   string `json:"person"`
-	Allergy  string `json:"allergy"`
-}
-
-func newCheck(result allergy.Result) check {
-	c := check{Conflicts: conflicts(result.Conflicts), Unchecked: make([]unchecked, len(result.Unchecked))}
-	for i, u := range result.Unchecked {
-		c.Unchecked[i] = unchecked(u)
+func newChecks(eaters []allergy.Eater, result allergy.Result) []memberCheck {
+	list := noFindings(eaters)
+	of := func(id string) *memberCheck {
+		return &list[slices.IndexFunc(list, func(c memberCheck) bool { return c.UserID == id })]
 	}
-	return c
-}
-
-func conflicts(found []allergy.Conflict) []conflict {
-	list := make([]conflict, len(found))
-	for i, c := range found {
-		list[i] = conflict(c)
+	for _, found := range result.Conflicts {
+		one := conflict{Allergy: found.Allergy, Allergen: found.Allergen, Text: found.Ingredient}
+		if found.InStep() {
+			one.Step = &found.Index
+		} else {
+			one.Ingredient = &found.Index
+		}
+		c := of(found.PersonID)
+		c.Conflicts = append(c.Conflicts, one)
+	}
+	for _, u := range result.Unchecked {
+		c := of(u.PersonID)
+		c.Unchecked = append(c.Unchecked, u.Allergy)
 	}
 	return list
 }
 
-func (c check) of(eaters []allergy.Eater) check {
-	c.People = make([]person, len(eaters))
-	for i, e := range eaters {
-		c.People[i] = person{e.ID, e.Name}
+func noFindings(eaters []allergy.Eater) []memberCheck {
+	list := []memberCheck{}
+	for _, e := range eaters {
+		if len(e.Allergies) > 0 {
+			list = append(list, memberCheck{e.ID, []conflict{}, []string{}})
+		}
 	}
-	return c
+	return list
+}
+
+func idsOf(eaters []allergy.Eater) []string {
+	ids := make([]string, len(eaters))
+	for i, e := range eaters {
+		ids[i] = e.ID
+	}
+	return ids
 }
 
 // everyone lists the household's members in the order they joined.
@@ -126,14 +130,25 @@ func pick(members []allergy.Eater, chosen *[]pgtype.UUID) []allergy.Eater {
 	return list
 }
 
+// checked is part of every answer with a recipe the AI wrote.
+type checked struct {
+	// Eaters are who it was written and checked for.
+	Eaters []string      `json:"eaters"`
+	Checks []memberCheck `json:"checks"`
+}
+
+func (c checked) blocked() bool {
+	return slices.ContainsFunc(c.Checks, func(one memberCheck) bool { return len(one.Conflicts) > 0 })
+}
+
 // checkFor checks a new recipe against the allergies as they are now.
-func checkFor(ctx context.Context, tx db.Tx, m member, chosen *[]pgtype.UUID, content tasks.Content) (check, error) {
+func checkFor(ctx context.Context, tx db.Tx, m member, chosen *[]pgtype.UUID, content tasks.Content) (checked, error) {
 	members, err := everyone(ctx, tx, m)
 	if err != nil {
-		return check{}, err
+		return checked{}, err
 	}
 	eaters := stillHere(members, chosen)
-	return newCheck(allergy.Check(content.Dish(), eaters)).of(eaters), nil
+	return checked{idsOf(eaters), newChecks(eaters, allergy.Check(content.Dish(), eaters))}, nil
 }
 
 // saved checks stored recipes for the whole household.
@@ -147,24 +162,23 @@ func newSaved(ctx context.Context, tx db.Tx, m member) (saved, error) {
 	return saved{eaters, allergy.NewChecker(eaters)}, err
 }
 
-func (s saved) check(content json.RawMessage) *check {
+func (s saved) checks(content json.RawMessage) []memberCheck {
 	var c tasks.Content
-	if json.Unmarshal(content, &c) != nil {
-		// Something this program can't read: nothing about it was checked, and that is what it says.
-		out := check{Conflicts: []conflict{}, Unchecked: []unchecked{}}
-		for _, e := range s.eaters {
-			for _, a := range e.Allergies {
-				out.Unchecked = append(out.Unchecked, unchecked{e.ID, e.Name, a})
-			}
-		}
-		return &out
+	if json.Unmarshal(content, &c) == nil {
+		return newChecks(s.eaters, s.checker.Check(c.Dish()))
 	}
-	out := newCheck(s.checker.Check(c.Dish()))
-	return &out
+	// Something this program can't read: nothing about it was checked, and that is what it says.
+	var none allergy.Result
+	for _, e := range s.eaters {
+		for _, a := range e.Allergies {
+			none.Unchecked = append(none.Unchecked, allergy.Unchecked{PersonID: e.ID, Allergy: a})
+		}
+	}
+	return newChecks(s.eaters, none)
 }
 
-// withCheck adds the result to a version that was just read or saved.
-func withCheck(ctx context.Context, tx db.Tx, m member, v *recipeVersion, err error) (*recipeVersion, error) {
+// withChecks adds the results to a version that was just read or saved.
+func withChecks(ctx context.Context, tx db.Tx, m member, v *recipeVersion, err error) (*recipeVersion, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -172,14 +186,14 @@ func withCheck(ctx context.Context, tx db.Tx, m member, v *recipeVersion, err er
 	if err != nil {
 		return nil, err
 	}
-	v.Check = s.check(v.Content)
+	v.Checks = s.checks(v.Content)
 	return v, nil
 }
 
 func readVersion(ctx context.Context, tx db.Tx, m member, id pgtype.UUID) (*recipeVersion, error) {
 	v, err := row[recipeVersion](ctx, tx, `
 		select `+versionColumns+` from public.recipe_version where id = $1 and household_id = $2`, id, m.household)
-	return withCheck(ctx, tx, m, v, err)
+	return withChecks(ctx, tx, m, v, err)
 }
 
 // kitchen loads what every recipe task needs, and what also asks for, in one short transaction.

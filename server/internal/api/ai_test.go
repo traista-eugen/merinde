@@ -52,10 +52,10 @@ func (c *cooks) id() string {
 
 // body is a request with a new id, unless rest has one.
 func (c *cooks) body(rest string) string {
-	if strings.Contains(rest, `"id"`) {
+	if strings.Contains(rest, `"request_id"`) {
 		return `{"today": "2026-10-28", "locale": "ro", ` + rest + `}`
 	}
-	return `{"id": "` + c.id() + `", "today": "2026-10-28", "locale": "ro", ` + rest + `}`
+	return `{"request_id": "` + c.id() + `", "today": "2026-10-28", "locale": "ro", ` + rest + `}`
 }
 
 func (c *cooks) ask(path, rest string, status int) map[string]any {
@@ -145,7 +145,8 @@ func TestMakeRecipe(t *testing.T) {
 	c.is("note", at(version, "change_note"), `"Written from \"plăcintă cu spanac\""`)
 	c.is("by", at(version, "created_by"), `"`+c.anaID+`"`)
 	c.is("allergens", at(version, "content", "ingredients", 1, "allergens"), `["gluten"]`)
-	c.is("check", at(got, "check"), `{"people": [{"id": "`+c.anaID+`", "name": "Ana"}, {"id": "`+c.ioanaID+`", "name": "Member 2"}], "conflicts": [], "unchecked": []}`)
+	c.is("eaters", at(got, "eaters"), `["`+c.anaID+`", "`+c.ioanaID+`"]`)
+	c.is("checks", at(got, "checks"), `[{"user_id": "`+c.ioanaID+`", "conflicts": [], "unchecked": []}]`) // Ana has no allergies
 
 	// Everyone has it, the same way.
 	list := c.want("GET", "/v1/recipes", c.ioana, "", 200)
@@ -197,9 +198,10 @@ func TestPantryAndEatersAreChoices(t *testing.T) {
 	// Ioana isn't eating, so her nuts don't matter for saving. The saved recipe says they do for the household.
 	got := c.ask("recipes", `"request": "x", "eaters": ["`+c.anaID+`"]`, 200)
 	c.is("saved", at(got, "saved"), `true`)
-	c.is("people", at(got, "check", "people"), `[{"id": "`+c.anaID+`", "name": "Ana"}]`)
-	c.is("conflicts for Ana", at(got, "check", "conflicts"), `[]`)
-	c.is("conflict for the household", at(got, "recipe", "variants", 0, "current", "check", "conflicts", 0, "person_id"), `"`+c.ioanaID+`"`)
+	c.is("eaters", at(got, "eaters"), `["`+c.anaID+`"]`)
+	c.is("checked for who eats", at(got, "checks"), `[]`)
+	c.is("and for the household", at(got, "recipe", "variants", 0, "current", "checks"), `[{"user_id": "`+c.ioanaID+`", "unchecked": [],
+		"conflicts": [{"allergy": "nuts", "allergen": "nuts", "ingredient": 0, "step": null, "text": "Nucă"}]}]`)
 	if strings.Contains(c.asked(), "Member 2") {
 		t.Error("someone who isn't eating is in the prompt")
 	}
@@ -209,13 +211,13 @@ func TestARecipeAgainstAnAllergyIsNotSaved(t *testing.T) {
 	t.Parallel()
 	c := newCooks(t, answers(walnuts))
 	before := c.everythingBut("ai_request")
-	id := `"id": "` + c.id() + `", "request": "ceva dulce"`
+	id := `"request_id": "` + c.id() + `", "request": "ceva dulce"`
 	got := c.ask("recipes", id, 200)
 	c.is("saved", at(got, "saved"), `false`)
 	c.is("recipe", at(got, "recipe"), `null`)
 	c.is("draft", at(got, "draft", "title"), `"Prăjitură"`)
-	c.is("conflicts", at(got, "check", "conflicts"), `[{"person_id": "`+c.ioanaID+`", "person": "Member 2", "allergy": "nuts",
-		"allergen": "nuts", "ingredient": "Nucă", "found_by": ["tag", "keyword"]}]`)
+	c.is("checks", at(got, "checks"), `[{"user_id": "`+c.ioanaID+`", "unchecked": [],
+		"conflicts": [{"allergy": "nuts", "allergen": "nuts", "ingredient": 0, "step": null, "text": "Nucă"}]}]`)
 	if after := c.everythingBut("ai_request"); after != before {
 		t.Error("something was saved")
 	}
@@ -259,14 +261,14 @@ func TestAllergiesAreReadAgainBeforeSaving(t *testing.T) {
 			may <- struct{}{}
 			answer := <-got
 			c.exec(`update public.member set allergies = '{}' where user_id = '` + c.anaID + `'`)
-			conflict := at(answer, "check", "conflicts", 0, "person")
+			whose := at(answer, "checks", 0, "user_id")
 			if name == "plan" {
-				conflict = at(answer, "meals", 0, "conflicts", 0, "person")
+				whose = at(answer, "meals", 0, "checks", 0, "user_id")
 				c.is("kept", at(answer, "meals", 0, "kept"), `"allergy"`)
 			} else {
 				c.is("saved", at(answer, "saved"), `false`)
 			}
-			c.is("conflict", conflict, `"Ana"`)
+			c.is("whose", whose, `"`+c.anaID+`"`)
 			if c.everythingBut("ai_request") != before {
 				t.Error("it was saved all the same")
 			}
@@ -284,8 +286,8 @@ func TestTheSameIDIsPaidForOnce(t *testing.T) {
 	t.Parallel()
 	c := newCooks(t, answers(pie))
 	id := c.id()
-	first := c.ask("recipes", `"id": "`+id+`", "request": "plăcintă"`, 200)
-	c.is("the second time", c.ask("recipes", `"id": "`+id+`", "request": "plăcintă"`, 200), mustJSON(first))
+	first := c.ask("recipes", `"request_id": "`+id+`", "request": "plăcintă"`, 200)
+	c.is("the second time", c.ask("recipes", `"request_id": "`+id+`", "request": "plăcintă"`, 200), mustJSON(first))
 	if n := len(c.fake.Requests()); n != 1 {
 		t.Errorf("%d requests to the AI", n)
 	}
@@ -293,17 +295,17 @@ func TestTheSameIDIsPaidForOnce(t *testing.T) {
 		t.Errorf("%s recipes", got)
 	}
 	// The id stands for this request only: not for another text, nor at another address.
-	c.refused("POST", "/v1/ai/recipes", c.ana, c.body(`"id": "`+id+`", "request": "tort"`), 400, "invalid_request")
-	c.refused("POST", "/v1/ai/list", c.ana, c.body(`"id": "`+id+`", "text": "plăcintă"`), 400, "invalid_request")
+	c.refused("POST", "/v1/ai/recipes", c.ana, c.body(`"request_id": "`+id+`", "request": "tort"`), 400, "invalid_request")
+	c.refused("POST", "/v1/ai/list", c.ana, c.body(`"request_id": "`+id+`", "text": "plăcintă"`), 400, "invalid_request")
 	// And for Ana only: Ioana's phone gets nothing of it.
-	c.refused("POST", "/v1/ai/recipes", c.ioana, c.body(`"id": "`+id+`", "request": "plăcintă"`), 503, "ai_unavailable")
+	c.refused("POST", "/v1/ai/recipes", c.ioana, c.body(`"request_id": "`+id+`", "request": "plăcintă"`), 503, "ai_unavailable")
 }
 
 func TestAskingTwiceAtOnceWaitsForTheFirst(t *testing.T) {
 	t.Parallel()
 	started, may := make(chan struct{}, 1), make(chan struct{})
 	c := newCooks(t, slowly(started, may, answers(pie)))
-	body := c.body(`"id": "` + c.id() + `", "request": "plăcintă"`)
+	body := c.body(`"request_id": "` + c.id() + `", "request": "plăcintă"`)
 	got := make([]string, 3)
 	var all sync.WaitGroup
 	all.Go(func() { got[0] = mustJSON(c.want("POST", "/v1/ai/recipes", c.ana, body, 200)) })
@@ -332,7 +334,7 @@ func TestAPhoneThatHangsUpLosesNothing(t *testing.T) {
 	t.Parallel()
 	started, may := make(chan struct{}, 1), make(chan struct{})
 	c := newCooks(t, slowly(started, may, answers(pie)))
-	body := c.body(`"id": "` + c.id() + `", "request": "plăcintă"`)
+	body := c.body(`"request_id": "` + c.id() + `", "request": "plăcintă"`)
 	ctx, hangUp := context.WithCancel(t.Context())
 	gone := make(chan error)
 	go func() {
@@ -357,7 +359,7 @@ func TestAFailedRequestCanBeTriedAgain(t *testing.T) {
 	t.Parallel()
 	bad := aitest.Chat(`{"nonsense": true}`)
 	c := newCooks(t, bad, bad, answers(pie))
-	body := `"id": "` + c.id() + `", "request": "plăcintă"`
+	body := `"request_id": "` + c.id() + `", "request": "plăcintă"`
 	c.is("code", at(c.ask("recipes", body, 502), "error", "code"), `"invalid_output"`)
 	if n := c.sql(`select count(*)::text from public.ai_request`); n != "0" {
 		t.Errorf("%s requests are left", n)
@@ -365,10 +367,86 @@ func TestAFailedRequestCanBeTriedAgain(t *testing.T) {
 	c.is("then", at(c.ask("recipes", body, 200), "saved"), `true`)
 }
 
+func TestStoppingARequest(t *testing.T) {
+	t.Parallel()
+	started := make(chan struct{}, 1)
+	c := newCooks(t, slowly(started, nil, nil))
+	before := c.everythingBut("ai_request")
+	id := c.id()
+	body := c.body(`"request_id": "` + id + `", "request": "x"`)
+	stop := func(token, id string) any {
+		t.Helper()
+		return at(c.want("DELETE", "/v1/ai/requests/"+id, token, "", 200), "stopped")
+	}
+	waiting := make(chan http.Header)
+	go func() { waiting <- c.refused("POST", "/v1/ai/recipes", c.ana, body, 409, "stopped") }()
+	<-started
+	c.is("someone else's id is only their own", stop(c.ioana, id), `true`)
+	if n := len(c.fake.Rows()); n != 0 {
+		t.Error("Ioana stopped Ana's request")
+	}
+	c.is("stopped", stop(c.ana, id), `true`)
+	<-waiting
+	if rows := c.fake.Rows(); len(rows) != 1 || rows[0].OK {
+		t.Errorf("usage: %+v, want the call that was cut off", rows)
+	}
+	c.refused("POST", "/v1/ai/recipes", c.ana, body, 409, "stopped") // the phone's own second try
+	c.is("twice", stop(c.ana, id), `true`)
+
+	// Stop can overtake the request it is for.
+	id = c.id()
+	c.is("before it came", stop(c.ana, id), `true`)
+	c.refused("POST", "/v1/ai/recipes", c.ana, c.body(`"request_id": "`+id+`", "request": "x"`), 409, "stopped")
+	if n := len(c.fake.Requests()); n != 1 {
+		t.Errorf("%d requests to the AI, want 1", n)
+	}
+	if c.everythingBut("ai_request") != before {
+		t.Error("something was saved")
+	}
+	if strings.Contains(c.log.String(), "AI request failed") {
+		t.Error("the log has it as a failure")
+	}
+
+	// Too late: it is saved, and the phone gets it like any other answer.
+	c.fake.Add(answers(pie))
+	id = c.id()
+	body = `"request_id": "` + id + `", "request": "x"`
+	got := c.ask("recipes", body, 200)
+	c.is("too late", stop(c.ana, id), `false`)
+	c.is("the answer", c.ask("recipes", body, 200), mustJSON(got))
+	c.refused("DELETE", "/v1/ai/requests/x", c.ana, "", 400, "invalid_request")
+}
+
+// A provider may answer all the same. That is counted, and thrown away.
+func TestAnAnswerAfterStop(t *testing.T) {
+	t.Parallel()
+	started, may := make(chan struct{}, 1), make(chan struct{})
+	c := newCooks(t, func(_ context.Context, r aitest.Request) (*http.Response, error) {
+		started <- struct{}{}
+		<-may
+		return answers(pie)(context.Background(), r)
+	})
+	before := c.everythingBut("ai_request")
+	id := c.id()
+	body := c.body(`"request_id": "` + id + `", "request": "x"`)
+	waiting := make(chan http.Header)
+	go func() { waiting <- c.refused("POST", "/v1/ai/recipes", c.ana, body, 409, "stopped") }()
+	<-started
+	c.want("DELETE", "/v1/ai/requests/"+id, c.ana, "", 200)
+	close(may)
+	<-waiting
+	if n := len(c.fake.Rows()); n != 1 {
+		t.Errorf("%d usage records, want 1", n)
+	}
+	if c.everythingBut("ai_request") != before {
+		t.Error("it was saved")
+	}
+}
+
 func TestWhatACrashLeftBehind(t *testing.T) {
 	t.Parallel()
 	c := newCooks(t, answers(pie))
-	body := `"id": "` + c.id() + `", "request": "plăcintă"`
+	body := `"request_id": "` + c.id() + `", "request": "plăcintă"`
 	c.ask("recipes", body, 200)
 	c.exec(`update public.ai_request set answer = null, running_until = now() + interval '1 minute'`)
 	c.is("may still run", at(c.ask("recipes", body, 503), "error", "code"), `"unavailable"`)
@@ -467,6 +545,7 @@ func TestAIProblems(t *testing.T) {
 		code   string
 	}{
 		{"an answer that doesn't fit", aitest.Chat(`{"title": "secret detail"}`), 2, 502, "invalid_output"},
+		{"a text the AI refuses", aitest.ChatEnding("", "content_filter"), 2, 400, "ai_refused"},
 		{"a key that is refused", aitest.Status(401, `{"error": {"message": "secret detail"}}`), 1, 503, "ai_unavailable"},
 		{"a broken provider", aitest.Status(400, `{"error": {"message": "secret detail"}}`), 1, 503, "ai_unavailable"},
 	} {
@@ -498,7 +577,6 @@ func TestAIRequestsThatCantBe(t *testing.T) {
 	from := `"variant_id": "` + original + `", "version": 2`
 	for _, one := range []struct{ path, rest string }{
 		{"recipes", `"request": ""`},
-		{"recipes", `"request": "` + long + `"`},
 		{"recipes", `"request": 7`},
 		{"recipes", `"request": "x", "servings": 0`},
 		{"recipes", `"request": "x", "servings": 21`},
@@ -509,10 +587,9 @@ func TestAIRequestsThatCantBe(t *testing.T) {
 		{"recipes", `"request": "x", "eaters": ["` + c.bogdanID + `"]`}, // not in the household
 		{"recipes", `"request": "x", "eaters": ["` + c.anaID + `", "` + c.anaID + `"]`},
 		{"recipes", `"request": "x", "use_pantry": "yes"`},
-		{"recipes", `"request": "x", "id": "1"`},
+		{"recipes", `"request": "x", "request_id": "1"`},
 		{"recipes", `"request": "x", "today": "28.10.2026"`},
 		{"edits", from + `, "change": ""`},
-		{"edits", from + `, "change": "` + long + `"`},
 		{"edits", `"variant_id": "x", "version": 2, "change": "x"`},
 		{"edits", `"variant_id": "` + original + `", "change": "x"`},
 		{"edits", `"variant_id": "` + original + `", "version": 0, "change": "x"`},
@@ -528,16 +605,24 @@ func TestAIRequestsThatCantBe(t *testing.T) {
 		{"plan", `"meals": [{"planned_on": "2026-10-31", "meal": "lunch"}]`},
 		{"plan", `"meals": [` + slot + `, ` + slot + `]`},
 		{"plan", `"meals": [` + slot + `], "prefer_favourites": "yes"`},
-		{"plan", `"meals": [` + slot + `], "request": "` + long + `"`},
 		{"list", `"text": ""`},
-		{"list", `"text": "` + strings.Repeat("x", 5001) + `"`},
 		{"list", `"text": ["x"]`},
 		{"list", `"text": "x", "shopping": "yes"`},
 	} {
 		c.refused("POST", "/v1/ai/"+one.path, c.ana, c.body(one.rest), 400, "invalid_request")
 	}
-	for _, body := range []string{``, `[]`, `{`, `{"request": "x", "today": "2026-10-28"}`, `{"request": "x", "id": "` + c.id() + `"}`} {
+	for _, body := range []string{``, `[]`, `{`, `{"request": "x", "today": "2026-10-28"}`, `{"request": "x", "request_id": "` + c.id() + `"}`} {
 		c.refused("POST", "/v1/ai/recipes", c.ana, body, 400, "invalid_request")
+	}
+	// Not a mistake of the app, so it has a code of its own.
+	for _, one := range []struct{ path, rest string }{
+		{"recipes", `"request": "` + long + `"`},
+		{"edits", from + `, "change": "` + long + `"`},
+		{"variants", from + `, "request": "` + long + `"`},
+		{"plan", `"meals": [` + slot + `], "request": "` + long + `"`},
+		{"list", `"text": "` + strings.Repeat("ș", 4001) + `"`},
+	} {
+		c.refused("POST", "/v1/ai/"+one.path, c.ana, c.body(one.rest), 400, "text_too_long")
 	}
 	if n := len(c.fake.Requests()); n != 0 {
 		t.Errorf("%d requests were paid for", n)
@@ -565,7 +650,9 @@ func TestEditAndVariantKeepStoredTags(t *testing.T) {
 	for _, path := range []string{"edits", "variants"} {
 		got := c.ask(path, `"variant_id": "`+original+`", "version": 3, "change": "x", "request": "x"`, 200)
 		c.is(path+" saved", at(got, "saved"), `false`)
-		c.is(path+" conflict", at(got, "check", "conflicts", 0, "ingredient"), `"Cremă"`)
+		// Though nothing was saved, and with the name, because the recipe it is a place in isn't here.
+		c.is(path+" checks", at(got, "checks"), `[{"user_id": "`+c.ioanaID+`", "unchecked": [],
+			"conflicts": [{"allergy": "nuts", "allergen": "nuts", "ingredient": 1, "step": null, "text": "Cremă"}]}]`)
 	}
 }
 
@@ -579,7 +666,7 @@ func TestEditRecipe(t *testing.T) {
 		ingredient("Pătrunjel"), map[string]any{"name": "morcovi", "quantity": 500, "unit": "g", "pantry_ref": nil, "allergens": []string{}})
 	c.fake.Add(answers(less))
 	from := `"variant_id": "` + original + `", "version": 3, "change": "fără cremă"`
-	id := `"id": "` + c.id() + `", `
+	id := `"request_id": "` + c.id() + `", `
 	got := c.ask("edits", id+from, 200)
 	c.is("saved", at(got, "saved"), `true`)
 	c.is("number", at(got, "version", "number"), `4`)
@@ -635,7 +722,7 @@ func TestMakeVariant(t *testing.T) {
 	t.Parallel()
 	c := newCooks(t, answers(varied))
 	from := `"variant_id": "` + original + `", "version": 2, "request": "fără ouă"`
-	id := `"id": "` + c.id() + `", `
+	id := `"request_id": "` + c.id() + `", `
 	got := c.ask("variants", id+from, 200)
 	c.is("saved", at(got, "saved"), `true`)
 	c.is("name", at(got, "variant", "name"), `"No eggs 2"`) // there is one with this name
@@ -669,37 +756,28 @@ func TestSavedRecipesComeWithTheirCheck(t *testing.T) {
 		('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '` + original + `', 3, '` + soup + `'),
 		('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '` + original + `', 4, '{"ingredients": [{"name": "Făină de grâu"}], "steps": []}'),
 		('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '` + noEggs + `', 2, '{"ingredients": "from a newer app"}')`)
-	kiwi := `[{"person_id": "` + c.ioanaID + `", "person": "Member 2", "allergy": "kiwi"}]`
+	of := func(ana, ioana string) string {
+		return `[{"user_id": "` + c.anaID + `", ` + ana + `}, {"user_id": "` + c.ioanaID + `", ` + ioana + `}]`
+	}
 
 	list := at(c.want("GET", "/v1/recipes", c.ana, "", 200), "recipes", 0, "variants")
-	c.is("the newest version", at(list, 0, "current", "check"), `{"unchecked": `+kiwi+`, "conflicts": [
-		{"person_id": "`+c.anaID+`", "person": "Ana", "allergy": "grâu", "allergen": "gluten", "ingredient": "Făină de grâu", "found_by": ["keyword"]}]}`)
-	c.is("one this program can't read", at(list, 1, "current", "check"), `{"conflicts": [], "unchecked": [
-		{"person_id": "`+c.anaID+`", "person": "Ana", "allergy": "lactate"}, {"person_id": "`+c.anaID+`", "person": "Ana", "allergy": "grâu"},
-		{"person_id": "`+c.ioanaID+`", "person": "Member 2", "allergy": "kiwi și nuci"}]}`)
+	c.is("the newest version", at(list, 0, "current", "checks"), of(
+		`"unchecked": [], "conflicts": [{"allergy": "grâu", "allergen": "gluten", "ingredient": 0, "step": null, "text": "Făină de grâu"}]`,
+		`"unchecked": ["kiwi"], "conflicts": []`))
+	c.is("one this program can't read", at(list, 1, "current", "checks"), of(
+		`"unchecked": ["lactate", "grâu"], "conflicts": []`, `"unchecked": ["kiwi și nuci"], "conflicts": []`))
 
 	versions := c.want("GET", "/v1/variants/"+original+"/versions", c.ana, "", 200)
-	old := `{"unchecked": ` + kiwi + `, "conflicts": [
-		{"person_id": "` + c.ioanaID + `", "person": "Member 2", "allergy": "kiwi și nuci", "allergen": "nuts", "ingredient": "Cremă", "found_by": ["tag"]},
-		{"person_id": "` + c.anaID + `", "person": "Ana", "allergy": "lactate", "allergen": "milk", "ingredient": "Adaugă smântână.", "found_by": ["step"]}]}`
-	c.same("an older version", at(versions, "versions", 1, "check"), old)
+	old := of(
+		`"unchecked": [], "conflicts": [{"allergy": "lactate", "allergen": "milk", "ingredient": null, "step": 1, "text": "Adaugă smântână."}]`,
+		`"unchecked": ["kiwi"], "conflicts": [{"allergy": "kiwi și nuci", "allergen": "nuts", "ingredient": 1, "step": null, "text": "Cremă"}]`)
+	c.is("an older version", at(versions, "versions", 1, "checks"), old)
 	restored := c.want("POST", "/v1/variants/"+original+"/versions", c.ana, `{"restore": "`+at(versions, "versions", 1, "id").(string)+`", "current": "`+at(versions, "versions", 0, "id").(string)+`"}`, 200)
-	c.same("brought back", at(restored, "check"), old)
-}
+	c.is("brought back", at(restored, "checks"), old)
 
-// same is is, in any order of the conflicts.
-func (c *cooks) same(what string, got any, want string) {
-	c.t.Helper()
-	var w any
-	if err := json.Unmarshal([]byte(want), &w); err != nil {
-		c.t.Fatal(err)
-	}
-	a, _ := at(got, "conflicts").([]any)
-	b := at(w, "conflicts").([]any)
-	if len(a) == len(b) && len(a) == 2 && mustJSON(a[0]) != mustJSON(b[0]) {
-		a[0], a[1] = a[1], a[0]
-	}
-	c.is(what, got, want)
+	// Never stored: another allergy, another result.
+	c.exec(`update public.member set allergies = '{}'`)
+	c.is("without allergies", at(c.want("GET", "/v1/recipes", c.ana, "", 200), "recipes", 0, "variants", 0, "current", "checks"), `[]`)
 }
 
 func planOf(date string, meals ...map[string]any) aitest.Reply {
@@ -747,13 +825,14 @@ func (c *cooks) entry(date, meal string) string {
 func TestPlanWithAI(t *testing.T) {
 	t.Parallel()
 	c := newPlanners(t, planOf("2026-10-31", oldMeal("lunch", "r1"), newMeal("dinner", "Omletă", spinach)))
-	id := `"id": "` + c.id() + `", "prefer_favourites": true, `
+	id := `"request_id": "` + c.id() + `", "prefer_favourites": true, `
 	got := c.ask("plan", id+twoMeal, 200)
-	c.is("people", at(got, "people", 1, "name"), `"Member 2"`)
+	c.is("eaters", at(got, "eaters"), `["`+c.anaID+`", "`+c.ioanaID+`"]`)
 	c.is("the order they were asked in", at(got, "meals", 0, "meal"), `"dinner"`)
 	for i := range 2 {
 		c.is("planned", at(got, "meals", i, "planned"), `true`)
 		c.is("kept", at(got, "meals", i, "kept"), `null`)
+		c.is("checks", at(got, "meals", i, "checks"), `[{"user_id": "`+c.ioanaID+`", "conflicts": [], "unchecked": []}]`)
 	}
 	c.is("lunch", at(got, "meals", 1, "variant_id"), `"`+stew+`"`)
 	if e := c.entry("2026-10-31", "lunch"); e != stew+" 2" {
@@ -797,7 +876,8 @@ func TestPlanLeavesOutWhatBreaksAnAllergy(t *testing.T) {
 	c.is("lunch", at(got, "meals", 1, "planned"), `true`)
 	c.is("dinner", at(got, "meals", 0, "kept"), `"allergy"`)
 	c.is("title", at(got, "meals", 0, "title"), `"Prăjitură"`)
-	c.is("whose", at(got, "meals", 0, "conflicts", 0, "person_id"), `"`+c.ioanaID+`"`)
+	c.is("why", at(got, "meals", 0, "checks"), `[{"user_id": "`+c.ioanaID+`", "unchecked": [],
+		"conflicts": [{"allergy": "nuts", "allergen": "nuts", "ingredient": 0, "step": null, "text": "Migdale"}]}]`)
 	if e := c.entry("2026-10-31", "dinner"); e != "null" {
 		t.Errorf("dinner: %s", e)
 	}
@@ -832,6 +912,7 @@ func TestPlanKeepsWhatOthersChanged(t *testing.T) {
 	got = <-answer
 	c.is("dinner", at(got, "meals", 0, "kept"), `"changed"`)
 	c.is("lunch", at(got, "meals", 1, "kept"), `"changed"`)
+	c.is("no checks of what stayed", at(got, "meals", 0, "checks"), `[]`)
 	if e := c.entry("2026-10-31", "dinner"); e != cake {
 		t.Errorf("dinner: %q", e)
 	}
@@ -860,7 +941,7 @@ func TestReadList(t *testing.T) {
 	if text := strings.ToLower(mustJSON(got)); strings.Contains(text, "meta") || strings.Contains(text, "model") {
 		t.Error("the answer names the provider")
 	}
-	c.is("nothing in it", c.ask("list", `"text": "salut"`, 200), `{"items": []}`)
+	c.is("nothing in it", c.ask("list", `"text": "`+strings.Repeat("ș", 4000)+`"`, 200), `{"items": []}`)
 
 	c.exec(`alter function public.match_products(text[]) rename to match_products_away`)
 	got = c.ask("list", `"text": "lapte"`, 200)

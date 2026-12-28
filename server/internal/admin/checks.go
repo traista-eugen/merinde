@@ -47,7 +47,7 @@ func testKey(ctx context.Context, g *ai.Gateway, target ai.Target) keyTest {
 	test := keyTest{OK: true, At: start.UTC(), Model: target.Model}
 	_, err := ai.Run[struct{ OK bool }](ctx, g.Only(target, keyTime, 1), keyTask, ai.Call{Locale: "en", Input: ai.Text("Is this key working?")})
 	// An odd answer is still an answer: the key was accepted.
-	if failed, ok := errors.AsType[*ai.Error](err); err != nil && (!ok || failed.Code != ai.InvalidOutput) {
+	if failed, ok := errors.AsType[*ai.Error](err); err != nil && (!ok || failed.Code != ai.InvalidOutput && failed.Code != ai.Refused) {
 		test.OK, test.Error = false, new(keyProblem(failed))
 	}
 	test.Ms = time.Since(start).Milliseconds()
@@ -184,7 +184,7 @@ func testOnSamples(ctx context.Context, g *ai.Gateway, target ai.Target, now tim
 			ok, note, err := sample.run()
 			if err != nil {
 				ok, note = false, "no answer"
-				if failed, is := errors.AsType[*ai.Error](err); is && failed.Code == ai.InvalidOutput {
+				if failed, is := errors.AsType[*ai.Error](err); is && (failed.Code == ai.InvalidOutput || failed.Code == ai.Refused) {
 					note = "wrong answer format"
 				} else if is && failed.Code == ai.Timeout {
 					note = "too slow"

@@ -454,8 +454,21 @@ func TestAnthropicCountsCachedTokens(t *testing.T) {
 
 func TestAnthropicRefusalIsNotRetried(t *testing.T) {
 	f := aitest.New(aitest.JSON(map[string]any{"content": []any{}, "stop_reason": "refusal"}), aitest.Message(valid))
-	fails(t, ai.InvalidOutput, f.Gateway(targets[ai.Anthropic]), task, call)
+	fails(t, ai.Refused, f.Gateway(targets[ai.Anthropic]), task, call)
 	equal(t, "requests", len(f.Requests()), 1)
+}
+
+// Trying again would only cost again, so a refusal is told even when another provider failed first or after it.
+func TestARefusalIsToldWhenNobodyAnswers(t *testing.T) {
+	refusal := aitest.JSON(map[string]any{"content": []any{}, "stop_reason": "refusal"})
+	first := aitest.New(refusal, aitest.Status(500, ""))
+	fails(t, ai.Refused, first.Gateway(order(ai.Anthropic, ai.OpenAI)...), task, call)
+	second := aitest.New(aitest.Status(500, ""), refusal)
+	fails(t, ai.Refused, second.Gateway(order(ai.OpenAI, ai.Anthropic)...), task, call)
+	helped := aitest.New(refusal, aitest.Chat(valid))
+	equal(t, "the backup's answer", run(t, helped.Gateway(order(ai.Anthropic, ai.OpenAI)...), task, call).Data, want)
+	filtered := aitest.New(aitest.ChatEnding("", "content_filter"), aitest.ChatEnding("", "content_filter"))
+	fails(t, ai.Refused, filtered.Gateway(aitest.Spark), task, call)
 }
 
 func TestAnthropicRepliesAreCheckedAgainstTheFullSchema(t *testing.T) {

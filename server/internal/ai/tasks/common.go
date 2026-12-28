@@ -27,7 +27,7 @@ func requestText(text, name string) (string, error) {
 		return "", ai.Bad("%s is required", name)
 	}
 	if utf8.RuneCountInString(text) > maxRequest {
-		return "", ai.Bad("%s is longer than %d characters", name, maxRequest)
+		return "", ai.Long(maxRequest)
 	}
 	return text, nil
 }

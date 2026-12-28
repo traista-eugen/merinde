@@ -34,8 +34,8 @@ type recipeVersion struct {
 	ChangeNote *string         `json:"change_note"`
 	CreatedBy  pgtype.UUID     `json:"created_by"`
 	CreatedAt  stamp           `json:"created_at"`
-	// Check is the allergy check for everyone in the household, made anew for every answer.
-	Check *check `json:"check" db:"-"`
+	// Checks is the allergy check for everyone in the household, made anew for every answer and never stored.
+	Checks []memberCheck `json:"checks" db:"-"`
 }
 
 const versionColumns = `id, version as number, content, change_note, created_by, created_at`
@@ -71,7 +71,7 @@ func (s *api) recipes(w http.ResponseWriter, r *http.Request, session auth.Sessi
 			if err != nil {
 				return nil, err
 			}
-			n.Check = members.check(n.Content)
+			n.Checks = members.checks(n.Content)
 			v.Current = &n
 			if len(list) == 0 || list[len(list)-1].ID != one.ID {
 				list = append(list, one)
@@ -165,7 +165,7 @@ func (s *api) versions(w http.ResponseWriter, r *http.Request, session auth.Sess
 		}
 		members, err := newSaved(ctx, tx, m)
 		for i := range list {
-			list[i].Check = members.check(list[i].Content)
+			list[i].Checks = members.checks(list[i].Content)
 		}
 		return map[string][]recipeVersion{"versions": list}, err
 	})
@@ -211,6 +211,6 @@ func (s *api) restoreVersion(w http.ResponseWriter, r *http.Request, session aut
 			from public.recipe_version old
 			where old.id = $3 and old.recipe_variant_id = $1 and old.household_id = $2
 			returning `+versionColumns, id, m.household, body.Restore)
-		return withCheck(ctx, tx, m, v, err)
+		return withChecks(ctx, tx, m, v, err)
 	})
 }

@@ -29,7 +29,7 @@ const aiWait = jobTime + 15*time.Second
 // aiOptions are part of every AI request.
 type aiOptions struct {
 	// ID is made by the phone, one per tap. The same id again gives the same answer and is paid for once.
-	ID     pgtype.UUID `json:"id"`
+	ID     pgtype.UUID `json:"request_id"`
 	Locale string      `json:"locale"`
 	// Today by the phone's calendar.
 	Today *day `json:"today"`
@@ -37,7 +37,7 @@ type aiOptions struct {
 
 func (o aiOptions) check() error {
 	if !o.ID.Valid {
-		return invalid("id must be a UUID the phone makes for this request.")
+		return invalid("request_id must be a UUID the phone makes for this request.")
 	}
 	if o.Today == nil {
 		return invalid("today must be a day, such as 2026-10-30.")
@@ -117,6 +117,9 @@ func (s *api) askAI(w http.ResponseWriter, r *http.Request, session auth.Session
 		answer, err := s.runOnce(ctx, session.User.ID, m, id, fingerprint, work)
 		if err != nil {
 			p := problemFor(err)
+			if context.Cause(ctx) == aiStopped { // whatever else it says, that is why
+				p = aiStopped
+			}
 			if p.Status >= 500 { // also when no phone waits for it any more
 				s.log.ErrorContext(ctx, "AI request failed", "id", requestID(ctx), "route", r.Pattern, "error", db.SafeError(err))
 			}
@@ -140,11 +143,15 @@ type stored struct{ answer json.RawMessage }
 // findAnswer looks for an earlier request with this id: nil when there is none, and no answer while it runs.
 func findAnswer(ctx context.Context, tx db.Tx, id pgtype.UUID, fingerprint [32]byte) (*stored, error) {
 	var before stored
-	var same bool
-	err := tx.QueryRow(ctx, `select answer, fingerprint = $2 from public.ai_request where user_id = auth.uid() and id = $1`, id, fingerprint[:]).
-		Scan(&before.answer, &same)
+	var same, stopped bool
+	err := tx.QueryRow(ctx, `
+		select answer, fingerprint = $2, stopped from public.ai_request where user_id = auth.uid() and id = $1`, id, fingerprint[:]).
+		Scan(&before.answer, &same, &stopped)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
+	}
+	if stopped {
+		return nil, aiStopped
 	}
 	if err == nil && !same {
 		return nil, idTaken
@@ -202,7 +209,7 @@ func (s *api) runOnce(ctx context.Context, user pgtype.UUID, m member, id pgtype
 		defer cancel()
 		_ = s.db.AsUser(ctx, user, func(tx db.Tx) error {
 			_, err := tx.Exec(ctx, `
-				delete from public.ai_request where user_id = auth.uid() and id = $1 and attempt = $2 and answer is null`, id, attempt)
+				delete from public.ai_request where user_id = auth.uid() and id = $1 and attempt = $2 and answer is null and not stopped`, id, attempt)
 			return err
 		})
 		return nil, err
@@ -242,13 +249,18 @@ func (s *api) saveAnswer(ctx context.Context, user pgtype.UUID, m member, id, at
 	defer cancel()
 	err = s.db.AsUser(ctx, user, func(tx db.Tx) error {
 		// An earlier try may have got through though its confirmation didn't.
+		var stopped bool
 		err := tx.QueryRow(ctx, `
-			select answer from public.ai_request where user_id = auth.uid() and id = $1 and attempt = $2 for update`, id, attempt).Scan(&answer)
+			select answer, stopped from public.ai_request where user_id = auth.uid() and id = $1 and attempt = $2 for update`, id, attempt).
+			Scan(&answer, &stopped)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return gone // the account or the household went away meanwhile
 		}
 		if err != nil || answer != nil {
 			return err
+		}
+		if stopped {
+			return aiStopped
 		}
 		now, err := findMember(ctx, tx, user)
 		if err != nil {
@@ -278,6 +290,38 @@ func (s *api) saveAnswer(ctx context.Context, user pgtype.UUID, m member, id, at
 	return answer, nil
 }
 
+// stopAI ends a request for good: nothing it makes is saved, also when it only gets here after this. The provider
+// may still count what it did. What is saved already stays.
+func (s *api) stopAI(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	id, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	var stopped bool
+	err = s.db.AsUser(r.Context(), session.User.ID, func(tx db.Tx) error {
+		m, err := findMember(r.Context(), tx, session.User.ID)
+		if err != nil {
+			return err
+		}
+		// First here, where saving looks too, so it is one or the other. Then the work itself.
+		tag, err := tx.Exec(r.Context(), `
+			insert into public.ai_request as a (id, household_id, fingerprint, attempt, stopped)
+			values ($1, $2, decode(repeat('00', 32), 'hex'), gen_random_uuid(), true)
+			on conflict (user_id, id) do update set stopped = true, running_until = null, household_id = excluded.household_id
+			where a.answer is null`, id, m.household)
+		stopped = tag.RowsAffected() == 1
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if stopped {
+		s.jobs.stop(jobKey{session.User.ID, id})
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"stopped": stopped})
+	return nil
+}
+
 // cleanAIRequests forgets answers after a day: they name allergies, and no phone asks again by then.
 func (s *api) cleanAIRequests(ctx context.Context) error {
 	return s.db.AsService(ctx, func(tx db.Tx) error {
@@ -293,7 +337,7 @@ type madeRecipe struct {
 	// Recipe is the saved one, and Draft what wasn't saved because of the check.
 	Recipe *recipe `json:"recipe"`
 	Draft  *draft  `json:"draft"`
-	Check  check   `json:"check"`
+	checked
 }
 
 type draft struct {
@@ -334,8 +378,8 @@ func (s *api) makeRecipe(w http.ResponseWriter, r *http.Request, session auth.Se
 			if err != nil {
 				return nil, err
 			}
-			if len(check.Conflicts) > 0 {
-				return madeRecipe{Draft: &draft{made.Recipe.Title, made.Recipe.Cover, made.Recipe.Content}, Check: check}, nil
+			if check.blocked() {
+				return madeRecipe{Draft: &draft{made.Recipe.Title, made.Recipe.Cover, made.Recipe.Content}, checked: check}, nil
 			}
 			content, err := json.Marshal(made.Recipe.Content)
 			if err != nil {
@@ -353,7 +397,7 @@ func (s *api) makeRecipe(w http.ResponseWriter, r *http.Request, session auth.Se
 				return nil, err
 			}
 			saved.Variants = []recipeVariant{variant}
-			return madeRecipe{Saved: true, Recipe: &saved, Check: check}, nil
+			return madeRecipe{Saved: true, Recipe: &saved, checked: check}, nil
 		}, nil
 	})
 }
@@ -371,7 +415,7 @@ type editedRecipe struct {
 	Saved   bool           `json:"saved"`
 	Version *recipeVersion `json:"version"`
 	Changes *changes       `json:"changes"`
-	Check   check          `json:"check"`
+	checked
 }
 
 // changes are the places of what is new or different in the new content.
@@ -411,8 +455,8 @@ func (s *api) editRecipe(w http.ResponseWriter, r *http.Request, session auth.Se
 			if err != nil {
 				return nil, err
 			}
-			if len(check.Conflicts) > 0 {
-				return editedRecipe{Check: check}, nil
+			if check.blocked() {
+				return editedRecipe{checked: check}, nil
 			}
 			// Still the version the cook saw? Locked, so nobody can take the next number.
 			if _, err := findVariant(ctx, tx, m, body.source, true); err != nil {
@@ -435,7 +479,7 @@ func (s *api) editRecipe(w http.ResponseWriter, r *http.Request, session auth.Se
 				return nil, err
 			}
 			different := changesBetween(from.Content, edited.Content)
-			return editedRecipe{Saved: true, Version: version, Changes: &different, Check: check}, nil
+			return editedRecipe{Saved: true, Version: version, Changes: &different, checked: check}, nil
 		}, nil
 	})
 }
@@ -476,7 +520,7 @@ func notIn(before, after []string) []int {
 type madeVariant struct {
 	Saved   bool           `json:"saved"`
 	Variant *recipeVariant `json:"variant"`
-	Check   check          `json:"check"`
+	checked
 }
 
 // makeVariant saves a named variant next to the one it is made from, which stays as it is.
@@ -510,8 +554,8 @@ func (s *api) makeVariant(w http.ResponseWriter, r *http.Request, session auth.S
 			if err != nil {
 				return nil, err
 			}
-			if len(check.Conflicts) > 0 {
-				return madeVariant{Check: check}, nil
+			if check.blocked() {
+				return madeVariant{checked: check}, nil
 			}
 			content, err := json.Marshal(made.Content)
 			if err != nil {
@@ -528,7 +572,7 @@ func (s *api) makeVariant(w http.ResponseWriter, r *http.Request, session auth.S
 			if variant.Current, err = readVersion(ctx, tx, m, version); err != nil {
 				return nil, err
 			}
-			return madeVariant{Saved: true, Variant: &variant, Check: check}, nil
+			return madeVariant{Saved: true, Variant: &variant, checked: check}, nil
 		}, nil
 	})
 }
@@ -600,6 +644,10 @@ func aiProblem(err *ai.Error) *Problem {
 	switch err.Code {
 	case ai.BadRequest: // our own words about the request
 		return invalid("%s.", strings.TrimSuffix(err.Message, "."))
+	case ai.TooLong:
+		return &Problem{Status: http.StatusBadRequest, Code: "text_too_long", Message: err.Message + "."}
+	case ai.Refused:
+		return aiRefused
 	case ai.InvalidOutput:
 		return aiInvalidOutput
 	case ai.Timeout:
@@ -610,6 +658,7 @@ func aiProblem(err *ai.Error) *Problem {
 
 var (
 	aiInvalidOutput = &Problem{Status: http.StatusBadGateway, Code: "invalid_output", Message: "The AI's answer couldn't be used. Try again."}
+	aiRefused       = &Problem{Status: http.StatusBadRequest, Code: "ai_refused", Message: "The AI won't answer this text. Write it differently."}
 	aiTimeout       = &Problem{Status: http.StatusGatewayTimeout, Code: "timeout", Message: "The AI took too long. Try again."}
 	aiUnavailable   = &Problem{Status: http.StatusServiceUnavailable, Code: "ai_unavailable", Message: "The AI can't be reached right now. Try again later."}
 )

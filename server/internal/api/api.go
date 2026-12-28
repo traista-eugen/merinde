@@ -118,6 +118,7 @@ func handlerFor(s *api) http.Handler {
 	slow("POST /v1/ai/variants", s.makeVariant)
 	slow("POST /v1/ai/plan", s.planWithAI)
 	slow("POST /v1/ai/list", s.readList)
+	signedIn("DELETE /v1/ai/requests/{id}", s.stopAI)
 
 	// No time limit: it stays open.
 	mux.Handle("GET /v1/live", s.answer(s.needsUser(s.follow), 0))

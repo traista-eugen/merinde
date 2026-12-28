@@ -37,15 +37,15 @@ type aiMeal struct {
 	// ID and VariantID of the new entry.
 	ID        pgtype.UUID `json:"id"`
 	VariantID pgtype.UUID `json:"variant_id"`
-	// Title and Conflicts of a meal kept for an allergy.
-	Title     *string    `json:"title"`
-	Conflicts []conflict `json:"conflicts"`
+	// Title of a meal kept for an allergy.
+	Title *string `json:"title"`
+	// Checks of what was planned, or wasn't for an allergy. Empty for a meal that stayed as it was.
+	Checks []memberCheck `json:"checks"`
 }
 
 type aiPlan struct {
-	Meals     []aiMeal    `json:"meals"`
-	People    []person    `json:"people"`
-	Unchecked []unchecked `json:"unchecked"`
+	Meals  []aiMeal `json:"meals"`
+	Eaters []string `json:"eaters"`
 }
 
 func checkSlots(meals []slot) error {
@@ -265,19 +265,15 @@ func savePlan(ctx context.Context, tx db.Tx, m member, chosen *[]pgtype.UUID, as
 	eaters := stillHere(members, chosen)
 	var ids []string // null: everyone
 	if chosen != nil {
-		ids = []string{}
-		for _, e := range eaters {
-			ids = append(ids, e.ID)
-		}
+		ids = idsOf(eaters)
 	}
 	checker := allergy.NewChecker(eaters)
-	checked := newCheck(checker.Check(allergy.Dish{})).of(eaters)
-	answer := aiPlan{People: checked.People, Unchecked: checked.Unchecked, Meals: make([]aiMeal, len(asked))}
+	answer := aiPlan{Eaters: idsOf(eaters), Meals: make([]aiMeal, len(asked))}
 	place := map[mealKey]*aiMeal{}
 	replaces := map[mealKey]*pgtype.UUID{}
 	for i, one := range asked {
 		key := one.key()
-		answer.Meals[i] = aiMeal{PlannedOn: key.date, Meal: key.meal, Conflicts: []conflict{}}
+		answer.Meals[i] = aiMeal{PlannedOn: key.date, Meal: key.meal, Checks: []memberCheck{}}
 		if why, ok := kept[key]; ok {
 			answer.Meals[i].Kept = &why
 		}
@@ -316,8 +312,10 @@ func savePlan(ctx context.Context, tx db.Tx, m member, chosen *[]pgtype.UUID, as
 			one.Title, one.Cover, one.Content = meal.New.Title, meal.New.Cover, &meal.New.Content
 			dish, title = meal.New.Content.Dish(), meal.New.Title
 		}
-		if found := checker.Check(dish).Conflicts; len(found) > 0 {
-			place[key].Kept, place[key].Title, place[key].Conflicts = new("allergy"), &title, conflicts(found)
+		result := checker.Check(dish)
+		place[key].Checks = newChecks(eaters, result)
+		if len(result.Conflicts) > 0 {
+			place[key].Kept, place[key].Title = new("allergy"), &title
 			continue
 		}
 		list = append(list, one)
@@ -344,6 +342,9 @@ func savePlan(ctx context.Context, tx db.Tx, m member, chosen *[]pgtype.UUID, as
 	for _, r := range saved {
 		to := place[mealKey{r.PlannedOn.Time.Format(time.DateOnly), r.Meal}]
 		to.Planned, to.Kept, to.ID, to.VariantID = r.Planned, r.Kept, r.ID, r.VariantID
+		if !r.Planned {
+			to.Checks = []memberCheck{}
+		}
 	}
 	return answer, nil
 }

@@ -2,7 +2,7 @@
 -- And the admin website's sign-in tables, which no API role reaches.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(16);
+select plan(17);
 
 -- Ana and Ioana share a household; Bogdan has his own.
 insert into auth.users (id, email) values
@@ -26,7 +26,9 @@ select lives_ok($$
   update public.ai_request set answer = '{"allergy": "nuts"}', running_until = null where id = '00000000-0000-0000-0000-000000000001'$$,
   'And it is answered');
 select throws_ok($$update public.ai_request set answer = null where id = '00000000-0000-0000-0000-000000000001'$$,
-  '23514', null, 'A request runs or is answered');
+  '23514', null, 'A request runs, is answered or is stopped');
+select throws_ok($$update public.ai_request set stopped = true where id = '00000000-0000-0000-0000-000000000001'$$,
+  '23514', null, 'One that is answered can''t be stopped');
 select throws_ok($$
   insert into public.ai_request (id, household_id, fingerprint, attempt, running_until) values
     ('00000000-0000-0000-0000-000000000001', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', sha256('x'), gen_random_uuid(), now())$$,

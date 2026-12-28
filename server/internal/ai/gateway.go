@@ -238,6 +238,9 @@ func (g *Gateway) run(ctx context.Context, task Task, call Call) ([]byte, answer
 		if !errors.As(err, &failed) || failed.Code == ModelRefused || ctx.Err() != nil {
 			return nil, total, err
 		}
+		if failed.Code == Refused {
+			first = err // when nobody answers, this says most: trying again won't help
+		}
 		if i < len(targets)-1 {
 			g.Log.WarnContext(ctx, "ai: trying the next provider", "task", task.Name,
 				"provider", target.Provider, "next", targets[i+1].Provider, "error", failed.LogText())
@@ -316,7 +319,11 @@ func (g *Gateway) ask(
 			if attempt == 1 {
 				word = "attempt"
 			}
-			return nil, failure(InvalidOutput, "%s: invalid reply after %d %s: %s", r.name, attempt, word, answer.problem)
+			code := InvalidOutput
+			if answer.refused {
+				code = Refused
+			}
+			return nil, failure(code, "%s: invalid reply after %d %s: %s", r.name, attempt, word, answer.problem)
 		}
 		g.Log.WarnContext(ctx, "ai: invalid reply", "task", r.name, "provider", target.Provider,
 			"attempt", attempt, "problem", answer.problem)

@@ -41,6 +41,8 @@ type reply struct {
 	text string
 	// problem is why there is no text to use; safe to log.
 	problem string
+	// refused: the model won't answer this input.
+	refused bool
 	// retry: asking the same model again might help.
 	retry bool
 	// Nil when the answer didn't say, so a gap in the counts stays visible.
@@ -176,8 +178,8 @@ func readChat(body []byte) (reply, error) {
 		out = textReply(nil)
 	} else if choice := answer.Choices[0]; choice.FinishReason == "length" {
 		out = reply{problem: cutOff}
-	} else if refusal, _ := choice.Message.Refusal.(string); refusal != "" {
-		out = reply{problem: "the model refused", retry: true}
+	} else if refusal, _ := choice.Message.Refusal.(string); refusal != "" || choice.FinishReason == "content_filter" {
+		out = reply{problem: "the model refused", refused: true, retry: true}
 	} else {
 		out = textReply(choice.Message.Content)
 	}
@@ -242,7 +244,7 @@ func readAnthropic(body []byte) (reply, error) {
 	case "max_tokens":
 		out = reply{problem: cutOff}
 	case "refusal":
-		out = reply{problem: "the model refused"}
+		out = reply{problem: "the model refused", refused: true}
 	case "schema_enforcement_failed":
 		out = reply{problem: "the reply doesn't match the schema", retry: true}
 	default:

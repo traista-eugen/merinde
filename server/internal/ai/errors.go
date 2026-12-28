@@ -11,11 +11,13 @@ type Code string
 
 const (
 	BadRequest    Code = "bad_request"    // the caller's input can't be used
+	TooLong       Code = "too_long"       // a text the user typed is too long
 	Config        Code = "config"         // no provider with a key, or a task the gateway can't send
 	ModelRefused  Code = "model_refused"  // a -contributor model (decision 0003)
 	Upstream      Code = "upstream"       // the provider was unreachable or returned an HTTP error
 	Timeout       Code = "timeout"        // no answer in time
 	InvalidOutput Code = "invalid_output" // no answer that fits the task's schema
+	Refused       Code = "refused"        // the model won't answer this input
 )
 
 // Error is every error of this package.
@@ -49,6 +51,11 @@ func failure(code Code, format string, args ...any) *Error {
 // Bad makes the error for input that can't be used. The message reaches the
 // app.
 func Bad(format string, args ...any) *Error { return failure(BadRequest, format, args...) }
+
+// Long makes the error for a text over its limit, in characters.
+func Long(limit int) *Error {
+	return failure(TooLong, "The text is too long: at most %d characters", limit)
+}
 
 // Invalid makes the error for an answer a task can't use.
 func Invalid(format string, args ...any) *Error { return failure(InvalidOutput, format, args...) }

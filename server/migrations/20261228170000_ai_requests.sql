@@ -2,7 +2,9 @@
 --   ai_request  one per id the phone made: who asked for what, and the answer once there is one.
 -- The program inserts the row before it asks a provider, and writes the answer in the same transaction as what
 -- the answer made (a recipe, a plan), so there is never one without the other. An attempt that failed deletes its
--- row, and the same id can be tried again. The hourly clean-up deletes answers after a day.
+-- row, and the same id can be tried again. One that the phone stopped keeps its row, so nothing it still makes is
+-- saved and the id stays stopped, also when the request itself gets here later. The hourly
+-- clean-up deletes the rows after a day.
 
 create table public.ai_request (
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
@@ -16,9 +18,10 @@ create table public.ai_request (
   -- leaves one behind.
   running_until timestamptz,
   answer json,
+  stopped boolean not null default false,
   created_at timestamptz not null default now(),
   primary key (user_id, id),
-  constraint ai_request_runs_or_is_answered check ((running_until is null) = (answer is not null))
+  constraint ai_request_runs_or_is_answered check (num_nonnulls(running_until, answer) + stopped::int = 1)
 );
 create index on public.ai_request (household_id);
 create index on public.ai_request (created_at);

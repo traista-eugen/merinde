@@ -314,8 +314,12 @@ func TestOldRuns(t *testing.T) {
 			}
 			got, err := r.run(t, fake.Gateway(aitest.Spark))
 			if r.Error != nil {
+				code := r.Error.Code
+				if strings.Contains(r.Error.Message, "too long") {
+					code = string(ai.TooLong) // was a bad request before
+				}
 				var failed *ai.Error
-				if !errors.As(err, &failed) || string(failed.Code) != r.Error.Code {
+				if !errors.As(err, &failed) || string(failed.Code) != code {
 					t.Errorf("got the error %v, want %s: %s", err, r.Error.Code, r.Error.Message)
 				}
 			} else if err != nil {

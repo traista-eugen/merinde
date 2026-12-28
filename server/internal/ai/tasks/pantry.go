@@ -78,7 +78,7 @@ func (in ReadList) prompt() (ai.Call, error) {
 		return ai.Call{}, ai.Bad("The list is empty")
 	}
 	if utf8.RuneCountInString(text) > maxListText {
-		return ai.Call{}, ai.Bad("The list is too long: at most %d characters", maxListText)
+		return ai.Call{}, ai.Long(maxListText)
 	}
 	note := ""
 	if in.Shopping {

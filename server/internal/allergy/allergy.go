@@ -87,7 +87,13 @@ type Conflict struct {
 	// FoundBy has "tag" (an allergen tag), "keyword" (a word in the name) or
 	// "step" (a word in a step, for an allergen no ingredient conflicts on).
 	FoundBy []string `json:"foundBy"`
+	// Index is the place of the ingredient, or of the step when found by
+	// "step".
+	Index int `json:"-"`
 }
+
+// InStep tells whether Index counts steps.
+func (c Conflict) InStep() bool { return slices.Contains(c.FoundBy, "step") }
 
 // Unchecked is an allergy the check can't cover: show it, never treat it as
 // passed.
@@ -131,6 +137,9 @@ func Check(dish Dish, eaters []Eater) Result {
 // dishes.
 type Checker struct {
 	allergies []personAllergy
+	// wanted are the allergens someone has. Looking for others takes time
+	// for nothing.
+	wanted    []Allergen
 	unchecked []Unchecked
 }
 
@@ -167,6 +176,13 @@ func NewChecker(eaters []Eater) *Checker {
 			c.allergies = append(c.allergies, entry)
 		}
 	}
+	for _, a := range All {
+		if slices.ContainsFunc(c.allergies, func(p personAllergy) bool {
+			return slices.ContainsFunc(p.items, func(i checkedItem) bool { return slices.Contains(i.Allergens, a) })
+		}) {
+			c.wanted = append(c.wanted, a)
+		}
+	}
 	return c
 }
 
@@ -177,23 +193,28 @@ func (c *Checker) Check(dish Dish) Result {
 	if len(c.allergies) == 0 {
 		return result
 	}
-	seen := map[[4]string]bool{}
+	type place struct {
+		person, name, what string
+		isStep             bool
+		index              int
+	}
+	seen := map[place]bool{}
 	// Person and allergen (or free-text term) already found in an ingredient.
 	explained := map[[3]string]bool{}
-	check := func(text string, words []string, tags map[Allergen]bool, isStep bool) {
+	check := func(index int, text string, words []string, tags map[Allergen]bool, isStep bool) {
 		byWords := map[Allergen]bool{}
-		for _, a := range allergensInWords(words, isStep) {
+		for _, a := range allergensInWords(words, c.wanted, isStep) {
 			byWords[a] = true
 		}
 		add := func(p personAllergy, allergen *Allergen, what string, foundBy ...string) {
-			key := [4]string{p.eater.ID, p.eater.Name, what, text}
+			key := place{p.eater.ID, p.eater.Name, what, isStep, index}
 			if seen[key] {
 				return
 			}
 			seen[key] = true
 			result.Conflicts = append(result.Conflicts, Conflict{
 				PersonID: p.eater.ID, Person: p.eater.Name, Allergy: p.allergy,
-				Allergen: allergen, Ingredient: text, FoundBy: foundBy,
+				Allergen: allergen, Ingredient: text, FoundBy: foundBy, Index: index,
 			})
 		}
 		for _, p := range c.allergies {
@@ -241,17 +262,17 @@ func (c *Checker) Check(dish Dish) Result {
 	for _, i := range dish.Ingredients {
 		usesDiacritics = usesDiacritics || hasRomanianDiacritics(i.Name)
 	}
-	for _, i := range dish.Ingredients {
+	for at, i := range dish.Ingredients {
 		tags := map[Allergen]bool{}
 		for _, tag := range i.Allergens {
 			for _, a := range ForTag(tag) {
 				tags[a] = true
 			}
 		}
-		check(i.Name, nameWords(i.Name), tags, false)
+		check(at, i.Name, nameWords(i.Name), tags, false)
 	}
-	for _, step := range dish.Steps {
-		check(step, stepWords(step, usesDiacritics), nil, true)
+	for at, step := range dish.Steps {
+		check(at, step, stepWords(step, usesDiacritics), nil, true)
 	}
 	return result
 }
@@ -286,19 +307,19 @@ func nameWords(name string) []string { return strings.Split(Normalize(name), " "
 
 // InName lists the EU allergens an ingredient name points to, by keyword.
 func InName(name string) []Allergen {
-	return allergensInWords(nameWords(name), false)
+	return allergensInWords(nameWords(name), All, false)
 }
 
 // InStep lists the EU allergens a recipe step names, by keyword. Looser than
 // names only for words that name what the recipe itself makes ("aluat",
 // "tort") and for "peste" meaning "over".
 func InStep(step string) []Allergen {
-	return allergensInWords(stepWords(step, hasRomanianDiacritics(step)), true)
+	return allergensInWords(stepWords(step, hasRomanianDiacritics(step)), All, true)
 }
 
-func allergensInWords(words []string, inStep bool) []Allergen {
+func allergensInWords(words []string, wanted []Allergen, inStep bool) []Allergen {
 	found := []Allergen{}
-	for _, a := range All {
+	for _, a := range wanted {
 		if len(allergenWords(words, a, inStep, false)) > 0 {
 			found = append(found, a)
 		}

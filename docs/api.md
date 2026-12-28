@@ -22,12 +22,15 @@ What the apps call for a household's data ([#94](https://github.com/traista-euge
 | `last_variant` | 409 | A recipe keeps one variant: delete the recipe |
 | `invalid_invite` | 404 | Wrong, used up or expired |
 | `too_large` | 413 | More than 256 KB in one request, or more ticks than allowed. Send less at once |
+| `text_too_long` | 400 | A text for the AI is over its limit |
+| `ai_refused` | 400 | The AI won't answer this text: write it differently |
+| `stopped` | 409 | The phone stopped this AI request |
 | `ai_busy` | 429 | The household has 2 AI requests running: try again after `Retry-After` |
 | `invalid_output` | 502 | The AI's answer couldn't be used |
 | `ai_unavailable` | 503 | No AI provider answers |
 | `timeout` | 504 | The AI took too long |
 
-**Send again or give up?** 5xx and no answer: send the same request again later. 401: sign in, keep what is unsent. 413: split it. 429: wait. Only 400, 403, 404 and 409 are final. An [AI request](#ai) keeps its `id` when it is sent again.
+**Send again or give up?** 5xx and no answer: send the same request again later. 401: sign in, keep what is unsent. 413: split it. 429: wait. Only 400, 403, 404 and 409 are final. An [AI request](#ai) keeps its `request_id` when it is sent again.
 
 **Every request is safe to repeat:** nothing is added, counted or taken twice, except that a new invite is only recognised for a minute. But after a lost answer, some second answers don't say that the first try worked:
 
@@ -48,9 +51,9 @@ What the apps call for a household's data ([#94](https://github.com/traista-euge
 | `items` (list), `additions`, `changes` (pantry) | 1 to 60 |
 | `meals` | 1 to 28 |
 | `ticks` | 200 |
-| Texts for the AI | 500 characters; a list 5,000 |
+| Texts for the AI | 500 characters; a list 4,000. Over it: `text_too_long` |
 
-Characters are Unicode code points (`unicodeScalars` in Swift).
+Characters are Unicode code points (`unicodeScalars` in Swift), counted without spaces at the ends.
 
 ## Household
 
@@ -107,15 +110,15 @@ Characters are Unicode code points (`unicodeScalars` in Swift).
 
 ### Allergies
 
-The rules are only on the server ([architecture.md](architecture.md#allergy-check)). Every `Version` has the result for everyone in the household, made anew for each answer; read the recipes again after someone changes an allergy.
+The rules are only on the server ([architecture.md](architecture.md#allergy-check)). Every `Version` has `checks`: one per member of the household who has allergies, against today's allergies, never stored. Read the recipes again after someone changes an allergy.
 
-`Check` = `conflicts`, `unchecked`. **Without a warning only when both are empty.**
+| `checks` | |
+|----------|-|
+| `user_id` | The member |
+| `conflicts` | `allergy` (as they wrote it), `allergen` (one of the [14](architecture.md#allergy-check), null for a word of their own), `ingredient` or `step` (its place in `content`, from 0; the other is null), `text` (the ingredient's name, or the step) |
+| `unchecked` | Texts such as "kiwi" that no list of words covers, so the cook must look |
 
-| Part | Has |
-|------|-----|
-| `conflicts` | `person_id`, `person` (their name, or `Member 2`), `allergy` (as they wrote it), `allergen` (one of the [14](architecture.md#allergy-check), null for a word of their own), `ingredient`, `found_by`: `tag`, `keyword` (a word in the name), `step` (then `ingredient` is the step's text) |
-| `unchecked` | `person_id`, `person`, `allergy`: no list of words covers it ("kiwi"), so the cook must look |
-| `people` | `id`, `name`: who it was checked for. Only in an answer to an AI request |
+**Without a warning only when both lists of everyone who eats are empty.** A step is only named for an allergen that no ingredient has.
 
 `allergy_checks` of a `Member` says how each stored allergy is understood: `allergy`, `codes` (the allergens it names), `unchecked` (the parts that no list covers, empty when all of it is). For "kiwi și nuci": `["nuts"]`, `["kiwi"]`.
 
@@ -163,33 +166,36 @@ The phone can forget a tick with any of these results. Read the list for how thi
 
 ## AI
 
-An answer can take up to 2 minutes; let the phone wait 165 seconds. No answer says which provider or model it came from.
+Every address answers within 165 seconds, so let the phone wait a little longer. No answer says which provider or model it came from.
 
-| Address | Sends, besides `id`, `today`, `locale?` | Gets | Codes |
+| Address | Sends, besides `request_id`, `today`, `locale?` | Gets | Codes |
 |---------|-------|------|-------|
-| `POST /v1/ai/recipes` | `request`, `servings?` (4), `eaters?`, `use_pantry?` | `saved`, `recipe`: `Recipe`, `draft`: `title`, `cover_colour`, `content`; `check` | |
-| `POST /v1/ai/edits` | `variant_id`, `version`, `change`, `eaters?`, `use_pantry?` | `saved`, `version`: `Version`, `changes`: places of new or different `ingredients` and `steps`; `check` | `gone`, `changed` |
-| `POST /v1/ai/variants` | `variant_id`, `version`, `request`, `eaters?`, `use_pantry?` | `saved`, `variant` with its `current`; `check` | `gone`, `changed` |
-| `POST /v1/ai/plan` | `meals`: 1 to 28 of `planned_on`, `meal`, `replaces`, on at most 7 days; `request?`, `prefer_favourites?`, `eaters?`, `use_pantry?` | `meals`, `people`, `unchecked` | |
-| `POST /v1/ai/list` | `text` (up to 5,000 characters), `shopping?` | `items` | |
+| `POST /v1/ai/recipes` | `request`, `servings?` (4), `eaters?`, `use_pantry?` | `saved`, `recipe`: `Recipe`, `draft`: `title`, `cover_colour`, `content`; `eaters`, `checks` | |
+| `POST /v1/ai/edits` | `variant_id`, `version`, `change`, `eaters?`, `use_pantry?` | `saved`, `version`: `Version`, `changes`: places of new or different `ingredients` and `steps`; `eaters`, `checks` | `gone`, `changed` |
+| `POST /v1/ai/variants` | `variant_id`, `version`, `request`, `eaters?`, `use_pantry?` | `saved`, `variant` with its `current`; `eaters`, `checks` | `gone`, `changed` |
+| `POST /v1/ai/plan` | `meals`: 1 to 28 of `planned_on`, `meal`, `replaces`, on at most 7 days; `request?`, `prefer_favourites?`, `eaters?`, `use_pantry?` | `meals`, `eaters` | |
+| `POST /v1/ai/list` | `text`, `shopping?` | `items` | |
+| `DELETE /v1/ai/requests/{request_id}` | | `stopped` | |
 
-All of them also `ai_busy`, `invalid_output`, `ai_unavailable`, `timeout`.
+All `POST`s also `text_too_long`, `ai_refused`, `stopped`, `ai_busy`, `invalid_output`, `ai_unavailable`, `timeout`. There is no other limit on use than `ai_busy`.
 
-- **`id`** is a UUID the phone makes for each tap, and keeps until it has an answer. Sent again with the same body it is paid for once: the server waits for the first one, or gives its answer again for a day. After an error it is a new try. With another body it is `invalid_request`.
-- **Hanging up** doesn't stop it: what it made is saved, and is in the lists. Ask again with the same `id` for the answer.
-- **`today`** is the phone's date. **`eaters`** are member ids, null for everyone; their allergies decide. **`use_pantry`** is true unless sent. Texts have up to 500 characters.
-- **`saved: false`**: it goes against an eater's allergy, so nothing was saved, and what would have been is null. `check` says why. A new recipe's text is in `draft`.
+- **`request_id`** is a UUID the phone makes for each tap, and keeps until it has an answer. Sent again with the same body it is paid for once: the server waits for the first one, or gives its answer again for a day. After an error it is a new try. With another body it is `invalid_request`.
+- **Hanging up** doesn't stop it: what it made is saved, and is in the lists. Ask again with the same `request_id` for the answer.
+- **Stop:** `stopped: true` means nothing of it is saved, now or later; the id stays `stopped`, so a new try needs a new one. `false`: it was done already and is saved; send the request again for the answer. The provider may still charge for a stopped one.
+- **`today`** is the phone's date. **`eaters`** are member ids, null for everyone; their allergies decide. **`use_pantry`** is true unless sent.
+- **In an answer,** `eaters` are the ids it was made for, and `checks` are only [theirs](#allergies). A saved `Version` has everyone's.
+- **`saved: false`**: it goes against an eater's allergy, so nothing was saved, and what would have been is null. `checks` says why, with the `text`, as the content isn't there to look a place up in. Only a new recipe's is, in `draft`.
 - **`version`** is the number on the phone's screen. When there is a newer one: `changed`, and nothing is paid.
 - **`change_note`** of a new recipe is `Written from "…"`, which the app translates.
 
-**`meals` of a plan**, in the order they were asked for: `planned_on`, `meal`, `planned`, `kept`, `id`, `variant_id`, `title`, `conflicts`.
+**`meals` of a plan**, in the order they were asked for: `planned_on`, `meal`, `planned`, `kept`, `id`, `variant_id`, `title`, `checks` (empty for a meal that stayed as it was).
 
 | `kept` | Means |
 |--------|-------|
 | null | It is `planned`, with `id` and `variant_id` |
 | `changed` | Someone changed the meal, or deleted the recipe meanwhile |
 | `cooked` | It is cooked already |
-| `allergy` | What the AI wanted goes against someone's; `title` and `conflicts` say what |
+| `allergy` | What the AI wanted goes against someone's; `title` and `checks` say what |
 
 **`items` of a list** aren't saved: show them first. `name`, `is_food`, `action` (`add`, `used`, `thrown_away`, `set`), `quantity` + `unit` or `level`, `expires_on`, `expiry_estimated`, and `product`: `id`, `name`, `default_unit`, `score` (0.5 to 1), or null when the catalogue has nothing close. With `shopping` every action is `add`, and household goods come too, with `is_food: false`. Send `is_food` on to `POST /v1/list`.
 

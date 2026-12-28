@@ -38,6 +38,7 @@ type jobKey struct{ user, id pgtype.UUID }
 type job struct {
 	household   pgtype.UUID
 	fingerprint [32]byte
+	stop        context.CancelCauseFunc
 	done        chan struct{}
 	// Set before done is closed.
 	answer json.RawMessage
@@ -59,7 +60,8 @@ func newJobs(log *slog.Logger) *jobs {
 var (
 	aiBusy = &Problem{Status: http.StatusTooManyRequests, Code: "ai_busy",
 		Message: "Your household has other AI requests running. Try again when they are done.", RetryAfter: 10 * time.Second}
-	idTaken = invalid("This id was used for another request.")
+	aiStopped = &Problem{Status: http.StatusConflict, Code: "stopped", Message: "This request was stopped."}
+	idTaken   = invalid("This request_id was used for another request.")
 )
 
 // start runs do, or finds the job with this id that is running already.
@@ -84,11 +86,13 @@ func (j *jobs) start(ctx context.Context, key jobKey, household pgtype.UUID, fin
 	if same >= j.perHousehold {
 		return nil, aiBusy
 	}
-	one := &job{household: household, fingerprint: fingerprint, done: make(chan struct{})}
-	j.running[key] = one
 	id := requestID(ctx)
+	ctx, stop := context.WithCancelCause(context.WithValue(j.ctx, requestIDKey{}, id))
+	one := &job{household: household, fingerprint: fingerprint, stop: stop, done: make(chan struct{})}
+	j.running[key] = one
 	j.all.Go(func() {
-		ctx, cancel := context.WithTimeout(context.WithValue(j.ctx, requestIDKey{}, id), j.time)
+		defer stop(nil)
+		ctx, cancel := context.WithTimeout(ctx, j.time)
 		defer cancel()
 		defer func() {
 			if p := recover(); p != nil {
@@ -107,6 +111,15 @@ func (j *jobs) start(ctx context.Context, key jobKey, household pgtype.UUID, fin
 		}
 	})
 	return one, nil
+}
+
+// stop ends a job, if it runs. Whoever waits for it hears aiStopped.
+func (j *jobs) stop(key jobKey) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if one, ok := j.running[key]; ok {
+		one.stop(aiStopped)
+	}
 }
 
 // wait returns the job's answer, or stops waiting when the phone does. The job goes on.

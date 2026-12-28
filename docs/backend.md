@@ -68,6 +68,7 @@ The app decides and translates by `code`, which never changes its meaning. `mess
 | Status | Code | When |
 |--------|------|------|
 | 400 | `invalid_request` | Not the JSON the address expects; a bug in the app |
+| 400 | `text_too_long`, `ai_refused` | A text for the AI is over its limit, or the AI won't answer it. The person must change it |
 | 401 | `not_signed_in` | No session, or it has ended: show the sign-in screen |
 | 401 | `wrong_credentials` | Wrong email or password; never which |
 | 401 | `apple_refused` | Apple's token isn't valid for this app and this sign-in |
@@ -79,6 +80,7 @@ The app decides and translates by `code`, which never changes its meaning. `mess
 | 404 | `invalid_invite` | |
 | 405 | `method_not_allowed` | |
 | 409 | `changed`, `already_in_household`, `owner_only`, `last_variant` | See [api.md](api.md) |
+| 409 | `stopped` | The phone stopped this AI request |
 | 413 | `too_large` | |
 | 429 | `too_many_attempts` | `Retry-After` says how many seconds |
 | 429 | `ai_busy` | Two AI requests of the household are running |
@@ -184,6 +186,7 @@ Providers, order and prompts: [ai-models.md](ai-models.md#gateway). Addresses: [
 |------|-----|
 | Paid for once | `ai_request` keeps the phone's id with the answer for a day, per user. The same id waits for the first one or gets its answer; what is saved and the answer are one transaction. A failed one can be tried again |
 | A phone that hangs up | The work goes on and is saved |
+| Stop | `ai_request` marks the id as stopped, then the call to the provider is cut off. What still comes back is counted in `ai_usage` and thrown away; a cut-off call is there without tokens |
 | At once | 2 per household (`ai_busy`), 6 in total (`unavailable`), each up to 150 s |
 | While waiting | No database connection is held. What was read is checked again before saving: the version, who is in the household, the meals |
 | Stopping the program | Waits up to 25 s. What isn't done by then is cut off and may be asked, and paid, again |

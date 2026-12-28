@@ -191,6 +191,8 @@ var (
 	// recipes are checked on every load, so this must be quick.
 	keywords   = map[Allergen]map[string][]keyword{}
 	notPhrases = map[Allergen][]keyword{}
+	// notByStart has the same phrases by their first two letters.
+	notByStart = map[Allergen]map[string][]keyword{}
 )
 
 func init() {
@@ -204,8 +206,11 @@ func init() {
 			byStart[text[:2]] = append(byStart[text[:2]], k)
 		}
 		keywords[a] = byStart
-		for _, phrase := range lookAlikes[a] {
-			notPhrases[a] = append(notPhrases[a], newKeyword(phrase))
+		notByStart[a] = map[string][]keyword{}
+		for _, text := range lookAlikes[a] {
+			phrase := newKeyword(text)
+			notPhrases[a] = append(notPhrases[a], phrase)
+			notByStart[a][text[:2]] = append(notByStart[a][text[:2]], phrase)
 		}
 	}
 }
@@ -221,8 +226,14 @@ func allergenWords(words []string, a Allergen, inStep, namingOnly bool) map[int]
 		hits[i] = true
 	}
 	left := words
-	for _, phrase := range notPhrases[a] {
-		for _, start := range phrase.starts(words) {
+	for start, word := range words {
+		if len(word) < 2 {
+			continue
+		}
+		for _, phrase := range notByStart[a][word[:2]] {
+			if !phrase.at(words, start) {
+				continue
+			}
 			if &left[0] == &words[0] {
 				left = append([]string(nil), words...)
 			}
