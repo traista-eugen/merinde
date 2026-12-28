@@ -30,6 +30,7 @@ flowchart LR
 - `new` Check diets in code too (meat, fish and pork words for vegetarian, vegan, pescatarian, no pork), shown as a warning. Today diets are only in the prompt; allergies are the only code check.
 - `new` Delete your account and data (Apple requires it for apps with sign-up; GDPR expects it).
 - `new` AI usage limits per household, to protect credits once other households join.
+- `later` People without an account (children), with their own diets and allergies ([portions.md](portions.md#3-people-and-portion-sizes)).
 
 ### Recipes
 
@@ -39,6 +40,7 @@ flowchart LR
 - `mvp` Version history per variant: see what changed, undo a change.
 - `mvp` Recipes prefer pantry ingredients, flag anything missing, and offer a variant that avoids it.
 - `mvp` Scale servings.
+- `mvp` Adapt one cooking to the amount you actually bought (1.3 kg of chicken instead of 1 kg); the saved recipe doesn't change ([portions.md](portions.md#2-adapt-one-cooking-to-what-you-bought)).
 - `mvp` Save favourites.
 - `new` Cooking mode: step by step, timers, screen stays on.
 - `new` Import a recipe from a link or a cookbook photo.
@@ -61,6 +63,7 @@ flowchart LR
 
 - `mvp` Plan meals and groceries for the next n days (you choose n), using items that expire soonest first.
 - `mvp` Turn the plan into a shopping list for whatever is missing.
+- `mvp` Cook once, eat 2–3 days (ciorbă, soups, stews, bakes): one pot covers several planned meals ([portions.md](portions.md#1-cook-once-eat-23-days)).
 - `new` Plan a week in several AI calls (per day, or 2–3 days each) if one call for 7 days of new recipes is too slow for the 120 s gateway limit. Measure first.
 
 ### Shopping list
@@ -94,6 +97,7 @@ flowchart LR
 
 - `mvp` Nutrition per product from barcode data.
 - `mvp` Nutrition per recipe and per day, calculated from ingredients.
+- `later` Portion size per person, set by hand or suggested from sex, age and weight; a suggestion, not a diet target ([portions.md](portions.md#4-suggested-portion)).
 
 ### Hackathon
 
