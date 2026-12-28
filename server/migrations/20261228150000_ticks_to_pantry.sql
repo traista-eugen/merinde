@@ -38,7 +38,7 @@ declare
   staple public.pantry_item;
   item_name text := left(btrim(p_item.name), 80);
 begin
-  if not coalesce(p_item.is_food, p_item.category is distinct from 'non_food') then
+  if p_item.category = 'non_food' then -- also when is_food says so
     return null;
   end if;
 

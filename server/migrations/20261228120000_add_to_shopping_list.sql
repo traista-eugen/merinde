@@ -26,6 +26,7 @@ declare
   item_unit public.measure_unit;
   item_is_food boolean;
   row_ public.shopping_list_item;
+  raised public.shopping_list_item;
   needed numeric;
 begin
   if p_household_id is null
@@ -81,8 +82,8 @@ begin
     -- No amount on the list means "some", which is enough for any need.
     needed := private.convert_amount(item_quantity, item_unit, row_.unit);
     if needed > row_.quantity then
-      update public.shopping_list_item l set quantity = needed where l.id = row_.id;
-      return query select row_.id, false, needed, row_.quantity, row_.unit;
+      update public.shopping_list_item l set quantity = needed where l.id = row_.id returning * into raised;
+      return query select row_.id, false, raised.quantity, row_.quantity, row_.unit;
     end if;
   end loop;
 end;

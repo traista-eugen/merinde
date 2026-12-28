@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -60,6 +61,9 @@ func TestFromAnEmptyDatabase(t *testing.T) {
 	if out, err := command("a good password\r\n", "user", "add", "ana@example.test"); err != nil || strings.Contains(out, "password") {
 		t.Errorf("add: %q, %v", out, err)
 	}
+	if _, err := command("a good password", "user", "add", "bogdan@example.test"); err != nil {
+		t.Error(err)
+	}
 	if _, err := command("short\n", "user", "password", "ana@example.test"); err == nil {
 		t.Error("a short password was taken")
 	}
@@ -91,6 +95,8 @@ func TestFromAnEmptyDatabase(t *testing.T) {
 	if old, new := signIn("a good password"), signIn("another password"); old != 401 || new != 200 {
 		t.Errorf("after the change: old %d, new %d", old, new)
 	}
+	stream := follow(t, "http://"+address)
+	defer stream.Close()
 	if _, err := command("", "user", "remove", "ana@example.test"); err != nil {
 		t.Error(err)
 	}
@@ -107,9 +113,48 @@ func TestFromAnEmptyDatabase(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Error("it doesn't stop")
 	}
+	if rest, err := io.ReadAll(stream); err != nil || len(rest) != 0 {
+		t.Errorf("the open stream: %q, %v", rest, err)
+	}
 	if !strings.Contains(log.String(), `"stopped"`) {
 		t.Errorf("log: %s", log.String())
 	}
+}
+
+// follow opens the live updates of someone in a household, and returns the rest of the answer.
+func follow(t *testing.T, server string) io.ReadCloser {
+	t.Helper()
+	call := func(path, token, body string) *http.Response {
+		method := "POST"
+		if body == "" {
+			method = "GET"
+		}
+		r, _ := http.NewRequest(method, server+path, strings.NewReader(body))
+		if token != "" {
+			r.Header.Set("Authorization", "Bearer "+token)
+		}
+		res, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.StatusCode != 200 {
+			t.Fatalf("%s: %d", path, res.StatusCode)
+		}
+		return res
+	}
+	var session struct{ Token string }
+	res := call("/v1/auth/sign-in", "", `{"email": "bogdan@example.test", "password": "a good password"}`)
+	if err := json.NewDecoder(res.Body).Decode(&session); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	call("/v1/household", session.Token, `{"name": "Acasa"}`).Body.Close()
+	res = call("/v1/live", session.Token, "")
+	first := make([]byte, len("event: connected\ndata: {}\n\n"))
+	if _, err := io.ReadFull(res.Body, first); err != nil || !strings.HasPrefix(string(first), "event: connected") {
+		t.Fatalf("stream: %q, %v", first, err)
+	}
+	return res.Body
 }
 
 func waitFor(t *testing.T, url string) {

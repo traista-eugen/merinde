@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/traista-eugen/merinde/server/internal/auth"
+	"github.com/traista-eugen/merinde/server/internal/live"
 	"github.com/traista-eugen/merinde/server/internal/testdb"
 )
 
@@ -34,16 +35,28 @@ type server struct {
 	d    *testdb.Database
 	auth *auth.Service
 	log  *lockedBuffer
+	hub  *live.Hub
 }
 
-func newServer(t *testing.T) *server {
+func newServer(t *testing.T) *server { return newServerWith(t, nil) }
+
+// newServerWith lets a test change the server before it starts.
+func newServerWith(t *testing.T, change func(*api, *http.Server)) *server {
 	d := testdb.New(t)
 	// Nothing answers there: these tests don't get as far as a key.
 	a := auth.New(d.Backend(), auth.Options{AppleAudience: "app.merinde.ios", AppleKeysURL: "http://127.0.0.1:1/keys", PasswordMemoryKiB: 64})
 	log := &lockedBuffer{}
-	s := httptest.NewServer(New(d.DB, a, slog.New(slog.NewJSONHandler(log, &slog.HandlerOptions{Level: slog.LevelDebug}))))
+	logger := slog.New(slog.NewJSONHandler(log, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	hub := live.New(logger)
+	inside := &api{db: d.DB, auth: a, live: hub, log: logger, times: defaultLiveTimes}
+	s := httptest.NewUnstartedServer(nil)
+	if change != nil {
+		change(inside, s.Config)
+	}
+	s.Config.Handler = handlerFor(inside)
+	s.Start()
 	t.Cleanup(s.Close)
-	return &server{s, t, d, a, log}
+	return &server{s, t, d, a, log, hub}
 }
 
 // do returns the status, the answer and its headers.
@@ -213,7 +226,7 @@ func TestPanicAnswersAndTheNextRequestWorks(t *testing.T) {
 	t.Parallel()
 	log := &lockedBuffer{}
 	s := &api{log: slog.New(slog.NewJSONHandler(log, nil))}
-	h := s.answer(func(http.ResponseWriter, *http.Request) error { panic("s3cret") })
+	h := s.answer(func(http.ResponseWriter, *http.Request) error { panic("s3cret") }, requestTime)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
 	if w.Code != 500 || !strings.Contains(w.Body.String(), `"internal"`) {

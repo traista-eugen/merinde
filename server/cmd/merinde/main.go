@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/traista-eugen/merinde/server/internal/auth"
 	"github.com/traista-eugen/merinde/server/internal/config"
 	"github.com/traista-eugen/merinde/server/internal/db"
+	"github.com/traista-eugen/merinde/server/internal/live"
 	"github.com/traista-eugen/merinde/server/migrations"
 )
 
@@ -91,8 +93,9 @@ func serve(ctx context.Context, c config.Config, log *slog.Logger) error {
 	}
 	defer d.Close()
 
+	hub := live.New(log)
 	server := &http.Server{
-		Handler: api.New(d, auth.New(d.Backend(), auth.Options{AppleAudience: c.AppleAudience}), log),
+		Handler: api.New(d, auth.New(d.Backend(), auth.Options{AppleAudience: c.AppleAudience}), hub, log),
 		// A client that sends or reads slowly can't hold a connection for long.
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
@@ -106,6 +109,12 @@ func serve(ctx context.Context, c config.Config, log *slog.Logger) error {
 		return err
 	}
 	log.InfoContext(ctx, "listening", "address", listener.Addr().String())
+	// Otherwise the phones that follow would keep the program from stopping.
+	server.RegisterOnShutdown(hub.Close)
+	hearing, stopHearing := context.WithCancel(ctx)
+	var listening sync.WaitGroup
+	listening.Go(func() { hub.Run(hearing, d) })
+	defer func() { stopHearing(); listening.Wait() }()
 
 	failed := make(chan error, 1)
 	go func() { failed <- server.Serve(listener) }()

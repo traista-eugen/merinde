@@ -13,23 +13,29 @@ import (
 
 	"github.com/traista-eugen/merinde/server/internal/auth"
 	"github.com/traista-eugen/merinde/server/internal/db"
+	"github.com/traista-eugen/merinde/server/internal/live"
 )
 
 // requestTime is how long a normal request may take, waiting for the database included.
 const requestTime = 20 * time.Second
 
 type api struct {
-	db   *db.DB
-	auth *auth.Service
-	log  *slog.Logger
+	db    *db.DB
+	auth  *auth.Service
+	live  *live.Hub
+	log   *slog.Logger
+	times liveTimes
 }
 
 // New returns the handler for the whole API.
-func New(d *db.DB, a *auth.Service, log *slog.Logger) http.Handler {
-	s := &api{db: d, auth: a, log: log}
+func New(d *db.DB, a *auth.Service, l *live.Hub, log *slog.Logger) http.Handler {
+	return handlerFor(&api{db: d, auth: a, live: l, log: log, times: defaultLiveTimes})
+}
+
+func handlerFor(s *api) http.Handler {
 	mux := http.NewServeMux()
-	open := func(pattern string, h handler) { mux.Handle(pattern, s.answer(h)) }
-	signedIn := func(pattern string, h userHandler) { mux.Handle(pattern, s.answer(s.needsUser(h))) }
+	open := func(pattern string, h handler) { mux.Handle(pattern, s.answer(h, requestTime)) }
+	signedIn := func(pattern string, h userHandler) { mux.Handle(pattern, s.answer(s.needsUser(h), requestTime)) }
 
 	open("GET /v1/health", s.health)
 	open("POST /v1/auth/sign-in", s.signIn)
@@ -37,6 +43,46 @@ func New(d *db.DB, a *auth.Service, log *slog.Logger) http.Handler {
 	open("POST /v1/auth/sign-up", s.signUp)
 	open("POST /v1/auth/sign-out", s.signOut)
 	signedIn("GET /v1/me", s.me)
+
+	signedIn("GET /v1/household", s.household)
+	signedIn("POST /v1/household", s.createHousehold)
+	signedIn("PATCH /v1/household", s.renameHousehold)
+	signedIn("POST /v1/household/join", s.joinHousehold)
+	signedIn("PATCH /v1/household/me", s.editMember)
+	signedIn("GET /v1/household/invites", s.invites)
+	signedIn("POST /v1/household/invites", s.createInvite)
+	signedIn("DELETE /v1/household/invites/{id}", s.revokeInvite)
+
+	signedIn("GET /v1/pantry", s.pantry)
+	signedIn("PATCH /v1/pantry/{id}", s.editPantryItem)
+	signedIn("DELETE /v1/pantry/{id}", s.deletePantryItem)
+	signedIn("GET /v1/pantry/{id}/events", s.pantryEvents)
+	signedIn("PUT /v1/pantry/batches/{id}", s.changePantry)
+	signedIn("DELETE /v1/pantry/batches/{id}", s.undoPantryChanges)
+
+	signedIn("GET /v1/recipes", s.recipes)
+	signedIn("DELETE /v1/recipes/{id}", s.deleteRecipe)
+	signedIn("PATCH /v1/variants/{id}", s.editVariant)
+	signedIn("DELETE /v1/variants/{id}", s.deleteVariant)
+	signedIn("GET /v1/variants/{id}/versions", s.versions)
+	signedIn("POST /v1/variants/{id}/versions", s.restoreVersion)
+
+	signedIn("GET /v1/plan", s.plan)
+	signedIn("POST /v1/plan", s.planMeals)
+	signedIn("PATCH /v1/plan/{id}", s.markCooked)
+	signedIn("POST /v1/plan/remove", s.removeMeals)
+
+	signedIn("GET /v1/list", s.list)
+	signedIn("POST /v1/list", s.addToList)
+	signedIn("POST /v1/list/undo", s.undoAdditions)
+	signedIn("POST /v1/list/ticks", s.tick)
+	signedIn("POST /v1/list/clear", s.clearList)
+	signedIn("PATCH /v1/list/{id}", s.setAmount)
+	signedIn("PUT /v1/list/{id}", s.restoreListItem)
+	signedIn("DELETE /v1/list/{id}", s.deleteListItem)
+
+	// No time limit: it stays open.
+	mux.Handle("GET /v1/live", s.answer(s.needsUser(s.follow), 0))
 
 	return s.logged(jsonNotFound(mux))
 }
@@ -46,11 +92,15 @@ type handler func(w http.ResponseWriter, r *http.Request) error
 
 type userHandler func(w http.ResponseWriter, r *http.Request, session auth.Session) error
 
-// answer gives a request its time limit and turns an error or a panic into a Problem.
-func (s *api) answer(h handler) http.Handler {
+// answer gives a request its time limit (0 for none) and turns an error or a panic into a Problem.
+func (s *api) answer(h handler, limit time.Duration) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), requestTime)
-		defer cancel()
+		ctx := r.Context()
+		if limit > 0 {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, limit)
+			defer cancel()
+		}
 		defer func() {
 			if p := recover(); p != nil {
 				if p == http.ErrAbortHandler {

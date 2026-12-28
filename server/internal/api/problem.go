@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
+	"net"
 	"net/http"
 	"strconv"
 	"time"
@@ -40,8 +42,17 @@ var (
 	notFound         = &Problem{Status: http.StatusNotFound, Code: "not_found", Message: "There is nothing here."}
 	methodNotAllowed = &Problem{Status: http.StatusMethodNotAllowed, Code: "method_not_allowed", Message: "This address doesn't take this method."}
 	tooLarge         = &Problem{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Message: "The request is too large."}
+	tooManyTicks     = &Problem{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Message: "At most 200 ticks at a time. Send the rest in another request."}
 	internal         = &Problem{Status: http.StatusInternalServerError, Code: "internal", Message: "Something went wrong on the server."}
 	unavailable      = &Problem{Status: http.StatusServiceUnavailable, Code: "unavailable", Message: "The server can't answer right now. Try again in a moment.", RetryAfter: 5 * time.Second}
+
+	noHousehold        = &Problem{Status: http.StatusForbidden, Code: "no_household", Message: "You aren't in a household. Create or join one first."}
+	alreadyInHousehold = &Problem{Status: http.StatusConflict, Code: "already_in_household", Message: "You already belong to a household."}
+	ownerOnly          = &Problem{Status: http.StatusConflict, Code: "owner_only", Message: "Only the household's owner can do this."}
+	invalidInvite      = &Problem{Status: http.StatusNotFound, Code: "invalid_invite", Message: "This invite code is wrong, used up or has expired."}
+	gone               = &Problem{Status: http.StatusNotFound, Code: "gone", Message: "This, or something it needs, isn't there any more."}
+	changed            = &Problem{Status: http.StatusConflict, Code: "changed", Message: "Someone else changed this meanwhile. Read it again."}
+	lastVariant        = &Problem{Status: http.StatusConflict, Code: "last_variant", Message: "A recipe keeps at least one variant. Delete the recipe instead."}
 
 	authProblems = []struct {
 		err     error
@@ -71,7 +82,40 @@ func problemFor(err error) *Problem {
 			return known.problem
 		}
 	}
-	if _, ok := errors.AsType[*pgconn.ConnectError](err); ok || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+	if pg, ok := errors.AsType[*pgconn.PgError](err); ok {
+		return problemForPostgres(pg)
+	}
+	_, noConnection := errors.AsType[*pgconn.ConnectError](err)
+	_, network := errors.AsType[net.Error](err)
+	if noConnection || network || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) ||
+		errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return unavailable
+	}
+	return internal
+}
+
+// problemForPostgres sorts the database's errors into three kinds the app must be able to tell apart: a request
+// that can never work, one that something else got in the way of, and one that may work in a moment.
+//
+// 42501 (not allowed) isn't among them on purpose. Handlers ask who someone is before they start, so it means a
+// mistake of ours, and the app must not take that as a refusal and throw away what it wanted to save.
+func problemForPostgres(pg *pgconn.PgError) *Problem {
+	switch pg.Code {
+	case "P0002", "23503": // no such row, or the row it points to
+		return gone
+	case "23505", "PT409":
+		return changed
+	case "40001", "40P01", "55P03", "57014": // got in each other's way, or took too long
+		return unavailable
+	case "22023":
+		if pg.Routine == "exec_stmt_raise" { // our own words; Postgres's could quote the request
+			return invalid("%s.", pg.Message)
+		}
+	}
+	switch pg.Code[:min(2, len(pg.Code))] {
+	case "22", "23": // a value that can't be, or that a check refuses
+		return invalid("A value in the request can't be used.")
+	case "08", "53", "57": // the connection, no room, shutting down
 		return unavailable
 	}
 	return internal
