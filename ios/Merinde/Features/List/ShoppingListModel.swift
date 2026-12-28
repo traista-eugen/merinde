@@ -16,6 +16,9 @@ final class ShoppingListModel {
     /// What was typed or dictated and isn't on the list yet.
     private(set) var entries: [ListEntry] = []
 
+    /// Rows that came with a refresh, for a few seconds.
+    private(set) var justAdded: Set<ListItem.ID> = []
+
     /// As the backend has it.
     private var saved: [ListItem] = []
     /// Ticks made here that the backend doesn't have yet, the last one per item.
@@ -57,8 +60,12 @@ final class ShoppingListModel {
     /// Sending the ticks, one request at a time.
     @ObservationIgnored private var sending: Task<Void, Never>?
 
-    init(service: any ShoppingListService) {
+    /// How long a new row is marked.
+    @ObservationIgnored private let markTime: Duration
+
+    init(service: any ShoppingListService, markTime: Duration = .seconds(5)) {
         self.service = service
+        self.markTime = markTime
     }
 
     /// Sends what wasn't sent, then reads the list. A failed refresh keeps the list on screen.
@@ -69,7 +76,7 @@ final class ShoppingListModel {
             let latest = try await service.items()
             guard generation == resetCount else { return }
             guard changes == changeCount else { return await load() }
-            saved = latest
+            show(latest)
             state = .loaded
             errorMessage = nil
         } catch {
@@ -78,6 +85,19 @@ final class ShoppingListModel {
                 ? String(localized: "Needs internet. Check your connection and try again.")
                 : String(localized: "Couldn't load the list. Try again.")
             if state == .loaded { errorMessage = message } else { state = .failed(message) }
+        }
+    }
+
+    /// Marks what is new, unless it is the first load.
+    private func show(_ latest: [ListItem]) {
+        let known = Set(saved.map(\.id))
+        let new = state == .loaded ? Set(latest.map(\.id)).subtracting(known) : []
+        saved = latest
+        guard !new.isEmpty else { return }
+        justAdded.formUnion(new)
+        Task {
+            try? await Task.sleep(for: markTime)
+            justAdded.subtract(new)
         }
     }
 
@@ -122,7 +142,7 @@ final class ShoppingListModel {
             guard generation == resetCount else { return }
             changeCount += 1
             if let latest {
-                saved = latest
+                show(latest)
                 errorMessage = nil
             } else if !isRefused {
                 for index in saved.indices { if let tick = ticks[saved[index].id] { saved[index].apply(tick) } }
@@ -309,6 +329,7 @@ final class ShoppingListModel {
         saved = []
         unsent = [:]
         entries = []
+        justAdded = []
         errorMessage = nil
     }
 

@@ -104,12 +104,23 @@ struct ShoppingListView: View {
     // MARK: Rows
 
     private func row(_ item: ListItem) -> some View {
-        Button { toggle(item) } label: { ListRow(item: item) }
+        let adder = list.justAdded.contains(item.id) ? other(item.addedBy) : nil
+        return Button { toggle(item) } label: { ListRow(item: item, ticker: item.isTicked ? member(item.tickedBy) : nil, adder: adder) }
             .buttonStyle(.plain)
             .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-            .listRowBackground(Color.card)
+            .listRowBackground(Color.card.overlay(adder == nil ? Color.clear : Color.herb.opacity(0.14)))
             .swipeActions(edge: .trailing) { if !item.isTicked { actions(for: item) } }
             .contextMenu { if !item.isTicked { actions(for: item) } }
+    }
+
+    /// Nil for someone who left the household.
+    private func member(_ id: UUID?) -> ListRow.Person? {
+        guard let home = household.household, let member = home.members.first(where: { $0.userID == id }) else { return nil }
+        return ListRow.Person(name: home.shownName(of: member), initials: member.initials)
+    }
+
+    private func other(_ id: UUID?) -> ListRow.Person? {
+        id == household.household?.currentUserID ? nil : member(id)
     }
 
     @ViewBuilder
@@ -175,7 +186,15 @@ struct ShoppingListView: View {
 
 /// One thing to buy. The whole row ticks it.
 private struct ListRow: View {
+    struct Person {
+        let name: String
+        let initials: String
+    }
+
     let item: ListItem
+    var ticker: Person?
+    /// Someone else who just added it.
+    var adder: Person?
 
     var body: some View {
         HStack(spacing: 14) {
@@ -185,13 +204,17 @@ private struct ListRow: View {
                 .accessibilityHidden(true)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) {
-                    name.lineLimit(1)
+                    VStack(alignment: .leading, spacing: 2) {
+                        name.lineLimit(1)
+                        who.lineLimit(1)
+                    }
                     Spacer(minLength: 0)
                     amount
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     name
                     amount
+                    who
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -201,8 +224,24 @@ private struct ListRow: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([item.name, Amount.spoken(item.quantity, item.unit?.rawValue)].compactMap(\.self).joined(separator: ", "))
-        .accessibilityValue(item.isTicked ? Text("In the cart") : Text(verbatim: ""))
+        .accessibilityValue([item.isTicked ? String(localized: "In the cart") : nil, ticker?.name, addedText].compactMap(\.self).joined(separator: ", "))
         .accessibilityAddTraits(item.isTicked ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private var addedText: String? { adder.map { String(localized: "\($0.name) added") } }
+
+    @ViewBuilder
+    private var who: some View {
+        if let ticker {
+            HStack(spacing: 6) {
+                InitialsCircle(initials: ticker.initials, size: 20, background: .paper)
+                Text(ticker.name)
+            }
+            .font(.subheadline)
+            .foregroundStyle(Color.inkSecondary)
+        } else if let addedText {
+            Text(addedText).font(.subheadline).foregroundStyle(Color.herb)
+        }
     }
 
     private var name: some View {

@@ -263,6 +263,7 @@ Story [#13](https://github.com/traista-eugen/merinde/issues/13); migration `2026
 - **Safe to send twice:** the same tick again changes nothing. If two people tick the same item, the first keeps it. Ticks for deleted items are left out.
 - **Deleting** is a plain delete. Clear ticked deletes only the rows it showed that are still ticked.
 - In the app, `ShoppingListModel` keeps the ticks it hasn't sent apart from the rows it read, and draws them on top. So a refresh never takes back a tick, and there is one path for all of them.
+- **Who** ([#29](https://github.com/traista-eugen/merinde/issues/29)): the backend stamps `checked_by` and `created_by`; the phone turns them into names from the household it knows. Rows that are new after a refresh and added by someone else are marked for 5 seconds.
 
 ### Allergy codes
 

@@ -6527,6 +6527,16 @@
           }
         }
       }
+    },
+    "%@ added": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adăugat de %@"
+          }
+        }
+      }
     }
   }
 }

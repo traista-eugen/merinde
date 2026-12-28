@@ -255,6 +255,38 @@ final class ShoppingListModelTests: XCTestCase {
         XCTAssertEqual(list.items.map(\.name), ["Ouă", "Pâine"])
     }
 
+    // MARK: Others
+
+    func testWhatOthersDoShowsAfterALiveEvent() async {
+        fake.saved = [item("Lapte")]
+        let list = ShoppingListModel(service: fake, markTime: .milliseconds(20))
+        await list.load()
+        XCTAssertTrue(list.justAdded.isEmpty, "nothing is new on the first load")
+
+        var bananas = item("Banane", "fruit_fresh")
+        bananas.addedBy = ioana
+        fake.saved.append(bananas)
+        fake.receive(ListTick(item: fake.saved[0].id, isTicked: true, at: Date(), by: ioana))
+        let (stream, events) = AsyncStream<LiveEvent>.makeStream()
+        events.yield(.changed(.list))
+        events.finish()
+        await FakeLiveUpdates(stream: stream).follow(household: home.id, gather: .zero) { _ in await list.load() }
+
+        XCTAssertEqual(list.ticked.map(\.tickedBy), [ioana])
+        XCTAssertEqual(list.open.map(\.addedBy), [ioana])
+        XCTAssertEqual(list.justAdded, [bananas.id])
+        while !list.justAdded.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
+    }
+
+    func testTheOneWhoTickedFirstStays() async {
+        fake.saved = [item("Lapte")]
+        await list.load()
+        fake.receive(ListTick(item: fake.saved[0].id, isTicked: true, at: Date().addingTimeInterval(-10), by: ioana))
+        list.setTicked(list.items[0].id, true, household: home)
+        await until { list.unsent.isEmpty }
+        XCTAssertEqual(list.ticked.map(\.tickedBy), [ioana])
+    }
+
     // MARK: Changing
 
     func testRemoveOffersUndo() async {

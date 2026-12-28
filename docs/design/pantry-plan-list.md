@@ -113,9 +113,9 @@ Plans the next 1–7 days ([#11](https://github.com/traista-eugen/merinde/issues
 | Sections | By aisle: Produce, Dairy, Bakery, Meat & fish, Pantry staples, Other |
 | Row | ≥ 60 pt; tick circle (28 pt) on the leading edge; name (Headline), quantity (Meta); the whole row ticks. Swipe or long press: Amount, Remove (Undo) |
 | Tick | Haptic, strike-through, moves to **In the cart**; adds to the pantry with an estimated expiry ([#14](https://github.com/traista-eugen/merinde/issues/14)); first time only, toast "Ticked items go to the pantry · Undo" |
-| Who ticked ([#29](https://github.com/traista-eugen/merinde/issues/29)) | Ticked rows show the member's initials and name ("Ioana", "You"); others' ticks appear live |
+| Who ticked ([#29](https://github.com/traista-eugen/merinde/issues/29)) | Ticked rows show the member's initials and name ("Ioana", "You"); others' ticks appear live. The latest tick is first. Someone who left the household shows no name |
 | Untick | Back to its aisle; removed from the pantry |
-| Live | Changes from others animate in; a new row shows "Ioana added" for a few seconds |
+| Live | Changes from others animate in; a new row is tinted Herb and shows "Ioana added" for 5 seconds |
 | Done shopping | Prominent button pinned above the tab bar once something is ticked → Done shopping sheet |
 | Empty | "The list is empty", "Plan the next days to fill it, or add items above." |
 
