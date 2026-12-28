@@ -210,11 +210,14 @@ For the person who runs it: [server.md](server.md). Why: [0012](decisions/0012-o
 | Network | Both containers on the server's own; Postgres on 127.0.0.1 with a password; `ufw` lets in SSH, 80 and 443 |
 | Containers | Not root, read-only, no capabilities, a limit on memory and processes; logs of at most 3 × 10 MB each |
 | Logs | No addresses, emails, tokens or texts. Go's own messages about broken connections have the visitor's address, so `https.ErrorLog` drops them |
-| Secrets | Made at install, in `/etc/merinde/settings` (root only). Shown once: the master key and the backups' key |
+| Firewall | Allows the ports SSH really listens on (its own or systemd's), and isn't turned on when none is found |
+| Secrets | Made at install, in `/etc/merinde/settings` (root only). The backups' key is shown once and used only after it was pasted back; until then there are no backups, and `status` says so |
 | Backup | Every night: `pg_dump`, read back once, with the roles and the version, encrypted with `age`. Kept 14 days after a newer one was made. Later also the photos |
 | A missing backup | The admin website and `merinde status` warn after a day and a half; `fetch-backup.sh` too |
-| Restore | Into a new database next to the old one, which stays until the program runs. Another master key: AI off until the keys are saved again, and `merinde admin reset-code` |
-| Update | Backup, build, stop, copy the database, start the new one. Not healthy within 3 minutes: the old database, program, Postgres image and settings come back. The same after it was cut off |
+| Restore | Into a new database while the app goes on with the old one. `merinde master-key` says whether the typed key opens what is stored there; a wrong one is refused. Without one: AI off until the keys are saved again, and `merinde admin reset-code` |
+| Update | Backup, build, stop, copy the database, start the new one on the copy. Not healthy within 3 minutes: the old database, program, Postgres image and settings come back |
+| Changing over | For both the same: the new database is made as `merinde_new`, and one transaction swaps the names. A folder with the settings and version from before is there from the first step to the last, so every command can tell after a power cut whether to finish or to go back. The table of states is in `server/deploy/merinde` |
+| What was replaced | Dropped after an update, whose copy runs. After a restore, or when going back, renamed and dropped only once it is saved as `aside-<time>.tar.age`, for the server's backup key and the one before it |
 | Health | `merinde health` asks `http://127.0.0.1/v1/health`, which only this computer can. A missing certificate doesn't make the program unhealthy |
 
 **Measured** (2026-12-28, Ubuntu 24.04 in Docker, with the containers' limits):

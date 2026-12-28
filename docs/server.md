@@ -35,7 +35,9 @@ If you use Cloudflare, set both to "DNS only" (grey cloud).
 
 ## 3. Install
 
-Sign in to the server. Some providers use `ubuntu@` instead of `root@`:
+**A new server for one you had before?** Do [this](#a-new-server-for-an-old-one) first.
+
+Sign in to the server. If your provider uses `ubuntu@` instead of `root@`, do the same in every line below:
 
 ```bash
 ssh root@api.example.org
@@ -51,7 +53,9 @@ sudo apt-get update && sudo apt-get install -y git && sudo git clone https://git
 sudo /opt/merinde/server/deploy/merinde install api.example.org admin.example.org
 ```
 
-It takes 5 to 15 minutes. At the end it shows **two keys, the backup key only this once**. Save both in your password manager, as "Merinde server":
+If the first line says "Could not get lock", the server is installing its own updates: wait five minutes and repeat it.
+
+It takes 5 to 15 minutes. At the end it shows **two keys, the backup key only this once**. Save both in your password manager, in a **new entry with the date**, such as "Merinde server, 2026-12-28". Never change an older entry: only its keys open the backups of its time. Then paste the backup key back, so it's certain that you have it.
 
 | Key | Without it |
 |-----|-----------|
@@ -60,7 +64,7 @@ It takes 5 to 15 minutes. At the end it shows **two keys, the backup key only th
 
 The certificates for HTTPS come from Let's Encrypt; installing accepts [its terms](https://letsencrypt.org/repository/).
 
-If it stops, it says why. Put that right and run the same line again.
+If it stops, or the window closes, run the same line again. If it says why it stopped, put that right first.
 
 ## 4. Make the accounts
 
@@ -96,7 +100,7 @@ The server makes one every night at 03:15 and keeps 14 days. They are lost toget
 server/deploy/fetch-backup.sh root@api.example.org
 ```
 
-They land in `Merinde backups` in your home folder, for 90 days. They are encrypted, so another copy in iCloud or on a USB stick is fine. The keys don't belong next to them.
+They land in `Merinde backups` in your home folder, for 90 days, with the `aside-…` files that a restore or a failed update leaves. They are encrypted, so another copy in iCloud or on a USB stick is fine. The keys don't belong next to them.
 
 ## Every day
 
@@ -109,10 +113,12 @@ On the server:
 | Add someone, or change a password | `sudo merinde user add EMAIL`, `sudo merinde user password EMAIL` |
 | Remove an account; the household's data stays | `sudo merinde user remove EMAIL` |
 | Make a backup now | `sudo merinde backup` |
+| Make a new backup key, when you lost it. Older backups still need the old one | `sudo merinde new-key` |
 | Read the last messages | `sudo merinde logs` |
 
 - **An update** makes a backup first. The app doesn't answer for up to a minute. If the new version doesn't work, the old one comes back by itself, with all data.
 - **Update once a month**, also when nothing new is in the app: it brings the security fixes of Postgres and Go. Ubuntu's own come by themselves, and may restart the server at 04:30 (server time).
+- **An update runs what is on `main` on GitHub, with all rights on the server.** So whoever gets into the GitHub account gets into the server: turn on two-step sign-in there.
 - The admin website warns when the last backup is too old or a certificate has a problem.
 
 ## When something breaks
@@ -124,33 +130,48 @@ Start with `sudo merinde status` on the server. It names each problem.
 | A name "leads nowhere yet" or to "another server" | Check step 2: both names, both kinds of address. A change can take an hour. The server looks again by itself |
 | "port 80 doesn't answer" | The provider's own firewall: open ports 80 and 443. If the address isn't this server's: step 2 |
 | The app says there is no connection | Open `https://api.example.org/v1/health` on the phone. If it answers, the app has another address: step 6. If not: `sudo merinde status` |
-| The program doesn't run | `sudo merinde logs` says why. Then `sudo merinde install` starts everything again and keeps all data |
+| The program doesn't run, or an update or restore was interrupted | `sudo merinde repair` finishes it or goes back, and starts everything. All data stays. If that doesn't help, `sudo merinde logs` says why |
 | "Too many attempts" | Wait 10 minutes |
 | A forgotten password | `sudo merinde user password EMAIL` |
 | The phone with the authenticator is lost | `sudo merinde admin reset-code EMAIL`, then step 5 within an hour |
 | The AI doesn't answer | The admin website shows which key fails |
-| The disk is nearly full | `sudo docker system prune --all` deletes what old versions left behind; never add `--volumes` |
+| The disk is nearly full | First `sudo merinde status`; if it finds a problem, `sudo merinde repair`. Then `sudo docker system prune --all` deletes what old versions left behind |
 | Data was deleted by mistake | Restore a backup from before it (below). What was added since is gone too |
-| The server is gone or was broken into | Rent a new one, do steps 1 to 3 with the same names, then restore. After a break-in also make new AI keys at the provider and new passwords |
+| The server is gone or was broken into | [A new server for an old one](#a-new-server-for-an-old-one). After a break-in also make new AI keys at the provider and new passwords |
+| "REMOTE HOST IDENTIFICATION HAS CHANGED" | Expected only right after you rented a new server: step 2 [there](#a-new-server-for-an-old-one). At any other time someone may be in between: don't sign in, and ask the provider |
 
 ### Restore a backup
 
-On a new server, first copy the newest file to it, from your Mac:
+Copy the newest file from your Mac to the server:
 
 ```bash
-scp ~/"Merinde backups"/merinde-20261228T031500Z.tar.age root@api.example.org:/root/
+scp "$(ls ~/"Merinde backups"/merinde-*.tar.age | tail -n 1)" root@api.example.org:
 ```
 
-Then on the server:
+Then on the server, with the name of that file:
 
 ```bash
-sudo merinde restore /root/merinde-20261228T031500Z.tar.age
+sudo merinde restore ~/merinde-20261228T031500Z.tar.age
 ```
 
-- It asks for the backup key and the master key from your password manager, as they were for that backup. Phones stay signed in and the AI keys work.
-- **Without the old master key** press Enter there. Accounts and data come back. Then run `sudo merinde admin reset-code EMAIL` and do step 5 again.
-- The two old keys then belong to the new server too. Delete the ones its installation showed.
-- What is on the server is saved first, and put back if the restore fails.
+- It asks for the backup key and the master key: from the entry in your password manager **from the time of that backup**. Phones stay signed in and the AI keys work.
+- **Without the old master key** only press Enter there. Accounts and data come back. Then run `sudo merinde admin reset-code EMAIL` and do step 5 again.
+- What is on the server now is saved as `aside-….tar.age` in `/var/backups/merinde`. The server's own backup key opens it, and so does the one you just typed. If the restore fails, everything stays as it was.
+- From then on the server uses the backup key you typed. Keep its former entry too, for as long as you keep backups from its time.
+
+### A new server for an old one
+
+**Keep the "Merinde server" entry in your password manager as it is.** Without its backup key all data is lost.
+
+1. Rent a server (step 1). Change the addresses of both names to the new one (step 2), and wait until they lead there: `ping api.example.org` shows the address.
+2. The new server has the same name but isn't the same computer, so your Mac refuses it. Make the Mac forget the old one. Repeat it with `admin.example.org` or the IP address if you ever signed in with those:
+
+```bash
+ssh-keygen -R api.example.org
+```
+
+3. Copy the newest backup to it, with the `scp` line above.
+4. Do step 3. When it asks whether you have a backup of an earlier server, type `yes`. It finds the file, and asks for the old keys. There are no new ones to save.
 
 ## What is where
 
@@ -159,4 +180,5 @@ sudo merinde restore /root/merinde-20261228T031500Z.tar.age
 | The program's source and this command | `/opt/merinde` |
 | Settings, with the master key and the database's password. Only root can read it | `/etc/merinde/settings` |
 | The database and the certificates | `/var/lib/merinde` |
+| Settings from before a restore, if the keys changed | `/etc/merinde/settings.` and the time |
 | Backups | `/var/backups/merinde` |

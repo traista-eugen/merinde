@@ -20,13 +20,15 @@ The backend ([0010](0010-own-go-backend.md)) has to run on a small rented Linux 
 - **HTTPS in the program.** It asks for a certificate only after checking that the name leads to it, so a wrong DNS entry doesn't use up Let's Encrypt's few tries.
 - **One script, `merinde`,** for Ubuntu 24.04 or newer. It builds the image on the server: no registry or account is needed.
 - **`age` backups.** The server keeps only the half that locks, so someone who copies its backups can't open them. A command on the Mac fetches them.
-- **A failed update or restore goes back,** database included: a copy from just before stays until the new one runs.
+- **A failed or interrupted update or restore goes back,** database included. A question that isn't answered is never "no", and nothing that could be the only copy is deleted before what replaces it is proven: the database from before stays until the new one runs, and the newer one is saved before it goes.
+- **A backup key counts only after someone pasted it back,** and a master key only if it opens what is stored.
 
 ## Consequences
 
 - The server is for Merinde alone: ports 80, 443 and 5432 have to be free.
 - Anyone on the server may open ports from 80 up, not only root. Nobody else has an account there.
+- **`merinde update` runs what is on `main` as root.** Whoever controls the GitHub account controls the server, so the account needs two-step sign-in.
 - Building needs about 1 GB of memory for a few minutes, so small servers get swap.
-- An update stops the app for up to a minute and needs free disk for a second copy of the database.
-- A lost backup key makes every backup useless. It is shown once and must be saved.
+- An update stops the app for up to a minute and needs free disk for a second copy of the database, and a third when it goes back.
+- A lost backup key makes every backup useless. It is shown once and must be saved. A new one helps only for the backups after it.
 - Fetching the copies is up to the person; nothing does it for them.

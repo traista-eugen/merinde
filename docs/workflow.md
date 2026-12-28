@@ -52,7 +52,7 @@ It posts to the checked-out commit, which must already be pushed.
 - Runs the pgTAP tests in `server/tests/database/`, then all Go tests with the race detector. A skipped test counts as a failure.
 - Runs the admin page's own tests (`server/internal/admin/site_test.mjs`) with Node, which needs no packages. Go's tests check its files, headers and API.
 - Uses its own Compose project (`merinde-check-server`), port 54390 and lock (`/tmp/merinde-server-check.lock`), and removes its containers and data afterwards. The local stack from `server/compose.yaml` can keep running.
-- `scripts/check-deploy.sh`, after changing `server/deploy/`, `server/Dockerfile` or `internal/https`: installs the backend on a made-up server in Docker, updates, breaks and restores it. About 6 minutes, and more the first time; it posts nothing.
+- `scripts/check-deploy.sh`, after changing `server/deploy/`, `server/Dockerfile` or `internal/https`: installs the backend on made-up servers in Docker, updates, breaks and restores it. About 25 minutes; `install`, `update` or `restore` after it runs one part alone, and two parts fit side by side. It posts nothing.
 
 ### Keeping parallel branches apart
 
