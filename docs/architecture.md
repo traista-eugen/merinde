@@ -254,7 +254,7 @@ Migrations live in `supabase/migrations/`; the tests that prove the access rules
 | `household`, `member`, `invite` | who belongs to which household (owner or member); 8-character invite code, valid 48 hours and for 5 people; each member's diets and allergies; demo flag (demo households never feed pooled prices) |
 | `pantry_item` | product, quantity and unit (or rough level: have / low / out), expires_on, whether the expiry is estimated |
 | `pantry_event` | item, product, change, reason (bought, cooked, used, thrown away, corrected), member, time; feeds waste stats |
-| `recipe` → `recipe_variant` → `recipe_version` | recipe title, cover colour, favourite flag; variant name ("Original", "No eggs"); version content (servings, ingredients, steps) and change note |
+| `recipe` → `recipe_variant` → `recipe_version` | recipe title, cover colour; variant name ("Original", "No eggs") and favourite flag; version content (servings, ingredients, steps) and change note |
 | `meal_plan_entry` | date, meal, recipe variant, servings |
 | `shopping_list_item` | name, product (once matched), quantity, checked, checked_by, checked_at |
 | `receipt` → `receipt_line` | shop, date, total, currency, photo, when its prices were recorded; line: raw text, product, quantity, unit, unit price, discount, loyalty-card discount |

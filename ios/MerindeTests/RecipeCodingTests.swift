@@ -101,12 +101,13 @@ final class RecipeCodingTests: XCTestCase {
     func testARecipeRowKeepsTheNewestVersionAndSkipsEmptyVariants() throws {
         let row = try decode(RecipeRow.self, """
             {"id":"\(ana)","title":"Pie","cover_colour":2,"recipe_variant":[
-            {"id":"\(ana)","name":"Original","created_at":"2026-10-30T10:00:00+00:00","recipe_version":[
+            {"id":"\(ana)","name":"Original","is_favourite":true,"created_at":"2026-10-30T10:00:00+00:00","recipe_version":[
             {"id":"\(ana)","version":2,"content":{"servings":2,"total_minutes":10,"ingredients":[],"steps":[]},"created_by":null,"created_at":"2026-10-30T10:00:00+00:00"}]},
-            {"id":"\(UUID())","name":"Empty","created_at":"2026-10-30T10:00:00+00:00","recipe_version":[]}]}
+            {"id":"\(UUID())","name":"Empty","is_favourite":false,"created_at":"2026-10-30T10:00:00+00:00","recipe_version":[]}]}
             """)
         XCTAssertEqual(row.recipe?.variants.map(\.name), ["Original"])
         XCTAssertEqual(row.recipe?.original?.current.number, 2)
+        XCTAssertEqual(row.recipe?.isFavourite, true)
     }
 
     /// Found on the real backend: one row in another shape made the whole list fail.
@@ -114,7 +115,7 @@ final class RecipeCodingTests: XCTestCase {
         func row(_ content: String) -> String {
             """
             {"id":"\(UUID())","title":"Pie","cover_colour":2,"recipe_variant":[
-            {"id":"\(UUID())","name":"Original","created_at":"2026-10-30T10:00:00+00:00","recipe_version":[
+            {"id":"\(UUID())","name":"Original","is_favourite":true,"created_at":"2026-10-30T10:00:00+00:00","recipe_version":[
             {"id":"\(UUID())","version":1,"content":\(content),"created_by":null,"created_at":"2026-10-30T10:00:00+00:00"}]}]}
             """
         }

@@ -321,12 +321,44 @@ final class RecipesModel {
 
     // MARK: Variants
 
-    /// The variant that shows when the recipe is opened: the one picked last, else the first.
+    /// The variant that shows when the recipe is opened: the one picked last, else a favourite, else the first.
     func selectedVariant(of recipe: Recipe) -> RecipeVariant? {
-        recipe.variants.first { $0.id == selectedVariants[recipe.id] } ?? recipe.variants.first
+        recipe.variants.first { $0.id == selectedVariants[recipe.id] }
+            ?? recipe.variants.first(where: \.isFavourite) ?? recipe.variants.first
     }
 
     func select(_ variant: RecipeVariant.ID, of recipe: Recipe.ID) { selectedVariants[recipe] = variant }
+
+    /// Marks or unmarks a variant. False when it couldn't be saved; the heart is as it was then.
+    func setFavourite(_ isFavourite: Bool, _ variant: RecipeVariant.ID, of recipe: Recipe.ID) async -> Bool {
+        let set = { (value: Bool) in
+            self.edit(recipe) { recipe in
+                guard let place = recipe.variants.firstIndex(where: { $0.id == variant }) else { return }
+                recipe.variants[place].isFavourite = value
+            }
+        }
+        let generation = resetCount
+        set(isFavourite)
+        do {
+            try await service.setFavourite(isFavourite, variant: variant)
+            return true
+        } catch {
+            if generation == resetCount { set(!isFavourite) }
+            return false
+        }
+    }
+
+    /// From the list: unmarks every variant of a favourite, or marks the variant that opens.
+    func toggleFavourite(_ recipe: Recipe) async -> Bool {
+        let favourites = recipe.variants.filter(\.isFavourite).map(\.id)
+        guard !favourites.isEmpty else {
+            guard let variant = selectedVariant(of: recipe) else { return false }
+            return await setFavourite(true, variant.id, of: recipe.id)
+        }
+        var worked = true
+        for id in favourites where await !setFavourite(false, id, of: recipe.id) { worked = false }
+        return worked
+    }
 
     /// False when it couldn't be saved; the old name is back then.
     func rename(_ variant: RecipeVariant, of recipe: Recipe.ID, to name: String) async -> Bool {

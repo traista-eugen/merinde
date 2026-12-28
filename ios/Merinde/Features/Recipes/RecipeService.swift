@@ -14,6 +14,7 @@ protocol RecipeService: Sendable {
     /// Makes a variant of the one on screen and saves it at version 1, with the same refusals as `edit`.
     func makeVariant(_ request: RecipeEditRequest, today: Day, language: String) async throws -> NewVariantResult
     func rename(variant id: RecipeVariant.ID, to name: String) async throws
+    func setFavourite(_ isFavourite: Bool, variant id: RecipeVariant.ID) async throws
     /// Its versions go too. Meals planned with it stay in the plan, without a recipe.
     func delete(variant id: RecipeVariant.ID) async throws
     func delete(recipe id: UUID) async throws

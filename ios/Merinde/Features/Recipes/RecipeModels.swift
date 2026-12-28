@@ -44,6 +44,8 @@ struct RecipeVariant: Equatable, Sendable, Identifiable {
 
     let id: UUID
     var name: String
+    /// For the whole household.
+    var isFavourite = false
     /// The highest version, which is the one people cook from.
     var current: RecipeVersion
 }
@@ -57,6 +59,7 @@ struct Recipe: Equatable, Sendable, Identifiable {
     var variants: [RecipeVariant]
 
     var original: RecipeVariant? { variants.first }
+    var isFavourite: Bool { variants.contains(where: \.isFavourite) }
     var editedAt: Date { variants.map(\.current.createdAt).max() ?? .distantPast }
 }
 

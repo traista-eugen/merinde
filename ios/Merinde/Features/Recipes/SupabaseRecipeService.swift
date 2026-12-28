@@ -13,7 +13,7 @@ struct SupabaseRecipeService: RecipeService {
     func recipes() async throws -> [Recipe] {
         let rows: [RecipeRow] = try await client.from("recipe")
             .select("""
-                id, title, cover_colour, recipe_variant(id, name, created_at, \
+                id, title, cover_colour, recipe_variant(id, name, is_favourite, created_at, \
                 recipe_version(id, version, content, created_by, created_at))
                 """)
             // Only each variant's newest version.
@@ -44,6 +44,11 @@ struct SupabaseRecipeService: RecipeService {
     func rename(variant id: RecipeVariant.ID, to name: String) async throws {
         // `single` fails when no row was changed, so a variant someone deleted isn't reported as renamed.
         try await client.from("recipe_variant").update(["name": name]).eq("id", value: id).select("id").single().execute()
+    }
+
+    func setFavourite(_ isFavourite: Bool, variant id: RecipeVariant.ID) async throws {
+        try await client.from("recipe_variant").update(["is_favourite": isFavourite]).eq("id", value: id)
+            .select("id").single().execute()
     }
 
     func delete(variant id: RecipeVariant.ID) async throws {
@@ -298,6 +303,7 @@ struct RecipeRow: Decodable {
     struct Variant: Decodable {
         let id: UUID
         let name: String
+        let is_favourite: Bool
         let recipe_version: [Version]
     }
 
@@ -342,7 +348,7 @@ struct RecipeRow: Decodable {
     var recipe: Recipe? {
         let variants = recipe_variant.compactMap { variant -> RecipeVariant? in
             variant.recipe_version.max { $0.version < $1.version }?.readable
-                .map { RecipeVariant(id: variant.id, name: variant.name, current: $0) }
+                .map { RecipeVariant(id: variant.id, name: variant.name, isFavourite: variant.is_favourite, current: $0) }
         }
         guard !variants.isEmpty else { return nil }
         return Recipe(id: id, title: title, cover: cover_colour, variants: variants)

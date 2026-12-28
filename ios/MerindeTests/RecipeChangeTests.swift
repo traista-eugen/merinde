@@ -223,4 +223,45 @@ final class RecipeChangeTests: XCTestCase {
         XCTAssertFalse(worked)
         XCTAssertEqual(fake.deletedVariants, [noEggs.id])
     }
+
+    // MARK: Favourites
+
+    func testMarkingAVariant() async {
+        let noEggs = FakeRecipeService.variant("No eggs")
+        var both = pie
+        both.variants.append(noEggs)
+        fake.saved = [both]
+        await model.load()
+
+        var worked = await model.setFavourite(true, noEggs.id, of: pie.id)
+        XCTAssertTrue(worked)
+        let recipe = model.recipe(pie.id)!
+        XCTAssertEqual(recipe.variants.map(\.isFavourite), [false, true])
+        XCTAssertEqual(model.selectedVariant(of: recipe)?.id, noEggs.id, "A favourite opens first")
+
+        fake.variantError = URLError(.timedOut)
+        worked = await model.setFavourite(false, noEggs.id, of: pie.id)
+        XCTAssertFalse(worked)
+        XCTAssertEqual(model.recipe(pie.id)?.isFavourite, true, "The heart is back")
+    }
+
+    func testTheListMarksTheVariantThatOpensAndUnmarksThemAll() async {
+        var noEggs = FakeRecipeService.variant("No eggs")
+        var both = pie
+        both.variants.append(noEggs)
+        fake.saved = [both]
+        await model.load()
+        var worked = await model.toggleFavourite(model.recipe(pie.id)!)
+        XCTAssertTrue(worked)
+        XCTAssertEqual(fake.favourites, [pie.variants[0].id: true])
+
+        noEggs.isFavourite = true
+        both.variants = [model.recipe(pie.id)!.variants[0], noEggs]
+        fake.saved = [both]
+        await model.load()
+        worked = await model.toggleFavourite(model.recipe(pie.id)!)
+        XCTAssertTrue(worked)
+        XCTAssertEqual(fake.favourites, [pie.variants[0].id: false, noEggs.id: false])
+        XCTAssertEqual(model.recipe(pie.id)?.isFavourite, false)
+    }
 }

@@ -61,6 +61,13 @@ final class FakeRecipeService: RecipeService, @unchecked Sendable {
         deletedVariants.append(id)
     }
 
+    private(set) var favourites: [RecipeVariant.ID: Bool] = [:]
+
+    func setFavourite(_ isFavourite: Bool, variant id: RecipeVariant.ID) async throws {
+        if let variantError { throw variantError }
+        favourites[id] = isFavourite
+    }
+
     static func variant(_ name: String) -> RecipeVariant {
         RecipeVariant(id: UUID(), name: name, current: RecipeVersion(
             id: UUID(), number: 1, content: content, createdBy: nil, createdAt: Date(), changeNote: "No eggs"))

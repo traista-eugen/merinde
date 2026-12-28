@@ -18,7 +18,16 @@ struct VariantChips: View {
             ForEach(recipe.variants) { variant in
                 let isOn = variant.id == recipes.selectedVariant(of: recipe)?.id
                 Button { recipes.select(variant.id, of: recipe.id) } label: {
-                    chip(Text(verbatim: variant.name), foreground: isOn ? .white : .ink, background: isOn ? .accentColor : .fill)
+                    HStack(spacing: 5) {
+                        if variant.isFavourite {
+                            Image(systemName: "heart.fill")
+                                .imageScale(.small)
+                                .foregroundStyle(isOn ? .white : Color.accentColor)
+                                .accessibilityLabel("Favourite")
+                        }
+                        Text(verbatim: variant.name)
+                    }
+                    .modifier(FilledChip(isOn: isOn))
                 }
                 .contextMenu { VariantActions(recipe: recipe, variant: variant, actions: actions) }
                 .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -43,13 +52,18 @@ struct VariantChips: View {
         .font(.subheadline.weight(.semibold))
         .buttonStyle(.plain)
     }
+}
 
-    private func chip(_ text: Text, foreground: Color, background: Color) -> some View {
-        text
-            .foregroundStyle(foreground)
+/// One of several choices, one of which is on.
+struct FilledChip: ViewModifier {
+    let isOn: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .foregroundStyle(isOn ? .white : Color.ink)
             .padding(.horizontal, 14)
             .frame(minHeight: 32)
-            .background(background, in: Capsule())
+            .background(isOn ? Color.accentColor : .fill, in: Capsule())
             .contentShape(Capsule())
     }
 }

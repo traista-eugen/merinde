@@ -11,9 +11,9 @@ The recipe is the document: no chat transcript, ever. A request either updates t
 | Title | "Recipes", large serif |
 | Toolbar | Household button (left), `+` New recipe (right) |
 | Content | `.searchable` list; each row: cover tile (46 pt, initial), name (Name style) with a heart if a variant is a favourite, meta line "2 variants · 50 min", pill: an allergy conflict ("Mihai: nuts", Beet) wins over the pantry state ("Have all" Herb, "1 low" Saffron, "1 missing" Beet) |
-| Filter | Chips under search: All, Favourites ([#31](https://github.com/traista-eugen/merinde/issues/31)) |
+| Filter | Chips under search: All, Favourites ([#31](https://github.com/traista-eugen/merinde/issues/31)): recipes with a favourite variant. None yet: "No favourites yet", "Tap the heart on a recipe you want to cook again." |
 | Order | Recently edited or cooked first |
-| Row actions | Tap → Recipe. Swipe: Add to plan, Favourite, Delete (confirm) |
+| Row actions | Tap → Recipe, on the variant picked last, else a favourite, else the first; time and allergy pill are that variant's. Swipe: Add to plan, Favourite (marks that variant; Unfavourite unmarks all), Delete (confirm) |
 | Working row | A recipe still being written shows at the top: the request in italics, "Writing…" with a `ProgressView`; tap opens the Recipe in its working state |
 | Empty | `ContentUnavailableView`: book symbol, "No recipes yet", "Ask for anything: 'quick dinner with the spinach'.", button "New recipe" |
 | No search results | `ContentUnavailableView.search` |

@@ -3919,6 +3919,76 @@
           }
         }
       }
+    },
+    "Favourite": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favorită"
+          }
+        }
+      }
+    },
+    "Unfavourite": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scoate de la favorite"
+          }
+        }
+      }
+    },
+    "Favourites": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favorite"
+          }
+        }
+      }
+    },
+    "All": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toate"
+          }
+        }
+      }
+    },
+    "No favourites yet": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicio favorită încă"
+          }
+        }
+      }
+    },
+    "Tap the heart on a recipe you want to cook again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atinge inima unei rețete pe care vrei să o gătești din nou."
+          }
+        }
+      }
+    },
+    "Couldn't save the favourite": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut salva favorita"
+          }
+        }
+      }
     }
   }
 }

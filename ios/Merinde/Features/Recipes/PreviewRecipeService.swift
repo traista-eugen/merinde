@@ -123,6 +123,14 @@ actor PreviewRecipeService: RecipeService {
         }
     }
 
+    func setFavourite(_ isFavourite: Bool, variant id: RecipeVariant.ID) async throws {
+        for index in saved.indices {
+            for place in saved[index].variants.indices where saved[index].variants[place].id == id {
+                saved[index].variants[place].isFavourite = isFavourite
+            }
+        }
+    }
+
     func delete(variant id: RecipeVariant.ID) async throws {
         for index in saved.indices { saved[index].variants.removeAll { $0.id == id } }
     }

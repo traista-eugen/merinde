@@ -6,7 +6,10 @@ struct RecipesView: View {
     @Environment(RecipesModel.self) private var recipes
     @Environment(HouseholdModel.self) private var household
 
+    @Environment(ToastCenter.self) private var toasts
+
     @State private var search = ""
+    @State private var onlyFavourites = false
     @State private var showingNewRecipe = false
     @State private var deleting: Recipe?
 
@@ -62,13 +65,21 @@ struct RecipesView: View {
                     .controlSize(.large)
             }
         default:
-            if !search.isEmpty, recipes.search(search).isEmpty { ContentUnavailableView.search(text: search) }
+            if onlyFavourites, !recipes.recipes.contains(where: \.isFavourite) {
+                ContentUnavailableView {
+                    Label("No favourites yet", systemImage: "heart")
+                } description: {
+                    Text("Tap the heart on a recipe you want to cook again.")
+                }
+            } else if !search.isEmpty, found.isEmpty {
+                ContentUnavailableView.search(text: search)
+            }
         }
     }
 
     /// "Mihai: nuts" for each person the recipe, as it opens, isn't safe for.
     private func warnings(for recipe: Recipe) -> [String] {
-        guard let content = recipe.original?.current.content, let info = household.household else { return [] }
+        guard let content = recipes.selectedVariant(of: recipe)?.current.content, let info = household.household else { return [] }
         let conflicts = AllergyCheck(content, for: recipes.eating(recipe.id, of: info.people)).conflicts
         return conflicts.map(\.person).uniqued().map { person in
             let allergies = conflicts.filter { $0.person == person }.map(\.allergyName).uniqued()
@@ -76,16 +87,53 @@ struct RecipesView: View {
         }
     }
 
+    private var found: [Recipe] {
+        recipes.search(search).filter { !onlyFavourites || $0.isFavourite }
+    }
+
+    private var filter: some View {
+        FlowLayout {
+            Button { onlyFavourites = false } label: { Text("All").modifier(FilledChip(isOn: !onlyFavourites)) }
+                .accessibilityAddTraits(onlyFavourites ? [] : .isSelected)
+            Button { onlyFavourites = true } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "heart.fill")
+                        .imageScale(.small)
+                        .foregroundStyle(onlyFavourites ? .white : Color.accentColor)
+                        .accessibilityHidden(true)
+                    Text("Favourites")
+                }
+                .modifier(FilledChip(isOn: onlyFavourites))
+            }
+            .accessibilityAddTraits(onlyFavourites ? .isSelected : [])
+        }
+        .font(.subheadline.weight(.semibold))
+        .buttonStyle(.plain)
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+    }
+
+    private func toggleFavourite(_ recipe: Recipe) {
+        Task {
+            if await !recipes.toggleFavourite(recipe) {
+                toasts.show(String(localized: "Couldn't save the favourite"), actionTitle: String(localized: "Try again")) {
+                    if let recipe = recipes.recipe(recipe.id) { toggleFavourite(recipe) }
+                }
+            }
+        }
+    }
+
     private var list: some View {
-        let found = recipes.search(search)
-        return List {
+        List {
+            if !recipes.recipes.isEmpty { filter }
             if let message = recipes.errorMessage {
                 Label(message, systemImage: "exclamationmark.circle")
                     .font(.callout)
                     .foregroundStyle(Color.beet)
                     .listRowBackground(Color.card)
             }
-            if !recipes.openJobs.isEmpty, search.isEmpty {
+            if !recipes.openJobs.isEmpty, search.isEmpty, !onlyFavourites {
                 Section {
                     ForEach(recipes.openJobs) { job in
                         NavigationLink(value: RecipeRoute.job(job.id)) { RecipeJobRow(job: job, pantry: recipes.pantry) }
@@ -99,12 +147,18 @@ struct RecipesView: View {
             }
             Section {
                 ForEach(found) { recipe in
-                    NavigationLink(value: RecipeRoute.recipe(recipe.id)) { RecipeRowView(recipe: recipe, warnings: warnings(for: recipe)) }
+                    NavigationLink(value: RecipeRoute.recipe(recipe.id)) { 
+                        RecipeRowView(
+                            recipe: recipe, minutes: recipes.selectedVariant(of: recipe)?.current.content.totalMinutes,
+                            warnings: warnings(for: recipe))
+                     }
                         .listRowBackground(Color.card)
                         .swipeActions {
                             // Not the destructive role: the row must stay until the person confirms.
                             Button("Delete") { deleting = recipe }
                                 .tint(Color.beet)
+                            Button(recipe.isFavourite ? "Unfavourite" : "Favourite") { toggleFavourite(recipe) }
+                                .tint(Color.accentColor)
                         }
                 }
             }
@@ -160,13 +214,15 @@ extension Color {
 
 private struct RecipeRowView: View {
     let recipe: Recipe
+    /// For the variant that opens.
+    let minutes: Int?
     let warnings: [String]
 
     var body: some View {
         HStack(spacing: 12) {
             CoverTile(title: recipe.title, cover: recipe.cover)
             VStack(alignment: .leading, spacing: 2) {
-                Text(recipe.title)
+                title
                     .font(.title3.weight(.semibold))
                     .fontDesign(.serif)
                     .foregroundStyle(Color.ink)
@@ -186,8 +242,15 @@ private struct RecipeRowView: View {
         .accessibilityElement(children: .combine)
     }
 
+    private var title: Text {
+        guard recipe.isFavourite else { return Text(verbatim: recipe.title) }
+        let heart = Text(Image(systemName: "heart.fill")).font(.footnote).foregroundColor(.accentColor)
+            .accessibilityLabel("Favourite")
+        return Text(verbatim: recipe.title + " ") + heart
+    }
+
     private var meta: String {
-        let time = recipe.original.map { Amount.minutes($0.current.content.totalMinutes) }
+        let time = minutes.map(Amount.minutes)
         let variants = recipe.variants.count > 1 ? String(localized: "\(recipe.variants.count) variants") : nil
         return [variants, time].compactMap { $0 }.joined(separator: " · ")
     }

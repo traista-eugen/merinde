@@ -4,6 +4,7 @@ import SwiftUI
 struct RecipeScreen: View {
     @Environment(RecipesModel.self) private var recipes
     @Environment(HouseholdModel.self) private var household
+    @Environment(ToastCenter.self) private var toasts
     let route: RecipeRoute
 
     @State private var editing: RecipeJob?
@@ -76,6 +77,11 @@ struct RecipeScreen: View {
         let actions = RecipePageActions(
             history: { history = HistoryTarget(recipe: recipe.id, variant: $0.id) },
             newVariant: { variantRequests += 1 },
+            favourite: { variant in
+                // Stays on this variant, whichever one would open by default now.
+                recipes.select(variant.id, of: recipe.id)
+                setFavourite(!variant.isFavourite, variant, of: recipe)
+            },
             rename: { renaming = VariantTarget(recipe: recipe.id, variant: $0) },
             delete: { deleting = VariantTarget(recipe: recipe.id, variant: $0) })
         return RecipePage(recipe: recipe, eating: eating, actions: actions) { variant in
@@ -106,6 +112,16 @@ struct RecipeScreen: View {
         .onDisappear { recipes.recipeDisappeared(recipe.id) }
     }
 
+    private func setFavourite(_ isFavourite: Bool, _ variant: RecipeVariant, of recipe: Recipe) {
+        Task {
+            if await !recipes.setFavourite(isFavourite, variant.id, of: recipe.id) {
+                toasts.show(String(localized: "Couldn't save the favourite"), actionTitle: String(localized: "Try again")) {
+                    setFavourite(isFavourite, variant, of: recipe)
+                }
+            }
+        }
+    }
+
     private func conflicting(_ job: RecipeJob, _ result: GeneratedRecipe) -> some View {
         RecipePage(
             title: result.title, cover: result.cover, content: result.content,
@@ -133,6 +149,7 @@ struct RecipeScreen: View {
 struct RecipePageActions {
     let history: (RecipeVariant) -> Void
     let newVariant: () -> Void
+    let favourite: (RecipeVariant) -> Void
     let rename: (RecipeVariant) -> Void
     let delete: (RecipeVariant) -> Void
 }
@@ -245,6 +262,11 @@ struct RecipePage<Cards: View, Bar: View>: View {
             }
             if let recipe, let variant, let actions {
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    // The name says it, as VoiceOver doesn't read "selected" on a toolbar button.
+                    Button(
+                        variant.isFavourite ? "Unfavourite" : "Favourite",
+                        systemImage: variant.isFavourite ? "heart.fill" : "heart"
+                    ) { actions.favourite(variant) }
                     Button("History", systemImage: "clock.arrow.circlepath") { actions.history(variant) }
                     Menu("More", systemImage: "ellipsis") {
                         VariantActions(recipe: recipe, variant: variant, actions: actions)
