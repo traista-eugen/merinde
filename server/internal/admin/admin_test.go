@@ -748,7 +748,7 @@ func TestMaybeSaved(t *testing.T) {
 	w.exec(`create function public.lost() returns trigger language plpgsql as $$ begin raise exception 'the connection is gone'; end $$`)
 	w.exec(`create constraint trigger lost after update on public.ai_provider deferrable initially deferred
 		for each row execute function public.lost()`)
-	status, answer := w.act(object{"action": "remove_key", "provider": "openai"})
+	status, answer := w.act(object{"action": "set_order", "expected": []string{"anthropic", "openai"}, "order": []string{"anthropic"}})
 	w.want("maybe saved", status, answer, 500, object{"error": "internal"})
 	if w.changed != 1 {
 		t.Errorf("changed %d", w.changed)
