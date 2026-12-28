@@ -31,7 +31,7 @@ create function pg_temp.cook(batch text, changes text) returns integer language 
 $$;
 
 set local role authenticated;
-set local request.jwt.claims to '{"sub": "11111111-1111-1111-1111-111111111111", "role": "authenticated"}';
+set local merinde.user_id to '11111111-1111-1111-1111-111111111111';
 
 select is(
   pg_temp.cook('1', '[
@@ -51,7 +51,7 @@ select results_eq(
 );
 
 -- Mihai opened the same recipe before Ana cooked, when there were 500 g.
-set local request.jwt.claims to '{"sub": "33333333-3333-3333-3333-333333333333", "role": "authenticated"}';
+set local merinde.user_id to '33333333-3333-3333-3333-333333333333';
 select is(
   pg_temp.cook('2', '[{"action": "cooked", "item_id": "c0000000-0000-0000-0000-000000000001", "quantity": 400, "unit": "g"}]'),
   1, 'someone else cooks from what is left'

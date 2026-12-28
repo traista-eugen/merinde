@@ -1,5 +1,6 @@
 -- The web admin's settings (#69–#72): only the backend reaches them, only for an admin, always one primary,
--- and a key is never readable outside ai_routes() and ai_provider_key().
+-- and a key, though encrypted, is never readable outside ai_routes() and ai_provider_key().
+-- The keys here are made-up bytes: the program encrypts and decrypts, the database only stores.
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(59);
@@ -13,7 +14,7 @@ insert into public.household (id, name) values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaa
 insert into public.member (household_id, user_id, role) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '11111111-1111-1111-1111-111111111111', 'owner'),
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '22222222-2222-2222-2222-222222222222', 'member');
--- As from the dashboard.
+-- As the owner of the database does it.
 insert into public.app_admin (user_id) values ('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee');
 
 ---------------------------------------------------------------------------------------------------
@@ -33,23 +34,23 @@ select is(
      and has_function_privilege(r, p.oid, 'execute')),
   0, 'Members and signed-out users can''t call the admin functions');
 
--- The API's connections load safeupdate, which refuses these at run time. Tests can't load it, so look at the code.
+-- Nothing refuses these at run time, so look at the code.
 select is_empty(
   $$select p.proname, m[1]
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace,
       regexp_matches(regexp_replace(p.prosrc, '--[^\n]*', '', 'g'),
-        '(?:^|[;\s])((?:update\s+(?:public|private|vault|auth)\.|delete\s+from)[^;]*)', 'gi') m
+        '(?:^|[;\s])((?:update\s+(?:public|private|auth)\.|delete\s+from)[^;]*)', 'gi') m
     where n.nspname in ('public', 'private') and m[1] !~* '\mwhere\M'$$,
   'No function updates or deletes without a where clause');
 
 set local role authenticated;
-set local request.jwt.claims to '{"sub": "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee", "role": "authenticated", "aal": "aal2"}';
+set local merinde.user_id to 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee';
 select throws_ok($$select public.ai_routes()$$, '42501', null, 'Even an admin can''t read the keys with a user token');
 select throws_ok($$select public.ai_admin_state('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee')$$, '42501', null,
-  'Nor call the database past admin-ai');
+  'Nor call the database past the admin API');
 
 -- Bogdan's household made a call; which provider answered isn't his business.
-set local request.jwt.claims to '{"sub": "22222222-2222-2222-2222-222222222222", "role": "authenticated"}';
+set local merinde.user_id to '22222222-2222-2222-2222-222222222222';
 select is(
   (select array_agg(column_name::text order by ordinal_position) from information_schema.columns
    where table_schema = 'public' and table_name = 'ai_usage'
@@ -75,7 +76,7 @@ from unnest(array[
   $$public.ai_set_order('11111111-1111-1111-1111-111111111111', '{}', '{openai}')$$,
   $$public.ai_set_model('11111111-1111-1111-1111-111111111111', 'openai', 'gpt-6-luna')$$,
   $$public.ai_set_task_provider('11111111-1111-1111-1111-111111111111', 'recipes', null)$$,
-  $$public.ai_save_key('11111111-1111-1111-1111-111111111111', 'openai', 'test-key-0000000000', '{}', false)$$,
+  $$public.ai_save_key('11111111-1111-1111-1111-111111111111', 'openai', decode(repeat('e5', 44), 'hex'), '0000', '{}', false)$$,
   $$public.ai_remove_key('11111111-1111-1111-1111-111111111111', 'openai')$$,
   $$public.ai_save_test('11111111-1111-1111-1111-111111111111', 'openai', '{}', null)$$
 ]) call;
@@ -83,24 +84,24 @@ from unnest(array[
 ---------------------------------------------------------------------------------------------------
 -- Keys.
 select is(public.ai_routes(), '{"providers": [], "tasks": {}}'::jsonb, 'Nothing is set at first');
-select lives_ok($$select public.ai_save_key('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'anthropic', 'test-anthropic-secret-AAAA', '{"ok": true}', false)$$,
+select lives_ok($$select public.ai_save_key('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'anthropic', decode(repeat('a1', 54), 'hex'), 'AAAA', '{"ok": true}', false)$$,
   'Save a key for Anthropic');
-select lives_ok($$select public.ai_save_key('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'openai', 'test-openai-secret-BBBB', '{"ok": true}', false)$$,
+select lives_ok($$select public.ai_save_key('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'openai', decode(repeat('b2', 51), 'hex'), 'BBBB', '{"ok": true}', false)$$,
   'And one for OpenAI');
-select throws_ok($$select public.ai_save_key('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'meta', 'short', '{}', false)$$,
+select throws_ok($$select public.ai_save_key('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'meta', decode(repeat('d4', 33), 'hex'), 'hort', '{}', false)$$,
   '22023', null, 'A key too short to hide behind its last 4 characters is refused');
 select is(public.ai_routes() -> 'providers', '[]'::jsonb, 'A saved key alone doesn''t turn a provider on');
-select is(public.ai_provider_key('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'openai'), 'test-openai-secret-BBBB',
+select is(public.ai_provider_key('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'openai'), decode(repeat('b2', 51), 'hex'),
   'The backend reads a saved key back, to test it');
 
 ---------------------------------------------------------------------------------------------------
 -- Order: always exactly one primary.
 select lives_ok($$select public.ai_set_order('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', '{}', '{anthropic,openai}')$$,
   'Turn both on');
-select is(public.ai_routes() -> 'providers', '[
-  {"provider": "anthropic", "model": null, "api_key": "test-anthropic-secret-AAAA"},
-  {"provider": "openai", "model": null, "api_key": "test-openai-secret-BBBB"}
-]'::jsonb, 'The gateway gets them in order, with their keys');
+select is(public.ai_routes() -> 'providers', format('[
+  {"provider": "anthropic", "model": null, "key_encrypted": "%s"},
+  {"provider": "openai", "model": null, "key_encrypted": "%s"}
+]', repeat('a1', 54), repeat('b2', 51))::jsonb, 'The gateway gets them in order, with their encrypted keys');
 select lives_ok($$select public.ai_set_order('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', '{anthropic,openai}', '{openai,anthropic}')$$,
   'Make OpenAI the primary');
 select is(jsonb_path_query_array(public.ai_routes(), '$.providers[*].provider'), '["openai", "anthropic"]'::jsonb,
@@ -133,13 +134,13 @@ select throws_ok($$select public.ai_remove_key('eeeeeeee-eeee-eeee-eeee-eeeeeeee
 select lives_ok($$select public.ai_set_order('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', '{openai,anthropic}', '{openai}')$$,
   'Turn Anthropic off');
 select is(public.ai_routes() -> 'tasks', '{}'::jsonb, 'Its tasks go back to the primary');
-select lives_ok($$select public.ai_save_key('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'openai', 'test-openai-secret-CCCC', '{"ok": true}', false)$$,
+select lives_ok($$select public.ai_save_key('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'openai', decode(repeat('c3', 51), 'hex'), 'CCCC', '{"ok": true}', false)$$,
   'Replace a key in use');
-select is(public.ai_routes() #>> '{providers,0,api_key}', 'test-openai-secret-CCCC', 'The gateway gets the new one');
+select is(public.ai_routes() #>> '{providers,0,key_encrypted}', repeat('c3', 51), 'The gateway gets the new one');
 select lives_ok($$select public.ai_remove_key('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'anthropic')$$, 'Remove Anthropic''s key');
 select is(public.ai_provider_key('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'anthropic'), null, 'It''s gone');
 
-select lives_ok($$select public.ai_save_key('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'meta', 'test-meta-secret-DDDD', '{"ok": true}', true)$$,
+select lives_ok($$select public.ai_save_key('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'meta', decode(repeat('d4', 49), 'hex'), 'DDDD', '{"ok": true}', true)$$,
   'Save a key and turn its provider on in one go');
 select is(jsonb_path_query_array(public.ai_routes(), '$.providers[*].provider'), '["openai", "meta"]'::jsonb,
   'It goes last');
@@ -157,13 +158,16 @@ select is(public.ai_admin_state('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee') -> 'usag
 select is(public.ai_admin_state('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee') #>> '{providers,openai,key_last4}', 'CCCC',
   'The page gets the last 4 characters');
 select is(
-  public.ai_admin_state('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee')::text ~ 'secret|test-openai|test-anthropic|test-meta', false,
-  'And never a key or its Vault id, in the settings or the history');
+  public.ai_admin_state('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee')::text ~ 'encrypted|a1a1|b2b2|c3c3|d4d4', false,
+  'And never an encrypted key, in the settings or the history');
 
 reset role;
-select is((select secret_id from public.ai_provider where provider = 'anthropic'), null, 'No link to the removed key');
-select is((select count(*)::int from vault.secrets where name like 'ai\_provider\_%'), 2, 'Vault keeps only the keys still saved');
-select is((select secret like '%test-openai%' from vault.secrets where name = 'ai_provider_openai'), false, 'Encrypted');
+select is((select key_encrypted from public.ai_provider where provider = 'anthropic'), null, 'Nothing left of the removed key');
+select is((select count(*)::int from public.ai_provider where key_encrypted is not null), 2, 'Only the keys still saved are kept');
+select throws_ok(
+  $$select public.ai_save_key('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'openai',
+    convert_to('test-openai-secret-that-nobody-encrypted-EEEE', 'UTF8'), 'EEEE', '{}', false)$$,
+  '23514', null, 'A key that nobody encrypted is refused');
 select results_eq(
   $$select action, subject, from_value, to_value from public.ai_setting_history order by id$$,
   $$values

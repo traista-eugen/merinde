@@ -21,7 +21,7 @@ insert into public.recipe_variant (household_id, recipe_id) values
 ---------------------------------------------------------------------------------------------------
 -- Ana, in household A.
 set local role authenticated;
-set local request.jwt.claims to '{"sub": "11111111-1111-1111-1111-111111111111", "role": "authenticated"}';
+set local merinde.user_id to '11111111-1111-1111-1111-111111111111';
 
 select results_eq(
   $$select variant_name from public.create_recipe_variant(
@@ -73,12 +73,12 @@ select is((select count(*)::int from public.recipe_version), 2, 'Deleting a vari
 reset role;
 select ok(not has_function_privilege('anon', 'public.create_recipe_variant(uuid, uuid, text, jsonb, text)', 'execute'), 'Anon can''t execute it');
 set local role authenticated;
-set local request.jwt.claims to '{}';
+set local merinde.user_id to '';
 select throws_ok(
   $$select * from public.create_recipe_variant('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'aaaaaaaa-0000-0000-0000-000000000001', 'X', '{}')$$,
-  '42501', 'sign in first', 'Without a user in the token it asks to sign in'
+  '42501', 'sign in first', 'Without a user it asks to sign in'
 );
-set local request.jwt.claims to '{"sub": "22222222-2222-2222-2222-222222222222", "role": "authenticated"}';
+set local merinde.user_id to '22222222-2222-2222-2222-222222222222';
 select is_empty('select 1 from public.recipe_variant where name like ''No eggs%''', 'Bogdan sees none of them');
 
 select * from finish();

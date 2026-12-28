@@ -35,7 +35,7 @@ create function pg_temp.shown() returns setof text language sql as $$
 $$;
 
 set local role authenticated;
-set local request.jwt.claims to '{"sub": "11111111-1111-1111-1111-111111111111", "role": "authenticated"}';
+set local merinde.user_id to '11111111-1111-1111-1111-111111111111';
 
 select results_eq(
   $$select pg_temp.plan('[
@@ -57,7 +57,11 @@ select results_eq(
 );
 select is((select count(*)::int from public.recipe where title = 'Pilaf'), 0, 'and no recipe is saved for it');
 
+-- Members can't make temporary tables.
+reset role;
 create temp table before_ as select id, planned_on, meal from public.meal_plan_entry;
+grant select on before_ to authenticated;
+set local role authenticated;
 select results_eq(
   format($$select pg_temp.plan('[{"planned_on": "2026-10-30", "meal": "dinner", "replaces": "%s", "title": "Pilaf", "cover_colour": 2, "content": {}}]')$$,
     pg_temp.entry('2026-10-30', 'dinner')),
@@ -110,7 +114,7 @@ select throws_ok(
 );
 select throws_ok($$select pg_temp.plan('[]')$$, '22023', null, 'there is at least one meal');
 
-set local request.jwt.claims to '{"sub": "22222222-2222-2222-2222-222222222222", "role": "authenticated"}';
+set local merinde.user_id to '22222222-2222-2222-2222-222222222222';
 select throws_ok(
   $$select pg_temp.plan('[{"planned_on": "2026-11-01", "meal": "dinner", "replaces": null, "variant_id": "00000000-0000-0000-0000-0000000000a2"}]')$$,
   '42501', null, 'another household''s plan can''t be changed'

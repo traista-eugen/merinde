@@ -2,7 +2,7 @@
 -- and anon can't read household data or the catalogue.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(80);
+select plan(76);
 
 -- Ana is in household A, Bogdan in household B. Each household has one row in every table.
 insert into auth.users (id, email) values
@@ -59,9 +59,6 @@ insert into public.receipt_line (id, household_id, receipt_id, raw_text, product
 insert into public.ai_usage (household_id, function, model, prompt_tokens, completion_tokens) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'recipe-generate', 'muse-spark-1.3', 3000, 2500),
   ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'recipe-generate', 'muse-spark-1.3', 3000, 2500);
-insert into storage.objects (bucket_id, name) values
-  ('receipts', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/receipt.jpg'),
-  ('receipts', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/receipt.jpg');
 
 -- Helpers that run as the current role.
 create schema tests;
@@ -107,7 +104,7 @@ $$;
 ---------------------------------------------------------------------------------------------------
 -- Ana reads only household A.
 set local role authenticated;
-set local request.jwt.claims to '{"sub": "11111111-1111-1111-1111-111111111111", "role": "authenticated"}';
+set local merinde.user_id to '11111111-1111-1111-1111-111111111111';
 
 select is(tests.visible_households('household', 'id'), '{aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa}', 'Ana sees only her household');
 select is(tests.visible_households('member'), '{aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa}', 'Ana sees only her household''s members');
@@ -122,11 +119,6 @@ select is(tests.visible_households('shopping_list_item'), '{aaaaaaaa-aaaa-aaaa-a
 select is(tests.visible_households('receipt'), '{aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa}', 'Ana sees only her receipts');
 select is(tests.visible_households('receipt_line'), '{aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa}', 'Ana sees only her receipt lines');
 select is(tests.visible_households('ai_usage'), '{aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa}', 'Ana sees only her household''s AI usage');
-select results_eq(
-  $$select name from storage.objects where bucket_id = 'receipts'$$,
-  $$values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/receipt.jpg')$$,
-  'Ana sees only her household''s receipt photos'
-);
 
 -- Ana reads the shared catalogue.
 select isnt_empty('select 1 from public.product', 'Ana reads products');
@@ -188,14 +180,6 @@ select throws_ok(
 select throws_ok(
   $$insert into public.ai_usage (household_id, function, model) values ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'x', 'y')$$,
   '42501', null, 'Ana can''t write AI usage'
-);
-select throws_ok(
-  $$insert into storage.objects (bucket_id, name) values ('receipts', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/planted.jpg')$$,
-  '42501', null, 'Ana can''t upload a photo into B''s folder'
-);
-select lives_ok(
-  $$insert into storage.objects (bucket_id, name) values ('receipts', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/second.jpg')$$,
-  'Ana can upload a photo into her own folder'
 );
 
 -- Ana can't change B's rows: they're invisible to her, so nothing matches.
@@ -286,7 +270,7 @@ select is(
 ---------------------------------------------------------------------------------------------------
 -- Anon reads nothing: no household data, no catalogue, no RPCs.
 set local role anon;
-set local request.jwt.claims to '{"role": "anon"}';
+set local merinde.user_id to '';
 
 select throws_ok('select tests.visible_households(''household'', ''id'')', '42501', null, 'Anon can''t read households');
 select throws_ok('select tests.visible_households(''member'')', '42501', null, 'Anon can''t read members');
@@ -301,7 +285,6 @@ select throws_ok('select tests.visible_households(''shopping_list_item'')', '425
 select throws_ok('select tests.visible_households(''receipt'')', '42501', null, 'Anon can''t read receipts');
 select throws_ok('select tests.visible_households(''receipt_line'')', '42501', null, 'Anon can''t read receipt lines');
 select throws_ok('select tests.visible_households(''ai_usage'')', '42501', null, 'Anon can''t read AI usage');
-select is_empty($$select 1 from storage.objects where bucket_id = 'receipts'$$, 'Anon sees no receipt photos');
 select throws_ok('select 1 from public.product', '42501', null, 'Anon can''t read products');
 select throws_ok('select 1 from public.shop', '42501', null, 'Anon can''t read shops');
 select throws_ok('select 1 from public.product_alias', '42501', null, 'Anon can''t read aliases');

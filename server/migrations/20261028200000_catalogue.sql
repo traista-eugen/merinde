@@ -84,7 +84,7 @@ comment on column public.price_observation.price_paid is 'Paid for one piece, or
 comment on column public.price_observation.regular_price is 'The same before discounts; null when there was no discount.';
 comment on column public.price_observation.unit_price is 'price_paid per price_unit, so pack sizes compare fairly.';
 
--- Access: signed-in users read; the backend (service role) writes, except new prices.
+-- Access: signed-in users read, and without a user there is nothing to see; the backend (service role) writes, except new prices.
 alter table public.product enable row level security;
 alter table public.shop enable row level security;
 alter table public.product_alias enable row level security;
@@ -104,10 +104,10 @@ grant all on public.product, public.shop, public.product_alias to service_role;
 grant select, update, delete on public.price_observation to service_role;
 
 create policy "Signed-in users read products" on public.product
-  for select to authenticated using (true);
+  for select to authenticated using ((select auth.uid()) is not null);
 create policy "Signed-in users read shops" on public.shop
-  for select to authenticated using (true);
+  for select to authenticated using ((select auth.uid()) is not null);
 create policy "Signed-in users read aliases" on public.product_alias
-  for select to authenticated using (true);
+  for select to authenticated using ((select auth.uid()) is not null);
 create policy "Signed-in users read prices" on public.price_observation
-  for select to authenticated using (true);
+  for select to authenticated using ((select auth.uid()) is not null);

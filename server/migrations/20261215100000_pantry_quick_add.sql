@@ -1,6 +1,6 @@
 -- Quick-add pantry items (issue #8): match what the user typed or said to the catalogue,
 -- and save the reviewed items.
---   match_products()    read-only lookup, used by the pantry-parse edge function.
+--   match_products()    read-only lookup, used when typed or spoken text is parsed.
 --   add_pantry_items()  the review screen's "Add" button: finds or creates each product, then adds
 --                       the pantry item and its 'bought' event.
 -- What a member types is private to the household (decision 0005), so a name the shared catalogue
@@ -42,7 +42,10 @@ comment on column public.product.household_id is 'Null for the shared catalogue;
 drop policy "Signed-in users read products" on public.product;
 create policy "Read shared products and your household's own" on public.product
   for select to authenticated
-  using (household_id is null or household_id in (select private.user_household_ids()));
+  using (
+    (household_id is null and (select auth.uid()) is not null)
+    or household_id in (select private.user_household_ids())
+  );
 
 create index product_name_trgm on public.product
   using gin (private.normalise_name(canonical_name) extensions.gin_trgm_ops);

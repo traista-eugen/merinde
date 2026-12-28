@@ -30,7 +30,7 @@ select is(private.normalise_name('🍞'), '', 'normalise: an emoji is nothing');
 
 -- Matching, as a signed-in member
 set local role authenticated;
-set local request.jwt.claims to '{"sub": "11111111-1111-1111-1111-111111111111", "role": "authenticated"}';
+set local merinde.user_id to '11111111-1111-1111-1111-111111111111';
 
 select results_eq(
   $$select ordinal, canonical_name, score from public.match_products(array['cartofi', 'LAPTE', 'oua', 'paine'])
@@ -266,7 +266,7 @@ select set_config('tests.ana_spanac',
   (select id::text from public.product where canonical_name = 'Spanac'), true);
 reset role;
 set local role authenticated;
-set local request.jwt.claims to '{"sub": "22222222-2222-2222-2222-222222222222", "role": "authenticated"}';
+set local merinde.user_id to '22222222-2222-2222-2222-222222222222';
 select is_empty(
   $$select * from public.product where canonical_name in ('Spanac', 'sare')$$,
   'private: another household can''t read them'
@@ -306,7 +306,7 @@ select is(
 insert into public.product (id, canonical_name, default_unit) values
   ('00000000-0000-0000-0000-0000000000b1', 'Sare', 'g');
 set local role authenticated;
-set local request.jwt.claims to '{"sub": "11111111-1111-1111-1111-111111111111", "role": "authenticated"}';
+set local merinde.user_id to '11111111-1111-1111-1111-111111111111';
 select is(
   (select product_id from public.add_pantry_items('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '[{"name": "SARE"}]')),
   '00000000-0000-0000-0000-0000000000b1'::uuid,

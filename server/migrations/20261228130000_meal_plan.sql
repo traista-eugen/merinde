@@ -16,9 +16,6 @@ alter table public.meal_plan_entry
 comment on column public.meal_plan_entry.eaters is
   'User ids of the members eating this meal; null means everyone, also those who join later.';
 
--- Other members' phones see the plan change.
-alter publication supabase_realtime add table public.meal_plan_entry;
-
 -- Plans the given meals and leaves every other meal alone. `meals` is a JSON array of 1 to 28:
 --   { planned_on, meal, servings?, eaters?, replaces, variant_id }                       a saved recipe
 --   { planned_on, meal, servings?, eaters?, replaces, title, cover_colour, content }     a new one, saved too

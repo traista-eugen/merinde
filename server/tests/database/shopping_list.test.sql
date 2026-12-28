@@ -50,7 +50,7 @@ select results_eq(
 create function pg_temp.tick(as_user text, checked boolean, made int, wrong int default 0, item text default 'aaaaaaaa-0000-0000-0000-000000000001')
 returns integer language plpgsql as $$
 begin
-  perform set_config('request.jwt.claims', json_build_object('sub', as_user, 'role', 'authenticated')::text, true);
+  perform set_config('merinde.user_id', as_user::text, true);
   return (select count(*) from public.tick_shopping_items(
     'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
     jsonb_build_array(jsonb_build_object('item_id', item, 'checked', checked, 'at', now() + make_interval(mins => made + wrong))),

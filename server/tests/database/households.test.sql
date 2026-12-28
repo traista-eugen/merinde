@@ -3,16 +3,16 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(31);
 
-insert into auth.users (id, email, raw_user_meta_data) values
-  ('11111111-1111-1111-1111-111111111111', 'ana@example.test', '{"full_name": "Ana Popescu"}'),
-  ('22222222-2222-2222-2222-222222222222', 'bogdan@example.test', '{}'),
-  ('33333333-3333-3333-3333-333333333333', 'carmen@example.test', '{}'),
-  ('44444444-4444-4444-4444-444444444444', 'dan@example.test', '{}');
+insert into auth.users (id, email, full_name) values
+  ('11111111-1111-1111-1111-111111111111', 'ana@example.test', 'Ana Popescu'),
+  ('22222222-2222-2222-2222-222222222222', 'bogdan@example.test', null),
+  ('33333333-3333-3333-3333-333333333333', 'carmen@example.test', null),
+  ('44444444-4444-4444-4444-444444444444', 'dan@example.test', null);
 
 ---------------------------------------------------------------------------------------------------
 -- Ana creates a household and becomes its owner.
 set local role authenticated;
-set local request.jwt.claims to '{"sub": "11111111-1111-1111-1111-111111111111", "role": "authenticated"}';
+set local merinde.user_id to '11111111-1111-1111-1111-111111111111';
 
 select throws_ok($$select public.create_household('   ')$$, '23514', null, 'A household needs a name');
 select lives_ok(
@@ -27,7 +27,7 @@ select results_eq(
 select results_eq(
   $$select user_id, role, display_name from public.member$$,
   $$values ('11111111-1111-1111-1111-111111111111'::uuid, 'owner', 'Ana Popescu')$$,
-  'Ana is its owner, named from her sign-in'
+  'Ana is its owner, named from her account'
 );
 select throws_ok($$select public.create_household('Second')$$, '23505', null, 'Ana can''t create a second household');
 select throws_ok(
@@ -50,7 +50,7 @@ select ok(
 
 ---------------------------------------------------------------------------------------------------
 -- Bogdan joins with the code, typed in lower case with a dash.
-set local request.jwt.claims to '{"sub": "22222222-2222-2222-2222-222222222222", "role": "authenticated"}';
+set local merinde.user_id to '22222222-2222-2222-2222-222222222222';
 
 select is_empty('select 1 from public.household', 'Before joining, Bogdan sees no household');
 select is(
@@ -97,7 +97,7 @@ select throws_ok(
 
 ---------------------------------------------------------------------------------------------------
 -- Carmen already has her own household, so she can't join a second one.
-set local request.jwt.claims to '{"sub": "33333333-3333-3333-3333-333333333333", "role": "authenticated"}';
+set local merinde.user_id to '33333333-3333-3333-3333-333333333333';
 
 select lives_ok($$select public.create_household('Ionescu')$$, 'Carmen creates her own household');
 select throws_ok(
@@ -107,7 +107,7 @@ select throws_ok(
 
 ---------------------------------------------------------------------------------------------------
 -- Dan has no household: wrong and expired codes are refused.
-set local request.jwt.claims to '{"sub": "44444444-4444-4444-4444-444444444444", "role": "authenticated"}';
+set local merinde.user_id to '44444444-4444-4444-4444-444444444444';
 
 select throws_ok($$select public.join_household('ZZZZ-ZZZZ')$$, 'P0002', null, 'An unknown code is refused');
 

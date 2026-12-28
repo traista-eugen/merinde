@@ -41,7 +41,7 @@ create function pg_temp.events(batch uuid) returns setof text language sql as $$
 $$;
 
 set local role authenticated;
-set local request.jwt.claims to '{"sub": "11111111-1111-1111-1111-111111111111", "role": "authenticated"}';
+set local merinde.user_id to '11111111-1111-1111-1111-111111111111';
 
 select is(
   (select count(*)::int from public.change_pantry(
@@ -131,10 +131,12 @@ select ok(
   'Orez 0.5 kg' in (select pg_temp.stock()) and 'Sare low' in (select pg_temp.stock()), 'undo: as they were'
 );
 
--- Refused, with nothing changed
+-- Refused, with nothing changed. Members can't make temporary functions.
+reset role;
 create function pg_temp.try(changes text) returns void language sql as $$
   select public.change_pantry('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'ba000000-0000-0000-0000-000000000009', changes::jsonb)
 $$;
+set local role authenticated;
 select throws_ok(
   $$select pg_temp.try('[{"action": "used", "item_id": "c0000000-0000-0000-0000-000000000004"},
     {"action": "used", "item_id": "c0000000-0000-0000-0000-0000000000b0"}]')$$,
@@ -164,7 +166,7 @@ select throws_ok(
   '22023', null, 'a correction without an amount'
 );
 
-set local request.jwt.claims to '{"sub": "22222222-2222-2222-2222-222222222222", "role": "authenticated"}';
+set local merinde.user_id to '22222222-2222-2222-2222-222222222222';
 select throws_ok($$select pg_temp.try('[]')$$, '42501', null, 'another household''s pantry');
 select is(public.undo_pantry_changes('ba000000-0000-0000-0000-000000000003'), 0, 'another household''s batch');
 

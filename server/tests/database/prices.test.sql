@@ -47,7 +47,7 @@ insert into public.receipt (id, household_id, shop_id, purchased_on) values
 ---------------------------------------------------------------------------------------------------
 -- The app can't add prices: not directly, and not through the function.
 set local role authenticated;
-set local request.jwt.claims to '{"sub": "11111111-1111-1111-1111-111111111111", "role": "authenticated"}';
+set local merinde.user_id to '11111111-1111-1111-1111-111111111111';
 
 select throws_ok(
   $$insert into public.price_observation (product_id, shop_id, price_paid, unit_price, price_unit, currency, observed_on)
@@ -80,7 +80,7 @@ select throws_ok(
 ---------------------------------------------------------------------------------------------------
 -- The backend records prices from receipts.
 set local role service_role;
-set local request.jwt.claims to '{"role": "service_role"}';
+set local merinde.user_id to '';
 
 select throws_ok(
   $$insert into public.price_observation (product_id, shop_id, price_paid, unit_price, price_unit, currency, observed_on)

@@ -129,17 +129,16 @@ create table public.receipt (
   created_by uuid default auth.uid() references auth.users (id) on delete set null,
   created_at timestamptz not null default now(),
   unique (id, household_id),
-  -- The backend reads the photo with the service role, which skips Storage's access rules,
-  -- so the path itself must stay inside the household's folder. Only plain names are allowed:
-  -- letters, digits, '_', '-' and '.', not starting with a dot. That rules out '..', and also
-  -- '%2e%2e' and backslashes, which a URL parser would turn into '..' and '/'.
+  -- The backend opens the photo by this path, so the path itself must stay inside the household's
+  -- folder. Only plain names are allowed: letters, digits, '_', '-' and '.', not starting with a dot.
+  -- That rules out '..', and also '%2e%2e' and backslashes, which could turn into '..' and '/'.
   constraint receipt_photo_in_household_folder check (
     photo_path is null
     or photo_path ~ ('^' || household_id::text || '(/[A-Za-z0-9_-][A-Za-z0-9._-]*)+$')
   )
 );
 
-comment on column public.receipt.photo_path is 'Object in the private receipts bucket: <household_id>/<file>.';
+comment on column public.receipt.photo_path is 'Where the photo is, inside the photo folder: <household_id>/<file>.';
 comment on column public.receipt.prices_recorded_at is 'Set by record_price_observations(), so a receipt feeds pooled prices once. Only the backend writes it.';
 
 create table public.receipt_line (
@@ -285,23 +284,3 @@ revoke insert, update on public.receipt from authenticated;
 grant insert (id, household_id, shop_id, purchased_on, total, currency, photo_path, created_by, created_at),
   update (shop_id, purchased_on, total, currency, photo_path)
   on public.receipt to authenticated;
-
--- Live updates for every member's phone.
-alter publication supabase_realtime add table public.pantry_item, public.shopping_list_item;
-
--- Receipt photos: a private bucket where each household has its own folder, <household_id>/<file>.
--- Photos are converted to JPEG on the phone (the AI doesn't read HEIC).
-insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('receipts', 'receipts', false, 10485760, array['image/jpeg', 'image/png', 'image/webp'])
-on conflict (id) do nothing;
-
-create policy "Members manage their household's receipt photos" on storage.objects
-  for all to authenticated
-  using (
-    bucket_id = 'receipts'
-    and (storage.foldername(name))[1] in (select h::text from private.user_household_ids() h)
-  )
-  with check (
-    bucket_id = 'receipts'
-    and (storage.foldername(name))[1] in (select h::text from private.user_household_ids() h)
-  );

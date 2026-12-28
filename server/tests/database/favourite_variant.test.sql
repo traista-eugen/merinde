@@ -22,14 +22,14 @@ select hasnt_column('public', 'recipe', 'is_favourite', 'The flag is not on the 
 select is((select count(*)::int from public.recipe_variant where is_favourite), 0, 'A variant is not a favourite by default');
 
 set local role authenticated;
-set local request.jwt.claims to '{"sub": "11111111-1111-1111-1111-111111111111", "role": "authenticated"}';
+set local merinde.user_id to '11111111-1111-1111-1111-111111111111';
 update public.recipe_variant set is_favourite = true where name = 'No eggs';
 select results_eq(
   'select name from public.recipe_variant where is_favourite',
   $$values ('No eggs')$$, 'Ana marks one variant, and only that one'
 );
 
-set local request.jwt.claims to '{"sub": "22222222-2222-2222-2222-222222222222", "role": "authenticated"}';
+set local merinde.user_id to '22222222-2222-2222-2222-222222222222';
 update public.recipe_variant set is_favourite = false;
 reset role;
 select is((select count(*)::int from public.recipe_variant where is_favourite), 1, 'Another household can''t unmark it');

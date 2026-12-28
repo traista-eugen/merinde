@@ -187,8 +187,3 @@ comment on function public.tick_shopping_items(uuid, jsonb, timestamptz) is
 
 revoke all on function public.tick_shopping_items(uuid, jsonb, timestamptz) from public, anon;
 grant execute on function public.tick_shopping_items(uuid, jsonb, timestamptz) to authenticated, service_role;
-
--- So that a phone listening to its own household hears of deleted rows too.
-alter table public.shopping_list_item replica identity full;
-alter table public.meal_plan_entry replica identity full;
-alter table public.pantry_item replica identity full;

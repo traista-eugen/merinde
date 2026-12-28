@@ -125,7 +125,7 @@ select results_eq(
 
 -- edit_pantry_item, as a signed-in member
 set local role authenticated;
-set local request.jwt.claims to '{"sub": "11111111-1111-1111-1111-111111111111", "role": "authenticated"}';
+set local merinde.user_id to '11111111-1111-1111-1111-111111111111';
 
 select is((select days from public.category_shelf_life where category = 'eggs'), 28, 'members read the shelf lives');
 select throws_ok(
@@ -267,7 +267,7 @@ reset role;
 insert into public.pantry_item (id, household_id, product_id, quantity, unit) values
   ('c0000000-0000-0000-0000-0000000000b0', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '00000000-0000-0000-0000-0000000000b1', 1, 'l');
 set local role authenticated;
-set local request.jwt.claims to '{"sub": "11111111-1111-1111-1111-111111111111", "role": "authenticated"}';
+set local merinde.user_id to '11111111-1111-1111-1111-111111111111';
 select throws_ok(
   $$select public.edit_pantry_item('c0000000-0000-0000-0000-0000000000b0', '{"quantity": 9}')$$,
   'P0002', null, 'edit: another household''s item is not found'

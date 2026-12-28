@@ -21,7 +21,7 @@ insert into public.shopping_list_item (id, household_id, name, product_id, quant
 -- Minutes from now; negative is in the past.
 create function pg_temp.tick(as_user text, item int, checked boolean, made int) returns void language plpgsql as $$
 begin
-  perform set_config('request.jwt.claims', json_build_object('sub', as_user, 'role', 'authenticated')::text, true);
+  perform set_config('merinde.user_id', as_user::text, true);
   perform public.tick_shopping_items('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', jsonb_build_array(jsonb_build_object(
     'item_id', 'aaaaaaaa-0000-0000-0000-00000000000' || item, 'checked', checked, 'at', now() + make_interval(mins => made))), now());
 end;
@@ -67,7 +67,7 @@ select pg_temp.ioana(1, false, -25);
 select results_eq('select pg_temp.pantry()', $$values ('Lapte 2 l 7 est')$$, 'and an older untick that arrives late takes nothing');
 
 -- Some of it was used.
-select set_config('request.jwt.claims', '{"sub": "22222222-2222-2222-2222-222222222222", "role": "authenticated"}', true);
+select set_config('merinde.user_id', '22222222-2222-2222-2222-222222222222', true);
 select count(*) from public.change_pantry('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', gen_random_uuid(),
   jsonb_build_array(jsonb_build_object('action', 'used', 'item_id', pg_temp.milk(), 'quantity', 500, 'unit', 'ml')));
 select pg_temp.ana(1, false, -10);

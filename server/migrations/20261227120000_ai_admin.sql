@@ -1,11 +1,13 @@
 -- Web admin for the AI providers (#69–#72, decisions 0008 and 0009). Settings here apply to every user.
---   app_admin           who runs Merinde; rows are added only from the Supabase dashboard
+--   app_admin           who runs Merinde; rows are added only on the server, by the database's owner
 --   ai_provider         per provider: place in the order (1 = primary, null = off), model, key, last tests
 --   ai_task_provider    an optional other provider for one task
 --   ai_setting_history  every change; never a key
--- Keys live in Supabase Vault. No API role, not even service_role, can touch these tables: the gateway
--- calls ai_routes() and the admin-ai function calls the rest, and those check that the actor is an admin.
--- The second sign-in step (aal2) is checked in admin-ai, which sees the user's session.
+-- The program encrypts a key before it comes here (AES-256-GCM: nonce, encrypted key and tag, so 28 bytes
+-- longer than the key) and decrypts it after reading it back. The database never sees a key, and neither
+-- does a backup. No API role, not even service_role, can touch these tables: the gateway calls ai_routes()
+-- and the admin API calls the rest, and those check that the actor is an admin. The second sign-in step is
+-- checked by the admin API, which sees the user's session (auth.sessions.second_factor_at).
 
 create table public.app_admin (
   user_id uuid primary key references auth.users (id) on delete cascade,
@@ -17,8 +19,10 @@ create table public.ai_provider (
   position smallint check (position > 0),
   -- Null: the first model in the gateway's list. The gateway refuses any model that isn't in its list.
   model text check (model !~* 'contributor'),
-  -- Null: no key saved here; the gateway then uses the backend secret, if there is one.
-  secret_id uuid,
+  -- Null: no key saved here; the gateway then uses the one in the server's settings, if there is one.
+  -- Encrypted bytes always hold some outside ASCII, which text such as a plain key never does.
+  key_encrypted bytea constraint ai_provider_key_is_encrypted
+    check (octet_length(key_encrypted) >= 16 + 28 and encode(key_encrypted, 'escape') ~ '\\[0-7]{3}'),
   key_last4 text check (char_length(key_last4) <= 4),
   key_saved_at timestamptz,
   key_saved_by uuid references auth.users (id) on delete set null,
@@ -106,41 +110,36 @@ as $$
   from public.ai_provider where position is not null
 $$;
 
--- For the gateway: the providers in use with their keys, the primary first. The only way to read a key
--- besides ai_provider_key().
+-- For the gateway: the providers in use with their encrypted keys (hexadecimal), the primary first. The only
+-- way to read one besides ai_provider_key().
 create function public.ai_routes() returns jsonb
 language sql stable security definer set search_path = ''
 as $$
   select jsonb_build_object(
     'providers', (
       select coalesce(jsonb_agg(jsonb_build_object(
-        'provider', p.provider, 'model', p.model, 'api_key', s.decrypted_secret
+        'provider', p.provider, 'model', p.model, 'key_encrypted', encode(p.key_encrypted, 'hex')
       ) order by p.position), '[]')
       from public.ai_provider p
-      left join vault.decrypted_secrets s on s.id = p.secret_id
       where p.position is not null
     ),
     'tasks', (select coalesce(jsonb_object_agg(task, provider), '{}') from public.ai_task_provider)
   )
 $$;
 
--- For admin-ai, to test a saved key.
-create function public.ai_provider_key(actor uuid, provider_name text) returns text
+-- For the admin API, to test a saved key.
+create function public.ai_provider_key(actor uuid, provider_name text) returns bytea
 language plpgsql stable security definer set search_path = ''
 as $$
 begin
   if not public.is_app_admin(actor) then
     raise exception 'not an admin' using errcode = '42501';
   end if;
-  return (
-    select s.decrypted_secret
-    from public.ai_provider p join vault.decrypted_secrets s on s.id = p.secret_id
-    where p.provider = provider_name
-  );
+  return (select p.key_encrypted from public.ai_provider p where p.provider = provider_name);
 end
 $$;
 
--- What the admin page shows. No key and no Vault id.
+-- What the admin page shows. No key, not even encrypted.
 create function public.ai_admin_state(actor uuid) returns jsonb
 language plpgsql stable security definer set search_path = ''
 as $$
@@ -216,7 +215,6 @@ begin
     return;
   end if;
 
-  -- The API's connection refuses an update without a where clause (safeupdate).
   update public.ai_provider set position = array_position(new_order, provider)
     where position is distinct from array_position(new_order, provider);
 
@@ -288,34 +286,28 @@ begin
 end
 $$;
 
--- Saves a key that already passed its test. The old one works until this commits. With turn_on, a provider
--- that isn't in use yet goes last in the order: the first one becomes the primary.
-create function public.ai_save_key(actor uuid, provider_name text, new_key text, test jsonb, turn_on boolean)
-returns void
+-- Saves a key that already passed its test, encrypted, with its last 4 characters to tell it by. The old one
+-- works until this commits. With turn_on, a provider that isn't in use yet goes last in the order: the first
+-- one becomes the primary.
+create function public.ai_save_key(
+  actor uuid, provider_name text, new_key_encrypted bytea, new_key_last4 text, test jsonb, turn_on boolean
+) returns void
 language plpgsql security definer set search_path = ''
 as $$
 declare
   current_row public.ai_provider;
-  last4 text := right(new_key, 4);
-  new_secret uuid;
 begin
   perform private.start_ai_change(actor);
   select * into current_row from public.ai_provider where provider = provider_name;
-  if not found or coalesce(char_length(new_key), 0) < 16 then
+  if not found or coalesce(octet_length(new_key_encrypted), 0) < 16 + 28 or new_key_last4 is null then
     raise exception 'unknown provider or key too short' using errcode = '22023';
   end if;
-  if current_row.secret_id is null then
-    new_secret := vault.create_secret(new_key, 'ai_provider_' || provider_name, 'AI provider key, set on the admin website');
-  else
-    new_secret := current_row.secret_id;
-    perform vault.update_secret(new_secret, new_key);
-  end if;
   update public.ai_provider
-    set secret_id = new_secret, key_last4 = last4, key_saved_at = now(), key_saved_by = actor, key_test = test
+    set key_encrypted = new_key_encrypted, key_last4 = new_key_last4, key_saved_at = now(), key_saved_by = actor, key_test = test
     where provider = provider_name;
   perform private.log_ai_change(
-    actor, case when current_row.secret_id is null then 'key_added' else 'key_replaced' end,
-    provider_name, current_row.key_last4, last4
+    actor, case when current_row.key_encrypted is null then 'key_added' else 'key_replaced' end,
+    provider_name, current_row.key_last4, new_key_last4
   );
   if turn_on and current_row.position is null then
     perform public.ai_set_order(actor, private.ai_order(), private.ai_order() || provider_name);
@@ -331,15 +323,14 @@ declare
 begin
   perform private.start_ai_change(actor);
   select * into current_row from public.ai_provider where provider = provider_name;
-  if current_row.secret_id is null then
+  if current_row.key_encrypted is null then
     raise exception 'no key saved' using errcode = '22023';
   end if;
   if current_row.position is not null then
     raise exception 'turn the provider off first' using errcode = '22023';
   end if;
-  delete from vault.secrets where id = current_row.secret_id;
   update public.ai_provider
-    set secret_id = null, key_last4 = null, key_saved_at = null, key_saved_by = null, key_test = null, sample_test = null
+    set key_encrypted = null, key_last4 = null, key_saved_at = null, key_saved_by = null, key_test = null, sample_test = null
     where provider = provider_name;
   perform private.log_ai_change(actor, 'key_removed', provider_name, current_row.key_last4, null);
 end
@@ -364,12 +355,12 @@ revoke all on function
   private.log_ai_change(uuid, text, text, text, text), private.ai_order(),
   public.ai_routes(), public.ai_provider_key(uuid, text), public.ai_admin_state(uuid),
   public.ai_set_order(uuid, text[], text[]), public.ai_set_model(uuid, text, text),
-  public.ai_set_task_provider(uuid, text, text), public.ai_save_key(uuid, text, text, jsonb, boolean),
+  public.ai_set_task_provider(uuid, text, text), public.ai_save_key(uuid, text, bytea, text, jsonb, boolean),
   public.ai_remove_key(uuid, text), public.ai_save_test(uuid, text, jsonb, jsonb)
   from public, anon, authenticated, service_role;
 grant execute on function
   public.is_app_admin(uuid), public.ai_routes(), public.ai_provider_key(uuid, text), public.ai_admin_state(uuid),
   public.ai_set_order(uuid, text[], text[]), public.ai_set_model(uuid, text, text),
-  public.ai_set_task_provider(uuid, text, text), public.ai_save_key(uuid, text, text, jsonb, boolean),
+  public.ai_set_task_provider(uuid, text, text), public.ai_save_key(uuid, text, bytea, text, jsonb, boolean),
   public.ai_remove_key(uuid, text), public.ai_save_test(uuid, text, jsonb, jsonb)
   to service_role;

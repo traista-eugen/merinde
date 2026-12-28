@@ -37,9 +37,7 @@ insert into public.category_shelf_life (category, days) values
 
 alter table public.category_shelf_life enable row level security;
 create policy "Signed-in users read shelf lives" on public.category_shelf_life
-  for select to authenticated using (true);
--- Supabase grants everything on new tables, and row-level security doesn't cover truncate.
-revoke all on public.category_shelf_life from anon, authenticated;
+  for select to authenticated using ((select auth.uid()) is not null);
 grant select on public.category_shelf_life to authenticated;
 grant all on public.category_shelf_life to service_role;
 

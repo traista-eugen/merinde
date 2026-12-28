@@ -26,7 +26,7 @@ insert into public.recipe_variant (id, household_id, recipe_id) values
 ---------------------------------------------------------------------------------------------------
 -- Ticking a list item records the caller and the time, whatever the app sends.
 set local role authenticated;
-set local request.jwt.claims to '{"sub": "11111111-1111-1111-1111-111111111111", "role": "authenticated"}';
+set local merinde.user_id to '11111111-1111-1111-1111-111111111111';
 
 select throws_ok(
   $$insert into public.shopping_list_item (household_id, name, checked) values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'milk', true)$$,
@@ -50,7 +50,7 @@ select throws_ok(
 
 ---------------------------------------------------------------------------------------------------
 -- Authorship comes from the session.
-set local request.jwt.claims to '{"sub": "11111111-1111-1111-1111-111111111111", "role": "authenticated"}';
+set local merinde.user_id to '11111111-1111-1111-1111-111111111111';
 
 insert into public.recipe (id, household_id, title, created_by) values
   ('aaaaaaaa-0000-0000-0000-000000000013', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Planted', '22222222-2222-2222-2222-222222222222');
@@ -165,7 +165,7 @@ select lives_ok(
 ---------------------------------------------------------------------------------------------------
 -- The backend has no signed-in user, so it may set the stamps itself (imports, the demo household).
 set local role service_role;
-set local request.jwt.claims to '{"role": "service_role"}';
+set local merinde.user_id to '';
 
 insert into public.shopping_list_item (id, household_id, name, checked, checked_by, checked_at, created_by) values
   ('aaaaaaaa-0000-0000-0000-000000000017', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'eggs', true,

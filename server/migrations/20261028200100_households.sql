@@ -58,14 +58,14 @@ as $$
   select household_id from public.member where user_id = (select auth.uid()) and role = 'owner'
 $$;
 
--- The name from Sign in with Apple, if the user shared it; members can change it later.
+-- The name on the account, if there is one; members can change it later.
 create function private.user_full_name(user_id uuid) returns text
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(u.raw_user_meta_data ->> 'full_name', u.raw_user_meta_data ->> 'name')
+  select u.full_name
   from auth.users u
   where u.id = user_full_name.user_id
 $$;
@@ -113,7 +113,7 @@ create policy "Owners revoke invites" on public.invite
   for delete to authenticated
   using (household_id in (select private.user_owned_household_ids()));
 
--- RPCs. Errors use SQLSTATEs that PostgREST maps to HTTP statuses:
+-- RPCs. Errors use SQLSTATEs that the API maps to HTTP statuses:
 -- 42501 not signed in or not allowed (401/403), 23505 already in a household (409),
 -- P0002 invalid, used-up or expired invite code (404).
 

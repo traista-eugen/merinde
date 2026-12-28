@@ -27,7 +27,7 @@ create function pg_temp.list() returns setof text language sql as $$
 $$;
 
 set local role authenticated;
-set local request.jwt.claims to '{"sub": "11111111-1111-1111-1111-111111111111", "role": "authenticated"}';
+set local merinde.user_id to '11111111-1111-1111-1111-111111111111';
 
 select is(
   (select count(*)::int from public.add_to_shopping_list('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
@@ -68,7 +68,7 @@ select throws_ok(
   '23503', null, 'another household''s product is unknown'
 );
 
-set local request.jwt.claims to '{"sub": "22222222-2222-2222-2222-222222222222", "role": "authenticated"}';
+set local merinde.user_id to '22222222-2222-2222-2222-222222222222';
 select throws_ok($$select pg_temp.add('[{"name": "x"}]')$$, '42501', null, 'another household''s list');
 select is_empty('select pg_temp.list()', 'which they can''t see either');
 
