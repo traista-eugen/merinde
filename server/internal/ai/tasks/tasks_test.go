@@ -19,18 +19,18 @@ func ptr[T any](v T) *T { return &v }
 var (
 	mihai   = allergy.Eater{ID: "u-mihai", Name: "Mihai", Allergies: []string{"celery"}}
 	kitchen = Kitchen{Locale: "ro", Household: "hh-1", Eaters: []allergy.Eater{mihai}, Today: "2026-10-28"}
-	// Nothing in "bază pentru supă" says celery; only the stored tag does.
+	// Nothing in "amestec de casă" says celery; only the stored tag does.
 	soup = Source{Title: "Supă", VariantName: "Original", Content: Content{
 		Servings: 4, TotalMinutes: 30, Steps: []string{"Fierbe totul."},
 		Ingredients: []Ingredient{
-			{Name: "Bază pentru supă", Quantity: ptr(20.0), Unit: ptr("g"), Allergens: []allergy.Allergen{allergy.Celery}},
+			{Name: "Amestec de casă", Quantity: ptr(20.0), Unit: ptr("g"), Allergens: []allergy.Allergen{allergy.Celery}},
 			{Name: "morcovi", Quantity: ptr(200.0), Unit: ptr("g"), Allergens: []allergy.Allergen{}},
 		},
 	}}
 	// The model's next version leaves the tag out.
-	untagged = `"servings":4,"total_minutes":30,"steps":["Fierbe totul."],"ingredients":[
-		{"name":"bază pentru supă","quantity":20,"unit":"g","pantry_ref":null,"allergens":[]},
-		{"name":"morcovi","quantity":100,"unit":"g","pantry_ref":null,"allergens":[]}]}`
+	untagged = `"servings":4,"total_minutes":30,"steps":["Fierbe totul."],"removed":[],"ingredients":[
+		{"from_ref":null,"name":"amestec de casă","quantity":20,"unit":"g","pantry_ref":null,"allergens":[]},
+		{"from_ref":null,"name":"morcovi","quantity":100,"unit":"g","pantry_ref":null,"allergens":[]}]}`
 )
 
 // #83: an unchanged ingredient lost its stored allergen, and nobody was warned.
@@ -38,7 +38,7 @@ func TestEditsAndVariantsKeepStoredAllergens(t *testing.T) {
 	check := func(name string, content Content, result allergy.Result, request aitest.Request) {
 		t.Helper()
 		if got := content.Ingredients[0].Allergens; !slices.Equal(got, []allergy.Allergen{allergy.Celery}) {
-			t.Errorf("%s: the soup base has %v, want celery", name, got)
+			t.Errorf("%s: the mix has %v, want celery", name, got)
 		}
 		if got := content.Ingredients[1].Allergens; len(got) != 0 {
 			t.Errorf("%s: the carrots have %v, want none", name, got)
@@ -47,7 +47,7 @@ func TestEditsAndVariantsKeepStoredAllergens(t *testing.T) {
 			t.Errorf("%s: conflicts %v, want one for Mihai", name, result.Conflicts)
 		}
 		if !strings.Contains(string(request.Raw), `\"allergens\":[\"celery\"]`) {
-			t.Errorf("%s: the prompt doesn't say what the soup base contains", name)
+			t.Errorf("%s: the prompt doesn't say what the mix contains", name)
 		}
 	}
 	f := aitest.New(aitest.Chat(`{"change_note":"Mai puțini morcovi.",`+untagged), aitest.Chat(`{"variant_name":"Ușoară","change_note":"Mai puțini morcovi.",`+untagged))
@@ -62,6 +62,82 @@ func TestEditsAndVariantsKeepStoredAllergens(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("variant", variant.Content, variant.Allergy, f.Requests()[1])
+}
+
+// The review of #107: an ingredient with another name lost what only its tag said.
+func TestARenamedIngredientKeepsItsAllergens(t *testing.T) {
+	const celery, milk, gluten, soy = allergy.Celery, allergy.Milk, allergy.Gluten, allergy.Soy
+	product := "prod-1"
+	before := Content{Unsure: []allergy.Allergen{soy}, Ingredients: []Ingredient{
+		{Name: "amestec de casă", Allergens: []allergy.Allergen{celery}, ProductID: &product},
+		{Name: "paste", Allergens: []allergy.Allergen{gluten}},
+		{Name: "lapte", Allergens: []allergy.Allergen{milk}},
+	}}
+	pantry := map[string]PantryItem{"p1": {ProductID: product}, "p2": {ProductID: "other", Allergens: []string{"en:milk", "sesame-seeds"}}}
+	rest := []modelIngredient{{Name: "paste"}, {Name: "lapte"}}
+	for name, c := range map[string]struct {
+		in      []modelIngredient
+		removed []string
+		want    string // of the first ingredient
+		unsure  string
+	}{
+		"by reference":          {append([]modelIngredient{{Name: "home blend", FromRef: ptr("i1")}}, rest...), nil, "celery", "soy"},
+		"by product":            {append([]modelIngredient{{Name: "home blend", PantryRef: ptr("p1")}}, rest...), nil, "celery", "soy"},
+		"by name":               {append([]modelIngredient{{Name: "AMESTEC de casa"}}, rest...), nil, "celery", "soy"},
+		"by a word of the name": {append([]modelIngredient{{Name: "amestecul bunicii"}}, rest...), []string{"i1"}, "celery", "soy"},
+		"not a word":            {append([]modelIngredient{{Name: "home blend"}}, rest...), nil, "", "soy,celery"},
+		"removed":               {append([]modelIngredient{{Name: "sare"}}, rest...), []string{"i1"}, "", "soy"},
+		"both kept and removed": {append([]modelIngredient{{Name: "home blend", FromRef: ptr("i1")}}, rest...), []string{"i1"}, "celery", "soy"},
+		"an unknown reference":  {append([]modelIngredient{{Name: "home blend", FromRef: ptr("i9")}}, rest...), nil, "", "soy,celery"},
+		"now without gluten":    {[]modelIngredient{{Name: "paste fără gluten", FromRef: ptr("i2")}}, []string{"i1", "i3"}, "", "soy"},
+		"still with gluten":     {[]modelIngredient{{Name: "noodles", FromRef: ptr("i2")}}, []string{"i1", "i3"}, "gluten", "soy"},
+		"now coconut milk":      {[]modelIngredient{{Name: "lapte de cocos", FromRef: ptr("i3")}}, []string{"i1", "i2"}, "", "soy"},
+		"all gone":              {[]modelIngredient{{Name: "sare"}}, nil, "", "soy,celery,gluten,milk"},
+		"the product's tags":    {append([]modelIngredient{{Name: "sare", PantryRef: ptr("p2")}}, rest...), []string{"i1"}, "milk,sesame", "soy"},
+	} {
+		content := modelContent{Ingredients: slices.Clone(c.in), Removed: c.removed}
+		content.settle(pantry, before)
+		got := content.stored()
+		if have := strings.Join(texts(got.Ingredients[0].Allergens), ","); have != c.want {
+			t.Errorf("%s: the ingredient has %q, want %q", name, have, c.want)
+		}
+		if have := strings.Join(texts(got.Unsure), ","); have != c.unsure {
+			t.Errorf("%s: unsure of %q, want %q", name, have, c.unsure)
+		}
+		// Both the check of this answer and that of what is stored say so.
+		for what, dish := range map[string]allergy.Dish{"the answer": content.dish(), "what is stored": got.Dish()} {
+			result := allergy.Check(dish, []allergy.Eater{{ID: "a", Allergies: []string{"soia"}}, {ID: "b", Allergies: []string{"nuci"}}})
+			if len(result.Unchecked) != 1 || result.Unchecked[0].PersonID != "a" || len(result.Conflicts) != 0 {
+				t.Errorf("%s: the check of %s gave %+v", name, what, result)
+			}
+		}
+	}
+	if len(before.Unsure) != 1 {
+		t.Error("the version before was changed")
+	}
+}
+
+// Food past its date isn't offered, whether a label or an estimate says so. The model is told what the rest contains.
+func TestExpiredFoodIsNotOffered(t *testing.T) {
+	text, refs := pantryText([]PantryItem{
+		{ProductID: "old", Name: "iaurt", ExpiresOn: "2026-10-27"},
+		{ProductID: "today", Name: "supă", ExpiresOn: "2026-10-28", Allergens: []string{"en:celery"}},
+		{ProductID: "rice", Name: "orez"},
+	}, "2026-10-28")
+	if strings.Contains(text, "iaurt") || len(refs) != 2 {
+		t.Errorf("got %q", text)
+	}
+	if !strings.Contains(text, "contains celery") || strings.Count(text, "contains") != 1 {
+		t.Errorf("the allergens aren't there: %q", text)
+	}
+}
+
+// An allergy that is only an emoji still reaches the model.
+func TestAnEmojiIsInThePrompt(t *testing.T) {
+	text := eatersText([]allergy.Eater{{Name: "Ana", Allergies: []string{"🥜", "🥝", " "}}})
+	if !strings.Contains(text, "🥜") || !strings.Contains(text, "peanuts") || !strings.Contains(text, "🥝") {
+		t.Errorf("got %q", text)
+	}
 }
 
 // #87: food that was used up stays in the pantry as a row with 0.
@@ -226,7 +302,7 @@ func TestStoredContentFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `{"servings":4,"total_minutes":30,"ingredients":[` +
-		`{"name":"Bază pentru supă","quantity":20,"unit":"g","allergens":["celery"],"product_id":null},` +
+		`{"name":"Amestec de casă","quantity":20,"unit":"g","allergens":["celery"],"product_id":null},` +
 		`{"name":"morcovi","quantity":200,"unit":"g","allergens":[],"product_id":null}],"steps":["Fierbe totul."]}`
 	if string(raw) != want {
 		t.Errorf("got  %s\nwant %s", raw, want)

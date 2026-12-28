@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -92,9 +93,16 @@ func ingredient(name string, allergens ...string) map[string]any {
 
 func dish(extra map[string]any, ingredients ...map[string]any) map[string]any {
 	d := map[string]any{"servings": 4, "total_minutes": 30, "ingredients": ingredients, "steps": []string{"Amestecă.", "Coace."}}
-	for k, v := range extra {
-		d[k] = v
+	if _, next := extra["change_note"]; next { // of an edit or a variant
+		d["removed"] = []string{}
+		list := make([]map[string]any, len(ingredients))
+		for i, in := range ingredients {
+			list[i] = map[string]any{"from_ref": nil}
+			maps.Copy(list[i], in)
+		}
+		d["ingredients"] = list
 	}
+	maps.Copy(d, extra)
 	return d
 }
 
@@ -180,6 +188,8 @@ func TestAFullPantryKeepsWhatExpires(t *testing.T) {
 		insert into public.pantry_item (household_id, product_id, level) select 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', id, 'have' from p`)
 	c.exec(`with p as (insert into public.product (canonical_name) select 'Terminat ' || n from generate_series(1, 600) n returning id)
 		insert into public.pantry_item (household_id, product_id, quantity, unit, expires_on) select 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', id, 0, 'kg', '2026-10-28' from p`)
+	c.exec(`with p as (insert into public.product (canonical_name) select 'Expirat ' || n from generate_series(1, 600) n returning id)
+		insert into public.pantry_item (household_id, product_id, quantity, unit, expires_on) select 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', id, 1, 'kg', '2026-10-27' from p`)
 	c.exec(`with p as (insert into public.product (canonical_name) values ('Zmeura') returning id)
 		insert into public.pantry_item (id, household_id, product_id, quantity, unit, expires_on)
 		select '` + nowhere + `', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', id, 1, 'kg', '2026-10-29' from p`)
@@ -682,6 +692,62 @@ func TestEditAndVariantKeepStoredTags(t *testing.T) {
 		c.is(path+" checks", at(got, "checks"), `[{"user_id": "`+c.ioanaID+`", "unchecked": [],
 			"conflicts": [{"allergy": "nuts", "allergen": "nuts", "ingredient": 1, "step": null, "text": "Cremă"}]}]`)
 	}
+}
+
+// The model gives the walnut cream another name and says nothing about it. Whoever can't have nuts is told so, now and
+// in every version made from that one, and the plan doesn't offer them the recipe.
+func TestALostTagIsNeverSilent(t *testing.T) {
+	t.Parallel()
+	blend := ingredient("Blend")
+	c := newCooks(t,
+		answers(dish(map[string]any{"change_note": "x"}, ingredient("Morcovi"), blend)),
+		answers(dish(map[string]any{"change_note": "y"}, ingredient("Morcovi"), blend)),
+		answers(dish(map[string]any{"variant_name": "z", "change_note": "z"}, ingredient("Morcovi"))))
+	c.exec(`insert into public.recipe_version (household_id, recipe_variant_id, version, content) values
+		('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '` + original + `', 3, '` + soup + `')`)
+	unsure := `[{"user_id": "` + c.ioanaID + `", "conflicts": [], "unchecked": ["nuts"]}]`
+	for _, version := range []string{"3", "4"} {
+		got := c.ask("edits", `"variant_id": "`+original+`", "version": `+version+`, "change": "x"`, 200)
+		c.is("saved", at(got, "saved"), `true`)
+		c.is("checks of the answer", at(got, "checks"), unsure)
+		c.is("content", at(got, "version", "content", "unsure_allergens"), `["nuts"]`)
+	}
+	c.has("prompt", c.asked(), `"ref":"i2","name":"Blend"`)
+	got := c.ask("variants", `"variant_id": "`+original+`", "version": 5, "request": "x"`, 200)
+	c.is("the variant", at(got, "checks"), unsure)
+	list := c.want("GET", "/v1/recipes", c.ana, "", 200)
+	c.is("the list", at(list, "recipes", 0, "variants", 0, "current", "checks"), unsure)
+
+	for day, eater := range map[string]string{"2026-10-31": c.anaID, "2026-11-01": c.ioanaID} {
+		c.fake.Add(planOf(day, newMeal("dinner", "Orez", spinach), newMeal("lunch", "Piure", spinach)))
+		c.ask("plan", strings.ReplaceAll(twoMeal, "2026-10-31", day)+`, "eaters": ["`+eater+`"]`, 200)
+		if got := strings.Contains(c.asked(), "Supa (z)"); got != (eater == c.anaID) {
+			t.Errorf("offered: %v in %s", got, c.asked())
+		}
+	}
+}
+
+// The pantry knows that the "pudră" has milk; its name and the model don't say it. And what is past its date isn't food.
+func TestPantryTagsAndDates(t *testing.T) {
+	t.Parallel()
+	powder := ingredient("Pudră")
+	powder["pantry_ref"] = "p1"
+	made := answers(dish(map[string]any{"title": "Desert", "cover": 1}, powder))
+	c := newCooks(t, made, made)
+	c.exec(`delete from public.pantry_item;
+		insert into public.product (id, canonical_name, allergens) values
+			('00000000-0000-0000-0000-0000000000e1', 'Pudră', '{en:milk}'), ('00000000-0000-0000-0000-0000000000e2', 'Iaurt vechi', '{}');
+		insert into public.pantry_item (household_id, product_id, quantity, unit, expires_on) values
+			('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '00000000-0000-0000-0000-0000000000e1', 1, 'pc', '2026-10-28'),
+			('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '00000000-0000-0000-0000-0000000000e2', 1, 'pc', '2026-10-27')`)
+	got := c.ask("recipes", `"request": "x"`, 200)
+	c.is("not for Ioana", at(got, "saved"), `false`)
+	c.has("prompt", c.asked(), "Pudră", "contains milk")
+	if strings.Contains(c.asked(), "Iaurt vechi") {
+		t.Error("food past its date was offered")
+	}
+	got = c.ask("recipes", `"request": "x", "eaters": ["`+c.anaID+`"]`, 200)
+	c.is("stored", at(got, "recipe", "variants", 0, "current", "content", "ingredients", 0, "allergens"), `["milk"]`)
 }
 
 func TestEditRecipe(t *testing.T) {

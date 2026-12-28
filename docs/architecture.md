@@ -134,7 +134,7 @@ Each task calls the [AI gateway](ai-models.md#gateway), gets JSON checked agains
 | `receipt-parse` | none yet | receipt photos | shop, date, lines, matched products |
 | `label-read` | none yet | label photos | expiry date, nutrition |
 
-- **The backend loads the context, not the app:** household, diets, allergies and pantry, as the user, under Row Level Security. So the app can't leave an allergy out. Food that is used up isn't offered.
+- **The backend loads the context, not the app:** household, diets, allergies and pantry, as the user, under Row Level Security. So the app can't leave an allergy out. Food that is used up or past its date isn't offered, in any task; an estimated date counts like a stated one, as it does in the pantry and the plan.
 - **Recipes** ([#3](https://github.com/traista-eugen/merinde/issues/3)) are saved as "Original", version 1, in one transaction.
 - **Edits** ([#4](https://github.com/traista-eugen/merinde/issues/4)) make a new version, never an overwrite, and only of what is on screen. No chat history is sent or kept. Undo is the history's restore of the version from before ([#6](https://github.com/traista-eugen/merinde/issues/6)).
 - **Variants** ([#5](https://github.com/traista-eugen/merinde/issues/5)) are saved next to the source, which stays as it is. The name is the model's; one the recipe already has gets a number ("No eggs 2").
@@ -152,8 +152,10 @@ Each task calls the [AI gateway](ai-models.md#gateway), gets JSON checked agains
 
 Code checks ingredients and steps against the allergies of everyone eating, before anything is saved and again whenever a recipe is read (`server/internal/allergy`). The prompt alone isn't trusted for safety.
 
-- **Ingredients:** flagged by the model's allergen tag or by a Romanian or English keyword in the name; either one is enough. Tags are stored with the recipe, also after edits and in variants, and other spellings count too (`en:milk`, `egg`, `dairy`). Keywords match singular, plural, articled and genitive forms, with or without diacritics ("brânză", "branzeturi", "brânzei").
-- **Steps:** keyword only, for allergens no ingredient already flagged ("Serve with grated parmesan"). Two things are excused: words for what the recipe itself makes (aluat, dough, blat, tort, cake, chec, tartă, clătite, plăcintă, prăjitură), and "peste" meaning "over". "pește" is always fish; "peste" is dropped only when the recipe uses diacritics or a number follows ("peste 10 minute"), so in a recipe typed without diacritics it counts as fish.
+- **Ingredients:** flagged by the model's allergen tag or by a Romanian or English keyword in the name; either one is enough. Tags are stored with the recipe, and other spellings count too (`en:milk`, `egg`, `dairy`). The tags of the pantry product (`product.allergens`) join those of the ingredient that uses it. Keywords match singular, plural, articled and genitive forms, with or without diacritics ("brânză", "branzeturi", "brânzei").
+- **Edits and variants keep the tags,** also when an ingredient gets another name. It is the same one when the model says so (`from_ref`), by its name, by its product, or by a word in common. If one with an allergen is gone and the model didn't list it in `removed`, the allergen goes into `unsure_allergens` of this and every later version, and is `unchecked` for whoever can't have it. The AI plan doesn't offer them that recipe.
+- **"Fără X", "X-free", "vegan"** excuse the foods that usually have X, in that ingredient only: "paste fără gluten" passes, "paste fără gluten cu pesmet" warns. Never a tag, never another allergen ("unt de migdale" is nuts), never a name of the allergen ("gluten-free wheat starch"), and not when the text leaves a choice ("fără gluten sau normale"). Lactose-free milk is milk. Foods that only sound like it have their own list (`lookalikes.go`): rice noodles, făină de hrișcă, coconut milk.
+- **Steps:** keyword only, for allergens no ingredient already flagged ("Serve with grated parmesan"). Excused: words for what the recipe itself makes (aluat, dough, tort, clătite, meatballs, stuffing…), kitchen tools and ordinary words ("muffin tin", "until creamy", "wrap in foil", "mărimea unei nuci"), and "peste" meaning "over". "pește" is always fish; "peste" is dropped only when the recipe uses diacritics or a number follows ("peste 10 minute"), so in a recipe typed without diacritics it counts as fish.
 - **When unsure, it warns:** an unknown "pastă de …" counts as pasta, bare "alune" as peanuts and tree nuts, a composite food as everything it usually contains (clătite: gluten, eggs, milk).
 - **Result:** `checks` with `conflicts` and `unchecked` per member ([api.md](api.md#allergies)). A dish is safe to show without a warning only when both are empty.
 - **Fails safe:** an allergy, or any part of one, that no EU allergen accounts for (the text under "Other", e.g. "kiwi") is still matched by its own words, but always comes back in `unchecked`, and the app must tell the cook to check it themselves.
@@ -257,8 +259,9 @@ Story [#14](https://github.com/traista-eugen/merinde/issues/14); migration `2026
 - **In the app:** each member edits only their own (RLS). Every tap is saved at once and checked against the row that comes back; if it isn't stored, the screen goes back to what is and says so. Values the app doesn't know are kept. A text under "Other" that is exactly a chip's or allergen's name is stored as its code.
 - **No chip yet:** `sulphites` and `lupin` are valid codes without a chip.
 - **Other wordings** still work, as a safety net rather than a contract: the backend maps chip labels and common names by keyword ("Lactose intolerance", "lapte de vacă", "Gluten (celiac)", "shellfish"). "alune" alone counts as both `peanuts` and `nuts`.
-- **Several allergies in one text** are split on any punctuation, a dash with a space beside it, new lines, and "și", "sau", "and", "or". Each part is handled on its own: "kiwi și nuci" checks `nuts` and reports "kiwi".
+- **Several allergies in one text** are split on any punctuation, emoji, a dash with a space beside it, new lines, and "și", "sau", "and", "or". Each part is handled on its own: "kiwi și nuci" checks `nuts` and reports "kiwi".
 - **Only a name for the allergen fully accounts for an allergy:** the EU codes, the chip and group names, and the allergen's own foods ("lapte", "ou", "grâu", "pește", "alune"). A food that merely contains an allergen, or usually does ("chocolate", "dates", "brânză", "clătite"), adds that allergen and is also kept as an allergy of its own: matched by its own word and reported in `unchecked`. So "chocolate" checks `milk`, still matches "chocolate" in a recipe, and is reported.
+- **Emoji** count: 🥜 🥚 🥛 🐟 🦐 and other clear ones as the food, less clear ones (🧀, 🍞) as the food and `unchecked`, the rest only as `unchecked`.
 - **Anything unmapped** is treated as free text and reported in `unchecked`. An allergy counts as fully checked only when every word of it names an EU allergen or is a grammar word (articles, prepositions, "allergy", "intolerance", "alergie"). Food-group words such as "fructe" or "seeds" are matched and reported like any other.
 
 ### Limits of the allergy check
@@ -266,6 +269,10 @@ Story [#14](https://github.com/traista-eugen/merinde/issues/14); migration `2026
 - **The keyword list is a backstop** next to the model's own allergen tags. It can't be complete: a food with no keyword and a wrong or missing tag passes.
 - **What the check guarantees:** it never silently ignores an allergy it couldn't map. Every such allergy, or part of one, is in `unchecked`.
 - **It prefers a false warning to a miss:** composite foods are tagged with what they usually contain, and steps warn on words like "toast" or "pâine" even when the recipe's own version is free of the allergen.
+- **A step must use the full name:** "add the milk" warns even when the only milk is almond milk, so the prompts ask for "almond milk" in every step.
+- **Flavour or food?** "Coconut yogurt" warns for milk, "tăiței de hrișcă" for gluten: the shop has both kinds.
+- **What the model calls removed is believed,** unless a new ingredient shares a word with it.
+- **Real lines** with what must and must not warn are in `server/internal/allergy/testdata/lines.txt`; add to it with every change of the rules.
 - **Known gap:** if ingredient names use diacritics but the steps don't, "peste" in a step is read as "over", not fish.
 - **The cook still reads labels.** The app says so next to the allergy list.
 

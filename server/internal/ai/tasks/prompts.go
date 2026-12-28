@@ -10,8 +10,17 @@ const recipeRules = `Recipe rules:
 - pantry_ref: the [p…] reference when the ingredient comes from the pantry, else null. Prefer pantry items that expire soonest. Staples marked "have" or "low" can be used freely.
 - allergens: every EU allergen the ingredient contains, as codes: gluten, crustaceans, eggs, fish, peanuts, soy, milk, nuts, celery, mustard, sesame, sulphites, lupin, molluscs ("nuts" means tree nuts). Include hidden ones: butter and cheese are milk, pasta and breadcrumbs are gluten, mayonnaise is eggs, soy sauce is soy and gluten.
 - Never use an ingredient that contains an allergen of anyone eating, and follow everyone's diets.
-- steps: short imperative sentences, one action each.
+` + fullNames + `- steps: short imperative sentences, one action each.
 - total_minutes: preparation plus cooking time.`
+
+// fullNames is for the allergy check: a step that says "add the milk" warns, even when the only milk is coconut milk.
+const fullNames = `- An ingredient that stands in for one with an allergen has its full name everywhere, in every step too: "gluten-free pasta", "almond milk", "paste fără gluten", "lapte de cocos". Never just "pasta" or "milk".
+`
+
+// sameFood is how an ingredient keeps the allergens it is known to have when it gets another name.
+const sameFood = `
+- from_ref: the ref of the ingredient in the current version that this one is, also when you rename it, translate it or change its amount. Null when it is new or a different food.
+- removed: the refs of all ingredients of the current version that are no longer used. Every ref is in one of the two.`
 
 const coverRule = `cover: the card colour for the dish's main ingredient: 1 soups, stews, tomato; 2 greens, salads, spinach pies; 3 beans, grains, baking; 4 desserts, fruit, jam; 5 fish, special occasions; 6 mushrooms, meat, roasts.`
 
@@ -23,12 +32,12 @@ const generateSystem = `You write home-cooking recipes for Merinde, a household 
 
 const editSystem = `You edit recipes for Merinde, a household food app in Romania. You get the current version of a recipe and a change the cook asked for. Return the next version of the same recipe: apply the change, and keep everything the change doesn't touch exactly as it was.
 
-` + recipeRules + `
+` + recipeRules + sameFood + `
 - change_note: one short sentence saying what changed, e.g. "Cooked in a pan instead of the oven".`
 
 const variantSystem = `You make recipe variants for Merinde, a household food app in Romania. You get the current version of a recipe and what the cook wants different, such as an ingredient they don't have or a swap. Return a variant of the same dish with that difference, changing only what it needs.
 
-` + recipeRules + `
+` + recipeRules + sameFood + `
 - variant_name: 1 to 4 words naming the difference, e.g. "No eggs" or "Chicken instead of tofu".
 - change_note: one short sentence on how this variant differs from the recipe you got.`
 

@@ -1,0 +1,473 @@
+# Real ingredient and step lines, and every allergen the words must point to. "-" is none: the line must not warn.
+# TestLines compares the whole set, so each line checks both what must warn and what must not.
+
+[names]
+# Fish
+caras: fish
+carași: fish
+carașii: fish
+carașilor: fish
+crap: fish
+crapii: fish
+crapilor: fish
+file de crap: fish
+somn: fish
+somni: fish
+somnului: fish
+somnilor: fish
+șalău: fish
+șalăi: fish
+bacaliar: fish
+file de panga: fish
+pangasius: fish
+zander fillet: fish
+red mullet: fish
+whiting fillets: fish
+pilchards in tomato sauce: fish
+branzino: fish
+branzino întreg: fish
+mrene: fish
+cegi: fish
+seabass fillets: fish
+ton în ulei: fish
+salată de icre: fish
+sos de pește: fish
+fish sauce: fish
+nam pla: fish
+tapenade: fish
+fish fingers: gluten,fish
+bouillabaisse: crustaceans,fish,molluscs
+kimchi: crustaceans,fish
+crap de lapte: fish,milk
+piept de pui: -
+crăpături: -
+somnoroasă: -
+# Milk
+emmenthal: milk
+emmental ras: milk
+brânză emental: milk
+ayran: milk
+airan: milk
+havarti: milk
+asiago: milk
+fontina: milk
+stracciatella: milk
+crème brûlée: eggs,milk
+cremă de zahăr ars: eggs,milk
+Nutella: soy,milk,nuts
+telemele: milk
+frișcă lichidă: milk
+friștii: milk
+urdă dulce: milk
+brânză de burduf: milk
+mascarpone: milk
+unt clarifiat: milk
+butterscotch sauce: milk
+buttered popcorn: milk
+buttercream: milk
+cheesecake: gluten,milk
+milkshake: milk
+goat's milk: milk
+clotted cream: milk
+ice cream: milk
+panna cotta: milk
+raita: milk
+smântână vegetală de casă: milk
+frișcă vegetală: milk
+lapte fără lactoză: milk
+lactose-free milk: milk
+lactose free yogurt: milk
+iaurt fără lactoză 2%: milk
+iaurt cu cocos: milk
+coconut yogurt: milk
+înghețată de fistic: milk,nuts
+almond milk chocolate: milk,nuts
+almond milkshake: milk,nuts
+caramel brownie: gluten,eggs,milk
+unt cu migdale: milk,nuts
+mazăre înghețată: -
+unt de migdale: nuts
+untul de migdale: nuts
+almond butter: nuts
+unt de caju: nuts
+unt de cocos: -
+unt de cacao: -
+unt din arahide: peanuts
+creamy peanut butter: peanuts
+crunchy peanut butter: peanuts
+lapte de caju: nuts
+lapte de migdale neîndulcit: nuts
+unsweetened almond milk: nuts
+hazelnut milk: nuts
+lapte de cocos: -
+coconut milk: -
+coconut cream: -
+lapte de ovăz: gluten
+lapte de soia: soy
+soy milk: soy
+iaurt de soia: soy
+iaurt din soia: soy
+soy yogurt: soy
+smântână de cocos: -
+smântână de soia: soy
+lapte vegetal: -
+plant-based milk: -
+unt vegan: -
+vegan butter: -
+vegan cheese: -
+brânză vegană: -
+brânză vegană de caju: nuts
+cașcaval de post: -
+dairy-free yogurt: -
+dairy free cream cheese: -
+iaurt fără lapte: -
+butter beans: -
+butternut squash: -
+butter lettuce: -
+cream of tartar: -
+cocoa butter: -
+sparkling water: -
+# Gluten
+bere: gluten
+beri: gluten
+berile: gluten
+berii: gluten
+lager: gluten
+stout: gluten
+sandwich: gluten
+sandvișuri: gluten
+wholemeal flour: gluten
+wholewheat pasta: gluten
+durum: gluten
+paste din grâu dur: gluten
+făină graham: gluten
+graham crackers: gluten
+digestive biscuits: gluten
+biscuiți digestivi: gluten
+stixuri: gluten
+bagetă: gluten
+bagete: gluten
+pateuri cu brânză: gluten,milk
+sesame bun: gluten,sesame
+jimblă: gluten
+cornulețe cu gem: gluten
+crêpes: gluten,eggs,milk
+eclair: gluten,eggs,milk
+burek: gluten
+cataif: gluten,nuts
+fulgi de porumb: gluten
+cornflakes: gluten
+marmite: gluten,celery
+făină albă: gluten
+făina: gluten
+făinii: gluten
+self-raising flour: gluten
+spelt flour: gluten
+făină de secară: gluten
+lipii: gluten
+tăiței: gluten
+tăiței de hrișcă: gluten
+tăiței cu orez: gluten
+egg noodles: gluten,eggs
+sos de soia: gluten,soy
+paste cu pesmet: gluten
+paste fără gluten: -
+paste (fără gluten): -
+paste penne, fără gluten: -
+spaghete fara gluten: -
+gluten free pasta: -
+gluten-free pasta: -
+pasta, gluten-free: -
+glutenfree bread: -
+pâine fără gluten: -
+pesmet fără gluten: -
+făină fără gluten: -
+gluten-free flour blend: -
+gluten-free all-purpose flour: -
+gluten-free oats: -
+fulgi de ovăz fără gluten: -
+gluten and dairy free bread: -
+clătite fără gluten: eggs,milk
+gluten-free egg noodles: eggs
+făină de hrișcă: -
+făinii de hrișcă: -
+buckwheat flour: -
+făină de cartofi: -
+făină de tapioca: -
+făină de mei: -
+făină de orez: -
+făină integrală de orez: -
+făină de năut: -
+făină de migdale: nuts
+almond flour: nuts
+făină de soia: soy
+lupin flour: lupin
+corn flour: -
+cornflour: -
+potato starch: -
+tăiței de orez: -
+tăițeilor de orez: -
+rice noodles: -
+rice vermicelli: -
+glass noodles: -
+paste de linte: -
+pastele de porumb: -
+red lentil pasta: -
+paste de tomate: gluten
+pastă de tomate: -
+tomato paste: -
+rice cakes: -
+corn tortillas: -
+ginger ale: -
+ginger beer: -
+spaghetti squash: -
+toasted sesame oil: sesame
+# What an "X-free" must not excuse
+amidon din grâu fără gluten: gluten
+gluten-free wheat starch: gluten
+wheat-free bread: gluten
+paste cu pesmet fără gluten: gluten
+paste fără gluten cu pesmet: gluten
+gluten-free pasta with breadcrumbs: gluten
+pâine, paste fără gluten: gluten
+paste fără gluten și lapte: milk
+paste fără gluten cu ouă: eggs
+paste fără gluten sau normale: gluten
+paste normale sau fără gluten: gluten
+gluten-free or regular pasta: gluten
+pasta (gluten-free if needed): gluten
+pasta, preferably gluten-free: gluten
+pasta (not gluten-free): gluten
+unt fără gluten: milk
+sos de soia fără gluten: soy
+gluten-free soy sauce: soy
+tamari fără gluten: soy
+milk and gluten-free flour: milk
+eggs, free range: eggs
+eggs free range: eggs
+free range eggs: eggs
+fat free milk: milk
+vegan chocolate with hazelnuts: nuts
+ciocolată fără zahăr: milk
+sugar-free chocolate: milk
+ciocolată fără lapte: -
+dairy-free dark chocolate: -
+# Walnuts, or all nuts? It may have almonds.
+granola fără nuci: gluten,nuts
+granola cu migdale fără nuci: gluten,nuts
+nut-free granola: gluten
+maioneză fără ou: mustard
+vegan mayonnaise: mustard
+macaroane fără ou: gluten
+unt fără lapte și migdale: nuts
+fără gluten: -
+# Eggs
+ouă de prepeliță: eggs
+ouălor: eggs
+scrob: eggs
+egg whites: eggs
+albușuri: eggs
+gălbenușuri: eggs
+ladyfingers: gluten,eggs
+pișcoturi: gluten,eggs
+maioneză: eggs,mustard
+lemon curd: eggs,milk
+șnițel de pui: gluten,eggs
+scrobeală: -
+eggplant: -
+# Crustaceans and molluscs
+creveți decorticați: crustaceans
+creveților: crustaceans
+coadă de homar: crustaceans
+prawns: crustaceans
+crab apples: -
+scoici Saint Jacques: molluscs
+midii: molluscs
+inele de calamar: molluscs
+sos de stridii: gluten,soy,molluscs
+oyster sauce: gluten,soy,molluscs
+oyster mushrooms: -
+scalloped potatoes: -
+# Celery
+zarzavat: celery
+zarzavaturi: celery
+bază pentru supă: celery
+bază de supă: celery
+chicken broth: celery
+vegetable broth: celery
+chicken stock: celery
+supă de pui: celery
+cub Knorr: celery
+rădăcină de țelină: celery
+țelinei: celery
+celery salt: celery
+# Mustard and sesame
+boabe de muștar: mustard
+Dijon mustard: mustard
+wasabi: mustard,sulphites
+frunze de curry: -
+curry leaves: -
+tahin: sesame
+pastă tahini: gluten,sesame
+semințe de susan: sesame
+hummus: sesame
+houmous: sesame
+# Nuts and peanuts
+krokant: nuts
+filberts: nuts
+nucile: nuts
+nuci pecan: nuts
+miez de nucă: nuts
+fisticului: nuts
+pesto: milk,nuts
+cozonac cu nucă: gluten,eggs,milk,nuts
+mixed nuts: peanuts,nuts
+arahide prăjite: peanuts
+nucă de cocos: -
+nucșoară: -
+castane: -
+pere uscate: sulphites
+# Soy
+TVP: soy
+ponzu: gluten,fish,soy
+tofu afumat: soy
+boabe de soia: soy
+pastă de tamarind: -
+tamarind: -
+# Sulphites
+Porto: sulphites
+vin de Porto: sulphites
+rosé: sulphites
+sangria: sulphites
+vin alb sec: sulphites
+vinului: sulphites
+oțet de mere: sulphites
+stafide: sulphites
+caise uscate: sulphites
+sirop de roze: -
+rose water: -
+portobello mushrooms: -
+# Lupin
+lupin: lupin
+semințe de lupin: lupin
+# Plain food
+spanac: -
+ceapă roșie: -
+cartofi: -
+ulei de măsline: -
+orez cu bob lung: -
+mălai: -
+mărar proaspăt: -
+piept de curcan: -
+sare și piper: -
+chicken thighs: -
+olive oil: -
+brown sugar: -
+cornstarch: -
+vanilla extract: -
+
+[steps]
+# Ordinary cooking words
+Blend the soup until smooth and creamy.: -
+Stir until creamy, about 5 minutes.: -
+Butterfly the chicken breasts.: -
+Cream the sugar with the oil.: -
+In a large bowl, cream together the sugar and the oil.: -
+Cream together the sugar and oil until pale.: -
+Strain through a cheesecloth.: -
+Wrap in foil and chill for 30 minutes.: -
+Cover with cling wrap.: -
+Grease a muffin tin.: -
+Line two muffin trays with paper cases.: -
+Divide the mixture between the muffin cups.: -
+Cut out shapes with a cookie cutter.: -
+Slide it onto a cookie sheet.: -
+Slice with a pizza cutter.: -
+Heat a pizza stone.: -
+Turn with a fish slice.: -
+Use an ice cream scoop to shape the balls.: -
+Cook until the mixture curdles.: -
+Pound the garlic to a smooth paste.: -
+Mix the spices into a paste.: -
+Mixează până obții o pastă fină.: -
+Zdrobește usturoiul până devine o pastă.: -
+Rub in the fat until it resembles breadcrumbs.: -
+Rub until the mixture looks like fine breadcrumbs.: -
+Formează bile de mărimea unei nuci.: -
+Roll into walnut-sized balls.: -
+Rupe bucăți cât o nucă.: -
+Until it is the size of an egg.: -
+Diluează până ajunge la consistența smântânii.: -
+Whisk to the consistency of double cream.: -
+Gătește până capătă culoarea caramelului.: -
+Cook to a golden caramel.: -
+Toast the seeds until golden.: -
+Add the toasted pumpkin seeds.: -
+Stuff the peppers with the stuffing.: -
+Simmer the broth for an hour.: -
+Simmer the curry for 10 minutes.: -
+Shape into meatballs.: -
+Formează chiftele și prăjește-le.: -
+Flip the pancakes.: -
+Pune compoziția în forme de brioșe.: -
+Tapetează tava de cozonac cu hârtie de copt.: -
+Întinde aluatul cu făcălețul.: -
+Lasă deoparte pentru a se răci.: -
+Asamblează sandvișurile.: -
+Clamp the lid shut.: -
+Until the potatoes are cooked through.: -
+Presară cu mărar și servește.: -
+Amestecă bine și lasă la frigider 20 de minute.: -
+Boil the gluten-free pasta for 8 minutes.: -
+Fierbe pastele fără gluten în apă cu sare.: -
+Dust with rice flour.: -
+Pour in the coconut milk.: -
+Adaugă laptele de cocos.: -
+Servește fără smântână, cu lămâie.: milk
+Serve without milk.: -
+# Food named in a step
+Pour in the cream and simmer.: milk
+Stir in the cream, then the peas.: milk
+Whisk the eggs and cream together.: eggs,milk
+Whisk the milk and cream together until thick.: milk
+Add the cream the day after.: milk
+Whip the creams.: milk
+Butter the tin.: milk
+Melt the butter.: milk
+Serve on buttered noodles.: gluten,milk
+Sprinkle with cheese.: milk
+Top with grated cheeses.: milk
+Serve with cheesy garlic bread.: gluten,milk
+Serve with cheesecake.: gluten,milk
+Drizzle with butterscotch.: milk
+Add the coconut, milk and sugar.: milk
+Add the almonds, milk and sugar.: milk,nuts
+Adaugă nuca de cocos, laptele și zahărul.: milk
+Serve in wraps.: gluten
+Coat with breadcrumbs.: gluten
+Dust the board with flour.: gluten
+Unge tava cu unt și tapeteaz-o cu făină.: gluten,milk
+Trece prin pesmet.: gluten
+Serve with muffins.: gluten,eggs,milk
+Presară brioșe sfărâmate.: gluten,eggs,milk
+Stir in the curry paste.: mustard
+Serve on toast.: gluten
+Toast the bread.: gluten
+Add the cookies.: gluten
+Serve over pasta.: gluten
+Fierbe pastele al dente.: gluten
+Add the fish slices.: fish
+Presară nuci tocate.: nuts
+Pune o nucă deasupra.: nuts
+Adaugă un ou.: eggs
+Stinge cu vin alb.: sulphites
+Toarnă berea.: gluten
+Adaugă crapii curățați.: fish
+Boil the gluten-free pasta, then add the breadcrumbs.: gluten
+Mix the gluten-free flour with the beer.: gluten
+Whisk the milk and gluten-free flour.: milk
+Combine the eggs and dairy-free yogurt.: eggs
+Fierbe pastele fără gluten și adaugă smântână.: milk
+Amestecă făina fără ou, lapte și zahăr.: gluten,milk
+Use gluten-free or regular pasta.: gluten
+Pune unt de migdale și unt.: milk,nuts
