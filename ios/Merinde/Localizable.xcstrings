@@ -3989,6 +3989,286 @@
           }
         }
       }
+    },
+    "This item is gone": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alimentul nu mai e aici"
+          }
+        }
+      }
+    },
+    "Estimated from the kind of food. The date on the pack is more accurate.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimată după tipul de aliment. Data de pe ambalaj e mai exactă."
+          }
+        }
+      }
+    },
+    "For food that was never there.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pentru un aliment care n-a fost niciodată acolo."
+          }
+        }
+      }
+    },
+    "Quantity": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cantitate"
+          }
+        }
+      }
+    },
+    "Type an exact amount": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scrie o cantitate exactă"
+          }
+        }
+      }
+    },
+    "Enter an exact amount": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scrie o cantitate exactă"
+          }
+        }
+      }
+    },
+    "Remove the date": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scoate data"
+          }
+        }
+      }
+    },
+    "Add an expiry date": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adaugă data de expirare"
+          }
+        }
+      }
+    },
+    "Couldn't save the change. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modificarea nu s-a putut salva. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Couldn't delete it. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut șterge. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Fresh fish": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pește proaspăt"
+          }
+        }
+      }
+    },
+    "Fresh meat": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carne proaspătă"
+          }
+        }
+      }
+    },
+    "Bread": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pâine"
+          }
+        }
+      }
+    },
+    "Leftovers": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resturi gătite"
+          }
+        }
+      }
+    },
+    "Dairy": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lactate"
+          }
+        }
+      }
+    },
+    "Cheese": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brânzeturi"
+          }
+        }
+      }
+    },
+    "Vegetables": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Legume"
+          }
+        }
+      }
+    },
+    "Fruit": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fructe"
+          }
+        }
+      }
+    },
+    "Frozen food": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Congelate"
+          }
+        }
+      }
+    },
+    "Snacks": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gustări"
+          }
+        }
+      }
+    },
+    "Dry goods": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alimente uscate"
+          }
+        }
+      }
+    },
+    "Drinks": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Băuturi"
+          }
+        }
+      }
+    },
+    "Oils and condiments": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uleiuri și condimente"
+          }
+        }
+      }
+    },
+    "Coffee and tea": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cafea și ceai"
+          }
+        }
+      }
+    },
+    "Canned food": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conserve"
+          }
+        }
+      }
+    },
+    "Spices": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mirodenii"
+          }
+        }
+      }
+    },
+    "Save": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvează"
+          }
+        }
+      }
+    },
+    "Delete %@?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ștergi: %@?"
+          }
+        }
+      }
     }
   }
 }

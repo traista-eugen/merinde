@@ -36,26 +36,37 @@ actor PreviewPantryService: PantryService {
         }
     }
 
-    func add(_ drafts: [DraftItem], household: UUID) async throws -> [PantryItem.ID] {
+    func add(_ drafts: [DraftItem], household: UUID) async throws -> [PantryItem] {
         try await Task.sleep(for: .milliseconds(500))
         let new = drafts.map {
             PantryItem(id: UUID(), name: $0.title, amount: $0.amount, expiresOn: $0.expiresOn, isEstimated: $0.isEstimated)
         }
         saved += new
-        return new.map(\.id)
+        return new
     }
 
     func undoAdd(_ ids: [PantryItem.ID]) async throws { saved.removeAll { ids.contains($0.id) } }
 
+    func edit(_ id: PantryItem.ID, _ change: PantryEdit) async throws -> PantryStock {
+        try await Task.sleep(for: .milliseconds(300))
+        guard let index = saved.firstIndex(where: { $0.id == id }) else { throw URLError(.fileDoesNotExist) }
+        var stock = change.applied(to: saved[index].stock)
+        if change.expiry == .unknown, saved[index].category != nil { (stock.expiresOn, stock.isEstimated) = (Day().adding(days: 6), true) }
+        saved[index].stock = stock
+        return stock
+    }
+
+    func delete(_ id: PantryItem.ID) async throws { saved.removeAll { $0.id == id } }
+
     static let samples: [PantryItem] = {
         let ro = AppLocale.language == "ro", today = Day()
-        func item(_ en: String, _ name: String, _ amount: PantryAmount, _ days: Int?, estimated: Bool = false) -> PantryItem {
+        func item(_ en: String, _ name: String, _ amount: PantryAmount, _ days: Int?, estimated: Bool = false, category: String? = nil) -> PantryItem {
             PantryItem(
-                id: UUID(), name: ro ? name : en, amount: amount, expiresOn: days.map { today.adding(days: $0) }, isEstimated: estimated)
+                id: UUID(), name: ro ? name : en, category: category, amount: amount, expiresOn: days.map { today.adding(days: $0) }, isEstimated: estimated)
         }
         return [
             item("Yogurt", "Iaurt", .quantity(1, .pc), -1),
-            item("Spinach", "Spanac", .quantity(500, .g), 1),
+            item("Spinach", "Spanac", .quantity(500, .g), 1, estimated: true, category: "vegetables_fresh"),
             item("Chicken breast", "Piept de pui", .quantity(600, .g), 2, estimated: true),
             item("Milk", "Lapte", .level(.have), 5, estimated: true),
             item("Eggs", "Ouă", .quantity(6, .pc), 21, estimated: true),

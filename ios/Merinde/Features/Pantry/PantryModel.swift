@@ -22,9 +22,26 @@ final class PantryModel {
     /// Counts local changes, so a load that began before one doesn't undo it on screen.
     @ObservationIgnored private var changeCount = 0
 
-    init(service: any PantryService) {
-        self.service = service
+    /// Edits that show already and aren't saved yet.
+    private struct Unsaved {
+        var edit = PantryEdit()
+        /// What to go back to when saving fails.
+        var before: PantryStock
+        /// Counts the edits, so only the last one is sent.
+        var count = 0
+        var task: Task<Void, Never>?
     }
+
+    @ObservationIgnored private var unsaved: [PantryItem.ID: Unsaved] = [:]
+    /// Taps on the stepper closer together than this are saved as one change.
+    @ObservationIgnored private let editDelay: Duration
+
+    init(service: any PantryService, editDelay: Duration = .milliseconds(600)) {
+        self.service = service
+        self.editDelay = editDelay
+    }
+
+    func item(_ id: PantryItem.ID) -> PantryItem? { items.first { $0.id == id } }
 
     func sections(matching search: String = "", today: Day = Day()) -> [(section: PantrySection, items: [PantryItem])] {
         let words = search.split(whereSeparator: \.isWhitespace)
@@ -40,6 +57,7 @@ final class PantryModel {
             guard generation == resetCount else { return }
             guard changes == changeCount else { return await load() }
             items = latest
+            for (id, entry) in unsaved { set(id) { entry.edit.applied(to: $0) } }
             state = .loaded
             errorMessage = nil
         } catch {
@@ -51,17 +69,87 @@ final class PantryModel {
         }
     }
 
+    /// Shows the change at once and saves it a moment later, with any that follow in between.
+    func edit(_ id: PantryItem.ID, _ change: PantryEdit) {
+        guard let item = item(id) else { return }
+        var entry = unsaved[id] ?? Unsaved(before: item.stock)
+        let previous = entry.task
+        entry.edit = entry.edit.merged(with: change)
+        entry.count += 1
+        let count = entry.count
+        entry.task = Task {
+            try? await Task.sleep(for: editDelay)
+            // One at a time, so an older amount can't arrive after a newer one.
+            await previous?.value
+            if unsaved[id]?.count == count { await save(id) }
+        }
+        unsaved[id] = entry
+        changeCount += 1
+        errorMessage = nil
+        set(id) { change.applied(to: $0) }
+    }
+
+    private func save(_ id: PantryItem.ID) async {
+        guard let entry = unsaved[id] else { return }
+        let generation = resetCount
+        do {
+            let saved = try await service.edit(id, entry.edit)
+            guard generation == resetCount else { return }
+            changeCount += 1
+            if unsaved[id]?.count == entry.count {
+                unsaved[id] = nil
+                set(id) { _ in saved }
+            } else {
+                unsaved[id]?.before = saved
+            }
+        } catch {
+            // Edits made meanwhile are sent next, with this one.
+            guard generation == resetCount, unsaved[id]?.count == entry.count else { return }
+            unsaved[id] = nil
+            changeCount += 1
+            set(id) { _ in entry.before }
+            errorMessage = AIFailure(error) == .offline
+                ? String(localized: "Needs internet. Check your connection and try again.")
+                : String(localized: "Couldn't save the change. Try again.")
+        }
+    }
+
+    private func set(_ id: PantryItem.ID, _ change: (PantryStock) -> PantryStock) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items[index].stock = change(items[index].stock)
+    }
+
+    /// False when it is still there.
+    func delete(_ id: PantryItem.ID) async -> Bool {
+        let generation = resetCount
+        do {
+            try await service.delete(id)
+            guard generation == resetCount else { return true }
+            changeCount += 1
+            unsaved[id] = nil
+            items.removeAll { $0.id == id }
+            return true
+        } catch {
+            if generation == resetCount { errorMessage = String(localized: "Couldn't delete it. Try again.") }
+            return false
+        }
+    }
+
+    /// For tests: waits until every edit is saved or taken back.
+    func waitForEdits() async {
+        while let task = unsaved.values.first?.task { await task.value }
+    }
+
     /// Saves the checked items and returns their ids, for Undo.
     func add(_ drafts: [DraftItem], household: UUID) async throws -> [PantryItem.ID] {
         let generation = resetCount
-        let ids = try await service.add(drafts, household: household)
-        guard generation == resetCount else { return ids }
+        // As saved: the backend may have estimated a date.
+        let added = try await service.add(drafts, household: household)
+        guard generation == resetCount else { return added.map(\.id) }
         changeCount += 1
-        items += zip(ids, drafts).map { id, draft in
-            PantryItem(id: id, name: draft.title, amount: draft.amount, expiresOn: draft.expiresOn, isEstimated: draft.isEstimated)
-        }
+        items += added
         errorMessage = nil
-        return ids
+        return added.map(\.id)
     }
 
     func undoAdd(_ ids: [PantryItem.ID]) async {
@@ -83,6 +171,7 @@ final class PantryModel {
         resetCount += 1
         state = .loading
         items = []
+        unsaved = [:]
         errorMessage = nil
     }
 

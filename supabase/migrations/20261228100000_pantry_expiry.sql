@@ -38,7 +38,10 @@ insert into public.category_shelf_life (category, days) values
 alter table public.category_shelf_life enable row level security;
 create policy "Signed-in users read shelf lives" on public.category_shelf_life
   for select to authenticated using (true);
+-- Supabase grants everything on new tables, and row-level security doesn't cover truncate.
+revoke all on public.category_shelf_life from anon, authenticated;
 grant select on public.category_shelf_life to authenticated;
+grant all on public.category_shelf_life to service_role;
 
 -- The estimated expiry for a product bought on `from_date`: null when its category is unknown.
 create function private.estimate_expiry(p_product_id uuid, p_from date) returns date
@@ -84,11 +87,19 @@ $$;
 create trigger set_pantry_expiry before insert or update on public.pantry_item
   for each row execute function private.set_pantry_expiry();
 
+-- What there was before a change: it tells a difference in `change` from a new amount after a change
+-- of unit. Null when the item was just added.
+alter table public.pantry_event
+  add column quantity_before numeric(12, 3),
+  add column unit_before public.measure_unit,
+  add column level_before text check (level_before in ('have', 'low', 'out'));
+
 -- Edits one pantry item by hand. `changes` is a JSON object; a key that is present is set:
 --   quantity   number >= 0; the item is tracked by amount (with `unit`, else its current or the
 --              product's default unit)
 --   unit       g, kg, ml, l or pc
---   level      have, low or out: the item is tracked roughly, with no amount (when quantity is absent)
+--   level      have, low or out: the item is tracked roughly, with no amount; not together with
+--              quantity or unit
 --   expires_on a date, which is then a stated date and not an estimate; null clears it, and the
 --              category's estimate comes back if the product has one
 -- A change of amount or level adds a 'corrected' event. A change of expiry alone adds none (the
@@ -118,6 +129,17 @@ begin
       using errcode = '22023';
   end if;
 
+  -- Before choosing what to change, so a bad value is never dropped next to a good one.
+  if changes ? 'quantity' and jsonb_typeof(changes -> 'quantity') <> 'number' then
+    raise exception 'quantity must be a number' using errcode = '22023';
+  end if;
+  if changes ? 'level' and (changes ? 'quantity' or changes ? 'unit') then
+    raise exception 'an item has an amount or a level, not both' using errcode = '22023';
+  end if;
+  if changes ? 'level' and coalesce(changes ->> 'level', '') not in ('have', 'low', 'out') then
+    raise exception 'level must be have, low or out' using errcode = '22023';
+  end if;
+
   select * into old_ from public.pantry_item where id = p_item_id for update;
   if not found then
     raise exception 'pantry item not found' using errcode = 'P0002';
@@ -127,7 +149,7 @@ begin
   new_unit := old_.unit;
   new_level := old_.level;
 
-  if changes ? 'quantity' and jsonb_typeof(changes -> 'quantity') = 'number' then
+  if changes ? 'quantity' then
     new_quantity := (changes ->> 'quantity')::numeric;
     if new_quantity < 0 then
       raise exception 'quantity can''t be negative' using errcode = '22023';
@@ -144,14 +166,11 @@ begin
       raise exception 'an amount needs a unit' using errcode = '22023';
     end if;
   elsif changes ? 'level' then
-    new_level := nullif(changes ->> 'level', '');
-    if new_level is null then
-      raise exception 'level must be have, low or out' using errcode = '22023';
-    end if;
+    new_level := changes ->> 'level';
     new_quantity := null;
     new_unit := null;
-  elsif changes ? 'quantity' or changes ? 'unit' then
-    raise exception 'quantity must be a number, and unit needs an existing amount' using errcode = '22023';
+  elsif changes ? 'unit' then
+    raise exception 'a unit needs an existing amount' using errcode = '22023';
   end if;
 
   update public.pantry_item
@@ -168,14 +187,16 @@ begin
     is distinct from (old_.quantity, old_.unit, old_.level);
   if stock_changed then
     insert into public.pantry_event
-      (household_id, pantry_item_id, product_id, change, unit, level, reason)
+      (household_id, pantry_item_id, product_id, change, unit, level, reason,
+       quantity_before, unit_before, level_before)
     values (
       new_.household_id, new_.id, new_.product_id,
       -- The difference when the amount stays in the same unit, otherwise the new amount itself.
       case when new_.quantity is null then null
            when old_.quantity is not null and old_.unit = new_.unit then new_.quantity - old_.quantity
            else new_.quantity end,
-      new_.unit, new_.level, 'corrected'
+      new_.unit, new_.level, 'corrected',
+      old_.quantity, old_.unit, old_.level
     );
   end if;
 

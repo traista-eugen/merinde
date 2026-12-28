@@ -12,7 +12,7 @@ struct SupabasePantryService: PantryService {
 
     func items() async throws -> [PantryItem] {
         let rows: [PantryItemRow] = try await client.from("pantry_item")
-            .select("id, quantity, unit, level, expires_on, expiry_estimated, product(canonical_name)")
+            .select("id, quantity, unit, level, expires_on, expiry_estimated, product(canonical_name, category)")
             .execute().value
         return rows.map(\.item)
     }
@@ -32,11 +32,21 @@ struct SupabasePantryService: PantryService {
         }
     }
 
-    func add(_ drafts: [DraftItem], household: UUID) async throws -> [PantryItem.ID] {
-        let rows: [IDRow] = try await client
+    func add(_ drafts: [DraftItem], household: UUID) async throws -> [PantryItem] {
+        let rows: [PantryStockRow] = try await client
             .rpc("add_pantry_items", params: AddPantryItemsBody(p_household_id: household, items: drafts.map(NewPantryItem.init)))
             .execute().value
-        return rows.map(\.id)
+        return zip(rows, drafts).map { row, draft in PantryItem(id: row.id, name: draft.title, stock: row.stock) }
+    }
+
+    func edit(_ id: PantryItem.ID, _ change: PantryEdit) async throws -> PantryStock {
+        let row: PantryStockRow = try await client
+            .rpc("edit_pantry_item", params: EditPantryItemBody(p_item_id: id, changes: change)).execute().value
+        return row.stock
+    }
+
+    func delete(_ id: PantryItem.ID) async throws {
+        try await client.from("pantry_item").delete().eq("id", value: id).execute()
     }
 
     func undoAdd(_ ids: [PantryItem.ID]) async throws {
@@ -52,21 +62,66 @@ private struct IDRow: Decodable {
     let id: UUID
 }
 
-struct PantryItemRow: Decodable {
-    struct Product: Decodable { let canonical_name: String }
-
+/// A `pantry_item` as the backend's functions return it.
+struct PantryStockRow: Decodable {
     let id: UUID
     let quantity: Double?
     let unit: PantryUnit?
     let level: StockLevel?
     let expires_on: Day?
     let expiry_estimated: Bool
+
+    var stock: PantryStock {
+        PantryStock(
+            amount: PantryAmount(quantity: quantity, unit: unit, level: level), expiresOn: expires_on, isEstimated: expiry_estimated)
+    }
+}
+
+/// The same with its product, for the list.
+struct PantryItemRow: Decodable {
+    struct Product: Decodable {
+        let canonical_name: String
+        let category: String?
+    }
+
+    private enum CodingKeys: CodingKey { case product }
+
     let product: Product
+    let row: PantryStockRow
+
+    init(from decoder: Decoder) throws {
+        row = try PantryStockRow(from: decoder)
+        product = try decoder.container(keyedBy: CodingKeys.self).decode(Product.self, forKey: .product)
+    }
 
     var item: PantryItem {
-        PantryItem(
-            id: id, name: product.canonical_name, amount: PantryAmount(quantity: quantity, unit: unit, level: level),
-            expiresOn: expires_on, isEstimated: expiry_estimated)
+        PantryItem(id: row.id, name: product.canonical_name, category: product.category, stock: row.stock)
+    }
+}
+
+struct EditPantryItemBody: Encodable {
+    let p_item_id: UUID
+    let changes: PantryEdit
+}
+
+/// Only the keys that change; `expires_on: null` asks for the estimate back.
+extension PantryEdit: Encodable {
+    private enum CodingKeys: CodingKey { case quantity, unit, level, expires_on }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        switch amount {
+        case .quantity(let value, let unit):
+            try container.encode(value, forKey: .quantity)
+            try container.encode(unit, forKey: .unit)
+        case .level(let level): try container.encode(level, forKey: .level)
+        case nil: break
+        }
+        switch expiry {
+        case .on(let day): try container.encode(day, forKey: .expires_on)
+        case .unknown: try container.encodeNil(forKey: .expires_on)
+        case nil: break
+        }
     }
 }
 

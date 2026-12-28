@@ -202,28 +202,11 @@ struct DraftItemEditor: View {
     let onRemove: () -> Void
 
     @State private var name: String
-    @State private var quantity: String
-    @State private var unit: PantryUnit
-    @State private var level: StockLevel
-    @State private var isRough: Bool
 
     init(draft: Binding<DraftItem>, onRemove: @escaping () -> Void) {
         _draft = draft
         self.onRemove = onRemove
-        let item = draft.wrappedValue
-        _name = State(initialValue: item.title)
-        switch item.amount {
-        case .quantity(let value, let unit):
-            _quantity = State(initialValue: Amount.editable(value))
-            _unit = State(initialValue: unit)
-            _level = State(initialValue: .have)
-            _isRough = State(initialValue: false)
-        case .level(let level):
-            _quantity = State(initialValue: "")
-            _unit = State(initialValue: .pc)
-            _level = State(initialValue: level)
-            _isRough = State(initialValue: true)
-        }
+        _name = State(initialValue: draft.wrappedValue.title)
     }
 
     var body: some View {
@@ -239,32 +222,7 @@ struct DraftItemEditor: View {
                 }
             }
             .listRowBackground(Color.card)
-            Section {
-                Toggle("No exact amount", isOn: $isRough)
-                    .tint(Color.accentColor)
-                if isRough {
-                    Picker("How much is left", selection: $level) {
-                        ForEach(StockLevel.allCases, id: \.self) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                } else {
-                    LabeledContent("Amount") {
-                        TextField("Amount", text: $quantity, prompt: Text(verbatim: "1"))
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                    }
-                    Picker("Unit", selection: $unit) {
-                        ForEach(PantryUnit.allCases, id: \.self) { Text($0.title).tag($0) }
-                    }
-                }
-            } header: {
-                Text("Amount")
-            } footer: {
-                if !draft.hasValidAmount {
-                    Text("This amount doesn't look right.").foregroundStyle(Color.beet)
-                }
-            }
-            .listRowBackground(Color.card)
+            AmountSection(amount: $draft.amount, isValid: draft.hasValidAmount)
             Section {
                 Toggle("Has an expiry date", isOn: hasExpiry)
                     .tint(Color.accentColor)
@@ -286,9 +244,6 @@ struct DraftItemEditor: View {
         .background(Color.paper)
         .navigationTitle(draft.title)
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: [quantity, unit.rawValue, level.rawValue, "\(isRough)"]) {
-            draft.amount = isRough ? .level(level) : .quantity(Amount.parse(quantity) ?? 0, unit)
-        }
     }
 
     private var hasExpiry: Binding<Bool> {

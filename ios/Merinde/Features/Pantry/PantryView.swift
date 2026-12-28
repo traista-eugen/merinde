@@ -8,15 +8,17 @@ struct PantryView: View {
 
     @State private var search = ""
     @State private var showingAdd = false
+    @State private var path: [PantryItem.ID] = []
 
     var body: some View {
-        TabRootScaffold(title: "Pantry") {
+        TabRootScaffold(title: "Pantry", path: $path) {
             list
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Add food", systemImage: "plus") { showingAdd = true }
                     }
                 }
+                .navigationDestination(for: PantryItem.ID.self) { PantryItemView(id: $0) }
         }
         .task { await pantry.load() }
         .sheet(isPresented: $showingAdd) { AddFoodSheet(onAdded: offerUndo) }
@@ -32,7 +34,10 @@ struct PantryView: View {
             }
             ForEach(pantry.sections(matching: search), id: \.section) { section, items in
                 Section {
-                    ForEach(items) { PantryRow(item: $0, section: section).listRowBackground(Color.card) }
+                    ForEach(items) { item in
+                        NavigationLink(value: item.id) { PantryRow(item: item, section: section) }
+                            .listRowBackground(Color.card)
+                    }
                 } header: {
                     header(section, count: items.count)
                 }

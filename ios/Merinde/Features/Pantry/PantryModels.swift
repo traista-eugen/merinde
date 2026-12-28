@@ -18,6 +18,18 @@ enum PantryAmount: Hashable, Sendable {
         if let quantity { self = .quantity(quantity, unit ?? .pc) } else { self = .level(level ?? .have) }
     }
 
+    /// Something to put in the pantry. The backend keeps three decimals.
+    var canBeAdded: Bool {
+        if case .quantity(let value, _) = self { return (0.001...999_999).contains(value) }
+        return true
+    }
+
+    /// How much there is now, which may be nothing.
+    var canBeSet: Bool {
+        if case .quantity(let value, _) = self { return (0...999_999).contains(value) }
+        return true
+    }
+
     var isOut: Bool {
         switch self {
         case .quantity(let value, _): value <= 0
@@ -29,9 +41,26 @@ enum PantryAmount: Hashable, Sendable {
 struct PantryItem: Identifiable, Equatable, Sendable {
     let id: UUID
     let name: String
-    let amount: PantryAmount
-    let expiresOn: Day?
-    let isEstimated: Bool
+    /// The catalogue's slug, such as "dairy_fresh"; nil for foods the household named itself.
+    let category: String?
+    var stock: PantryStock
+
+    var amount: PantryAmount { stock.amount }
+    var expiresOn: Day? { stock.expiresOn }
+    var isEstimated: Bool { stock.isEstimated }
+
+    init(id: UUID, name: String, category: String? = nil, stock: PantryStock) {
+        self.id = id
+        self.name = name
+        self.category = category
+        self.stock = stock
+    }
+
+    init(id: UUID, name: String, category: String? = nil, amount: PantryAmount, expiresOn: Day?, isEstimated: Bool) {
+        self.init(
+            id: id, name: name, category: category,
+            stock: PantryStock(amount: amount, expiresOn: expiresOn, isEstimated: isEstimated))
+    }
 }
 
 /// A catalogue product the backend thinks an item is.
@@ -82,11 +111,7 @@ struct DraftItem: Identifiable, Equatable, Sendable {
         (1...Self.maxNameLength).contains(title.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.count)
     }
 
-    /// The backend keeps three decimals.
-    var hasValidAmount: Bool {
-        if case .quantity(let value, _) = amount { return (0.001...999_999).contains(value) }
-        return true
-    }
+    var hasValidAmount: Bool { amount.canBeAdded }
 
     /// Another name is another food, so the match goes; saving looks for a product with the new name.
     mutating func rename(_ newName: String) {

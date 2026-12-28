@@ -2,7 +2,7 @@
 -- become stated dates when edited, and edit_pantry_item().
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(41);
+select plan(47);
 
 insert into auth.users (id, email) values
   ('11111111-1111-1111-1111-111111111111', 'ana@example.test'),
@@ -148,9 +148,9 @@ select results_eq(
   'edit: a new quantity keeps the unit'
 );
 select results_eq(
-  $$select change, unit::text, reason from public.pantry_event
+  $$select change, unit::text, reason, quantity_before, unit_before::text from public.pantry_event
     where pantry_item_id = 'c0000000-0000-0000-0000-000000000010' order by occurred_at$$,
-  $$values (1.5::numeric, 'l', 'corrected')$$,
+  $$values (1.5::numeric, 'l', 'corrected', 1::numeric, 'l')$$,
   'edit: the quantity change is a corrected event with the difference'
 );
 select is(
@@ -235,7 +235,15 @@ select throws_ok(
 );
 select throws_ok(
   $$select public.edit_pantry_item('c0000000-0000-0000-0000-000000000010', '{"level": "plenty"}')$$,
-  '23514', null, 'edit: a level outside have, low and out is refused'
+  '22023', null, 'edit: a level outside have, low and out is refused'
+);
+select throws_ok(
+  $$select public.edit_pantry_item('c0000000-0000-0000-0000-000000000010', '{"quantity": "2", "unit": "l"}')$$,
+  '22023', null, 'edit: a quantity that isn''t a number is refused next to a unit too'
+);
+select throws_ok(
+  $$select public.edit_pantry_item('c0000000-0000-0000-0000-000000000010', '{"quantity": 2, "level": "low"}')$$,
+  '22023', null, 'edit: an amount and a level together are refused'
 );
 select throws_ok(
   $$select public.edit_pantry_item('c0000000-0000-0000-0000-000000000010', '{"quantity": "lots"}')$$,
@@ -269,6 +277,22 @@ select is(
   (select quantity from public.pantry_item where id = 'c0000000-0000-0000-0000-0000000000b0'), 1::numeric,
   'edit: and it is left alone'
 );
+
+-- Access that row-level security doesn't cover
+select ok(
+  not has_table_privilege('authenticated', 'public.category_shelf_life', 'INSERT, UPDATE, DELETE, TRUNCATE'),
+  'members hold no write privilege on the shelf lives'
+);
+select ok(
+  has_table_privilege('service_role', 'public.category_shelf_life', 'INSERT'), 'the backend writes the shelf lives'
+);
+set local role anon;
+select throws_ok('select * from public.category_shelf_life', '42501', null, 'signed-out users can''t read the shelf lives');
+select throws_ok(
+  $$select public.edit_pantry_item('c0000000-0000-0000-0000-000000000010', '{"quantity": 1}')$$,
+  '42501', null, 'signed-out users can''t edit an item'
+);
+reset role;
 
 select * from finish();
 rollback;

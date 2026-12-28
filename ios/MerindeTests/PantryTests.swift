@@ -4,7 +4,7 @@ import XCTest
 @MainActor
 final class PantryModelTests: XCTestCase {
     private let fake = FakePantryService()
-    private lazy var pantry = PantryModel(service: fake)
+    private lazy var pantry = PantryModel(service: fake, editDelay: .milliseconds(20))
     private let household = UUID()
     private let eggs = DraftItem(name: "Eggs", amount: .quantity(6, .pc))
 
@@ -53,6 +53,66 @@ final class PantryModelTests: XCTestCase {
         await pantry.load()
         XCTAssertEqual(pantry.items.count, 1)
         XCTAssertNotNil(pantry.errorMessage)
+    }
+
+    // MARK: Editing
+
+    private func stocked(_ amount: PantryAmount = .quantity(6, .pc)) async -> PantryItem.ID {
+        fake.saved = [PantryItem(id: UUID(), name: "Eggs", amount: amount, expiresOn: Day("2026-11-20"), isEstimated: true)]
+        await pantry.load()
+        return fake.saved[0].id
+    }
+
+    func testTapsInARowShowAtOnceAndAreSavedAsOneChange() async {
+        let id = await stocked()
+        for _ in 0..<3 { pantry.edit(id, PantryEdit(amount: pantry.item(id)!.amount.stepped(up: false))) }
+        pantry.edit(id, PantryEdit(expiry: .on(Day("2026-11-10")!)))
+        XCTAssertEqual(pantry.item(id)?.amount, .quantity(3, .pc))
+        await pantry.waitForEdits()
+        XCTAssertEqual(fake.edits, [PantryEdit(amount: .quantity(3, .pc), expiry: .on(Day("2026-11-10")!))])
+        XCTAssertEqual(pantry.item(id)?.isEstimated, false)
+    }
+
+    func testAnEditThatCannotBeSavedIsTakenBack() async {
+        let id = await stocked()
+        fake.editError = URLError(.notConnectedToInternet)
+        pantry.edit(id, PantryEdit(amount: .level(.low)))
+        await pantry.waitForEdits()
+        XCTAssertEqual(pantry.item(id)?.amount, .quantity(6, .pc))
+        XCTAssertNotNil(pantry.errorMessage)
+    }
+
+    func testAnEditWhileTheLastOneIsBeingSavedWins() async {
+        let id = await stocked()
+        let pantry = pantry, fake = fake
+        fake.whileWaiting = {
+            fake.whileWaiting = nil
+            await pantry.edit(id, PantryEdit(amount: .quantity(1, .pc)))
+        }
+        pantry.edit(id, PantryEdit(amount: .quantity(5, .pc)))
+        await pantry.waitForEdits()
+        XCTAssertEqual(pantry.item(id)?.amount, .quantity(1, .pc))
+        XCTAssertEqual(fake.saved[0].amount, .quantity(1, .pc))
+    }
+
+    func testARefreshKeepsAnEditThatIsNotSavedYet() async {
+        let id = await stocked()
+        pantry.edit(id, PantryEdit(amount: .quantity(2, .pc)))
+        await pantry.load()
+        XCTAssertEqual(pantry.item(id)?.amount, .quantity(2, .pc))
+        await pantry.waitForEdits()
+    }
+
+    func testDeleting() async {
+        let id = await stocked()
+        fake.editError = URLError(.timedOut)
+        var worked = await pantry.delete(id)
+        XCTAssertFalse(worked)
+        XCTAssertEqual(pantry.items.count, 1)
+        fake.editError = nil
+        worked = await pantry.delete(id)
+        XCTAssertTrue(worked)
+        XCTAssertTrue(pantry.items.isEmpty)
     }
 
     // MARK: Quick add
@@ -215,6 +275,40 @@ final class PantryItemTests: XCTestCase {
         XCTAssertEqual(body["name"] as? String, "smântână")
         XCTAssertEqual(body["level"] as? String, "low")
         XCTAssertNil(body["quantity"])
+    }
+
+    func testSteps() {
+        func steps(_ value: Double, _ unit: PantryUnit) -> [PantryAmount] {
+            [false, true].map { PantryAmount.quantity(value, unit).stepped(up: $0) }
+        }
+        XCTAssertEqual(steps(6, .pc), [.quantity(5, .pc), .quantity(7, .pc)])
+        XCTAssertEqual(steps(2.5, .pc), [.quantity(2, .pc), .quantity(3, .pc)])
+        XCTAssertEqual(steps(0, .pc), [.quantity(0, .pc), .quantity(1, .pc)])
+        XCTAssertEqual(steps(5, .g), [.quantity(0, .g), .quantity(10, .g)])
+        XCTAssertEqual(steps(100, .g), [.quantity(90, .g), .quantity(150, .g)])
+        XCTAssertEqual(steps(475, .ml), [.quantity(450, .ml), .quantity(500, .ml)])
+        XCTAssertEqual(steps(1000, .g), [.quantity(950, .g), .quantity(1100, .g)])
+        XCTAssertEqual(steps(0.3, .kg), [.quantity(0.2, .kg), .quantity(0.4, .kg)])
+    }
+
+    func testWhatIsSentToEdit() throws {
+        func sent(_ edit: PantryEdit) throws -> NSDictionary {
+            try JSONSerialization.jsonObject(with: JSONEncoder().encode(edit)) as! NSDictionary
+        }
+        XCTAssertEqual(try sent(PantryEdit(amount: .quantity(2, .kg))), ["quantity": 2, "unit": "kg"])
+        XCTAssertEqual(try sent(PantryEdit(amount: .level(.low), expiry: .on(today))), ["level": "low", "expires_on": "2026-10-30"])
+        XCTAssertEqual(try sent(PantryEdit(expiry: .unknown)), ["expires_on": NSNull()])
+    }
+
+    func testAPantryRow() throws {
+        let json = """
+            {"id":"\(UUID())","quantity":500,"unit":"g","level":null,"expires_on":"2026-11-02","expiry_estimated":true,
+            "product":{"canonical_name":"Spanac","category":"vegetables_fresh"}}
+            """
+        let item = try JSONDecoder().decode(PantryItemRow.self, from: Data(json.utf8)).item
+        XCTAssertEqual(item.name, "Spanac")
+        XCTAssertEqual(item.stock, PantryStock(amount: .quantity(500, .g), expiresOn: Day("2026-11-02"), isEstimated: true))
+        XCTAssertNotNil(item.category.flatMap(FoodCategory.title))
     }
 
     func testTypedAmounts() {

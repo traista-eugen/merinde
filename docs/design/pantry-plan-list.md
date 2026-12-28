@@ -14,7 +14,7 @@ _Approved by the user 2026-10-28. Stories: [#8](https://github.com/traista-eugen
 | Swipe ([#32](https://github.com/traista-eugen/merinde/issues/32)) | Leading: Used up (Herb). Trailing: Thrown away (Beet), Amount (sets a new quantity). Every change is saved with its reason: bought, cooked, used, thrown away |
 | Staples ([#33](https://github.com/traista-eugen/merinde/issues/33)) | Items in rough mode show a three-part control instead of a quantity: Have (Herb) / Low (Saffron) / Out (Beet). Section header button "Add 2 to list" puts low and out staples on the list. Cooking never subtracts from them |
 | Tap | Item |
-| Built so far | The list, sections, pills and search ([#8](https://github.com/traista-eugen/merinde/issues/8)). Swipes, staples controls, collapsing Out and the item page come with their stories. Estimates two weeks or more away show as "~3 weeks", "~5 months" |
+| Built so far | The list, sections, pills and search ([#8](https://github.com/traista-eugen/merinde/issues/8)). Swipes, staples controls and collapsing Out come with their stories. Estimates two weeks or more away show as "~3 weeks", "~5 months" |
 | Empty | `ContentUnavailableView`: refrigerator, "Nothing here yet", "Type or say what you have, or scan a receipt after shopping.", Update pantry |
 
 ## Add food (sheet, medium → large)
@@ -56,6 +56,8 @@ Built so far ([#8](https://github.com/traista-eugen/merinde/issues/8)), addition
 | History | Latest changes with reasons: "Ticked on the list by Ioana · Mon", "Cooked: −200 g · Tue", "Thrown away · Wed" |
 | Product | Nutrition per 100 g (if known), Price history → Product page |
 | Actions | Used up, Thrown away, Delete (confirm) |
+
+Built so far ([#9](https://github.com/traista-eugen/merinde/issues/9)): amount, expiry and Delete ("For food that was never there."). The stepper moves by 1 piece, 10 / 50 / 100 g or ml, or 0.1 kg or l; tapping the amount opens a sheet with the number, unit and "No exact amount". "Remove the date" brings the estimate back.
 
 ## Cooked it (sheet, medium)
 
