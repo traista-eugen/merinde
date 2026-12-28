@@ -14,7 +14,7 @@ _Approved by the user 2026-10-28. Stories: [#8](https://github.com/traista-eugen
 | Swipe ([#32](https://github.com/traista-eugen/merinde/issues/32)) | Leading: Used up (Herb). Trailing: Thrown away (Beet), Amount (sets a new quantity). Every change is saved with its reason: bought, cooked, used, thrown away |
 | Staples ([#33](https://github.com/traista-eugen/merinde/issues/33)) | Items in rough mode show a three-part control instead of a quantity: Have (Herb) / Low (Saffron) / Out (Beet). Section header button "Add 2 to list" puts low and out staples on the list. Cooking never subtracts from them |
 | Tap | Item |
-| Built so far | The list, sections, pills and search ([#8](https://github.com/traista-eugen/merinde/issues/8)). Swipes, Undo and the collapsed Out section came with [#32](https://github.com/traista-eugen/merinde/issues/32), the item page with [#9](https://github.com/traista-eugen/merinde/issues/9). Food that ran out shows once in Out and goes from there when there is more of it. Staples controls come with [#33](https://github.com/traista-eugen/merinde/issues/33). Estimates two weeks or more away show as "~3 weeks", "~5 months" |
+| Built so far | The list, sections, pills and search ([#8](https://github.com/traista-eugen/merinde/issues/8)). Swipes, Undo and the collapsed Out section came with [#32](https://github.com/traista-eugen/merinde/issues/32), the item page with [#9](https://github.com/traista-eugen/merinde/issues/9). Food that ran out shows once in Out and goes from there when there is more of it. The Have / Low / Out control and "Add 2 to list" came with [#33](https://github.com/traista-eugen/merinde/issues/33): the button counts low and out staples that aren't on the list yet and goes away when there are none; toast "Added 2 to the list · Undo". From text size xxLarge the control goes under the name. With VoiceOver the levels are actions of the row. Estimates two weeks or more away show as "~3 weeks", "~5 months" |
 | Empty | `ContentUnavailableView`: refrigerator, "Nothing here yet", "Type or say what you have, or scan a receipt after shopping.", Update pantry |
 
 ## Update pantry (sheet, medium → large)
@@ -49,7 +49,7 @@ Built so far ([#8](https://github.com/traista-eugen/merinde/issues/8), [#32](htt
 |-|-|
 | Header | Name (Title serif), product category |
 | Quantity | Value + unit with a stepper; or Have / Low / Out for staples |
-| Track roughly | Toggle: switches the item to have / low / out ([#33](https://github.com/traista-eugen/merinde/issues/33)) |
+| Track roughly | Toggle: switches the item to have / low / out ([#33](https://github.com/traista-eugen/merinde/issues/33)). Off asks for the exact amount |
 | Expiry | Date; "Estimated from the product type" when estimated; "Read date from label" button ([#18](https://github.com/traista-eugen/merinde/issues/18)) |
 | History | Latest changes with reasons: "Ticked on the list by Ioana · Mon", "Cooked: −200 g · Tue", "Thrown away · Wed" |
 | Product | Nutrition per 100 g (if known), Price history → Product page |

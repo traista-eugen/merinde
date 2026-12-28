@@ -5,6 +5,7 @@ struct RootView: View {
     @Environment(HouseholdModel.self) private var household
     @Environment(RecipesModel.self) private var recipes
     @Environment(PantryModel.self) private var pantry
+    @Environment(ShoppingListModel.self) private var shoppingList
     @Environment(ToastCenter.self) private var toasts
 
     var body: some View {
@@ -17,6 +18,7 @@ struct RootView: View {
                     household.reset()
                     recipes.reset()
                     pantry.reset()
+                    shoppingList.reset()
                     toasts.dismiss()
                 }
         case .signedIn(let user):

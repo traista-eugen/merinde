@@ -81,10 +81,11 @@ struct AmountSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var amount: PantryAmount
 
-    init(item: PantryItem, onSave: @escaping (PantryAmount) -> Void) {
+    /// `startsExact` asks for a number, for food that is tracked roughly now.
+    init(item: PantryItem, startsExact: Bool = false, onSave: @escaping (PantryAmount) -> Void) {
         name = item.name
         self.onSave = onSave
-        _amount = State(initialValue: item.amount)
+        _amount = State(initialValue: startsExact ? .quantity(1, .pc) : item.amount)
     }
 
     var body: some View {

@@ -6,6 +6,7 @@ struct PantryView: View {
     @Environment(PantryModel.self) private var pantry
     @Environment(ToastCenter.self) private var toasts
     @Environment(HouseholdModel.self) private var household
+    @Environment(ShoppingListModel.self) private var shoppingList
 
     @State private var search = ""
     @State private var showingAdd = false
@@ -24,6 +25,7 @@ struct PantryView: View {
                 .navigationDestination(for: PantryItem.ID.self) { PantryItemView(id: $0) }
         }
         .task { await pantry.load() }
+        .task { await shoppingList.load() }
         .sheet(isPresented: $showingAdd) { UpdatePantrySheet(onSaved: offerUndo) }
         .sheet(item: $editingAmount) { item in
             AmountSheet(item: item) { pantry.edit(item.id, PantryEdit(amount: $0)) }
@@ -44,7 +46,7 @@ struct PantryView: View {
                         ForEach(items) { row($0, in: section) }
                     }
                 } header: {
-                    header(section, count: items.count)
+                    header(section, items)
                 }
             }
         }
@@ -58,7 +60,9 @@ struct PantryView: View {
     private var isOutOpen: Bool { showsOut || !search.isEmpty }
 
     private func row(_ item: PantryItem, in section: PantrySection) -> some View {
-        NavigationLink(value: item.id) { PantryRow(item: item, section: section) }
+        NavigationLink(value: item.id) { 
+            PantryRow(item: item, section: section) { pantry.edit(item.id, PantryEdit(amount: .level($0))) }
+        }
             .listRowBackground(Color.card)
             .swipeActions(edge: .leading) {
                 if !item.amount.isOut {
@@ -79,16 +83,16 @@ struct PantryView: View {
     }
 
     @ViewBuilder
-    private func header(_ section: PantrySection, count: Int) -> some View {
+    private func header(_ section: PantrySection, _ items: [PantryItem]) -> some View {
         if section == .useSoon {
-            Label { Text(verbatim: "\(section.title) · \(count)") } icon: { Image(systemName: "clock") }
+            Label { Text(verbatim: "\(section.title) · \(items.count)") } icon: { Image(systemName: "clock") }
                 .foregroundStyle(Color.saffron)
                 .fontWeight(.semibold)
                 .accessibilityAddTraits(.isHeader)
         } else if section == .out {
             Button { withAnimation { showsOut.toggle() } } label: {
                 HStack {
-                    Text(verbatim: "\(section.title) · \(count)")
+                    Text(verbatim: "\(section.title) · \(items.count)")
                     Spacer()
                     Image(systemName: "chevron.right")
                         .rotationEffect(.degrees(isOutOpen ? 90 : 0))
@@ -100,9 +104,31 @@ struct PantryView: View {
             .disabled(!search.isEmpty)
             .accessibilityAddTraits(.isHeader)
             .accessibilityValue(isOutOpen ? Text("Expanded") : Text("Collapsed"))
+        } else if section == .staples {
+            let missing = missing(from: items)
+            FlowLayout(isSpread: true) {
+                Text(section.title).accessibilityAddTraits(.isHeader)
+                if !missing.isEmpty {
+                    Button("Add \(missing.count) to list") { addToList(missing) }
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                        .buttonStyle(.borderless)
+                }
+            }
         } else {
             Text(section.title)
         }
+    }
+
+    /// Low and out, and not on the shopping list yet.
+    private func missing(from staples: [PantryItem]) -> [PantryItem] {
+        staples.filter { $0.amount != .level(.have) && !shoppingList.contains($0.name, productID: $0.productID) }
+    }
+
+    private func addToList(_ items: [PantryItem]) {
+        guard let household = household.household else { return }
+        let foods = items.map { NeededFood(name: $0.name, productID: $0.productID) }
+        Task { await shoppingList.add(foods, household: household.id, toasts: toasts) }
     }
 
     @ViewBuilder
@@ -159,12 +185,14 @@ extension PantryModel {
 struct PantryRow: View {
     let item: PantryItem
     let section: PantrySection
+    let setLevel: (StockLevel) -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        // At accessibility sizes the pill goes under the name.
-        let layout = typeSize.isAccessibilitySize
+        // At accessibility sizes the pill goes under the name; the wider level control does so earlier.
+        let isStacked = typeSize.isAccessibilitySize || (section == .staples && typeSize >= .xxLarge)
+        let layout = isStacked
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
             VStack(alignment: .leading, spacing: 2) {
@@ -181,13 +209,65 @@ struct PantryRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if section == .staples, case .level(let level) = item.amount {
-                Pill(text: level.title, color: level.color)
+                LevelControl(level: level, set: setLevel)
             } else if section != .out, let day = item.expiresOn {
                 ExpiryPill(day: day, isEstimated: item.isEstimated)
             }
         }
         .frame(minHeight: 40)
-        .accessibilityElement(children: .combine)
+        .modifier(RowAccessibility(item: section == .staples ? item : nil, setLevel: setLevel))
+    }
+}
+
+/// A link can't hold buttons for VoiceOver, so a staple's levels are its actions.
+private struct RowAccessibility: ViewModifier {
+    /// Set for staples.
+    let item: PantryItem?
+    let setLevel: (StockLevel) -> Void
+
+    func body(content: Content) -> some View {
+        if let item {
+            content
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: "\(item.name), \(item.amount.spoken)"))
+                .accessibilityActions {
+                    ForEach(StockLevel.allCases, id: \.self) { level in
+                        if item.amount != .level(level) { Button(level.title) { setLevel(level) } }
+                    }
+                }
+        } else {
+            content.accessibilityElement(children: .combine)
+        }
+    }
+}
+
+/// Have / Low / Out in one row, each in its own colour.
+struct LevelControl: View {
+    let level: StockLevel
+    let set: (StockLevel) -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(StockLevel.allCases, id: \.self) { option in
+                let isOn = option == level
+                Button { set(option) } label: {
+                    Text(option.title)
+                        .font(.footnote.weight(.semibold))
+                        .fixedSize()
+                        .foregroundStyle(isOn ? option.color : Color.inkSecondary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 6)
+                        .background(isOn ? option.color.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        .contentShape(Rectangle().inset(by: -6))
+                }
+                .buttonStyle(.borderless)
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(Color.fill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        // Three words side by side don't fit any larger.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
 }
 

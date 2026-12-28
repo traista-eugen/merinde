@@ -3924,16 +3924,6 @@
         }
       }
     },
-    "Enter an exact amount": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Scrie o cantitate exactă"
-          }
-        }
-      }
-    },
     "Remove the date": {
       "localizations": {
         "ro": {
@@ -4502,6 +4492,158 @@
           "stringUnit": {
             "state": "translated",
             "value": "Închis"
+          }
+        }
+      }
+    },
+    "Already on the list": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E deja pe listă"
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
+    "Couldn't add to the list": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut adăuga pe listă"
+          }
+        }
+      }
+    },
+    "Couldn't undo": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut anula"
+          }
+        }
+      }
+    },
+    "Track roughly": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Urmărește aproximativ"
+          }
+        }
+      }
+    },
+    "For salt, oil and spices: have, low or out instead of an amount. Cooking doesn't subtract from them.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pentru sare, ulei și mirodenii: avem, puțin sau terminat, în loc de o cantitate. Gătitul nu scade din ele."
+          }
+        }
+      }
+    },
+    "Added %lld to the list": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Added %lld to the list"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Added %lld to the list"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld adăugat pe listă"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld adăugate pe listă"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de adăugate pe listă"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Add %lld to list": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Add %lld to list"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Add %lld to list"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Pune %lld pe listă"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Pune %lld pe listă"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Pune %lld pe listă"
+                }
+              }
+            }
           }
         }
       }

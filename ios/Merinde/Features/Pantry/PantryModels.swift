@@ -18,6 +18,8 @@ enum PantryAmount: Hashable, Sendable {
         if let quantity { self = .quantity(quantity, unit ?? .pc) } else { self = .level(level ?? .have) }
     }
 
+    var isLevel: Bool { if case .level = self { true } else { false } }
+
     /// Something to put in the pantry. The backend keeps three decimals.
     var canBeAdded: Bool {
         if case .quantity(let value, _) = self { return (0.001...999_999).contains(value) }

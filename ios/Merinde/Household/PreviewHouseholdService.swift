@@ -68,6 +68,7 @@ struct PreviewEnvironment: ViewModifier {
     @State private var household = HouseholdModel(service: PreviewHouseholdService())
     @State private var recipes = RecipesModel(service: PreviewRecipeService())
     @State private var pantry = PantryModel(service: PreviewPantryService())
+    @State private var list = ShoppingListModel(service: PreviewShoppingListService())
     @State private var connectivity = Connectivity(fixed: true)
     @State private var toasts = ToastCenter()
 
@@ -77,6 +78,7 @@ struct PreviewEnvironment: ViewModifier {
             .environment(household)
             .environment(recipes)
             .environment(pantry)
+            .environment(list)
             .environment(connectivity)
             .environment(toasts)
             .task { await auth.listen() }

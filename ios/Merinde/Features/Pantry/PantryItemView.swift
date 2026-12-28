@@ -37,10 +37,22 @@ struct PantryItemView: View {
             }
             Section {
                 amount(item)
+                Toggle("Track roughly", isOn: Binding(
+                    get: { item.amount.isLevel },
+                    set: { isOn in
+                        if isOn {
+                            pantry.edit(id, PantryEdit(amount: .level(item.amount.isOut ? .out : .have)))
+                        } else {
+                            isEditingAmount = true
+                        }
+                    }))
+                    .tint(Color.accentColor)
             } header: {
                 if let category = item.category.flatMap(FoodCategory.title) {
                     Text(category).font(.subheadline).textCase(nil).foregroundStyle(Color.inkSecondary)
                 }
+            } footer: {
+                Text("For salt, oil and spices: have, low or out instead of an amount. Cooking doesn't subtract from them.")
             }
             .listRowBackground(Color.card)
             Section {
@@ -68,7 +80,7 @@ struct PantryItemView: View {
         // Without a connection the page is still useful without its history.
         .task(id: pantry.revision) { if let latest = try? await pantry.service.history(of: id) { history = latest } }
         .sheet(isPresented: $isEditingAmount) {
-            AmountSheet(item: item) { pantry.edit(id, PantryEdit(amount: $0)) }
+            AmountSheet(item: item, startsExact: item.amount.isLevel) { pantry.edit(id, PantryEdit(amount: $0)) }
         }
         .alert("Delete \(item.name)?", isPresented: $isAskingToDelete) {
             Button("Delete", role: .destructive) { Task { if await pantry.delete(id) { dismiss() } } }
@@ -130,7 +142,6 @@ struct PantryItemView: View {
             }
         case .level(let level):
             LevelPicker(level: Binding(get: { level }, set: { pantry.edit(id, PantryEdit(amount: .level($0))) }))
-            Button("Enter an exact amount") { isEditingAmount = true }
         }
     }
 

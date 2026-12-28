@@ -221,6 +221,15 @@ Story [#32](https://github.com/traista-eugen/merinde/issues/32); migration `2026
 - **`undo_pantry_changes(batch_id)`** adds what was taken back to what there is *now*, so what others used meanwhile stays used. A level or another unit goes back only if nobody changed it since. Added items go. The batch's events go too, so undone waste isn't waste.
 - **Which food a correction means** is decided on the phone (`PantryMatch`): the same product or name, else names that contain each other's words; several ask "Which one?", soonest to expire first.
 
+### Adding to the shopping list
+
+Stories [#33](https://github.com/traista-eugen/merinde/issues/33) and [#7](https://github.com/traista-eugen/merinde/issues/7); migration `20261228120000_add_to_shopping_list.sql`.
+
+- **`add_to_shopping_list(household_id, items jsonb)`** (RPC, runs as the member): up to 60 `{ name, product_id?, quantity?, unit? }`; no quantity means "some".
+- **Nothing twice:** a food on the list already (same product or name, not ticked) stays one row. Its amount only goes up, to what is needed, and only when the units convert. A lock per household covers two people tapping at once.
+- Returns the rows it added or raised with the amount before; the app's Undo deletes the new ones and puts the old amounts back.
+- In the app: `ShoppingListModel` (`ios/Merinde/Features/List/`). The List screen itself comes with [#12](https://github.com/traista-eugen/merinde/issues/12).
+
 ### Allergy codes
 
 `member.allergies` is a `text[]`. The app stores **EU allergen codes**, one per selected chip, plus the text typed under "Other". The codes are the 14 allergens of EU Regulation 1169/2011, Annex II, and are also the tags on recipe ingredients.

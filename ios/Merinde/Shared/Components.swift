@@ -36,6 +36,8 @@ struct InitialsCircle: View {
 /// Lays its children out in rows, wrapping like text. For chips.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 8
+    /// Pushes the last of a row to the far edge.
+    var isSpread = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let rows = rows(width: proposal.width ?? .infinity, subviews: subviews)
@@ -50,6 +52,7 @@ struct FlowLayout: Layout {
             var x = bounds.minX
             for index in row.indices {
                 let size = subviews[index].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+                if isSpread, index == row.indices.last, row.indices.count > 1 { x = bounds.maxX - size.width }
                 subviews[index].place(
                     at: CGPoint(x: x, y: y + (row.height - size.height) / 2),
                     proposal: ProposedViewSize(width: min(size.width, bounds.width), height: size.height))
