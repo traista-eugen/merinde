@@ -21,7 +21,8 @@ struct RootView: View {
                     recipes.reset()
                     pantry.reset()
                     plan.reset()
-                    shoppingList.reset()
+                    // Ticks that weren't sent wait on the phone, unless the person chose to go.
+                    if auth.choseSignOut { shoppingList.reset() } else { shoppingList.pause() }
                     toasts.dismiss()
                     Task { await reminders.reset() }
                 }
@@ -53,7 +54,7 @@ struct RootView: View {
                     .multilineTextAlignment(.center)
                 Button("Try again") { Task { await household.retry() } }
                     .buttonStyle(.borderedProminent)
-                Button("Sign out", role: .destructive) { Task { await auth.signOut() } }
+                Button("Sign out", role: .destructive) { auth.signOut() }
             }
             .padding(24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

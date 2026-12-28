@@ -9,6 +9,9 @@ final class AuthModel {
     private(set) var isWorking = false
     private(set) var errorMessage: String?
     private(set) var infoMessage: String?
+    /// The person tapped Sign out. Otherwise the session ended by itself, and what they haven't sent yet is kept
+    /// for when they are back.
+    private(set) var choseSignOut = false
 
     private let service: any AuthService
 
@@ -24,7 +27,14 @@ final class AuthModel {
     /// Follows the backend's auth state until cancelled. Run it from `.task` on the root view.
     func listen() async {
         for await user in service.stateChanges() {
-            state = user.map(AuthState.signedIn) ?? .signedOut
+            if let user {
+                choseSignOut = false
+                infoMessage = nil
+                state = .signedIn(user)
+            } else {
+                if self.user != nil, !choseSignOut { infoMessage = String(localized: "Your sign-in has ended. Sign in again.") }
+                state = .signedOut
+            }
         }
     }
 
@@ -34,27 +44,16 @@ final class AuthModel {
         }
     }
 
-    func signUp(email: String, password: String) async {
-        await perform(.signUp) {
-            let outcome = try await self.service.signUp(
-                email: email.trimmingCharacters(in: .whitespacesAndNewlines), password: password)
-            if outcome == .confirmationRequired {
-                self.infoMessage = String(localized: "Check your email to confirm your account, then sign in.")
-            }
-        }
-    }
-
     func signInWithApple(idToken: String, nonce: String) async {
         await perform(.apple) {
             try await self.service.signInWithApple(idToken: idToken, nonce: nonce)
         }
     }
 
-    func signOut() async {
-        // If the local session is already gone, a failed server-side revoke is not worth an error.
-        await perform(.signOut, suppressError: { self.state == .signedOut }) {
-            try await self.service.signOut()
-        }
+    func signOut() {
+        choseSignOut = true
+        clearMessages()
+        service.signOut()
     }
 
     /// For failures that happen before the backend is called (the Apple sheet failing).
@@ -68,11 +67,7 @@ final class AuthModel {
         infoMessage = nil
     }
 
-    private func perform(
-        _ action: AuthAction,
-        suppressError: () -> Bool = { false },
-        _ work: () async throws -> Void
-    ) async {
+    private func perform(_ action: AuthAction, _ work: () async throws -> Void) async {
         guard !isWorking else { return }
         isWorking = true
         clearMessages()
@@ -82,7 +77,7 @@ final class AuthModel {
         } catch is CancellationError {
             // The view went away; nothing to tell anyone.
         } catch {
-            if !suppressError() { report(error, action: action) }
+            report(error, action: action)
         }
     }
 }

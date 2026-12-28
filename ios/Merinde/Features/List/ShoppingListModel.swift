@@ -96,6 +96,9 @@ final class ShoppingListModel {
                 state = .loaded
             }
             for tick in known.ticks where unsent[tick.item] == nil { unsent[tick.item] = tick }
+        } else {
+            // Someone else's, from a session that ended by itself.
+            store?.erase(Self.file)
         }
         owner = new
         keep()
@@ -387,9 +390,15 @@ final class ShoppingListModel {
 
     /// Back to the start when the person signs out. Ticks that weren't sent are lost.
     func reset() {
+        pause()
+        store?.erase(Self.file)
+    }
+
+    /// Back to the start when the session has ended by itself. What the phone keeps stays, with the ticks that
+    /// weren't sent, until the same person is back.
+    func pause() {
         resetCount += 1
         owner = nil
-        store?.erase(Self.file)
         retry?.cancel()
         isWaiting = false
         state = .loading

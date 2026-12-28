@@ -1,9 +1,8 @@
 // Build settings shared by every configuration. Local values override these.
 //
-// Supabase project URL and publishable (anon) key. Never put a secret or service-role key here.
-// "//" starts a comment in xcconfig, so write URLs as https:/$()/example.supabase.co
-SUPABASE_URL =
-SUPABASE_KEY =
+// The server's address. Never put anything secret here: anyone can read an app's files.
+// "//" starts a comment in xcconfig, so write it as https:/$()/merinde.example
+MERINDE_SERVER =
 
 // Git-ignored; copy Local.xcconfig.example to Local.xcconfig and fill it in.
 #include? "Local.xcconfig"

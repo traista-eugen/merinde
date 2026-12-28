@@ -14,14 +14,9 @@ final class SignInFormTests: XCTestCase {
         }
     }
 
-    func testSignInOnlyNeedsSomePassword() {
-        XCTAssertTrue(SignInForm.canSubmit(mode: .signIn, email: "ana@example.com", password: "abc"))
-        XCTAssertFalse(SignInForm.canSubmit(mode: .signIn, email: "ana@example.com", password: ""))
-        XCTAssertFalse(SignInForm.canSubmit(mode: .signIn, email: "nope", password: "abcdefgh"))
-    }
-
-    func testSignUpNeedsEightCharacters() {
-        XCTAssertFalse(SignInForm.canSubmit(mode: .signUp, email: "ana@example.com", password: "1234567"))
-        XCTAssertTrue(SignInForm.canSubmit(mode: .signUp, email: "ana@example.com", password: "12345678"))
+    func testNeedsAnEmailAndSomePassword() {
+        XCTAssertTrue(SignInForm.canSubmit(email: "ana@example.com", password: "abc"))
+        XCTAssertFalse(SignInForm.canSubmit(email: "ana@example.com", password: ""))
+        XCTAssertFalse(SignInForm.canSubmit(email: "nope", password: "abcdefgh"))
     }
 }

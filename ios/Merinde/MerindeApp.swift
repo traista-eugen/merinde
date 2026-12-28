@@ -34,9 +34,10 @@ struct MerindeApp: App {
         }
         #endif
         if let config = AppConfig.current {
-            // One client, so auth and household requests share the signed-in session.
-            let client = SupabaseBackend.makeClient(config: config)
-            _auth = State(initialValue: AuthModel(service: SupabaseAuthService(client: client)))
+            let api = APIClient(server: config.server, session: Session(store: KeychainAccountStore()))
+            // Until the next commits move the rest: these requests get no answer.
+            let client = SupabaseBackend.makeClient(server: config.server)
+            _auth = State(initialValue: AuthModel(service: APIAuthService(client: api)))
             _household = State(initialValue: HouseholdModel(service: SupabaseHouseholdService(client: client), store: PhoneStore()))
             _recipes = State(initialValue: RecipesModel(service: SupabaseRecipeService(client: client)))
             _pantry = State(initialValue: PantryModel(service: SupabasePantryService(client: client)))

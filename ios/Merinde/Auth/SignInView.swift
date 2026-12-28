@@ -6,7 +6,6 @@ struct SignInView: View {
     @Environment(AuthModel.self) private var auth
     @Environment(\.colorScheme) private var colorScheme
 
-    @State private var mode = SignInMode.signIn
     @State private var email = ""
     @State private var password = ""
     @FocusState private var isTyping: Bool
@@ -14,7 +13,7 @@ struct SignInView: View {
     @State private var appleNonce = ""
 
     private var canSubmit: Bool {
-        SignInForm.canSubmit(mode: mode, email: email, password: password)
+        SignInForm.canSubmit(email: email, password: password)
     }
 
     var body: some View {
@@ -68,14 +67,6 @@ struct SignInView: View {
 
     private var emailForm: some View {
         VStack(spacing: 12) {
-            Picker("Account", selection: $mode) {
-                ForEach(SignInMode.allCases) { option in
-                    Text(option.title).tag(option)
-                }
-            }
-            .pickerStyle(.segmented)
-            .onChange(of: mode) { auth.clearMessages() }
-
             TextField("Email", text: $email)
                 .textContentType(.emailAddress)
                 .keyboardType(.emailAddress)
@@ -85,16 +76,9 @@ struct SignInView: View {
                 .fieldStyle()
 
             SecureField("Password", text: $password)
-                .textContentType(mode == .signUp ? .newPassword : .password)
+                .textContentType(.password)
                 .focused($isTyping)
                 .fieldStyle()
-
-            if mode == .signUp {
-                Text("Password needs at least 8 characters.")
-                    .font(.footnote)
-                    .foregroundStyle(Color.inkSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
 
             Button {
                 Task { await submit() }
@@ -103,7 +87,7 @@ struct SignInView: View {
                     if auth.isWorking {
                         ProgressView()
                     } else {
-                        Text(mode.title)
+                        Text("Sign in")
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -123,7 +107,7 @@ struct SignInView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         if let info = auth.infoMessage {
-            Label(info, systemImage: "envelope")
+            Label(info, systemImage: "info.circle")
                 .font(.callout)
                 .foregroundStyle(Color.inkSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -133,10 +117,7 @@ struct SignInView: View {
     private func submit() async {
         // The keyboard would cover the message under the button.
         isTyping = false
-        switch mode {
-        case .signIn: await auth.signIn(email: email, password: password)
-        case .signUp: await auth.signUp(email: email, password: password)
-        }
+        await auth.signIn(email: email, password: password)
     }
 
     private func handleApple(_ result: Result<ASAuthorization, Error>) {

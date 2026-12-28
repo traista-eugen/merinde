@@ -61,16 +61,19 @@ final class AuthModelTests: XCTestCase {
 
     func testServerTroubleDoesNotBlameTheEmailOrPassword() async {
         let (model, fake) = makeModel()
-        fake.error = AuthServiceError.unavailable
-        await model.signUp(email: "ana@example.com", password: "secret123")
+        fake.error = APIError.later(nil)
+        await model.signIn(email: "ana@example.com", password: "secret123")
         XCTAssertEqual(model.errorMessage, String(localized: "Merinde isn't available right now. Try again in a moment."))
     }
 
-    func testWhatTheBackendsRefusalsMean() {
-        XCTAssertEqual(AuthServiceError(status: 500, code: "unexpected_failure"), .unavailable)
-        XCTAssertEqual(AuthServiceError(status: 429, code: "over_email_send_rate_limit"), .unavailable)
-        XCTAssertEqual(AuthServiceError(status: 400, code: "email_not_confirmed"), .emailNotConfirmed)
-        XCTAssertNil(AuthServiceError(status: 400, code: "invalid_credentials"))
+    func testWhatTheServersRefusalsMean() {
+        func text(_ error: APIError, _ action: AuthAction = .signIn) -> String { AuthFailure.message(for: error, action: action) }
+        XCTAssertEqual(text(.refused(.wrongCredentials)), String(localized: "Couldn't sign in. Check your email and password."))
+        XCTAssertEqual(text(.refused(.emailNotConfirmed)), String(localized: "Confirm your email first: open the link we sent you, then sign in."))
+        XCTAssertTrue(text(.refused(.signUpClosed), .apple).contains("new accounts are closed"))
+        XCTAssertEqual(text(.refused(.appleRefused), .apple), String(localized: "Couldn't sign in with Apple. Try again."))
+        XCTAssertEqual(text(.later(.tooManyAttempts, after: .seconds(330))), "Too many attempts. Try again in 6 min.")
+        XCTAssertEqual(text(.unreadable), text(.later(nil)))
     }
 
     func testNextAttemptClearsThePreviousError() async {
@@ -80,23 +83,6 @@ final class AuthModelTests: XCTestCase {
         XCTAssertNotNil(model.errorMessage)
         fake.error = nil
         await model.signIn(email: "ana@example.com", password: "right-one")
-        XCTAssertNil(model.errorMessage)
-    }
-
-    func testSignUpNeedingConfirmationExplainsWhat() async {
-        let (model, fake) = makeModel()
-        fake.signUpOutcome = .confirmationRequired
-        await model.signUp(email: "ana@example.com", password: "secret123")
-        XCTAssertEqual(fake.calls, ["signUp ana@example.com secret123"])
-        XCTAssertNotNil(model.infoMessage)
-        XCTAssertNil(model.errorMessage)
-    }
-
-    func testSignUpWithSessionHasNoMessage() async {
-        let (model, fake) = makeModel()
-        fake.signUpOutcome = .signedIn
-        await model.signUp(email: "ana@example.com", password: "secret123")
-        XCTAssertNil(model.infoMessage)
         XCTAssertNil(model.errorMessage)
     }
 
@@ -113,27 +99,36 @@ final class AuthModelTests: XCTestCase {
         XCTAssertEqual(model.errorMessage, String(localized: "Couldn't sign in with Apple. Try again."))
     }
 
-    func testSignOutFailureIsReported() async {
+    func testSigningOutIsAChoiceAndNeedsNoMessage() async {
         let (model, fake) = makeModel()
-        fake.error = NSError(domain: "test", code: 1)
-        await model.signOut()
-        XCTAssertEqual(model.errorMessage, String(localized: "Couldn't sign out. Try again."))
+        fake.states = [ana, nil]
+        model.signOut()
+        XCTAssertEqual(fake.calls, ["signOut"])
+        XCTAssertTrue(model.choseSignOut)
+        XCTAssertNil(model.infoMessage)
     }
 
-    func testSignOutFailureAfterTheSessionIsGoneShowsNoError() async {
+    func testASessionThatEndsByItselfIsExplained() async {
+        let (model, fake) = makeModel()
+        fake.states = [ana, nil]
+        await model.listen()
+        XCTAssertFalse(model.choseSignOut)
+        XCTAssertNotNil(model.infoMessage)
+    }
+
+    func testAStartWithoutASessionSaysNothing() async {
         let (model, fake) = makeModel()
         fake.states = [nil]
         await model.listen()
-        fake.error = URLError(.notConnectedToInternet)
-        await model.signOut()
-        XCTAssertEqual(fake.calls, ["signOut"])
-        XCTAssertNil(model.errorMessage)
+        XCTAssertNil(model.infoMessage)
+        XCTAssertFalse(model.choseSignOut, "Unsent ticks must not be erased then")
     }
 
-    func testSignOutCallsTheService() async {
+    func testSigningInAgainForgetsTheChoice() async {
         let (model, fake) = makeModel()
-        await model.signOut()
-        XCTAssertEqual(fake.calls, ["signOut"])
-        XCTAssertNil(model.errorMessage)
+        model.signOut()
+        fake.states = [nil, ana]
+        await model.listen()
+        XCTAssertFalse(model.choseSignOut)
     }
 }

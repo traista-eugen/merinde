@@ -62,10 +62,7 @@ struct HouseholdSetupView: View {
                 }
 
                 Section {
-                    Button("Sign out", role: .destructive) {
-                        Task { await auth.signOut() }
-                    }
-                    .disabled(auth.isWorking)
+                    Button("Sign out", role: .destructive) { auth.signOut() }
                     .listRowBackground(Color.card)
                 }
             }

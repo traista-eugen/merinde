@@ -102,16 +102,6 @@
         }
       }
     },
-    "Create account": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Creează cont"
-          }
-        }
-      }
-    },
     "Email": {
       "localizations": {
         "ro": {
@@ -138,16 +128,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "sau"
-          }
-        }
-      }
-    },
-    "Account": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cont"
           }
         }
       }
@@ -202,16 +182,6 @@
         }
       }
     },
-    "Couldn't create the account. Try a different email or a longer password.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nu am putut crea contul. Încearcă alt e-mail sau o parolă mai lungă."
-          }
-        }
-      }
-    },
     "Couldn't sign in with Apple. Try again.": {
       "localizations": {
         "ro": {
@@ -222,52 +192,12 @@
         }
       }
     },
-    "Couldn't sign out. Try again.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nu te-am putut deconecta. Încearcă din nou."
-          }
-        }
-      }
-    },
-    "Check your email to confirm your account, then sign in.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verifică-ți e-mailul pentru a confirma contul, apoi autentifică-te."
-          }
-        }
-      }
-    },
-    "Password needs at least 8 characters.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Parola trebuie să aibă cel puțin 8 caractere."
-          }
-        }
-      }
-    },
     "Backend not configured": {
       "localizations": {
         "ro": {
           "stringUnit": {
             "state": "translated",
             "value": "Serverul nu este configurat"
-          }
-        }
-      }
-    },
-    "Copy ios/Config/Local.xcconfig.example to Local.xcconfig and fill in the Supabase URL and key.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copiază ios/Config/Local.xcconfig.example în Local.xcconfig și completează adresa și cheia Supabase."
           }
         }
       }
@@ -6660,6 +6590,46 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "This Apple account isn't linked to Merinde, and new accounts are closed for now.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acest cont Apple nu este legat de Merinde, iar conturile noi sunt închise deocamdată."
+          }
+        }
+      }
+    },
+    "Too many attempts. Try again in %@.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prea multe încercări. Încearcă din nou peste %@."
+          }
+        }
+      }
+    },
+    "Your sign-in has ended. Sign in again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectarea ta a expirat. Conectează-te din nou."
+          }
+        }
+      }
+    },
+    "Copy ios/Config/Local.xcconfig.example to Local.xcconfig and fill in the server's address.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiază ios/Config/Local.xcconfig.example în Local.xcconfig și completează adresa serverului."
           }
         }
       }

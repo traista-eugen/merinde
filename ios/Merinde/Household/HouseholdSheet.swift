@@ -159,18 +159,10 @@ struct HouseholdSheet: View {
                     .listRowBackground(Color.card)
             }
             Button("Sign out", role: .destructive) {
-                Task {
-                    await auth.signOut()
-                    if auth.errorMessage == nil { dismiss() }
-                }
+                auth.signOut()
+                dismiss()
             }
-            .disabled(auth.isWorking)
             .listRowBackground(Color.card)
-        } footer: {
-            if let message = auth.errorMessage {
-                Label(message, systemImage: "exclamationmark.circle")
-                    .foregroundStyle(Color.beet)
-            }
         }
     }
 }

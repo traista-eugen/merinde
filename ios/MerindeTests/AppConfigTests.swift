@@ -2,43 +2,26 @@ import XCTest
 @testable import Merinde
 
 final class AppConfigTests: XCTestCase {
-    func testReadsURLAndKey() {
-        let config = AppConfig(info: ["SupabaseURL": "https://abc.supabase.co", "SupabaseKey": "key"])
-        XCTAssertEqual(config?.supabaseURL, URL(string: "https://abc.supabase.co"))
-        XCTAssertEqual(config?.supabaseKey, "key")
+    private func server(_ text: String) -> String? { AppConfig(info: ["MerindeServer": text])?.server.absoluteString }
+
+    func testReadsAndTrimsTheAddress() {
+        XCTAssertEqual(server(" https://merinde.example \n"), "https://merinde.example")
     }
 
-    func testTrimsWhitespace() {
-        let config = AppConfig(info: ["SupabaseURL": " https://abc.supabase.co \n", "SupabaseKey": " key "])
-        XCTAssertEqual(config?.supabaseKey, "key")
-        XCTAssertNotNil(config)
+    func testPlainHTTPOnlyToThisMac() {
+        XCTAssertNotNil(server("http://localhost:8080"))
+        XCTAssertNotNil(server("http://127.0.0.1:8080"))
+        XCTAssertNotNil(server("http://[::1]:8080"))
+        XCTAssertNil(server("http://merinde.example"), "The token would be readable on the way")
+        XCTAssertNil(server("http://localhost.example"))
+        XCTAssertNil(server("http://192.168.1.5:8080"))
     }
 
-    func testLocalSupabaseOverHTTPIsAllowed() {
-        XCTAssertNotNil(AppConfig(info: ["SupabaseURL": "http://127.0.0.1:54321", "SupabaseKey": "key"]))
-    }
-
-    func testMissingOrEmptyValuesGiveNil() {
+    func testMissingOrOddAddressesGiveNil() {
         XCTAssertNil(AppConfig(info: nil))
         XCTAssertNil(AppConfig(info: [:]))
-        XCTAssertNil(AppConfig(info: ["SupabaseURL": "", "SupabaseKey": ""]))
-        XCTAssertNil(AppConfig(info: ["SupabaseURL": "https://abc.supabase.co", "SupabaseKey": ""]))
-        XCTAssertNil(AppConfig(info: ["SupabaseURL": "", "SupabaseKey": "key"]))
-    }
-
-    func testUneditedExamplePlaceholdersCountAsMissing() {
-        XCTAssertNil(AppConfig(info: ["SupabaseURL": "https://YOUR-PROJECT-REF.supabase.co", "SupabaseKey": "YOUR-PUBLISHABLE-KEY"]))
-        XCTAssertNil(AppConfig(info: ["SupabaseURL": "https://abc.supabase.co", "SupabaseKey": "YOUR-PUBLISHABLE-KEY"]))
-        XCTAssertNil(AppConfig(info: ["SupabaseURL": "https://YOUR-PROJECT-REF.supabase.co", "SupabaseKey": "key"]))
-    }
-
-    func testCustomDomainContainingYourIsNotAPlaceholder() {
-        XCTAssertNotNil(AppConfig(info: ["SupabaseURL": "https://api.your-kitchen.example", "SupabaseKey": "key"]))
-    }
-
-    func testRejectsNonWebURLs() {
-        XCTAssertNil(AppConfig(info: ["SupabaseURL": "abc.supabase.co", "SupabaseKey": "key"]))
-        XCTAssertNil(AppConfig(info: ["SupabaseURL": "ftp://abc.supabase.co", "SupabaseKey": "key"]))
-        XCTAssertNil(AppConfig(info: ["SupabaseURL": "https://", "SupabaseKey": "key"]))
+        for odd in ["", "merinde.example", "ftp://merinde.example", "https://", "https:", "https://ana:secret@merinde.example", "https://merinde.example?a=b"] {
+            XCTAssertNil(server(odd), odd)
+        }
     }
 }

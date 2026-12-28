@@ -25,14 +25,9 @@ final class PreviewAuthService: AuthService, @unchecked Sendable {
 
     func signIn(email: String, password: String) async throws { change(to: Self.user) }
 
-    func signUp(email: String, password: String) async throws -> SignUpOutcome {
-        change(to: Self.user)
-        return .signedIn
-    }
-
     func signInWithApple(idToken: String, nonce: String) async throws { change(to: Self.user) }
 
-    func signOut() async throws { change(to: nil) }
+    func signOut() { change(to: nil) }
 
     private func change(to user: AuthUser?) {
         lock.withLock {
