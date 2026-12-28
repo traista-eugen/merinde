@@ -103,10 +103,14 @@ func (s *site) settings(c call) (any, error) {
 	}
 	after := before
 	if r.Action != "state" {
-		if err := s.act(ctx, admin, r, before); err != nil {
-			return nil, databaseRefusal(err)
+		err := databaseRefusal(s.act(ctx, admin, r, before))
+		// Without a clear refusal it may have been saved, for example when the connection broke during the commit.
+		if _, refused := errors.AsType[*refusal](err); !refused {
+			s.Changed()
 		}
-		s.Changed()
+		if err != nil {
+			return nil, err
+		}
 		if after, err = s.state(ctx, admin); err != nil {
 			return nil, errors.Join(refuse(http.StatusBadGateway, "saved_not_read"), err)
 		}

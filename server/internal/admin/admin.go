@@ -42,7 +42,7 @@ type Options struct {
 	Gateway *ai.Gateway
 	// Keys are those in the server's settings, used while none is saved here.
 	Keys map[ai.Provider]string
-	// Changed is called after a change, so it works at once.
+	// Changed is called after a change, and when one may have been saved, so it works at once.
 	Changed func()
 	Log     *slog.Logger
 }

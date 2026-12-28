@@ -740,6 +740,26 @@ func TestSavedNotRead(t *testing.T) {
 	w.want("reading", status, answer, 500, object{"error": "internal"})
 }
 
+// When nothing says whether a change was saved, requests must not go on with the settings from before.
+func TestMaybeSaved(t *testing.T) {
+	w := newWebsite(t, nil)
+	w.signedIn()
+	w.withTwo()
+	w.exec(`create function public.lost() returns trigger language plpgsql as $$ begin raise exception 'the connection is gone'; end $$`)
+	w.exec(`create constraint trigger lost after update on public.ai_provider deferrable initially deferred
+		for each row execute function public.lost()`)
+	status, answer := w.act(object{"action": "remove_key", "provider": "openai"})
+	w.want("maybe saved", status, answer, 500, object{"error": "internal"})
+	if w.changed != 1 {
+		t.Errorf("changed %d", w.changed)
+	}
+	status, answer = w.act(object{"action": "remove_key", "provider": "nobody"})
+	w.want("refused", status, answer, 400, object{"error": "unknown_provider"})
+	if w.changed != 1 {
+		t.Errorf("changed %d after a refusal", w.changed)
+	}
+}
+
 func TestBadRequests(t *testing.T) {
 	w := newWebsite(t, nil)
 	w.signedIn()
