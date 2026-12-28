@@ -1,0 +1,764 @@
+{"test":"keywords: Romanian and English names point to their EU allergen","call":"allergensInName","args":["unt"],"want":["milk"]}
+{"test":"keywords: Romanian and English names point to their EU allergen","call":"allergensInName","args":["Smântână 20%"],"want":["milk"]}
+{"test":"keywords: Romanian and English names point to their EU allergen","call":"allergensInName","args":["telemea de vacă"],"want":["milk"]}
+{"test":"keywords: Romanian and English names point to their EU allergen","call":"allergensInName","args":["parmesan"],"want":["milk"]}
+{"test":"keywords: Romanian and English names point to their EU allergen","call":"allergensInName","args":["lapte pasteurizat"],"want":["milk"]}
+{"test":"keywords: Romanian and English names point to their EU allergen","call":"allergensInName","args":["ouă"],"want":["eggs"]}
+{"test":"keywords: Romanian and English names point to their EU allergen","call":"allergensInName","args":["maioneză"],"want":["eggs","mustard"]}
+{"test":"keywords: Romanian and English names point to their EU allergen","call":"allergensInName","args":["nuci"],"want":["nuts"]}
+{"test":"keywords: Romanian and English names point to their EU allergen","call":"allergensInName","args":["migdale feliate"],"want":["nuts"]}
+{"test":"keywords: Romanian and English names point to their EU allergen","call":"allergensInName","args":["alune de pădure"],"want":["nuts"]}
+{"test":"keywords: Romanian and English names point to their EU allergen","call":"allergensInName","args":["alune de pământ"],"want":["peanuts"]}
+{"test":"keywords: Romanian and English names point to their EU allergen","call":"allergensInName","args":["făină albă"],"want":["gluten"]}
+{"test":"keywords: Romanian and English names point to their EU allergen","call":"allergensInName","args":["paste penne"],"want":["gluten"]}
+{"test":"keywords: Romanian and English names point to their EU allergen","call":"allergensInName","args":["foi de plăcintă"],"want":["gluten"]}
+{"test":"keywords: Romanian and English names point to their EU allergen","call":"allergensInName","args":["sos de soia"],"want":["gluten","soy"]}
+{"test":"keywords: Romanian and English names point to their EU allergen","call":"allergensInName","args":["creveți"],"want":["crustaceans"]}
+{"test":"keywords: Romanian and English names point to their EU allergen","call":"allergensInName","args":["fructe de mare"],"want":["crustaceans","molluscs"]}
+{"test":"keywords: Romanian and English names point to their EU allergen","call":"allergensInName","args":["midii"],"want":["molluscs"]}
+{"test":"keywords: Romanian and English names point to their EU allergen","call":"allergensInName","args":["somon afumat"],"want":["fish"]}
+{"test":"keywords: Romanian and English names point to their EU allergen","call":"allergensInName","args":["țelină"],"want":["celery"]}
+{"test":"keywords: Romanian and English names point to their EU allergen","call":"allergensInName","args":["ţelină (cedilla)"],"want":["celery"]}
+{"test":"keywords: Romanian and English names point to their EU allergen","call":"allergensInName","args":["muștar de Dijon"],"want":["mustard"]}
+{"test":"keywords: Romanian and English names point to their EU allergen","call":"allergensInName","args":["tahini"],"want":["sesame"]}
+{"test":"keywords: Romanian and English names point to their EU allergen","call":"allergensInName","args":["vin alb sec"],"want":["sulphites"]}
+{"test":"keywords: look-alike words and phrases don't match","call":"allergensInName","args":["fasole păstăi"],"want":[]}
+{"test":"keywords: look-alike words and phrases don't match","call":"allergensInName","args":["pastă de tomate"],"want":[]}
+{"test":"keywords: look-alike words and phrases don't match","call":"allergensInName","args":["păstârnac"],"want":[]}
+{"test":"keywords: look-alike words and phrases don't match","call":"allergensInName","args":["untură"],"want":[]}
+{"test":"keywords: look-alike words and phrases don't match","call":"allergensInName","args":["lapte de cocos"],"want":[]}
+{"test":"keywords: look-alike words and phrases don't match","call":"allergensInName","args":["nucșoară"],"want":[]}
+{"test":"keywords: look-alike words and phrases don't match","call":"allergensInName","args":["nucă de cocos"],"want":[]}
+{"test":"keywords: look-alike words and phrases don't match","call":"allergensInName","args":["vinete"],"want":[]}
+{"test":"keywords: look-alike words and phrases don't match","call":"allergensInName","args":["eggplant"],"want":[]}
+{"test":"keywords: look-alike words and phrases don't match","call":"allergensInName","args":["butternut squash"],"want":[]}
+{"test":"keywords: look-alike words and phrases don't match","call":"allergensInName","args":["carpaccio de vită"],"want":[]}
+{"test":"keywords: look-alike words and phrases don't match","call":"allergensInName","args":["orez cu conopidă"],"want":[]}
+{"test":"keywords: look-alike words and phrases don't match","call":"allergensInName","args":["spanac"],"want":[]}
+{"test":"keywords: look-alike words and phrases don't match","call":"allergensInName","args":["roșii"],"want":[]}
+{"test":"keywords: look-alike words and phrases don't match","call":"allergensInName","args":["unt de arahide"],"want":["peanuts"]}
+{"test":"keywords: look-alike words and phrases don't match","call":"allergensInName","args":["couscous"],"want":["gluten"]}
+{"test":"allergies: chips, EU codes and Romanian names map to EU allergens","call":"allergensFor","args":["lactose"],"want":["milk"]}
+{"test":"allergies: chips, EU codes and Romanian names map to EU allergens","call":"allergensFor","args":["Milk"],"want":["milk"]}
+{"test":"allergies: chips, EU codes and Romanian names map to EU allergens","call":"allergensFor","args":["shellfish"],"want":["crustaceans","molluscs"]}
+{"test":"allergies: chips, EU codes and Romanian names map to EU allergens","call":"allergensFor","args":["tree_nuts"],"want":["nuts"]}
+{"test":"allergies: chips, EU codes and Romanian names map to EU allergens","call":"allergensFor","args":["Arahide"],"want":["peanuts"]}
+{"test":"allergies: chips, EU codes and Romanian names map to EU allergens","call":"allergensFor","args":["kiwi"],"want":[]}
+{"test":"conflicts: found by the model's tag, by keyword, or both","call":"findAllergyConflicts","args":[[{"name":"sos special","allergens":["nuts"]},{"name":"unt","allergens":[]},{"name":"nuci","allergens":["nuts"]},{"name":"spanac","allergens":[]}],[{"name":"Mihai","allergies":["nuts","lactose"]},{"name":"Ioana","diets":["vegetarian"],"allergies":[]}]],"want":[{"person":"Mihai","allergy":"nuts","allergen":"nuts","ingredient":"sos special","foundBy":["tag"]},{"person":"Mihai","allergy":"lactose","allergen":"milk","ingredient":"unt","foundBy":["keyword"]},{"person":"Mihai","allergy":"nuts","allergen":"nuts","ingredient":"nuci","foundBy":["tag","keyword"]}]}
+{"test":"conflicts: none when nobody eating is allergic to anything used","call":"findAllergyConflicts","args":[[{"name":"spanac","allergens":[]},{"name":"ouă","allergens":["eggs"]},{"name":"lapte de cocos","allergens":[]}],[{"name":"Mihai","allergies":["nuts","lactose"]},{"name":"Ioana","diets":["vegetarian"],"allergies":[]}]],"want":[]}
+{"test":"conflicts: none when nobody eating is allergic to anything used","call":"findAllergyConflicts","args":[[{"name":"spanac","allergens":[]},{"name":"ouă","allergens":["eggs"]},{"name":"lapte de cocos","allergens":[]}],[]],"want":[]}
+{"test":"conflicts: free-text allergies match their own words; duplicates collapse; where is kept","call":"findAllergyConflicts","args":[[{"name":"Kiwi tăiat"},{"name":"iaurt grecesc","allergens":["milk"]}],[{"name":"Ana","allergies":["kiwi","milk","lactose"," "]}],"2026-10-30 breakfast"],"want":[{"person":"Ana","allergy":"kiwi","allergen":null,"ingredient":"Kiwi tăiat","foundBy":["keyword"],"where":"2026-10-30 breakfast"},{"person":"Ana","allergy":"milk","allergen":"milk","ingredient":"iaurt grecesc","foundBy":["tag","keyword"],"where":"2026-10-30 breakfast"}]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["chiflă"],"want":["gluten"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["chifle"],"want":["gluten"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["chiflele"],"want":["gluten"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["baghetă"],"want":["gluten"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["baghete"],"want":["gluten"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["lipie"],"want":["gluten"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["lipii"],"want":["gluten"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["pâine"],"want":["gluten"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["pâini"],"want":["gluten"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["pâinea"],"want":["gluten"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["paini"],"want":["gluten"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["prăjitură"],"want":["gluten"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["prăjituri"],"want":["gluten"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["prajituri"],"want":["gluten"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["plăcintă"],"want":["gluten"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["plăcinte"],"want":["gluten"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["făină"],"want":["gluten"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["făinii"],"want":["gluten"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["fainii"],"want":["gluten"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["paste"],"want":["gluten"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["pastele"],"want":["gluten"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["covrig"],"want":["gluten"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["covrigi"],"want":["gluten"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["tortul"],"want":["gluten"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["brânză"],"want":["milk"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["brânzei"],"want":["milk"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["brânzeturi"],"want":["milk"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["branzeturi"],"want":["milk"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["brânzică"],"want":["milk"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["smântână"],"want":["milk"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["smântânii"],"want":["milk"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["smantanii"],"want":["milk"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["kefir"],"want":["milk"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["chefir"],"want":["milk"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["laptele"],"want":["milk"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["laptelui"],"want":["milk"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["unt"],"want":["milk"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["untul"],"want":["milk"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["untului"],"want":["milk"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["caș"],"want":["milk"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["cașul"],"want":["milk"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["telemea"],"want":["milk"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["telemelei"],"want":["milk"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["iaurtului"],"want":["milk"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["cașcavalului"],"want":["milk"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["ou"],"want":["eggs"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["oul"],"want":["eggs"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["oului"],"want":["eggs"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["ouă"],"want":["eggs"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["oua"],"want":["eggs"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["ouăle"],"want":["eggs"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["ouălor"],"want":["eggs"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["pește"],"want":["fish"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["peste"],"want":["fish"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["pești"],"want":["fish"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["pesti"],"want":["fish"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["peștele"],"want":["fish"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["peștelui"],"want":["fish"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["peștilor"],"want":["fish"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["ton"],"want":["fish"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["tonul"],"want":["fish"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["tonului"],"want":["fish"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["merluciu"],"want":["fish"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["pangasius"],"want":["fish"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["tilapia"],"want":["fish"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["șprot"],"want":["fish"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["sprot"],"want":["fish"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["anșoa"],"want":["fish"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["știucă"],"want":["fish"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["stiuca"],"want":["fish"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["știuci"],"want":["fish"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["calcan"],"want":["fish"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["hamsie"],"want":["fish"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["hamsii"],"want":["fish"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["sardele"],"want":["fish"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["păstrăvi"],"want":["fish"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["crapul"],"want":["fish"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["somonului"],"want":["fish"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["un crevete"],"want":["crustaceans"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["creveți"],"want":["crustaceans"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["creveti"],"want":["crustaceans"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["creveților"],"want":["crustaceans"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["rac"],"want":["crustaceans"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["raci"],"want":["crustaceans"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["racii"],"want":["crustaceans"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["racilor"],"want":["crustaceans"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["o midie"],"want":["molluscs"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["midii"],"want":["molluscs"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["midiile"],"want":["molluscs"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["scoică"],"want":["molluscs"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["scoici"],"want":["molluscs"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["scoicile"],"want":["molluscs"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["melc"],"want":["molluscs"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["melci"],"want":["molluscs"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["stridie"],"want":["molluscs"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["stridii"],"want":["molluscs"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["caracatiță"],"want":["molluscs"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["nucă"],"want":["nuts"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["nuci"],"want":["nuts"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["nucile"],"want":["nuts"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["nucilor"],"want":["nuts"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["o alună de pădure"],"want":["nuts"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["alune de pădure"],"want":["nuts"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["migdală"],"want":["nuts"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["migdale"],"want":["nuts"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["migdalelor"],"want":["nuts"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["arahidă"],"want":["peanuts"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["arahide"],"want":["peanuts"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["arahidelor"],"want":["peanuts"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["alune de pământ"],"want":["peanuts"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["țelină"],"want":["celery"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["țelinei"],"want":["celery"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["telina"],"want":["celery"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["muștar"],"want":["mustard"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["muștarul"],"want":["mustard"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["mustarului"],"want":["mustard"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["vin"],"want":["sulphites"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["vinul"],"want":["sulphites"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["vinului"],"want":["sulphites"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["vinuri"],"want":["sulphites"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["clătită"],"want":["gluten","eggs","milk"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["clătite"],"want":["gluten","eggs","milk"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["clatitele"],"want":["gluten","eggs","milk"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["o alună"],"want":["peanuts","nuts"]}
+{"test":"keywords: singular, plural, articled and genitive forms all match, with or without diacritics","call":"allergensInName","args":["alune prăjite"],"want":["peanuts","nuts"]}
+{"test":"keywords: matching other forms doesn't catch look-alikes","call":"allergensInName","args":["lăptucă"],"want":[]}
+{"test":"keywords: matching other forms doesn't catch look-alikes","call":"allergensInName","args":["apă răcită"],"want":[]}
+{"test":"keywords: matching other forms doesn't catch look-alikes","call":"allergensInName","args":["untdelemn"],"want":[]}
+{"test":"keywords: matching other forms doesn't catch look-alikes","call":"allergensInName","args":["pastei de tomate"],"want":[]}
+{"test":"keywords: matching other forms doesn't catch look-alikes","call":"allergensInName","args":["untură de porc"],"want":[]}
+{"test":"keywords: matching other forms doesn't catch look-alikes","call":"allergensInName","args":["tone de roșii"],"want":[]}
+{"test":"keywords: matching other forms doesn't catch look-alikes","call":"allergensInName","args":["casă"],"want":[]}
+{"test":"keywords: matching other forms doesn't catch look-alikes","call":"allergensInName","args":["sănătos"],"want":[]}
+{"test":"keywords: matching other forms doesn't catch look-alikes","call":"allergensInName","args":["pesto"],"want":["milk"]}
+{"test":"allergies: other wordings map to EU allergens by keyword","call":"allergensFor","args":["Lactose intolerance"],"want":["milk"]}
+{"test":"allergies: other wordings map to EU allergens by keyword","call":"allergensFor","args":["intoleranță la lactoză"],"want":["milk"]}
+{"test":"allergies: other wordings map to EU allergens by keyword","call":"allergensFor","args":["lapte de vacă"],"want":["milk"]}
+{"test":"allergies: other wordings map to EU allergens by keyword","call":"allergensFor","args":["Gluten (celiac)"],"want":["gluten"]}
+{"test":"allergies: other wordings map to EU allergens by keyword","call":"allergensFor","args":["boală celiacă"],"want":["gluten"]}
+{"test":"allergies: other wordings map to EU allergens by keyword","call":"allergensFor","args":["ou"],"want":["eggs"]}
+{"test":"allergies: other wordings map to EU allergens by keyword","call":"allergensFor","args":["alergie la ouă"],"want":["eggs"]}
+{"test":"allergies: other wordings map to EU allergens by keyword","call":"allergensFor","args":["alune"],"want":["peanuts","nuts"]}
+{"test":"allergies: other wordings map to EU allergens by keyword","call":"allergensFor","args":["fructe cu coajă lemnoasă"],"want":["nuts"]}
+{"test":"allergies: other wordings map to EU allergens by keyword","call":"allergensFor","args":["Shellfish allergy"],"want":["crustaceans","molluscs"]}
+{"test":"allergies: other wordings map to EU allergens by keyword","call":"allergensFor","args":["pește"],"want":["fish"]}
+{"test":"allergies: other wordings map to EU allergens by keyword","call":"allergensFor","args":["peanut butter"],"want":["peanuts"]}
+{"test":"allergies: other wordings map to EU allergens by keyword","call":"allergensFor","args":["Nuts"],"want":["nuts"]}
+{"test":"allergies: other wordings map to EU allergens by keyword","call":"allergensFor","args":["Peanuts"],"want":["peanuts"]}
+{"test":"allergies: other wordings map to EU allergens by keyword","call":"allergensFor","args":["Gluten"],"want":["gluten"]}
+{"test":"allergies: other wordings map to EU allergens by keyword","call":"allergensFor","args":["Lactose"],"want":["milk"]}
+{"test":"allergies: other wordings map to EU allergens by keyword","call":"allergensFor","args":["Eggs"],"want":["eggs"]}
+{"test":"allergies: other wordings map to EU allergens by keyword","call":"allergensFor","args":["Fish"],"want":["fish"]}
+{"test":"allergies: other wordings map to EU allergens by keyword","call":"allergensFor","args":["Shellfish"],"want":["crustaceans","molluscs"]}
+{"test":"allergies: other wordings map to EU allergens by keyword","call":"allergensFor","args":["Soy"],"want":["soy"]}
+{"test":"allergies: other wordings map to EU allergens by keyword","call":"allergensFor","args":["Sesame"],"want":["sesame"]}
+{"test":"allergies: other wordings map to EU allergens by keyword","call":"allergensFor","args":["Celery"],"want":["celery"]}
+{"test":"allergies: other wordings map to EU allergens by keyword","call":"allergensFor","args":["Mustard"],"want":["mustard"]}
+{"test":"allergies: other wordings map to EU allergens by keyword","call":"allergensFor","args":["Other"],"want":[]}
+{"test":"allergies: other wordings map to EU allergens by keyword","call":"allergensFor","args":["kiwi"],"want":[]}
+{"test":"allergies: other wordings map to EU allergens by keyword","call":"allergensFor","args":["nucă de cocos"],"want":[]}
+{"test":"fail safe: a differently worded allergy still gets the model's tags and the keywords","call":"findAllergyConflicts","args":[[{"name":"brânzeturi","allergens":["milk"]},{"name":"sos special","allergens":["milk","gluten"]},{"name":"oului"},{"name":"alune de pădure","allergens":["nuts"]}],[{"name":"Ana","allergies":["Lactose intolerance"]},{"name":"Dan","allergies":["Gluten (celiac)","ou","alune"]}]],"want":[{"person":"Ana","allergy":"Lactose intolerance","allergen":"milk","ingredient":"brânzeturi","foundBy":["tag","keyword"]},{"person":"Ana","allergy":"Lactose intolerance","allergen":"milk","ingredient":"sos special","foundBy":["tag"]},{"person":"Dan","allergy":"Gluten (celiac)","allergen":"gluten","ingredient":"sos special","foundBy":["tag"]},{"person":"Dan","allergy":"ou","allergen":"eggs","ingredient":"oului","foundBy":["keyword"]},{"person":"Dan","allergy":"alune","allergen":"nuts","ingredient":"alune de pădure","foundBy":["tag","keyword"]}]}
+{"test":"fail safe: a differently worded allergy still gets the model's tags and the keywords","call":"findUncheckedAllergies","args":[[{"name":"Ana","allergies":["Lactose intolerance"]},{"name":"Dan","allergies":["Gluten (celiac)","ou","alune"]}]],"want":[]}
+{"test":"fail safe: an allergy that maps to no EU allergen is reported as unchecked, never passed","call":"findUncheckedAllergies","args":[[{"name":"Ana","allergies":["kiwi","Kiwi","milk"," "]},{"name":"Dan","allergies":["Other"]},{"name":"Ioana","allergies":[]}]],"want":[{"person":"Ana","allergy":"kiwi"},{"person":"Dan","allergy":"Other"}]}
+{"test":"fail safe: an allergy that maps to no EU allergen is reported as unchecked, never passed","call":"checkAllergies","args":[{"ingredients":[{"name":"salată de fructe"}],"steps":["Taie fructele."]},[{"name":"Ana","allergies":["kiwi","Kiwi","milk"," "]},{"name":"Dan","allergies":["Other"]},{"name":"Ioana","allergies":[]}]],"want":{"conflicts":[],"unchecked":[{"person":"Ana","allergy":"kiwi"},{"person":"Dan","allergy":"Other"}]}}
+{"test":"fail safe: an allergy that maps to no EU allergen is reported as unchecked, never passed","call":"checkAllergies","args":[{"ingredients":[{"name":"kiwi"}]},[{"name":"Ana","allergies":["kiwi","Kiwi","milk"," "]},{"name":"Dan","allergies":["Other"]},{"name":"Ioana","allergies":[]}],"2026-10-30 snack"],"want":{"conflicts":[{"person":"Ana","allergy":"kiwi","allergen":null,"ingredient":"kiwi","foundBy":["keyword"],"where":"2026-10-30 snack"}],"unchecked":[{"person":"Ana","allergy":"kiwi"},{"person":"Dan","allergy":"Other"}]}}
+{"test":"steps: an allergen named only in a step is a conflict","call":"checkAllergies","args":[{"ingredients":[{"name":"dovlecei"},{"name":"unt","allergens":["milk"]}],"steps":["Călește dovleceii în unt.","Toarnă sosul peste dovlecei.","Lasă la răcit, apoi frământă aluatul.","Unge cu ou bătut.","Servește cu parmezan ras."]},[{"name":"Mihai","allergies":["lactose","eggs","fish","gluten"]}]],"want":{"conflicts":[{"person":"Mihai","allergy":"lactose","allergen":"milk","ingredient":"unt","foundBy":["tag","keyword"]},{"person":"Mihai","allergy":"eggs","allergen":"eggs","ingredient":"Unge cu ou bătut.","foundBy":["step"]}],"unchecked":[]}}
+{"test":"steps: an allergen named only in a step is a conflict","call":"allergensInStep","args":["Servește cu parmezan ras."],"want":["milk"]}
+{"test":"steps: an allergen named only in a step is a conflict","call":"allergensInStep","args":["Brush with beaten egg."],"want":["eggs"]}
+{"test":"steps: an allergen named only in a step is a conflict","call":"allergensInStep","args":["Adaugă peștele și vinul."],"want":["fish","sulphites"]}
+{"test":"steps: an allergen named only in a step is a conflict","call":"allergensInStep","args":["Toarnă peste orez și dă la răcit."],"want":[]}
+{"test":"steps: an allergen named only in a step is a conflict","call":"allergensInStep","args":["Stir, then bake the cake."],"want":[]}
+{"test":"fail safe: an allergy text naming several things checks and reports each part","call":"checkAllergies","args":[{"ingredients":[{"name":"kiwi"},{"name":"nuci"},{"name":"spanac"}]},[{"name":"Ana","allergies":["kiwi și nuci"]}]],"want":{"conflicts":[{"person":"Ana","allergy":"kiwi și nuci","allergen":null,"ingredient":"kiwi","foundBy":["keyword"]},{"person":"Ana","allergy":"kiwi și nuci","allergen":"nuts","ingredient":"nuci","foundBy":["keyword"]}],"unchecked":[{"person":"Ana","allergy":"kiwi"}]}}
+{"test":"fail safe: an allergy text naming several things checks and reports each part","call":"checkAllergies","args":[{"ingredients":[{"name":"căpșuni"},{"name":"iaurt"}]},[{"name":"Ana","allergies":["căpșuni, lapte"]}]],"want":{"conflicts":[{"person":"Ana","allergy":"căpșuni, lapte","allergen":null,"ingredient":"căpșuni","foundBy":["keyword"]},{"person":"Ana","allergy":"căpșuni, lapte","allergen":"milk","ingredient":"iaurt","foundBy":["keyword"]}],"unchecked":[{"person":"Ana","allergy":"căpșuni"}]}}
+{"test":"fail safe: an allergy text naming several things checks and reports each part","call":"checkAllergies","args":[{"ingredients":[{"name":"strawberries"},{"name":"walnuts"}]},[{"name":"Ana","allergies":["nuts, strawberries"]}]],"want":{"conflicts":[{"person":"Ana","allergy":"nuts, strawberries","allergen":null,"ingredient":"strawberries","foundBy":["keyword"]},{"person":"Ana","allergy":"nuts, strawberries","allergen":"nuts","ingredient":"walnuts","foundBy":["keyword"]}],"unchecked":[{"person":"Ana","allergy":"strawberries"}]}}
+{"test":"fail safe: an allergy text naming several things checks and reports each part","call":"checkAllergies","args":[{"ingredients":[{"name":"căpșuni"},{"name":"piersici"}]},[{"name":"Ana","allergies":["căpșuni și piersici"]}]],"want":{"conflicts":[{"person":"Ana","allergy":"căpșuni și piersici","allergen":null,"ingredient":"căpșuni","foundBy":["keyword"]},{"person":"Ana","allergy":"căpșuni și piersici","allergen":null,"ingredient":"piersici","foundBy":["keyword"]}],"unchecked":[{"person":"Ana","allergy":"căpșuni"},{"person":"Ana","allergy":"piersici"}]}}
+{"test":"fail safe: an allergy text naming several things checks and reports each part","call":"checkAllergies","args":[{"ingredients":[{"name":"ananas"},{"name":"papaya"}]},[{"name":"Ana","allergies":["Kiwi / ananas; mango and papaya"]}]],"want":{"conflicts":[{"person":"Ana","allergy":"Kiwi / ananas; mango and papaya","allergen":null,"ingredient":"ananas","foundBy":["keyword"]},{"person":"Ana","allergy":"Kiwi / ananas; mango and papaya","allergen":null,"ingredient":"papaya","foundBy":["keyword"]}],"unchecked":[{"person":"Ana","allergy":"Kiwi"},{"person":"Ana","allergy":"ananas"},{"person":"Ana","allergy":"mango"},{"person":"Ana","allergy":"papaya"}]}}
+{"test":"fail safe: an allergy text naming several things checks and reports each part","call":"checkAllergies","args":[{"ingredients":[{"name":"kiwi"},{"name":"nuci"}]},[{"name":"Ana","allergies":["kiwi nuci"]}]],"want":{"conflicts":[{"person":"Ana","allergy":"kiwi nuci","allergen":null,"ingredient":"kiwi","foundBy":["keyword"]},{"person":"Ana","allergy":"kiwi nuci","allergen":"nuts","ingredient":"nuci","foundBy":["keyword"]}],"unchecked":[{"person":"Ana","allergy":"kiwi nuci"}]}}
+{"test":"fail safe: an allergy text naming several things checks and reports each part","call":"checkAllergies","args":[{"ingredients":[{"name":"căpșunile"},{"name":"capsuna"}]},[{"name":"Ana","allergies":["căpșuni"]}]],"want":{"conflicts":[{"person":"Ana","allergy":"căpșuni","allergen":null,"ingredient":"căpșunile","foundBy":["keyword"]},{"person":"Ana","allergy":"căpșuni","allergen":null,"ingredient":"capsuna","foundBy":["keyword"]}],"unchecked":[{"person":"Ana","allergy":"căpșuni"}]}}
+{"test":"fail safe: an allergy text naming several things checks and reports each part","call":"checkAllergies","args":[{"ingredients":[{"name":"nucă de cocos"},{"name":"nuci"}]},[{"name":"Ana","allergies":["nucă de cocos"]}]],"want":{"conflicts":[{"person":"Ana","allergy":"nucă de cocos","allergen":null,"ingredient":"nucă de cocos","foundBy":["keyword"]}],"unchecked":[{"person":"Ana","allergy":"nucă de cocos"}]}}
+{"test":"fail safe: an allergy is only fully checked when every word is accounted for","call":"allergyItems","args":["milk"],"want":[{"text":"milk","allergens":["milk"],"terms":[],"unchecked":false}]}
+{"test":"fail safe: an allergy is only fully checked when every word is accounted for","call":"allergyItems","args":["Lactose intolerance"],"want":[{"text":"Lactose intolerance","allergens":["milk"],"terms":[],"unchecked":false}]}
+{"test":"fail safe: an allergy is only fully checked when every word is accounted for","call":"allergyItems","args":["intoleranță la lactoză"],"want":[{"text":"intoleranță la lactoză","allergens":["milk"],"terms":[],"unchecked":false}]}
+{"test":"fail safe: an allergy is only fully checked when every word is accounted for","call":"allergyItems","args":["lapte de vacă"],"want":[{"text":"lapte de vacă","allergens":["milk"],"terms":[],"unchecked":false}]}
+{"test":"fail safe: an allergy is only fully checked when every word is accounted for","call":"allergyItems","args":["Gluten (celiac)"],"want":[{"text":"Gluten","allergens":["gluten"],"terms":[],"unchecked":false},{"text":"celiac","allergens":["gluten"],"terms":[],"unchecked":false}]}
+{"test":"fail safe: an allergy is only fully checked when every word is accounted for","call":"allergyItems","args":["boală celiacă"],"want":[{"text":"boală celiacă","allergens":["gluten"],"terms":[],"unchecked":false}]}
+{"test":"fail safe: an allergy is only fully checked when every word is accounted for","call":"allergyItems","args":["alergie la ouă"],"want":[{"text":"alergie la ouă","allergens":["eggs"],"terms":[],"unchecked":false}]}
+{"test":"fail safe: an allergy is only fully checked when every word is accounted for","call":"allergyItems","args":["tree nuts"],"want":[{"text":"tree nuts","allergens":["nuts"],"terms":[],"unchecked":false}]}
+{"test":"fail safe: an allergy is only fully checked when every word is accounted for","call":"allergyItems","args":["fructe cu coajă lemnoasă"],"want":[{"text":"fructe cu coajă lemnoasă","allergens":["nuts"],"terms":[],"unchecked":false}]}
+{"test":"fail safe: an allergy is only fully checked when every word is accounted for","call":"allergyItems","args":["peanut butter"],"want":[{"text":"peanut butter","allergens":["peanuts"],"terms":[],"unchecked":false}]}
+{"test":"fail safe: an allergy is only fully checked when every word is accounted for","call":"allergyItems","args":["Shellfish allergy"],"want":[{"text":"Shellfish allergy","allergens":["crustaceans","molluscs"],"terms":[],"unchecked":false}]}
+{"test":"fail safe: an allergy is only fully checked when every word is accounted for","call":"allergyItems","args":["nuci și arahide"],"want":[{"text":"nuci","allergens":["nuts"],"terms":[],"unchecked":false},{"text":"arahide","allergens":["peanuts"],"terms":[],"unchecked":false}]}
+{"test":"fail safe: an allergy is only fully checked when every word is accounted for","call":"allergyItems","args":["ouă, lapte / pește"],"want":[{"text":"ouă","allergens":["eggs"],"terms":[],"unchecked":false},{"text":"lapte","allergens":["milk"],"terms":[],"unchecked":false},{"text":"pește","allergens":["fish"],"terms":[],"unchecked":false}]}
+{"test":"fail safe: an allergy is only fully checked when every word is accounted for","call":"findUncheckedAllergies","args":[[{"name":"Ana","allergies":["Other"]}]],"want":[{"person":"Ana","allergy":"Other"}]}
+{"test":"fail safe: an allergy is only fully checked when every word is accounted for","call":"findUncheckedAllergies","args":[[{"name":"Ana","allergies":["kiwi"]}]],"want":[{"person":"Ana","allergy":"kiwi"}]}
+{"test":"fail safe: an allergy is only fully checked when every word is accounted for","call":"findUncheckedAllergies","args":[[{"name":"Ana","allergies":["lapte kiwi"]}]],"want":[{"person":"Ana","allergy":"lapte kiwi"}]}
+{"test":"fail safe: an allergy is only fully checked when every word is accounted for","call":"findUncheckedAllergies","args":[[{"name":"Ana","allergies":["fructe"]}]],"want":[{"person":"Ana","allergy":"fructe"}]}
+{"test":"fail safe: an allergy is only fully checked when every word is accounted for","call":"findUncheckedAllergies","args":[[{"name":"Ana","allergies":["alergie"]}]],"want":[{"person":"Ana","allergy":"alergie"}]}
+{"test":"fail safe: an allergy is only fully checked when every word is accounted for","call":"findUncheckedAllergies","args":[[{"name":"Ana","allergies":["E621"]}]],"want":[{"person":"Ana","allergy":"E621"}]}
+{"test":"fail safe: an allergy is only fully checked when every word is accounted for","call":"allergensFor","args":["kiwi și nuci"],"want":["nuts"]}
+{"test":"fail safe: an allergy is only fully checked when every word is accounted for","call":"allergensFor","args":["ouă, lapte / pește"],"want":["eggs","fish","milk"]}
+{"test":"steps: pește is fish however it's spelled; peste is only 'over' when the text shows it","call":"allergensInStep","args":["Adaugă pește afumat."],"want":["fish"]}
+{"test":"steps: pește is fish however it's spelled; peste is only 'over' when the text shows it","call":"allergensInStep","args":["Servește cu pește."],"want":["fish"]}
+{"test":"steps: pește is fish however it's spelled; peste is only 'over' when the text shows it","call":"allergensInStep","args":["Prăjește pește în ulei."],"want":["fish"]}
+{"test":"steps: pește is fish however it's spelled; peste is only 'over' when the text shows it","call":"allergensInStep","args":["Adaugă peşte afumat."],"want":["fish"]}
+{"test":"steps: pește is fish however it's spelled; peste is only 'over' when the text shows it","call":"allergensInStep","args":["ADAUGĂ PEȘTE."],"want":["fish"]}
+{"test":"steps: pește is fish however it's spelled; peste is only 'over' when the text shows it","call":"allergensInStep","args":["Adaugă peștele."],"want":["fish"]}
+{"test":"steps: pește is fish however it's spelled; peste is only 'over' when the text shows it","call":"allergensInStep","args":["Adauga peste afumat."],"want":["fish"]}
+{"test":"steps: pește is fish however it's spelled; peste is only 'over' when the text shows it","call":"allergensInStep","args":["Prajeste peste in ulei."],"want":["fish"]}
+{"test":"steps: pește is fish however it's spelled; peste is only 'over' when the text shows it","call":"allergensInStep","args":["Toarna sosul peste orez."],"want":["fish"]}
+{"test":"steps: pește is fish however it's spelled; peste is only 'over' when the text shows it","call":"allergensInStep","args":["Lasa la frigider peste noapte."],"want":["fish"]}
+{"test":"steps: pește is fish however it's spelled; peste is only 'over' when the text shows it","call":"allergensInStep","args":["Foloseste peste care a fost decongelat."],"want":["fish"]}
+{"test":"steps: pește is fish however it's spelled; peste is only 'over' when the text shows it","call":"allergensInStep","args":["Toarnă sosul peste orez."],"want":[]}
+{"test":"steps: pește is fish however it's spelled; peste is only 'over' when the text shows it","call":"allergensInStep","args":["Presară pătrunjel peste tot."],"want":[]}
+{"test":"steps: pește is fish however it's spelled; peste is only 'over' when the text shows it","call":"allergensInStep","args":["Fierbe peste 10 minute."],"want":[]}
+{"test":"steps: pește is fish however it's spelled; peste is only 'over' when the text shows it","call":"checkAllergies","args":[{"ingredients":[{"name":"file alb","allergens":[]}],"steps":["Prăjește pește în ulei."]},[{"name":"A","allergies":["fish"]}]],"want":{"conflicts":[{"person":"A","allergy":"fish","allergen":"fish","ingredient":"Prăjește pește în ulei.","foundBy":["step"]}],"unchecked":[]}}
+{"test":"steps: pește is fish however it's spelled; peste is only 'over' when the text shows it","call":"checkAllergies","args":[{"ingredients":[{"name":"roșii"}],"steps":["Toarna sosul peste orez."]},[{"name":"A","allergies":["fish"]}]],"want":{"conflicts":[],"unchecked":[]}}
+{"test":"steps: pește is fish however it's spelled; peste is only 'over' when the text shows it","call":"checkAllergies","args":[{"ingredients":[{"name":"orez"}],"steps":["Toarna sosul peste orez."]},[{"name":"A","allergies":["fish"]}]],"want":{"conflicts":[{"person":"A","allergy":"fish","allergen":"fish","ingredient":"Toarna sosul peste orez.","foundBy":["step"]}],"unchecked":[]}}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["arpacaș"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["vafe"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["tagliatele"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["tăieței"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["pită"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["pite"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["rigatoni"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["farfalle"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["linguine"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["fettuccine"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["colac"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["colaci"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["langoși"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["musli"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["granola"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["oatmeal"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["noodle"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["noodles"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["cracker"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["crackers"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["cookie"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["cookies"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["biscuit"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["biscuiți"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["biscuits"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["pancake mix"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["bagel"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["muffin"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["brownie"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["covrigei"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["focaccia"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["ciabatta"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["naan"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["udon"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["găluște"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["șnițel"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["borș"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["tărâțe"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["cereale"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["pastă de casă"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["pasta de casa"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["paste de casă"],"want":["gluten"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["șvaițer"],"want":["milk"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["brie"],"want":["milk"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["camembert"],"want":["milk"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["parmigiano reggiano"],"want":["milk"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["pecorino"],"want":["milk"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["grana padano"],"want":["milk"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["crème fraîche"],"want":["milk"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["zară"],"want":["milk"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["roquefort"],"want":["milk"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["gruyère"],"want":["milk"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["provolone"],"want":["milk"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["skyr"],"want":["milk"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["budincă"],"want":["milk"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["dulce de leche"],"want":["milk"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["tzatziki"],"want":["milk"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["soybeans"],"want":["soy"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["soybean oil"],"want":["soy"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["tamari"],"want":["soy"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["shoyu"],"want":["soy"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["natto"],"want":["soy"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["edamame"],"want":["soy"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["hummus"],"want":["sesame"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["humus"],"want":["sesame"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["halva"],"want":["sesame"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["gomasio"],"want":["sesame"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["za'atar"],"want":["sesame"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["yolk"],"want":["eggs"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["yolks"],"want":["eggs"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["ochiuri"],"want":["eggs"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["sos olandez"],"want":["eggs"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["frittata"],"want":["eggs"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["anchovy"],"want":["fish"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["anchovies"],"want":["fish"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["swordfish"],"want":["fish"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["sturgeon"],"want":["fish"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["lavrac"],"want":["fish"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["limbă de mare"],"want":["fish"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["dashi"],"want":["fish"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["bottarga"],"want":["fish"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["roe"],"want":["fish"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["krill"],"want":["crustaceans"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["gambas"],"want":["crustaceans"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["crawfish"],"want":["crustaceans"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["calmar"],"want":["molluscs"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["rapane"],"want":["molluscs"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["escargots"],"want":["molluscs"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["abalone"],"want":["molluscs"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["anacard"],"want":["nuts"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["nougat"],"want":["nuts"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["amaretti"],"want":["nuts"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["frangipane"],"want":["nuts"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["satay"],"want":["peanuts"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["groundnuts"],"want":["peanuts"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["oțet balsamic"],"want":["sulphites"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["stafide"],"want":["sulphites"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["raisins"],"want":["sulphites"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["șampanie"],"want":["sulphites"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["cidru"],"want":["sulphites"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["brioșă"],"want":["gluten","eggs","milk"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["brioșe"],"want":["gluten","eggs","milk"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["pișcoturi"],"want":["gluten","eggs"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["papanași"],"want":["gluten","eggs","milk"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["brânzoaică"],"want":["gluten","milk"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["sos teriyaki"],"want":["gluten","soy"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["baclava"],"want":["gluten","nuts"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["tiramisu"],"want":["gluten","eggs","milk"]}
+{"test":"keywords: everyday baked goods, pasta, cheeses, soy, sesame and fish have a keyword","call":"allergensInName","args":["sos Caesar"],"want":["eggs","fish"]}
+{"test":"keywords: only the pastes that aren't pasta are excused","call":"allergensInName","args":["pastă de tomate"],"want":[]}
+{"test":"keywords: only the pastes that aren't pasta are excused","call":"allergensInName","args":["pastă de ardei"],"want":[]}
+{"test":"keywords: only the pastes that aren't pasta are excused","call":"allergensInName","args":["pastei de tomate"],"want":[]}
+{"test":"keywords: only the pastes that aren't pasta are excused","call":"allergensInName","args":["tomato paste"],"want":[]}
+{"test":"keywords: only the pastes that aren't pasta are excused","call":"allergensInName","args":["pastă de susan"],"want":["sesame"]}
+{"test":"keywords: only the pastes that aren't pasta are excused","call":"allergensInName","args":["pastă de curry"],"want":["mustard"]}
+{"test":"keywords: only the pastes that aren't pasta are excused","call":"allergensInName","args":["curry paste"],"want":["mustard"]}
+{"test":"keywords: only the pastes that aren't pasta are excused","call":"allergensInName","args":["pastă de hamsii"],"want":["fish"]}
+{"test":"keywords: only the pastes that aren't pasta are excused","call":"allergensInName","args":["pastă de casă"],"want":["gluten"]}
+{"test":"keywords: only the pastes that aren't pasta are excused","call":"allergensInName","args":["pastă de ceva nou"],"want":["gluten"]}
+{"test":"steps: bought things named in a step warn; what the recipe makes doesn't","call":"allergensInStep","args":["Presară biscuiți sfărâmați."],"want":["gluten"]}
+{"test":"steps: bought things named in a step warn; what the recipe makes doesn't","call":"allergensInStep","args":["Servește cu înghețată."],"want":["milk"]}
+{"test":"steps: bought things named in a step warn; what the recipe makes doesn't","call":"allergensInStep","args":["Servește cu o omletă."],"want":["eggs"]}
+{"test":"steps: bought things named in a step warn; what the recipe makes doesn't","call":"allergensInStep","args":["Adaugă besamel."],"want":["milk"]}
+{"test":"steps: bought things named in a step warn; what the recipe makes doesn't","call":"allergensInStep","args":["Servește pe blat de pizza."],"want":["gluten"]}
+{"test":"steps: bought things named in a step warn; what the recipe makes doesn't","call":"allergensInStep","args":["Serve on toast."],"want":["gluten"]}
+{"test":"steps: bought things named in a step warn; what the recipe makes doesn't","call":"allergensInStep","args":["Servește cu toast."],"want":["gluten"]}
+{"test":"steps: bought things named in a step warn; what the recipe makes doesn't","call":"allergensInStep","args":["Top with meringue."],"want":["eggs"]}
+{"test":"steps: bought things named in a step warn; what the recipe makes doesn't","call":"allergensInStep","args":["Servește cu covrigi."],"want":["gluten"]}
+{"test":"steps: bought things named in a step warn; what the recipe makes doesn't","call":"allergensInStep","args":["Frământă aluatul pe blatul de lucru."],"want":[]}
+{"test":"steps: bought things named in a step warn; what the recipe makes doesn't","call":"allergensInStep","args":["Coace tortul 30 de minute."],"want":[]}
+{"test":"steps: bought things named in a step warn; what the recipe makes doesn't","call":"allergensInStep","args":["Întoarce clătitele."],"want":[]}
+{"test":"steps: bought things named in a step warn; what the recipe makes doesn't","call":"allergensInStep","args":["Scoate plăcinta din cuptor."],"want":[]}
+{"test":"steps: bought things named in a step warn; what the recipe makes doesn't","call":"allergensInStep","args":["Knead the dough, then bake the cake."],"want":[]}
+{"test":"fail safe: food-group words and every kind of separator are matched and reported","call":"checkAllergies","args":[{"ingredients":[{"name":"semințe de floarea-soarelui"}]},[{"name":"A","allergies":["nuci - semințe"]}]],"want":{"conflicts":[{"person":"A","allergy":"nuci - semințe","allergen":null,"ingredient":"semințe de floarea-soarelui","foundBy":["keyword"]}],"unchecked":[{"person":"A","allergy":"semințe"}]}}
+{"test":"fail safe: food-group words and every kind of separator are matched and reported","call":"checkAllergies","args":[{"ingredients":[{"name":"sunflower seeds"},{"name":"walnuts"}]},[{"name":"A","allergies":["nuts - seeds"]}]],"want":{"conflicts":[{"person":"A","allergy":"nuts - seeds","allergen":null,"ingredient":"sunflower seeds","foundBy":["keyword"]},{"person":"A","allergy":"nuts - seeds","allergen":"nuts","ingredient":"walnuts","foundBy":["keyword"]}],"unchecked":[{"person":"A","allergy":"seeds"}]}}
+{"test":"fail safe: food-group words and every kind of separator are matched and reported","call":"checkAllergies","args":[{"ingredients":[{"name":"salată de fructe"}]},[{"name":"A","allergies":["lapte - fructe"]}]],"want":{"conflicts":[{"person":"A","allergy":"lapte - fructe","allergen":null,"ingredient":"salată de fructe","foundBy":["keyword"]}],"unchecked":[{"person":"A","allergy":"fructe"}]}}
+{"test":"fail safe: food-group words and every kind of separator are matched and reported","call":"checkAllergies","args":[{"ingredients":[{"name":"fructe de pădure"}]},[{"name":"A","allergies":["ouă. fructe"]}]],"want":{"conflicts":[{"person":"A","allergy":"ouă. fructe","allergen":null,"ingredient":"fructe de pădure","foundBy":["keyword"]}],"unchecked":[{"person":"A","allergy":"fructe"}]}}
+{"test":"fail safe: food-group words and every kind of separator are matched and reported","call":"checkAllergies","args":[{"ingredients":[{"name":"fructe"}]},[{"name":"A","allergies":["nuci – fructe"]}]],"want":{"conflicts":[{"person":"A","allergy":"nuci – fructe","allergen":null,"ingredient":"fructe","foundBy":["keyword"]}],"unchecked":[{"person":"A","allergy":"fructe"}]}}
+{"test":"fail safe: food-group words and every kind of separator are matched and reported","call":"checkAllergies","args":[{"ingredients":[]},[{"name":"A","allergies":["ouă: legume • semințe"]}]],"want":{"conflicts":[],"unchecked":[{"person":"A","allergy":"legume"},{"person":"A","allergy":"semințe"}]}}
+{"test":"fail safe: food-group words and every kind of separator are matched and reported","call":"checkAllergies","args":[{"ingredients":[]},[{"name":"A","allergies":["lapte (și fructe)"]}]],"want":{"conflicts":[],"unchecked":[{"person":"A","allergy":"fructe"}]}}
+{"test":"fail safe: food-group words and every kind of separator are matched and reported","call":"checkAllergies","args":[{"ingredients":[{"name":"fructe"}]},[{"name":"A","allergies":["ouă fructe"]}]],"want":{"conflicts":[{"person":"A","allergy":"ouă fructe","allergen":null,"ingredient":"fructe","foundBy":["keyword"]}],"unchecked":[{"person":"A","allergy":"ouă fructe"}]}}
+{"test":"fail safe: food-group words and every kind of separator are matched and reported","call":"checkAllergies","args":[{"ingredients":[]},[{"name":"A","allergies":["nuci cu fructe"]}]],"want":{"conflicts":[],"unchecked":[{"person":"A","allergy":"nuci cu fructe"}]}}
+{"test":"fail safe: food-group words and every kind of separator are matched and reported","call":"checkAllergies","args":[{"ingredients":[{"name":"pumpkin seeds"}]},[{"name":"A","allergies":["seeds nuts"]}]],"want":{"conflicts":[{"person":"A","allergy":"seeds nuts","allergen":null,"ingredient":"pumpkin seeds","foundBy":["keyword"]}],"unchecked":[{"person":"A","allergy":"seeds nuts"}]}}
+{"test":"fail safe: food-group words and every kind of separator are matched and reported","call":"checkAllergies","args":[{"ingredients":[]},[{"name":"A","allergies":["severe milk allergy"]}]],"want":{"conflicts":[],"unchecked":[{"person":"A","allergy":"severe milk allergy"}]}}
+{"test":"fail safe: food-group words and every kind of separator are matched and reported","call":"checkAllergies","args":[{"ingredients":[]},[{"name":"A","allergies":["cow's milk"]}]],"want":{"conflicts":[],"unchecked":[]}}
+{"test":"fail safe: food-group words and every kind of separator are matched and reported","call":"checkAllergies","args":[{"ingredients":[]},[{"name":"A","allergies":["Cow’s milk allergy"]}]],"want":{"conflicts":[],"unchecked":[]}}
+{"test":"fail safe: food-group words and every kind of separator are matched and reported","call":"checkAllergies","args":[{"ingredients":[]},[{"name":"A","allergies":["tree-nuts"]}]],"want":{"conflicts":[],"unchecked":[]}}
+{"test":"fail safe: food-group words and every kind of separator are matched and reported","call":"checkAllergies","args":[{"ingredients":[]},[{"name":"A","allergies":["tree nuts"]}]],"want":{"conflicts":[],"unchecked":[]}}
+{"test":"fail safe: food-group words and every kind of separator are matched and reported","call":"checkAllergies","args":[{"ingredients":[]},[{"name":"A","allergies":["fructe de mare"]}]],"want":{"conflicts":[],"unchecked":[]}}
+{"test":"fail safe: food-group words and every kind of separator are matched and reported","call":"checkAllergies","args":[{"ingredients":[]},[{"name":"A","allergies":["semințe de susan"]}]],"want":{"conflicts":[],"unchecked":[]}}
+{"test":"fail safe: food-group words and every kind of separator are matched and reported","call":"checkAllergies","args":[{"ingredients":[]},[{"name":"A","allergies":["sesame seeds"]}]],"want":{"conflicts":[],"unchecked":[]}}
+{"test":"fail safe: food-group words and every kind of separator are matched and reported","call":"checkAllergies","args":[{"ingredients":[]},[{"name":"A","allergies":["lapte de vacă"]}]],"want":{"conflicts":[],"unchecked":[]}}
+{"test":"fail safe: food-group words and every kind of separator are matched and reported","call":"checkAllergies","args":[{"ingredients":[]},[{"name":"A","allergies":["Gluten (celiac)"]}]],"want":{"conflicts":[],"unchecked":[]}}
+{"test":"fail safe: food-group words and every kind of separator are matched and reported","call":"checkAllergies","args":[{"ingredients":[]},[{"name":"A","allergies":["nuci - arahide"]}]],"want":{"conflicts":[],"unchecked":[]}}
+{"test":"fail safe: food-group words and every kind of separator are matched and reported","call":"checkAllergies","args":[{"ingredients":[]},[{"name":"A","allergies":["ouă. lapte: pește"]}]],"want":{"conflicts":[],"unchecked":[]}}
+{"test":"fail safe: food-group words and every kind of separator are matched and reported","call":"allergyItems","args":["cow's milk"],"want":[{"text":"cow's milk","allergens":["milk"],"terms":[],"unchecked":false}]}
+{"test":"steps: no verb or 'which' rules; toast is toast and peste without diacritics is fish","call":"allergensInStep","args":["Serve on toast lightly rubbed with garlic."],"want":["gluten"]}
+{"test":"steps: no verb or 'which' rules; toast is toast and peste without diacritics is fish","call":"allergensInStep","args":["Spread on toast, it should be warm."],"want":["gluten"]}
+{"test":"steps: no verb or 'which' rules; toast is toast and peste without diacritics is fish","call":"allergensInStep","args":["Pile onto toast until covered."],"want":["gluten"]}
+{"test":"steps: no verb or 'which' rules; toast is toast and peste without diacritics is fish","call":"allergensInStep","args":["Toast the seeds until golden."],"want":["gluten"]}
+{"test":"steps: no verb or 'which' rules; toast is toast and peste without diacritics is fish","call":"allergensInStep","args":["Serve on flatbread."],"want":["gluten"]}
+{"test":"steps: no verb or 'which' rules; toast is toast and peste without diacritics is fish","call":"allergensInStep","args":["Serve in burger buns."],"want":["gluten"]}
+{"test":"steps: no verb or 'which' rules; toast is toast and peste without diacritics is fish","call":"allergensInStep","args":["Serve with sourdough."],"want":["gluten"]}
+{"test":"steps: no verb or 'which' rules; toast is toast and peste without diacritics is fish","call":"allergensInStep","args":["Top with a crouton."],"want":["gluten"]}
+{"test":"steps: no verb or 'which' rules; toast is toast and peste without diacritics is fish","call":"allergensInStep","args":["Foloseste peste care a fost decongelat."],"want":["fish"]}
+{"test":"steps: no verb or 'which' rules; toast is toast and peste without diacritics is fish","call":"allergensInStep","args":["Presara peste tot."],"want":["fish"]}
+{"test":"steps: no verb or 'which' rules; toast is toast and peste without diacritics is fish","call":"allergensInStep","args":["Fierbe peste 5 minute."],"want":[]}
+{"test":"steps: no verb or 'which' rules; toast is toast and peste without diacritics is fish","call":"allergensInStep","args":["Make an omelet and slice it."],"want":["eggs"]}
+{"test":"steps: no verb or 'which' rules; toast is toast and peste without diacritics is fish","call":"checkAllergies","args":[{"ingredients":[{"name":"file alb","allergens":[]}],"steps":["Foloseste peste care a fost decongelat."]},[{"name":"A","allergies":["fish"]}]],"want":{"conflicts":[{"person":"A","allergy":"fish","allergen":"fish","ingredient":"Foloseste peste care a fost decongelat.","foundBy":["step"]}],"unchecked":[]}}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["flatbread"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["flatbreads"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["sourdough"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["shortbread"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["gingerbread"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["cornbread"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["burger buns"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["hot dog buns"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["wraps"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["crouton"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["croutons"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["croasant"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["croasante"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["saleuri"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["sticksuri"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["pască"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["lavash"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["lavaș"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["cus-cus"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["berii"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["făinuri"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["pîine"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["pâinișoare"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["phyllo"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["filo"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["crumpets"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["panini"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["matzo"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["nugget"],"want":["gluten"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["omelet"],"want":["eggs"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["omelets"],"want":["eggs"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["omelette"],"want":["eggs"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["flan"],"want":["eggs"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["crème brûlée"],"want":["eggs"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["pavlova"],"want":["eggs"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["béarnaise"],"want":["eggs"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["remoulade"],"want":["eggs"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["eggnog"],"want":["eggs"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["sos Worcester"],"want":["fish"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["Worcester sauce"],"want":["fish"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["worcestershire"],"want":["fish"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["sprats"],"want":["fish"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["sprat"],"want":["fish"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["flounder"],"want":["fish"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["swordfish"],"want":["fish"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["monkfish"],"want":["fish"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["sushi"],"want":["fish"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["sashimi"],"want":["fish"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["bacalao"],"want":["fish"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["rollmops"],"want":["fish"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["turbot"],"want":["fish"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["bream"],"want":["fish"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["storceag"],"want":["fish"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["plachie"],"want":["fish"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["half-and-half"],"want":["milk"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["mozzarela"],"want":["milk"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["mozarella"],"want":["milk"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["mozzarella"],"want":["milk"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["urdei"],"want":["milk"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["buttermilk"],"want":["milk"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["ciocolată albă"],"want":["milk"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["white chocolate"],"want":["milk"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["caramel"],"want":["milk"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["toffee"],"want":["milk"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["fudge"],"want":["milk"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["ganache"],"want":["milk"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["manchego"],"want":["milk"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["Monterey Jack"],"want":["milk"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["queso"],"want":["milk"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["kashkaval"],"want":["milk"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["lassi"],"want":["milk"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["smîntînă"],"want":["milk"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["brînză"],"want":["milk"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["dairy"],"want":["milk"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["vegeta"],"want":["celery"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["cub de legume"],"want":["celery"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["stock cube"],"want":["celery"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["vegetable stock"],"want":["celery"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["supă de legume"],"want":["celery"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["bouillon"],"want":["celery"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["prune uscate"],"want":["sulphites"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["prunes"],"want":["sulphites"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["smochine uscate"],"want":["sulphites"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["dried figs"],"want":["sulphites"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["caise deshidratate"],"want":["sulphites"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["fructe confiate"],"want":["sulphites"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["fructe deshidratate"],"want":["sulphites"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["dried cranberries"],"want":["sulphites"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["merișoare"],"want":["sulphites"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["oțet"],"want":["sulphites"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["vinegar"],"want":["sulphites"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["spumant"],"want":["sulphites"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["coniac"],"want":["sulphites"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["brandy"],"want":["sulphites"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["vinaigrette"],"want":["mustard"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["curry powder"],"want":["mustard"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["baba ganoush"],"want":["sesame"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["dukkah"],"want":["sesame"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["simit"],"want":["sesame"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["halviță"],"want":["sesame"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["bean curd"],"want":["soy"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["kecap manis"],"want":["soy"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["gochujang"],"want":["soy"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["lecitină"],"want":["soy"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["lecithin"],"want":["soy"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["financier"],"want":["nuts"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["orgeat"],"want":["nuts"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["mixed shellfish"],"want":["crustaceans","molluscs"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["shellfish stock"],"want":["crustaceans","celery","molluscs"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["crab sticks"],"want":["crustaceans","fish"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["bețișoare de crab"],"want":["crustaceans","fish"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["custard"],"want":["eggs","milk"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["lapte de pasăre"],"want":["eggs","milk"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["gogoși"],"want":["gluten","eggs"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["macarons"],"want":["eggs","nuts"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["mayonnaise"],"want":["eggs","mustard"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["cremă de zahăr ars"],"want":["eggs"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["soymilk"],"want":["soy"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["crayfish"],"want":["crustaceans"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["cuttlefish"],"want":["molluscs"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["macaroane fără ou"],"want":["gluten","eggs"]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["minut"],"want":[]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["bun"],"want":[]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"allergensInName","args":["conținut"],"want":[]}
+{"test":"keywords: chip names, English compounds, plurals and the rarer foods","call":"checkAllergies","args":[{"ingredients":[{"name":"mixed shellfish","allergens":[]}],"steps":["Add the shellfish and steam."]},[{"name":"A","allergies":["crustaceans","molluscs"]}]],"want":{"conflicts":[{"person":"A","allergy":"crustaceans","allergen":"crustaceans","ingredient":"mixed shellfish","foundBy":["keyword"]},{"person":"A","allergy":"molluscs","allergen":"molluscs","ingredient":"mixed shellfish","foundBy":["keyword"]}],"unchecked":[]}}
+{"test":"tags: other spellings of an allergen tag count","call":"tagAllergens","args":["milk"],"want":["milk"]}
+{"test":"tags: other spellings of an allergen tag count","call":"tagAllergens","args":["en:milk"],"want":["milk"]}
+{"test":"tags: other spellings of an allergen tag count","call":"tagAllergens","args":["egg"],"want":["eggs"]}
+{"test":"tags: other spellings of an allergen tag count","call":"tagAllergens","args":["en:eggs"],"want":["eggs"]}
+{"test":"tags: other spellings of an allergen tag count","call":"tagAllergens","args":["tree nuts"],"want":["nuts"]}
+{"test":"tags: other spellings of an allergen tag count","call":"tagAllergens","args":["en:nuts"],"want":["nuts"]}
+{"test":"tags: other spellings of an allergen tag count","call":"tagAllergens","args":["dairy"],"want":["milk"]}
+{"test":"tags: other spellings of an allergen tag count","call":"tagAllergens","args":["en:soybeans"],"want":["soy"]}
+{"test":"tags: other spellings of an allergen tag count","call":"tagAllergens","args":["en:sesame-seeds"],"want":["sesame"]}
+{"test":"tags: other spellings of an allergen tag count","call":"tagAllergens","args":["en:sulphur-dioxide-and-sulphites"],"want":["sulphites"]}
+{"test":"tags: other spellings of an allergen tag count","call":"tagAllergens","args":["en:crustaceans"],"want":["crustaceans"]}
+{"test":"tags: other spellings of an allergen tag count","call":"tagAllergens","args":["Gluten"],"want":["gluten"]}
+{"test":"tags: other spellings of an allergen tag count","call":"tagAllergens","args":["en:unknown-thing"],"want":[]}
+{"test":"tags: other spellings of an allergen tag count","call":"checkAllergies","args":[{"ingredients":[{"name":"Produs X","allergens":["en:milk","egg"]}]},[{"name":"A","allergies":["milk","eggs"]}]],"want":{"conflicts":[{"person":"A","allergy":"milk","allergen":"milk","ingredient":"Produs X","foundBy":["tag"]},{"person":"A","allergy":"eggs","allergen":"eggs","ingredient":"Produs X","foundBy":["tag"]}],"unchecked":[]}}
+{"test":"fail safe: a look-alike phrase beside a mapped allergen is matched and reported","call":"checkAllergies","args":[{"ingredients":[{"name":"lapte de cocos"}],"steps":["Adaugă lapte de cocos."]},[{"name":"A","allergies":["arahide lapte de cocos"]}]],"want":{"conflicts":[{"person":"A","allergy":"arahide lapte de cocos","allergen":null,"ingredient":"lapte de cocos","foundBy":["keyword"]}],"unchecked":[{"person":"A","allergy":"arahide lapte de cocos"}]}}
+{"test":"fail safe: a look-alike phrase beside a mapped allergen is matched and reported","call":"checkAllergies","args":[{"ingredients":[{"name":"făină de porumb"}],"steps":["Adaugă făină de porumb."]},[{"name":"A","allergies":["gluten făină de porumb"]}]],"want":{"conflicts":[{"person":"A","allergy":"gluten făină de porumb","allergen":null,"ingredient":"făină de porumb","foundBy":["keyword"]}],"unchecked":[{"person":"A","allergy":"gluten făină de porumb"}]}}
+{"test":"fail safe: a look-alike phrase beside a mapped allergen is matched and reported","call":"checkAllergies","args":[{"ingredients":[{"name":"nucă de cocos rasă"}],"steps":["Adaugă nucă de cocos rasă."]},[{"name":"A","allergies":["soia nucă de cocos"]}]],"want":{"conflicts":[{"person":"A","allergy":"soia nucă de cocos","allergen":null,"ingredient":"nucă de cocos rasă","foundBy":["keyword"]}],"unchecked":[{"person":"A","allergy":"soia nucă de cocos"}]}}
+{"test":"fail safe: a look-alike phrase beside a mapped allergen is matched and reported","call":"checkAllergies","args":[{"ingredients":[{"name":"coconut milk"}],"steps":["Adaugă coconut milk."]},[{"name":"A","allergies":["peanuts coconut milk"]}]],"want":{"conflicts":[{"person":"A","allergy":"peanuts coconut milk","allergen":null,"ingredient":"coconut milk","foundBy":["keyword"]}],"unchecked":[{"person":"A","allergy":"peanuts coconut milk"}]}}
+{"test":"fail safe: a look-alike phrase beside a mapped allergen is matched and reported","call":"checkAllergies","args":[{"ingredients":[{"name":"făină de orez"}],"steps":["Adaugă făină de orez."]},[{"name":"A","allergies":["ouă făină de orez"]}]],"want":{"conflicts":[{"person":"A","allergy":"ouă făină de orez","allergen":null,"ingredient":"făină de orez","foundBy":["keyword"]}],"unchecked":[{"person":"A","allergy":"ouă făină de orez"}]}}
+{"test":"fail safe: a look-alike phrase beside a mapped allergen is matched and reported","call":"checkAllergies","args":[{"ingredients":[{"name":"pastă de tomate"}],"steps":["Adaugă pastă de tomate."]},[{"name":"A","allergies":["pește pastă de tomate"]}]],"want":{"conflicts":[{"person":"A","allergy":"pește pastă de tomate","allergen":null,"ingredient":"pastă de tomate","foundBy":["keyword"]}],"unchecked":[{"person":"A","allergy":"pește pastă de tomate"}]}}
+{"test":"fail safe: a look-alike phrase beside a mapped allergen is matched and reported","call":"checkAllergies","args":[{"ingredients":[{"name":"unt de cacao"}],"steps":["Adaugă unt de cacao."]},[{"name":"A","allergies":["nuci unt de cacao"]}]],"want":{"conflicts":[{"person":"A","allergy":"nuci unt de cacao","allergen":null,"ingredient":"unt de cacao","foundBy":["keyword"]}],"unchecked":[{"person":"A","allergy":"nuci unt de cacao"}]}}
+{"test":"fail safe: a look-alike phrase beside a mapped allergen is matched and reported","call":"checkAllergies","args":[{"ingredients":[{"name":"nucă de cocos"}],"steps":["Adaugă nucă de cocos."]},[{"name":"A","allergies":["nuci nucă de cocos"]}]],"want":{"conflicts":[{"person":"A","allergy":"nuci nucă de cocos","allergen":null,"ingredient":"nucă de cocos","foundBy":["keyword"]}],"unchecked":[{"person":"A","allergy":"nuci nucă de cocos"}]}}
+{"test":"fail safe: a look-alike phrase beside a mapped allergen is matched and reported","call":"checkAllergies","args":[{"ingredients":[{"name":"nucă de cocos"}],"steps":["Adaugă nucă de cocos."]},[{"name":"A","allergies":["lapte nucă de cocos"]}]],"want":{"conflicts":[{"person":"A","allergy":"lapte nucă de cocos","allergen":null,"ingredient":"nucă de cocos","foundBy":["keyword"]}],"unchecked":[{"person":"A","allergy":"lapte nucă de cocos"}]}}
+{"test":"fail safe: a look-alike phrase beside a mapped allergen is matched and reported","call":"allergyItems","args":["arahide lapte de cocos"],"want":[{"text":"arahide lapte de cocos","allergens":["peanuts"],"terms":["lapte de cocos"],"unchecked":true}]}
+{"test":"fail safe: a look-alike phrase beside a mapped allergen is matched and reported","call":"allergyItems","args":["unt de arahide"],"want":[{"text":"unt de arahide","allergens":["peanuts"],"terms":[],"unchecked":false}]}
+{"test":"fail safe: a look-alike phrase beside a mapped allergen is matched and reported","call":"allergyItems","args":["făină de migdale"],"want":[{"text":"făină de migdale","allergens":["nuts"],"terms":[],"unchecked":false}]}
+{"test":"fail safe: a look-alike phrase beside a mapped allergen is matched and reported","call":"allergyItems","args":["lapte de soia"],"want":[{"text":"lapte de soia","allergens":["soy"],"terms":[],"unchecked":false}]}
+{"test":"fail safe: a look-alike phrase beside a mapped allergen is matched and reported","call":"allergyItems","args":["alune de pământ"],"want":[{"text":"alune de pământ","allergens":["peanuts"],"terms":[],"unchecked":false}]}
+{"test":"fail safe: a look-alike phrase beside a mapped allergen is matched and reported","call":"allergyItems","args":["peanut butter"],"want":[{"text":"peanut butter","allergens":["peanuts"],"terms":[],"unchecked":false}]}
+{"test":"fail safe: a look-alike phrase beside a mapped allergen is matched and reported","call":"allergyItems","args":["ouă, unt de arahide"],"want":[{"text":"ouă","allergens":["eggs"],"terms":[],"unchecked":false},{"text":"unt de arahide","allergens":["peanuts"],"terms":[],"unchecked":false}]}
+{"test":"keywords: ale is beer, and caramel is the sweet, not the verb","call":"allergyItems","args":["nuts ale"],"want":[{"text":"nuts ale","allergens":["gluten","nuts"],"terms":["ale"],"unchecked":true}]}
+{"test":"keywords: ale is beer, and caramel is the sweet, not the verb","call":"checkAllergies","args":[{"ingredients":[{"name":"pale ale","allergens":[]}],"steps":["Deglaze with ale."]},[{"name":"A","allergies":["nuts ale"]}]],"want":{"conflicts":[{"person":"A","allergy":"nuts ale","allergen":"gluten","ingredient":"pale ale","foundBy":["keyword"]},{"person":"A","allergy":"nuts ale","allergen":null,"ingredient":"pale ale","foundBy":["keyword"]}],"unchecked":[{"person":"A","allergy":"nuts ale"}]}}
+{"test":"keywords: ale is beer, and caramel is the sweet, not the verb","call":"allergensInStep","args":["Deglaze with ale."],"want":["gluten"]}
+{"test":"keywords: ale is beer, and caramel is the sweet, not the verb","call":"allergensInName","args":["caramel"],"want":["milk"]}
+{"test":"keywords: ale is beer, and caramel is the sweet, not the verb","call":"allergensInName","args":["caramele"],"want":["milk"]}
+{"test":"keywords: ale is beer, and caramel is the sweet, not the verb","call":"allergensInName","args":["sos caramel"],"want":["milk"]}
+{"test":"keywords: ale is beer, and caramel is the sweet, not the verb","call":"allergensInName","args":["caramelul"],"want":["milk"]}
+{"test":"keywords: ale is beer, and caramel is the sweet, not the verb","call":"allergensInName","args":["ceapă caramelizată"],"want":[]}
+{"test":"keywords: ale is beer, and caramel is the sweet, not the verb","call":"allergensInName","args":["caramelized onions"],"want":[]}
+{"test":"keywords: ale is beer, and caramel is the sweet, not the verb","call":"allergensInName","args":["zahăr caramelizat"],"want":[]}
+{"test":"keywords: ale is beer, and caramel is the sweet, not the verb","call":"allergensInStep","args":["Caramelizează zahărul."],"want":[]}
+{"test":"keywords: ale is beer, and caramel is the sweet, not the verb","call":"allergensInStep","args":["Caramelize the onions."],"want":[]}
+{"test":"keywords: ale is beer, and caramel is the sweet, not the verb","call":"checkAllergies","args":[{"ingredients":[{"name":"ceapă"},{"name":"zahăr"}],"steps":["Caramelizează ceapa cu zahărul."]},[{"name":"A","allergies":["milk"]}]],"want":{"conflicts":[],"unchecked":[]}}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["pies"],"want":["gluten"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["burger bun"],"want":["gluten"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["rolls"],"want":["gluten"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["crumble"],"want":["gluten"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["batter"],"want":["gluten"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["gravy"],"want":["gluten"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["roux"],"want":["gluten"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["rântaș"],"want":["gluten"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["tartlets"],"want":["gluten"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["stuffing"],"want":["gluten"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["oatmilk"],"want":["gluten"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["ciocolată"],"want":["milk"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["chocolate"],"want":["milk"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["cremă de vanilie"],"want":["milk"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["latte"],"want":["milk"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["curd"],"want":["milk"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["salată de boeuf"],"want":["eggs"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["papară"],"want":["eggs"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["toni"],"want":["fish"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["guvizi"],"want":["fish"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["novac"],"want":["fish"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["lufar"],"want":["fish"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["cegă"],"want":["fish"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["taramosalata"],"want":["fish"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["soiei"],"want":["soy"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["doenjang"],"want":["soy"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["bean sprouts"],"want":["soy"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["ketchup"],"want":["mustard"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["sos barbecue"],"want":["mustard"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["piccalilli"],"want":["mustard"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["salad dressing"],"want":["mustard"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["curmale"],"want":["sulphites"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["dates"],"want":["sulphites"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["capere"],"want":["sulphites"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["capers"],"want":["sulphites"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["hrean"],"want":["sulphites"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["horseradish"],"want":["sulphites"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["mirin"],"want":["sulphites"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["fulgi de cartofi"],"want":["sulphites"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["bisque"],"want":["crustaceans"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["belacan"],"want":["crustaceans"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["falafel"],"want":["sesame"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["gomashio"],"want":["sesame"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["almond milk chocolate"],"want":["milk","nuts"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["chec"],"want":["gluten","eggs"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["checuri"],"want":["gluten","eggs"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["corn cu ciocolată"],"want":["gluten","milk"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["paella"],"want":["crustaceans","molluscs"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["sos XO"],"want":["crustaceans","molluscs"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["bean curd"],"want":["soy"]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["ulei bun"],"want":[]}
+{"test":"keywords: the round 4 gap list","call":"allergensInName","args":["tart apples"],"want":[]}
+{"test":"keywords: the round 4 gap list","call":"allergensInStep","args":["Crumble the tofu into the batter."],"want":["soy"]}
+{"test":"keywords: every form of the caramel sweet is milk, the verb isn't","call":"allergensInName","args":["caramel"],"want":["milk"]}
+{"test":"keywords: every form of the caramel sweet is milk, the verb isn't","call":"allergensInName","args":["caramels"],"want":["milk"]}
+{"test":"keywords: every form of the caramel sweet is milk, the verb isn't","call":"allergensInName","args":["soft caramels"],"want":["milk"]}
+{"test":"keywords: every form of the caramel sweet is milk, the verb isn't","call":"allergensInName","args":["caramelă"],"want":["milk"]}
+{"test":"keywords: every form of the caramel sweet is milk, the verb isn't","call":"allergensInName","args":["caramelei"],"want":["milk"]}
+{"test":"keywords: every form of the caramel sweet is milk, the verb isn't","call":"allergensInName","args":["caramele"],"want":["milk"]}
+{"test":"keywords: every form of the caramel sweet is milk, the verb isn't","call":"allergensInName","args":["caramelele"],"want":["milk"]}
+{"test":"keywords: every form of the caramel sweet is milk, the verb isn't","call":"allergensInName","args":["caramelelor"],"want":["milk"]}
+{"test":"keywords: every form of the caramel sweet is milk, the verb isn't","call":"allergensInName","args":["caramelul"],"want":["milk"]}
+{"test":"keywords: every form of the caramel sweet is milk, the verb isn't","call":"allergensInName","args":["caramelizează"],"want":[]}
+{"test":"keywords: every form of the caramel sweet is milk, the verb isn't","call":"allergensInName","args":["caramelize"],"want":[]}
+{"test":"keywords: every form of the caramel sweet is milk, the verb isn't","call":"allergensInName","args":["caramelizată"],"want":[]}
+{"test":"keywords: every form of the caramel sweet is milk, the verb isn't","call":"allergensInName","args":["caramelized"],"want":[]}
+{"test":"keywords: every form of the caramel sweet is milk, the verb isn't","call":"allergensInName","args":["caramelizat"],"want":[]}
+{"test":"keywords: every form of the caramel sweet is milk, the verb isn't","call":"allergensInStep","args":["Top with the caramels."],"want":["milk"]}
+{"test":"keywords: every form of the caramel sweet is milk, the verb isn't","call":"checkAllergies","args":[{"ingredients":[{"name":"soft caramels"}]},[{"name":"A","allergies":["milk"]}]],"want":{"conflicts":[{"person":"A","allergy":"milk","allergen":"milk","ingredient":"soft caramels","foundBy":["keyword"]}],"unchecked":[]}}
+{"test":"keywords: every form of the caramel sweet is milk, the verb isn't","call":"checkAllergies","args":[{"ingredients":[{"name":"caramelă"}]},[{"name":"A","allergies":["lapte"]}]],"want":{"conflicts":[{"person":"A","allergy":"lapte","allergen":"milk","ingredient":"caramelă","foundBy":["keyword"]}],"unchecked":[]}}
+{"test":"keywords: every form of the caramel sweet is milk, the verb isn't","call":"allergyItems","args":["caramels"],"want":[{"text":"caramels","allergens":["milk"],"terms":["caramels"],"unchecked":true}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"checkAllergies","args":[{"ingredients":[{"name":"date syrup","allergens":[]}]},[{"name":"A","allergies":["dates"]}]],"want":{"conflicts":[{"person":"A","allergy":"dates","allergen":null,"ingredient":"date syrup","foundBy":["keyword"]}],"unchecked":[{"person":"A","allergy":"dates"}]}}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"checkAllergies","args":[{"ingredients":[{"name":"medjool date","allergens":[]}]},[{"name":"A","allergies":["dates"]}]],"want":{"conflicts":[{"person":"A","allergy":"dates","allergen":null,"ingredient":"medjool date","foundBy":["keyword"]}],"unchecked":[{"person":"A","allergy":"dates"}]}}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"checkAllergies","args":[{"ingredients":[{"name":"date paste","allergens":[]}]},[{"name":"A","allergies":["dates"]}]],"want":{"conflicts":[{"person":"A","allergy":"dates","allergen":null,"ingredient":"date paste","foundBy":["keyword"]}],"unchecked":[{"person":"A","allergy":"dates"}]}}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"checkAllergies","args":[{"ingredients":[{"name":"roll","allergens":[]}]},[{"name":"A","allergies":["rolls"]}]],"want":{"conflicts":[{"person":"A","allergy":"rolls","allergen":null,"ingredient":"roll","foundBy":["keyword"]}],"unchecked":[{"person":"A","allergy":"rolls"}]}}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"checkAllergies","args":[{"ingredients":[{"name":"sprouts","allergens":[]}]},[{"name":"A","allergies":["bean sprouts"]}]],"want":{"conflicts":[{"person":"A","allergy":"bean sprouts","allergen":null,"ingredient":"sprouts","foundBy":["keyword"]}],"unchecked":[{"person":"A","allergy":"bean sprouts"}]}}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"checkAllergies","args":[{"ingredients":[{"name":"cocoa powder","allergens":[]}]},[{"name":"A","allergies":["chocolate"]}]],"want":{"conflicts":[],"unchecked":[{"person":"A","allergy":"chocolate"}]}}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"checkAllergies","args":[{"ingredients":[{"name":"cacao","allergens":[]}]},[{"name":"A","allergies":["ciocolată"]}]],"want":{"conflicts":[],"unchecked":[{"person":"A","allergy":"ciocolată"}]}}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"checkAllergies","args":[{"ingredients":[{"name":"lapte praf","allergens":[]}]},[{"name":"A","allergies":["chocolate"]}]],"want":{"conflicts":[{"person":"A","allergy":"chocolate","allergen":"milk","ingredient":"lapte praf","foundBy":["keyword"]}],"unchecked":[{"person":"A","allergy":"chocolate"}]}}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergyItems","args":["chocolate"],"want":[{"text":"chocolate","allergens":["milk"],"terms":["chocolate"],"unchecked":true}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["dates"]}]],"want":[{"person":"A","allergy":"dates"}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergensFor","args":["dates"],"want":["sulphites"]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["curmale"]}]],"want":[{"person":"A","allergy":"curmale"}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergensFor","args":["curmale"],"want":["sulphites"]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["chocolate"]}]],"want":[{"person":"A","allergy":"chocolate"}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergensFor","args":["chocolate"],"want":["milk"]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["ciocolată"]}]],"want":[{"person":"A","allergy":"ciocolată"}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergensFor","args":["ciocolată"],"want":["milk"]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["capers"]}]],"want":[{"person":"A","allergy":"capers"}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergensFor","args":["capers"],"want":["sulphites"]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["capere"]}]],"want":[{"person":"A","allergy":"capere"}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergensFor","args":["capere"],"want":["sulphites"]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["hrean"]}]],"want":[{"person":"A","allergy":"hrean"}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergensFor","args":["hrean"],"want":["sulphites"]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["horseradish"]}]],"want":[{"person":"A","allergy":"horseradish"}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergensFor","args":["horseradish"],"want":["sulphites"]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["rolls"]}]],"want":[{"person":"A","allergy":"rolls"}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergensFor","args":["rolls"],"want":["gluten"]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["bean sprouts"]}]],"want":[{"person":"A","allergy":"bean sprouts"}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergensFor","args":["bean sprouts"],"want":["soy"]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["ketchup"]}]],"want":[{"person":"A","allergy":"ketchup"}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergensFor","args":["ketchup"],"want":["mustard"]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["falafel"]}]],"want":[{"person":"A","allergy":"falafel"}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergensFor","args":["falafel"],"want":["sesame"]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["paella"]}]],"want":[{"person":"A","allergy":"paella"}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergensFor","args":["paella"],"want":["crustaceans","molluscs"]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["mirin"]}]],"want":[{"person":"A","allergy":"mirin"}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergensFor","args":["mirin"],"want":["sulphites"]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["latte"]}]],"want":[{"person":"A","allergy":"latte"}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergensFor","args":["latte"],"want":["milk"]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["gravy"]}]],"want":[{"person":"A","allergy":"gravy"}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergensFor","args":["gravy"],"want":["gluten"]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["stuffing"]}]],"want":[{"person":"A","allergy":"stuffing"}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergensFor","args":["stuffing"],"want":["gluten"]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["boeuf"]}]],"want":[{"person":"A","allergy":"boeuf"}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergensFor","args":["boeuf"],"want":["eggs"]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["clătite"]}]],"want":[{"person":"A","allergy":"clătite"}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergensFor","args":["clătite"],"want":["gluten","eggs","milk"]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["brioșă"]}]],"want":[{"person":"A","allergy":"brioșă"}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergensFor","args":["brioșă"],"want":["gluten","eggs","milk"]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["brânză"]}]],"want":[{"person":"A","allergy":"brânză"}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergensFor","args":["brânză"],"want":["milk"]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["cheese"]}]],"want":[{"person":"A","allergy":"cheese"}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergensFor","args":["cheese"],"want":["milk"]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["pâine"]}]],"want":[{"person":"A","allergy":"pâine"}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergensFor","args":["pâine"],"want":["gluten"]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["bread"]}]],"want":[{"person":"A","allergy":"bread"}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergensFor","args":["bread"],"want":["gluten"]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["tofu"]}]],"want":[{"person":"A","allergy":"tofu"}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergensFor","args":["tofu"],"want":["soy"]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["hummus"]}]],"want":[{"person":"A","allergy":"hummus"}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergensFor","args":["hummus"],"want":["sesame"]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["buttermilk"]}]],"want":[{"person":"A","allergy":"buttermilk"}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergensFor","args":["buttermilk"],"want":["milk"]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["flatbread"]}]],"want":[{"person":"A","allergy":"flatbread"}]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"allergensFor","args":["flatbread"],"want":["gluten"]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["lapte"]}]],"want":[]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["ouă"]}]],"want":[]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["alune"]}]],"want":[]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["gluten"]}]],"want":[]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["Lactose intolerance"]}]],"want":[]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["lapte de vacă"]}]],"want":[]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["grâu"]}]],"want":[]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["pește"]}]],"want":[]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["ton"]}]],"want":[]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["creveți"]}]],"want":[]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["midii"]}]],"want":[]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["nuci"]}]],"want":[]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["arahide"]}]],"want":[]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["soia"]}]],"want":[]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["susan"]}]],"want":[]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["țelină"]}]],"want":[]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["muștar"]}]],"want":[]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["sulfiți"]}]],"want":[]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["lupin"]}]],"want":[]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["shellfish"]}]],"want":[]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["dairy"]}]],"want":[]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["milk"]}]],"want":[]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["eggs"]}]],"want":[]}
+{"test":"fail safe: a food that only contains an allergen is still an allergy of its own","call":"findUncheckedAllergies","args":[[{"name":"A","allergies":["tree nuts"]}]],"want":[]}
