@@ -77,7 +77,7 @@ The app decides and translates by `code`, which never changes its meaning. `mess
 | 413 | `too_large` | |
 | 429 | `too_many_attempts` | `Retry-After` says how many seconds |
 | 500 | `internal` | Our fault; the log says more |
-| 503 | `unavailable` | The database or Apple doesn't answer, or too many sign-ins at once. Try again |
+| 503 | `unavailable` | The database or Apple doesn't answer, too many sign-ins at once, or the request didn't arrive whole. Try again |
 
 A new code goes into `server/internal/api/problem.go` and this table.
 
@@ -108,11 +108,11 @@ The token goes into `Authorization: Bearer <token>`.
 |-------------------|---------|------|
 | One address, everything together | 30 | one every 10 s |
 | The same for an IPv6 /56, /48 | 60, 120 | one every 5 s, 2.5 s |
-| One account from one address | 10 wrong | one every 3 min |
-| The same for an IPv6 /56, /48 | 12, 15 wrong | one every 2 min, 1 min |
-| One account from everywhere | 20 wrong | one every 30 s |
+| One account from one address | 10 wrong | one every 6 min |
+| The same for an IPv6 /56, /48 | 12, 15 wrong | one every 5.5 min, 5 min |
+| One account from everywhere | 40 wrong | one every 30 s |
 
-- One customer of a provider, up to a whole /48, can't use up an account's limit, so they can't lock the owner out. Many networks together can, and it's over 30 s after they stop. Even then the owner gets in where they signed in since the last start, or where a phone of theirs is signed in (`auth.sessions.last_used_from`, written at sign-in and about once a day). Phones that are signed in notice nothing.
+- One customer of a provider, up to a whole /48, can't use up an account's limit, so they can't lock the owner out. Nor can two. From three on they can for a while (five: about half an hour), and it takes ten to keep it locked, or twelve IPv4 addresses. It's over 30 s after they stop. Even then the owner gets in where they signed in since the last start, or where a phone of theirs is signed in (`auth.sessions.last_used_from`, written at sign-in and about once a day). Phones that are signed in notice nothing.
 - An address is what the connection comes from; the first 64 bits for IPv6. **For part 5:** Docker must pass on the real one. Behind a proxy, or Docker's own forwarding, everyone would share one limit.
 
 ## The rest

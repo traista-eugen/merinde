@@ -17,8 +17,8 @@ func (e TooManyAttempts) Error() string {
 // attempts limits guessing. It lives in memory: there is one program, and a restart forgives.
 //
 //   - Per network: how much anyone may ask for at all.
-//   - Per account from one network: what stops a single guesser. Even the widest network uses up less than the
-//     account's own limit gives back, so one customer of a provider can't lock an account for the others.
+//   - Per account from one network: what stops a single guesser. Even the widest network uses up only a tenth
+//     of what the account's own limit gives back, so it takes ten of them to keep an account locked.
 //   - Per account from everywhere: what stops many networks guessing together. Where the owner signed in before,
 //     or has a session, it doesn't hold, so they still get in at home while that goes on.
 type attempts struct {
@@ -38,11 +38,11 @@ func newAttempts(now func() time.Time) *attempts {
 			newLimiter(120, 2500*time.Millisecond, now),
 		},
 		accountFrom: perNetwork{
-			newLimiter(10, 3*time.Minute, now),
-			newLimiter(12, 2*time.Minute, now),
-			newLimiter(15, time.Minute, now),
+			newLimiter(10, 6*time.Minute, now),
+			newLimiter(12, 5*time.Minute+30*time.Second, now),
+			newLimiter(15, 5*time.Minute, now),
 		},
-		account: newLimiter(20, 30*time.Second, now),
+		account: newLimiter(40, 30*time.Second, now),
 		known:   map[string]bool{},
 	}
 }

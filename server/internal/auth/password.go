@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"runtime/debug"
 	"strings"
@@ -132,7 +131,7 @@ func (a argon) format(salt, key []byte) string {
 
 // verify works with the parameters in the hash, so they can be raised for new passwords.
 func verify(password, hash string) (bool, error) {
-	bad := errors.New("auth: a stored password hash can't be read")
+	bad := fault("auth: a stored password hash can't be read")
 	parts := strings.Split(hash, "$")
 	if len(parts) != 6 || parts[1] != "argon2id" || parts[2] != fmt.Sprintf("v=%d", argon2.Version) {
 		return false, bad
