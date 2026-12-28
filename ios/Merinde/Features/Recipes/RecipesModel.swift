@@ -44,6 +44,10 @@ final class RecipesModel {
     /// Allergies the backend couldn't check, per recipe written since the app opened.
     private(set) var unchecked: [Recipe.ID: [UncheckedAllergy]] = [:]
 
+    /// How many servings each variant is shown for, when it isn't the recipe's own number. Kept while the app
+    /// runs, so a look at the pantry doesn't lose it.
+    private var servings: [RecipeVariant.ID: Int] = [:]
+
     /// Called when a job ends (written, conflicting or failed) while its screen isn't showing.
     @ObservationIgnored var onFinishedAway: ((RecipeJob) -> Void)?
 
@@ -162,6 +166,12 @@ final class RecipesModel {
         }
     }
 
+    func servings(of variant: RecipeVariant) -> Int { servings[variant.id] ?? variant.current.content.servings }
+
+    func setServings(_ count: Int, of variant: RecipeVariant) {
+        servings[variant.id] = count == variant.current.content.servings ? nil : count
+    }
+
     func versions(of variant: RecipeVariant.ID) async throws -> [RecipeVersion] {
         try await service.versions(of: variant)
     }
@@ -203,6 +213,7 @@ final class RecipesModel {
         errorMessage = nil
         path = []
         unchecked = [:]
+        servings = [:]
         visibleJob = nil
     }
 

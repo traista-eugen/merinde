@@ -69,6 +69,17 @@ final class RecipesModelTests: XCTestCase {
         XCTAssertEqual(model.recipes.map(\.title), ["Old", "New"], "The one just changed goes first")
     }
 
+    func testServingsAreKeptPerVariantUntilSigningOut() async throws {
+        let pie = FakeRecipeService.recipe("Pie"), soup = FakeRecipeService.recipe("Soup")
+        let variant = try XCTUnwrap(pie.original)
+        XCTAssertEqual(model.servings(of: variant), 4)
+        model.setServings(6, of: variant)
+        XCTAssertEqual(model.servings(of: variant), 6)
+        XCTAssertEqual(model.servings(of: try XCTUnwrap(soup.original)), 4)
+        model.reset()
+        XCTAssertEqual(model.servings(of: variant), 4)
+    }
+
     func testAFailedRestoreChangesNothing() async throws {
         let pie = FakeRecipeService.recipe("Pie")
         fake.saved = [pie]

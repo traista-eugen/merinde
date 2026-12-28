@@ -97,6 +97,7 @@ struct RecipeScreen: View {
 /// ([Recipe](../../../../docs/design/recipes.md#recipe-pushed)).
 struct RecipePage<Cards: View>: View {
     @Environment(HouseholdModel.self) private var household
+    @Environment(RecipesModel.self) private var recipes
 
     let title: String
     let cover: Int
@@ -134,17 +135,26 @@ struct RecipePage<Cards: View>: View {
     }
 
     private var variant: RecipeVariant? { variants.first { $0.id == selectedVariant } ?? variants.first }
+    /// As written.
     private var content: RecipeContent? { variant?.current.content ?? unsaved }
+    /// For the number of servings the person picked.
+    private var shown: RecipeContent? {
+        guard let variant else { return unsaved }
+        return variant.current.content.scaled(to: recipes.servings(of: variant))
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 header
-                if let content {
+                if let content, let shown {
                     VStack(alignment: .leading, spacing: 24) {
                         if variants.count > 1 { variantChips }
                         cards
-                        RecipeBody(content: content, conflicts: conflicts)
+                        if let variant { servings(variant) }
+                        RecipeBody(
+                            content: shown, conflicts: conflicts,
+                            stepsAreFor: shown.servings == content.servings ? nil : content.servings)
                         if let variant { footer(variant) }
                     }
                     .padding(.horizontal, 20)
@@ -179,7 +189,7 @@ struct RecipePage<Cards: View>: View {
                 .font(.largeTitle.bold())
                 .fontDesign(.serif)
                 .accessibilityAddTraits(.isHeader)
-            if let content {
+            if let content = shown {
                 Label(meta(content), systemImage: "clock")
                     .font(.subheadline)
                     .opacity(0.88)
@@ -217,6 +227,28 @@ struct RecipePage<Cards: View>: View {
             fromPantry > 0 ? String(localized: "uses \(fromPantry) from the pantry") : nil,
         ]
         return parts.compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private func servings(_ variant: RecipeVariant) -> some View {
+        let written = variant.current.content.servings
+        let count = Binding { recipes.servings(of: variant) } set: { recipes.setServings($0, of: variant) }
+        let range = RecipeRequest.servingsRange
+        return Stepper(value: count, in: range.lowerBound...max(range.upperBound, written)) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Serves \(count.wrappedValue)")
+                    .font(.headline)
+                    .monospacedDigit()
+                    .foregroundStyle(Color.ink)
+                if count.wrappedValue != written {
+                    Text("Scaled from \(written)")
+                        .font(.footnote)
+                        .foregroundStyle(Color.inkSecondary)
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(Color.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var variantChips: some View {
@@ -263,6 +295,8 @@ struct RecipePage<Cards: View>: View {
 struct RecipeBody: View {
     let content: RecipeContent
     var conflicts: [AllergyConflict] = []
+    /// Set when the ingredients are scaled: steps can mention amounts too, and those stay as written.
+    var stepsAreFor: Int?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
@@ -283,7 +317,14 @@ struct RecipeBody: View {
 
     private var steps: some View {
         VStack(alignment: .leading, spacing: 16) {
-            heading("Steps")
+            VStack(alignment: .leading, spacing: 4) {
+                heading("Steps")
+                if let stepsAreFor {
+                    Text("Amounts and times in the steps are for \(stepsAreFor) servings.")
+                        .font(.footnote)
+                        .foregroundStyle(Color.inkSecondary)
+                }
+            }
             ForEach(Array(content.steps.enumerated()), id: \.offset) { index, step in
                 HStack(alignment: .firstTextBaseline, spacing: 14) {
                     Text(index + 1, format: .number)
