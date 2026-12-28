@@ -1,4 +1,5 @@
-// Calls to admin-ai: no DOM, so it's easy to test.
+// Reading and changing the settings: no DOM, so it's easy to test.
+import { postJson } from "./session.js";
 
 /** These change no settings, so a lost answer leaves nothing in doubt. */
 const HARMLESS = ["state", "test_samples"];
@@ -12,39 +13,18 @@ const HARMLESS = ["state", "test_samples"];
  * - `unsure_stale`: no clear answer, and the settings can't be read either
  * - `saved_not_read`: it was saved, but the settings can't be read
  */
-export function createApi(
-  config,
-  session,
-  fetchFn = (...args) => fetch(...args),
-) {
+export function createApi(fetchFn) {
   async function send(body) {
-    let token;
-    try {
-      token = await session.token();
-    } catch {
-      return { error: "offline" };
-    }
-    if (!token) return { error: "unauthorized" };
     const unclear = HARMLESS.includes(body.action) ? "internal" : "unsure";
     let res;
     try {
-      res = await fetchFn(config.adminAiUrl, {
-        method: "POST",
-        headers: {
-          apikey: config.publishableKey,
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(body),
-      });
+      res = await postJson("/api/settings", body, fetchFn);
     } catch {
       return { error: unclear === "unsure" ? "unsure" : "offline" };
     }
     const answer = await res.json().catch(() => ({}));
     if (res.ok && answer.state) return { state: answer.state };
-    if (res.status === 401 || answer.error === "second_step_needed") {
-      return { error: "unauthorized" };
-    }
+    if (res.status === 401) return { error: "unauthorized" };
     if (answer.error === "saved_not_read") return { error: answer.error };
     if (res.ok || res.status >= 500) return { error: unclear };
     return { ...answer, error: answer.error ?? "internal" };

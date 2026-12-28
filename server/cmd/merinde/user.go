@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"golang.org/x/term"
 
@@ -27,11 +28,40 @@ func user(ctx context.Context, c config.Config, action, email string, in *os.Fil
 	}
 	defer d.Close()
 	accounts := auth.New(d.Backend(), auth.Options{AppleAudience: c.AppleAudience})
-	err = change(ctx, accounts, action, email, in, out)
+	return needsMigrate(change(ctx, accounts, action, email, in, out))
+}
+
+func needsMigrate(err error) error {
 	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "42P01" { // no such table
-		return errors.New("this database has no accounts yet: run `merinde migrate` first")
+		return errors.New("this database isn't up to date: run `merinde migrate` first")
 	}
 	return err
+}
+
+// admins changes who may use the admin website. It connects as the database's owner: the running program can't
+// make anyone an admin.
+func admins(ctx context.Context, c config.Config, action, email string, out io.Writer) error {
+	do, done := auth.AddAdmin, ""
+	const next = "Sign in on the admin website within an hour, with the code left empty, to set up the authenticator."
+	switch action {
+	case "add":
+		done = "Added. " + next
+	case "reset-code":
+		do, done = auth.ResetCode, "The old authenticator doesn't work any more, and the admin sessions ended. "+next
+	case "remove":
+		do, done = auth.RemoveAdmin, "Removed. The account itself stays."
+	default:
+		return errUsage
+	}
+	err := db.AsOwner(ctx, c.DatabaseURL, func(tx pgx.Tx) error { return do(ctx, tx, email) })
+	if err != nil {
+		return needsMigrate(err)
+	}
+	fmt.Fprintln(out, done)
+	if c.AdminHost == "" {
+		fmt.Fprintln(out, "The admin website is off: set MERINDE_ADMIN_HOST and MERINDE_MASTER_KEY.")
+	}
+	return nil
 }
 
 func change(ctx context.Context, accounts *auth.Service, action, email string, in *os.File, out io.Writer) error {

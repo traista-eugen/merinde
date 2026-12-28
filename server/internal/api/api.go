@@ -15,6 +15,7 @@ import (
 	"github.com/traista-eugen/merinde/server/internal/auth"
 	"github.com/traista-eugen/merinde/server/internal/db"
 	"github.com/traista-eugen/merinde/server/internal/live"
+	"github.com/traista-eugen/merinde/server/internal/panics"
 )
 
 // requestTime is how long a normal request may take, waiting for the database included.
@@ -144,7 +145,7 @@ func (s *api) answer(h handler, limit time.Duration) http.Handler {
 					panic(p)
 				}
 				// Its value isn't logged: it could hold anything. The place is enough to find it.
-				s.log.ErrorContext(ctx, "panic", "id", requestID(ctx), "at", panicPlace())
+				s.log.ErrorContext(ctx, "panic", "id", requestID(ctx), "at", panics.Place())
 				internal.write(w)
 			}
 		}()

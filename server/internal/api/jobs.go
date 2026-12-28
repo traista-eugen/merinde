@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/traista-eugen/merinde/server/internal/panics"
 )
 
 // jobs runs AI requests apart from the connection that asked, so a phone that hangs up doesn't lose an answer
@@ -91,7 +93,7 @@ func (j *jobs) start(ctx context.Context, key jobKey, household pgtype.UUID, fin
 		defer func() {
 			if p := recover(); p != nil {
 				// Its value isn't logged: it could hold anything.
-				j.log.ErrorContext(ctx, "panic", "id", id, "at", panicPlace())
+				j.log.ErrorContext(ctx, "panic", "id", id, "at", panics.Place())
 				one.answer, one.err = nil, internal
 			}
 			j.mu.Lock()

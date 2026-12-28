@@ -1,4 +1,5 @@
-package api
+// Package panics finds where a program panicked, for the log.
+package panics
 
 import (
 	"fmt"
@@ -6,8 +7,8 @@ import (
 	"strings"
 )
 
-// panicPlace names our function that panicked, with its file and line. Call it while recovering.
-func panicPlace() string {
+// Place names our function that panicked, with its file and line. Call it while recovering.
+func Place() string {
 	pcs := make([]uintptr, 32)
 	frames := runtime.CallersFrames(pcs[:runtime.Callers(2, pcs)])
 	panicked := false

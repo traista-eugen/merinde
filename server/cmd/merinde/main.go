@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/traista-eugen/merinde/server/internal/admin"
 	"github.com/traista-eugen/merinde/server/internal/ai"
 	"github.com/traista-eugen/merinde/server/internal/ai/store"
 	"github.com/traista-eugen/merinde/server/internal/api"
@@ -32,6 +33,9 @@ const usage = `usage:
   merinde user add <email>         make an account; asks for its password, or reads it from stdin
   merinde user password <email>    change a password and end the account's sessions
   merinde user remove <email>      delete an account
+  merinde admin add <email>        let an account into the admin website; it sets up its authenticator within an hour
+  merinde admin remove <email>     take that away again
+  merinde admin reset-code <email> set up a new authenticator, for a lost phone
 
 Settings come from environment variables: see server/README.md.
 `
@@ -58,7 +62,7 @@ func run(ctx context.Context, args []string, in *os.File, out io.Writer) error {
 		command = args[0]
 	}
 	switch {
-	case command == "serve" && len(args) == 1, command == "migrate" && len(args) == 1, command == "user" && len(args) == 3:
+	case command == "serve" && len(args) == 1, command == "migrate" && len(args) == 1, (command == "user" || command == "admin") && len(args) == 3:
 	default:
 		return errUsage
 	}
@@ -72,6 +76,8 @@ func run(ctx context.Context, args []string, in *os.File, out io.Writer) error {
 		return serve(ctx, c, log)
 	case "migrate":
 		return migrate(ctx, c, log)
+	case "admin":
+		return admins(ctx, c, args[1], args[2], out)
 	default:
 		return user(ctx, c, args[1], args[2], in, out)
 	}
@@ -87,14 +93,7 @@ func migrate(ctx context.Context, c config.Config, log *slog.Logger) error {
 }
 
 // aiSettings opens the AI settings, and stops the start when they can't be read for want of the master key.
-func aiSettings(ctx context.Context, c config.Config, d *db.DB, log *slog.Logger) (*store.Store, error) {
-	var keys *vault.Vault
-	if c.MasterKey != nil {
-		var err error
-		if keys, err = vault.New(c.MasterKey); err != nil {
-			return nil, err
-		}
-	}
+func aiSettings(ctx context.Context, c config.Config, d *db.DB, keys *vault.Vault, log *slog.Logger) (*store.Store, error) {
 	if c.FakeAI != "" {
 		log.WarnContext(ctx, "MERINDE_FAKE_AI_URL is set: every AI request goes to a made-up provider. Never set it on a real server.")
 	}
@@ -112,7 +111,13 @@ func serve(ctx context.Context, c config.Config, log *slog.Logger) error {
 	}
 	defer d.Close()
 
-	settings, err := aiSettings(ctx, c, d, log)
+	var keys *vault.Vault
+	if c.MasterKey != nil {
+		if keys, err = vault.New(c.MasterKey); err != nil {
+			return err
+		}
+	}
+	settings, err := aiSettings(ctx, c, d, keys, log)
 	if err != nil {
 		return err
 	}
@@ -120,9 +125,17 @@ func serve(ctx context.Context, c config.Config, log *slog.Logger) error {
 	gateway := &ai.Gateway{Targets: router.Targets, Record: settings.Record, Log: log, FakeURL: c.FakeAI}
 
 	hub := live.New(log)
-	answers := api.New(d, auth.New(d.Backend(), auth.Options{AppleAudience: c.AppleAudience}), hub, gateway, log)
+	accounts := auth.New(d.Backend(), auth.Options{AppleAudience: c.AppleAudience})
+	answers := api.New(d, accounts, hub, gateway, log)
+	var handler http.Handler = answers
+	if c.AdminHost != "" {
+		handler = admin.Split(admin.Options{
+			Host: c.AdminHost, Admins: auth.NewAdmins(accounts, keys, log),
+			Store: settings, Gateway: gateway, Keys: c.AIKeys, Changed: router.Forget, Log: log,
+		}, answers)
+	}
 	server := &http.Server{
-		Handler: answers,
+		Handler: handler,
 		// A client that sends or reads slowly can't hold a connection for long.
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,

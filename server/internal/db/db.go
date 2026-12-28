@@ -123,6 +123,17 @@ func (d *DB) AsUser(ctx context.Context, user pgtype.UUID, fn func(Tx) error) er
 	})
 }
 
+// AsOwner runs fn in one transaction as the database's owner. Only for the commands someone types on the server:
+// the running program can't do what the owner can.
+func AsOwner(ctx context.Context, ownerURL string, fn func(pgx.Tx) error) error {
+	owner, err := connectOwner(ctx, ownerURL)
+	if err != nil {
+		return err
+	}
+	defer owner.Close(context.WithoutCancel(ctx))
+	return pgx.BeginFunc(ctx, owner, fn)
+}
+
 // AsService runs fn in one transaction as the role `service_role`, for the backend's own work: AI settings, usage
 // and clean-up. Row Level Security doesn't hold it back, so nothing a request says may choose the rows here
 // without a check of its own.

@@ -22,11 +22,7 @@ const migrationLock = 20261028190000
 // and then sets up the program's logins. A second program that starts meanwhile waits, and then
 // finds nothing left to do. It returns how many files it applied.
 func Migrate(ctx context.Context, ownerURL string, files fs.FS, log *slog.Logger) (int, error) {
-	c, err := pgx.ParseConfig(ownerURL)
-	if err != nil {
-		return 0, errBadURL
-	}
-	owner, err := pgx.ConnectConfig(ctx, c)
+	owner, err := connectOwner(ctx, ownerURL)
 	if err != nil {
 		return 0, err
 	}
@@ -41,6 +37,14 @@ func Migrate(ctx context.Context, ownerURL string, files fs.FS, log *slog.Logger
 		return applied, err
 	}
 	return applied, setUpLogins(ctx, owner)
+}
+
+func connectOwner(ctx context.Context, ownerURL string) (*pgx.Conn, error) {
+	c, err := pgx.ParseConfig(ownerURL)
+	if err != nil {
+		return nil, errBadURL
+	}
+	return pgx.ConnectConfig(ctx, c)
 }
 
 func applyFiles(ctx context.Context, owner *pgx.Conn, files fs.FS, log *slog.Logger) (int, error) {

@@ -91,12 +91,29 @@ type Options struct {
 
 // SignIn returns the token of a new session.
 func (s *Service) SignIn(ctx context.Context, email, password string, from netip.Addr) (token string, _ User, err error) {
-	if err := s.attempts.fromAddress(from); err != nil {
+	u, hash, err := s.checkPassword(ctx, email, password, from)
+	if err != nil {
 		return "", User{}, err
+	}
+	token, err = s.startSession(ctx, u.ID, hash, from)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", User{}, ErrCredentials // the password was changed meanwhile
+	}
+	if err != nil {
+		return "", User{}, err
+	}
+	return token, u, nil
+}
+
+// checkPassword finds the account of an email and a password, and limits guessing. The hash is the password's that
+// was checked: a session may only start while it is still the account's.
+func (s *Service) checkPassword(ctx context.Context, email, password string, from netip.Addr) (_ User, checkedHash *string, err error) {
+	if err := s.attempts.fromAddress(from); err != nil {
+		return User{}, nil, err
 	}
 	email, ok := normalEmail(email)
 	if !ok {
-		return "", User{}, ErrCredentials
+		return User{}, nil, ErrCredentials
 	}
 	// After a restart this is all there is to tell the owner's home from a stranger.
 	var hasSession bool
@@ -105,11 +122,11 @@ func (s *Service) SignIn(ctx context.Context, email, password string, from netip
 			select from auth.sessions s join auth.users u on u.id = s.user_id
 			where u.email = $1 and s.last_used_from = $2 and s.expires_at > now())`, email, place(from)).Scan(&hasSession)
 	if err != nil {
-		return "", User{}, err
+		return User{}, nil, err
 	}
 	done, err := s.attempts.onAccount(email, from, hasSession)
 	if err != nil {
-		return "", User{}, err
+		return User{}, nil, err
 	}
 	result := notChecked
 	defer func() { done(result) }()
@@ -121,30 +138,22 @@ func (s *Service) SignIn(ctx context.Context, email, password string, from netip
 		select id, email, password_hash, email_confirmed_at is not null from auth.users where email = $1`, email).
 		Scan(&u.ID, &u.Email, &hash, &confirmed)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return "", User{}, err
+		return User{}, nil, err
 	}
 	// Also without an account or a password, so the answer takes as long.
 	matches, err := s.passwords.matches(ctx, password, hash)
 	if err != nil {
-		return "", User{}, err
+		return User{}, nil, err
 	}
 	if !matches {
 		result = wrongPassword
-		return "", User{}, ErrCredentials
-	}
-	if !confirmed {
-		result = signedIn // the password was right
-		return "", User{}, ErrEmailNotConfirmed
-	}
-	token, err = s.startSession(ctx, u.ID, hash, from)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", User{}, ErrCredentials // the password was changed meanwhile
-	}
-	if err != nil {
-		return "", User{}, err
+		return User{}, nil, ErrCredentials
 	}
 	result = signedIn
-	return token, u, nil
+	if !confirmed {
+		return User{}, nil, ErrEmailNotConfirmed
+	}
+	return u, hash, nil
 }
 
 // SignInWithApple finds the account of this Apple user, or links it to the confirmed account with the same
@@ -196,10 +205,7 @@ func (s *Service) SignUp(from netip.Addr) error {
 // account's password, and otherwise returns pgx.ErrNoRows: SetPassword waits for the lock or is waited for, so
 // a sign-in with the old password can't outlive the change.
 func (s *Service) startSession(ctx context.Context, user pgtype.UUID, checkedHash *string, from netip.Addr) (string, error) {
-	raw := make([]byte, 32)
-	rand.Read(raw)
-	hash := sha256.Sum256(raw)
-
+	token, hash := newToken()
 	if _, err := s.db.Exec(ctx, `delete from auth.sessions where expires_at <= now()`); err != nil {
 		return "", err
 	}
@@ -209,11 +215,19 @@ func (s *Service) startSession(ctx context.Context, user pgtype.UUID, checkedHas
 		select id, $2, now() + $3::interval, $5 from auth.users
 		where id = $1 and ($4::text is null or password_hash = $4)
 		for share
-		returning id`, user, hash[:], sessionIdle, checkedHash, place(from)).Scan(&id)
+		returning id`, user, hash, sessionIdle, checkedHash, place(from)).Scan(&id)
 	if err != nil {
 		return "", err
 	}
-	return base64.RawURLEncoding.EncodeToString(raw), nil
+	return token, nil
+}
+
+// newToken makes a session's token, and the hash of it that is stored.
+func newToken() (token string, hash []byte) {
+	raw := make([]byte, 32)
+	rand.Read(raw)
+	sum := sha256.Sum256(raw)
+	return base64.RawURLEncoding.EncodeToString(raw), sum[:]
 }
 
 func tokenHash(token string) ([]byte, bool) {
@@ -292,7 +306,10 @@ func (s *Service) SetPassword(ctx context.Context, email, password string) error
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `delete from auth.sessions where user_id = $1`, id)
+		if _, err = tx.Exec(ctx, `delete from auth.sessions where user_id = $1`, id); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `delete from auth.admin_sessions where user_id = $1`, id)
 		return err
 	})
 }

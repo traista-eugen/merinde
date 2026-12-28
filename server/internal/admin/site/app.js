@@ -1,5 +1,4 @@
 import { createApi } from "./api.js";
-import config from "./config.js";
 import {
   change,
   errorText,
@@ -11,12 +10,12 @@ import {
 } from "./format.js";
 import { createSession } from "./session.js";
 
-const session = createSession(config);
+const session = createSession();
 const root = document.getElementById("app");
 
 const ui = {
   view: "providers",
-  /** The settings, as admin-ai last sent them. */
+  /** The settings, as the backend last sent them. */
   state: null,
   busy: false,
   /** Counts sign-outs, to drop answers that arrive after one. */
@@ -78,9 +77,9 @@ function draw(...nodes) {
 
 // --- Backend ---
 
-const api = createApi(config, session);
+const api = createApi();
 
-/** Calls admin-ai. Returns null when it worked, or `{ error, reason? }`. */
+/** Calls the backend. Returns null when it worked, or `{ error, reason? }`. */
 async function call(body) {
   const { signOuts } = ui;
   const answer = await api(body);
@@ -88,7 +87,7 @@ async function call(body) {
   if (ui.signOuts !== signOuts) return { error: "unauthorized" };
   if (answer.state) ui.state = answer.state;
   if (answer.error === "unauthorized") {
-    await session.signOut();
+    session.end();
     signedOut("Your session ended. Sign in again.");
   }
   return answer.error ? answer : null;
@@ -238,7 +237,7 @@ function providersPage() {
           { class: "muted" },
           order.length > 0
             ? "The primary answers every request. If it's down or answers wrongly twice, the next one takes over."
-            : "Nothing is set here yet, so the backend uses its own secrets. The first key you add becomes the primary.",
+            : "Nothing is set here yet, so the backend uses the keys in its own settings. The first key you add becomes the primary.",
         ),
       ),
       order.map((id, index) => usedCard(provider(id), index)),
@@ -285,7 +284,7 @@ function testPill(p) {
 
 function keyName(p) {
   if (p.key?.source === "saved") return `•••• ${p.key.last4}`;
-  return p.key ? "Backend secret" : "Missing";
+  return p.key ? "In the server's settings" : "Missing";
 }
 
 function usedCard(p, index) {
@@ -384,7 +383,7 @@ function unusedRow(p) {
   const status = saved
     ? `Key saved, ending ${p.key.last4}.`
     : p.key
-    ? "Key set as a backend secret."
+    ? "Key in the server's settings."
     : "No key yet.";
   return h(
     "div",
@@ -410,7 +409,7 @@ function unusedRow(p) {
       id: `remove-${p.id}`,
       "aria-label": `Remove the ${p.label} key`,
     }),
-    // The backend secret can be wrong or revoked; a key saved here replaces it.
+    // The key in the settings can be wrong or revoked; a key saved here replaces it.
     p.key && !saved && link("Add key", () => keyDialog(p), {
       id: `key-${p.id}`,
       "aria-label": `Add a key for ${p.label}`,
@@ -766,12 +765,16 @@ function primaryDialog(p) {
 // --- Sign-in ---
 
 const SIGN_IN_ERRORS = {
-  invalid_credentials: "Wrong email or password.",
+  wrong_credentials: "Wrong email or password.",
   email_not_confirmed: "Confirm this email address first.",
+  not_admin: "This account isn't an admin's.",
   code_missing: "Enter the code from your authenticator app.",
-  mfa_verification_failed: "Wrong code. Codes change every 30 seconds.",
-  mfa_challenge_expired: "That took too long. Try again.",
-  over_request_rate_limit: "Too many tries. Wait a few minutes.",
+  wrong_code:
+    "Wrong code, or one that was used already. A new one comes every 30 seconds.",
+  setup_closed:
+    "The time for setting up an authenticator is over. Run `merinde admin reset-code` on the server.",
+  unauthorized: "That took too long. Reload the page and sign in again.",
+  too_many_attempts: "Too many tries. Wait a few minutes.",
   offline: "Can't reach the backend. Check your connection and try again.",
 };
 const signInError = (err) =>
@@ -887,7 +890,7 @@ function setUpCode(setup) {
     h("img", {
       class: "qr",
       alt: "QR code for your authenticator app",
-      src: `data:image/svg+xml;utf-8,${encodeURIComponent(setup.qrCode)}`,
+      src: setup.qr,
     }),
     h(
       "p",
@@ -904,20 +907,16 @@ function setUpCode(setup) {
   });
 }
 
-/** Loads the settings after sign-in, or says why this account can't. */
+/** Loads the settings after sign-in, or says what's wrong. */
 async function open() {
   const problem = await call({ action: "state" });
-  if (!problem) return drawPage();
+  if (!problem) {
+    session.begin();
+    return drawPage();
+  }
   if (problem.error === "unauthorized") return;
-  const notAdmin = problem.error === "not_admin";
-  gate(notAdmin ? "Not an admin" : "Something's wrong", () => [
-    h(
-      "p",
-      { class: "muted" },
-      notAdmin
-        ? "This account is signed in, but it isn't an admin. Admins are added in the Supabase dashboard."
-        : errorText(problem),
-    ),
+  gate("Something's wrong", () => [
+    h("p", { class: "muted" }, errorText(problem)),
     h("button", { type: "submit", class: "button primary" }, "Try again"),
     link("Sign out", async () => {
       await session.signOut();
@@ -928,9 +927,9 @@ async function open() {
 
 // --- Idle ---
 
-async function checkIdle() {
+function checkIdle() {
   if (ui.state && !session.active()) {
-    await session.signOut();
+    session.end();
     signedOut("Signed out after 30 minutes without activity.");
   }
 }
@@ -943,5 +942,11 @@ for (const name of ["pointerdown", "keydown"]) {
 document.addEventListener("visibilitychange", checkIdle);
 setInterval(checkIdle, 15_000);
 
-if (session.active()) open();
-else session.signOut().then(() => signedOut());
+// The cookie can't be seen from here, so ask.
+call({ action: "state" }).then((problem) => {
+  if (!problem) {
+    session.begin();
+    drawPage();
+  } else if (problem.error === "unauthorized") signedOut();
+  else open();
+});

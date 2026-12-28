@@ -25,9 +25,8 @@ create table auth.admin_sessions (
   token_hash bytea not null unique check (octet_length(token_hash) = 32),
   created_at timestamptz not null default now(),
   expires_at timestamptz not null,
-  -- Null: only the password so far, which is good for entering a code and nothing else.
-  second_factor_at timestamptz,
-  wrong_codes smallint not null default 0
+  -- Null: only the password so far, which is good for setting up the authenticator and nothing else.
+  second_factor_at timestamptz
 );
 create index on auth.admin_sessions (user_id);
 

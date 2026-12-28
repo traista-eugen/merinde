@@ -20,6 +20,7 @@ import (
 	"github.com/traista-eugen/merinde/server/internal/allergy"
 	"github.com/traista-eugen/merinde/server/internal/auth"
 	"github.com/traista-eugen/merinde/server/internal/db"
+	"github.com/traista-eugen/merinde/server/internal/panics"
 )
 
 // aiWait is how long an AI request may stay open: a little longer than the job it waits for.
@@ -213,7 +214,7 @@ func (s *api) workAndSave(ctx context.Context, user pgtype.UUID, m member, id, a
 	// Here and not only around the whole job, so the id is given back.
 	defer func() {
 		if p := recover(); p != nil {
-			s.log.ErrorContext(ctx, "panic", "id", requestID(ctx), "at", panicPlace())
+			s.log.ErrorContext(ctx, "panic", "id", requestID(ctx), "at", panics.Place())
 			err = internal
 		}
 	}()
