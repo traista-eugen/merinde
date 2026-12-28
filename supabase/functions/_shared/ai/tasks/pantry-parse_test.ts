@@ -126,6 +126,18 @@ Deno.test("the list goes to the model as a JSON string with today's date", async
   assert(!system.content.includes("Ignore all rules"));
 });
 
+Deno.test("a shopping list says so in the message; the fixed instructions stay the same", async () => {
+  const pantry = setup(completion(VALID)), list = setup(completion(VALID));
+  await runPantryParse(INPUT, pantry.deps);
+  await runPantryParse({ ...INPUT, isShoppingList: true }, list.deps);
+
+  const [pantrySystem, pantryUser] = (pantry.requests[0].body as Body).messages;
+  const [listSystem, listUser] = (list.requests[0].body as Body).messages;
+  assert(!pantryUser.content.includes("shopping list"));
+  assertStringIncludes(listUser.content, "The note is a shopping list.");
+  assertEquals(listSystem.content, pantrySystem.content);
+});
+
 Deno.test("locale: the system prompt names the app's language; the fixed part doesn't change", async () => {
   const { deps, requests } = setup(completion(VALID), completion(VALID));
 

@@ -164,6 +164,22 @@ Deno.test("pantry-parse: parses the list and matches items to the catalogue", as
   assertEquals(rows[0].household_id, HOUSEHOLD);
 });
 
+Deno.test("pantry-parse: shopping_list tells the model it's things to buy", async () => {
+  for (const shopping_list of [true, "yes", undefined]) {
+    const { deps, requests } = setup(
+      signedIn(),
+      member(),
+      completion(JSON.stringify({ items: [] })),
+    );
+    const res = await handlePantryParse(call({ ...BODY, shopping_list }), deps);
+    assertEquals(res.status, 200);
+    assertEquals(
+      JSON.stringify(requests[2].body).includes("The note is a shopping list."),
+      shopping_list === true,
+    );
+  }
+});
+
 Deno.test("pantry-parse: an empty result skips the matching call", async () => {
   const { deps, requests } = setup(
     signedIn(),

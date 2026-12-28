@@ -4,8 +4,8 @@ import Foundation
 /// tests use a fake.
 protocol PantryService: Sendable {
     func items() async throws -> [PantryItem]
-    /// Turns a typed or dictated list into items. Saves nothing.
-    func read(_ text: String, household: UUID, today: Day, language: String) async throws -> [DraftItem]
+    /// Turns a typed or dictated list into items. Saves nothing. A shopping list may have more than food.
+    func read(_ text: String, household: UUID, today: Day, language: String, isShoppingList: Bool) async throws -> [DraftItem]
     /// Saves all of them or none, and returns how many items it changed. The same batch again changes nothing,
     /// so it is safe to retry.
     @discardableResult

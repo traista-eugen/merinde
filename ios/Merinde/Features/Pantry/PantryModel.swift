@@ -271,7 +271,7 @@ final class QuickAddModel {
         let text = trimmedText
         task = Task {
             do {
-                let found = try await service.read(text, household: household, today: Day(), language: AppLocale.language)
+                let found = try await service.read(text, household: household, today: Day(), language: AppLocale.language, isShoppingList: false)
                 if Task.isCancelled { return }
                 drafts = found.map { draft in
                     var draft = draft

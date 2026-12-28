@@ -17,7 +17,7 @@ insert into public.member (household_id, user_id, role) values
 insert into public.product (id, canonical_name, category, default_unit) values
   ('00000000-0000-0000-0000-0000000000b1', 'Lapte', 'dairy_fresh', 'l'),
   ('00000000-0000-0000-0000-0000000000b2', 'Orez', 'dry_goods', 'g'),
-  ('00000000-0000-0000-0000-0000000000b3', 'Sare', null, 'g'),
+  ('00000000-0000-0000-0000-0000000000b3', 'Borhot', null, 'g'),
   ('00000000-0000-0000-0000-0000000000b4', 'Zacuscă', 'no_such_category', 'pc');
 
 -- The shelf-life table

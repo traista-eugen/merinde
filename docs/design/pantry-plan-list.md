@@ -106,12 +106,12 @@ Plans the next 1–7 days ([#11](https://github.com/traista-eugen/merinde/issues
 | | |
 |-|-|
 | Title | "List", large serif |
-| Toolbar | Household button; More: Clear ticked, Share as text |
-| Add field | Top of the list: "Add items…" with mic; same parser as the pantry ([#13](https://github.com/traista-eugen/merinde/issues/13)) |
+| Toolbar | Household button; More: Share as text, Clear ticked (asks first) |
+| Add field | Top of the list: "Add items…" with mic; same parser as the pantry ([#13](https://github.com/traista-eugen/merinde/issues/13)). Return adds and the field is ready for the next; "Adding “…”…" shows under it meanwhile. When it can't be read: a card with the reason, Add as written, Try again, Dismiss |
 | Offline ([#36](https://github.com/traista-eugen/merinde/issues/36)) | Saffron banner under the field: "Offline. Ticks are saved on this phone and sync when you're back online." The list opens from the local cache; ticks made offline show a sync icon until sent; conflicts resolve per item, last change wins |
 | Cheapest shop card | "Lidl ≈ 84 RON", "Cheapest · split Kaufland + Lidl saves 6 RON" when a split passes the threshold → Compare shops ([#15](https://github.com/traista-eugen/merinde/issues/15), [#35](https://github.com/traista-eugen/merinde/issues/35)). Hidden when fewer than 2 shops have prices |
 | Sections | By aisle: Produce, Dairy, Bakery, Meat & fish, Pantry staples, Other |
-| Row | ≥ 60 pt; tick circle (28 pt) on the leading edge; name (Headline), quantity (Meta); the whole row ticks |
+| Row | ≥ 60 pt; tick circle (28 pt) on the leading edge; name (Headline), quantity (Meta); the whole row ticks. Swipe or long press: Amount, Remove (Undo) |
 | Tick | Haptic, strike-through, moves to **In the cart**; adds to the pantry with an estimated expiry ([#14](https://github.com/traista-eugen/merinde/issues/14)); first time only, toast "Ticked items go to the pantry · Undo" |
 | Who ticked ([#29](https://github.com/traista-eugen/merinde/issues/29)) | Ticked rows show the member's initials and name ("Ioana", "You"); others' ticks appear live |
 | Untick | Back to its aisle; removed from the pantry |

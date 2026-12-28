@@ -12,17 +12,20 @@ struct MerindeApp: App {
     @State private var list: ShoppingListModel?
     @State private var connectivity = Connectivity()
     @State private var toasts = ToastCenter()
+    private var live: (any LiveUpdates)?
 
     init() {
         #if DEBUG
         if let sample = SampleMode.current {
             _auth = State(initialValue: AuthModel(service: PreviewAuthService(signedIn: sample != .signedOut)))
             _household = State(initialValue: HouseholdModel(service: PreviewHouseholdService(hasHousehold: sample != .noHousehold)))
+            let samplesList = PreviewShoppingListService(empty: sample == .noHousehold)
             let samples = PreviewRecipeService(empty: sample == .noHousehold)
             _recipes = State(initialValue: RecipesModel(service: samples))
             _plan = State(initialValue: PlanModel(service: PreviewPlanService(recipes: samples)))
             _pantry = State(initialValue: PantryModel(service: PreviewPantryService(empty: sample == .noHousehold)))
-            _list = State(initialValue: ShoppingListModel(service: PreviewShoppingListService()))
+            _list = State(initialValue: ShoppingListModel(service: samplesList))
+            live = PreviewLiveUpdates(list: samplesList)
             return
         }
         #endif
@@ -35,6 +38,7 @@ struct MerindeApp: App {
             _pantry = State(initialValue: PantryModel(service: SupabasePantryService(client: client)))
             _plan = State(initialValue: PlanModel(service: SupabasePlanService(client: client)))
             _list = State(initialValue: ShoppingListModel(service: SupabaseShoppingListService(client: client)))
+            live = SupabaseLiveUpdates(client: client)
         }
     }
 
@@ -51,6 +55,7 @@ struct MerindeApp: App {
                     .environment(appDelegate.reminders)
                     .environment(connectivity)
                     .environment(toasts)
+                    .environment(\.liveUpdates, live)
                     .task { await auth.listen() }
                     // merinde://join?code=… from an invite link
                     .onOpenURL { household.receive(url: $0) }

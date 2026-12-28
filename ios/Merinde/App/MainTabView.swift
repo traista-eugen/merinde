@@ -4,10 +4,12 @@ struct MainTabView: View {
     @Environment(RecipesModel.self) private var recipes
     @Environment(PantryModel.self) private var pantry
     @Environment(PlanModel.self) private var plan
+    @Environment(ShoppingListModel.self) private var shoppingList
     @Environment(HouseholdModel.self) private var household
     @Environment(RemindersModel.self) private var reminders
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.liveUpdates) private var live
     @SceneStorage("selectedTab") private var selection = AppTab.launchDefault
 
     var body: some View {
@@ -28,9 +30,19 @@ struct MainTabView: View {
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             async let meals: Void = plan.load()
+            async let list: Void = shoppingList.load(household: household.household?.id)
             await pantry.load()
-            await meals
+            _ = await (meals, list)
             await reminders.refresh()
+        }
+        // What others change shows at once, while the app is open.
+        .task(id: scenePhase == .active ? household.household?.id : nil) {
+            guard scenePhase == .active, let live, let id = household.household?.id else { return }
+            await live.follow(household: id) { tables in
+                if tables.contains(.list) { await shoppingList.load(household: id) }
+                if tables.contains(.pantry) { await pantry.load() }
+                if tables.contains(.plan) { await plan.load() }
+            }
         }
         .task(id: PantrySnapshot(isLoaded: pantry.state == .loaded, items: pantry.items)) {
             if pantry.state == .loaded { await reminders.pantryChanged(pantry.items) }

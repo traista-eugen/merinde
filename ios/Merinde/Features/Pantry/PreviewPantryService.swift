@@ -15,7 +15,7 @@ actor PreviewPantryService: PantryService {
 
     func items() async throws -> [PantryItem] { saved }
 
-    func read(_ text: String, household: UUID, today: Day, language: String) async throws -> [DraftItem] {
+    func read(_ text: String, household: UUID, today: Day, language: String, isShoppingList: Bool) async throws -> [DraftItem] {
         try await Task.sleep(for: delay)
         if text.lowercased().contains("fail") { throw AIFailure.interrupted }
         if text.lowercased().contains("nothing") { return [] }

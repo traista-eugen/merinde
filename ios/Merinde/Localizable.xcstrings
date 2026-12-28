@@ -62,26 +62,6 @@
         }
       }
     },
-    "Your list is empty": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lista este goală"
-          }
-        }
-      }
-    },
-    "Things to buy will show up here.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ce ai de cumpărat va apărea aici."
-          }
-        }
-      }
-    },
     "No spending yet": {
       "localizations": {
         "ro": {
@@ -6324,6 +6304,226 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "Couldn't load the list. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lista nu s-a putut încărca. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Couldn't save your ticks.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bifele nu s-au putut salva."
+          }
+        }
+      }
+    },
+    "Couldn't save your ticks. They are sent again later.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bifele nu s-au putut salva. Se trimit din nou mai târziu."
+          }
+        }
+      }
+    },
+    "Removed “%@”": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” a fost scos de pe listă"
+          }
+        }
+      }
+    },
+    "Bakery": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Panificație"
+          }
+        }
+      }
+    },
+    "Meat & fish": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carne și pește"
+          }
+        }
+      }
+    },
+    "Pantry staples": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Băcănie"
+          }
+        }
+      }
+    },
+    "Produce": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Legume și fructe"
+          }
+        }
+      }
+    },
+    "Add as written": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adaugă cum e scris"
+          }
+        }
+      }
+    },
+    "Add items…": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adaugă produse…"
+          }
+        }
+      }
+    },
+    "Adding “%@”…": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se adaugă „%@”…"
+          }
+        }
+      }
+    },
+    "Clear the ticked items?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ștergi produsele bifate?"
+          }
+        }
+      }
+    },
+    "Clear ticked": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Șterge bifatele"
+          }
+        }
+      }
+    },
+    "Couldn't add “%@”": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” nu s-a putut adăuga"
+          }
+        }
+      }
+    },
+    "In the cart": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "În coș"
+          }
+        }
+      }
+    },
+    "In the cart · %lld": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "În coș · %lld"
+          }
+        }
+      }
+    },
+    "Merinde found nothing to buy in it.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde n-a găsit nimic de cumpărat în text."
+          }
+        }
+      }
+    },
+    "Plan the next days to fill it, or add items above.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planifică zilele următoare ca să o umpli sau adaugă produse mai sus."
+          }
+        }
+      }
+    },
+    "Share as text": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trimite ca text"
+          }
+        }
+      }
+    },
+    "The list is empty": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lista e goală"
+          }
+        }
+      }
+    },
+    "They go from the list for everyone in your household.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dispar de pe listă pentru toți din gospodărie."
+          }
+        }
+      }
+    },
+    "some": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nespecificat"
           }
         }
       }

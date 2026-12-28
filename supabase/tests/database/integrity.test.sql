@@ -2,7 +2,7 @@
 -- who created a row, and where a receipt's photo lives.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(29);
+select plan(28);
 
 -- Ana and Bogdan share household A. Carmen is in household B.
 insert into auth.users (id, email) values
@@ -28,49 +28,24 @@ insert into public.recipe_variant (id, household_id, recipe_id) values
 set local role authenticated;
 set local request.jwt.claims to '{"sub": "11111111-1111-1111-1111-111111111111", "role": "authenticated"}';
 
-insert into public.shopping_list_item (id, household_id, name, checked, checked_by, checked_at, created_by) values
-  ('aaaaaaaa-0000-0000-0000-000000000007', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'milk', true,
-   '22222222-2222-2222-2222-222222222222', '2001-01-01', '22222222-2222-2222-2222-222222222222');
-select results_eq(
-  $$select checked_by, checked_at = now(), created_by from public.shopping_list_item$$,
-  $$values ('11111111-1111-1111-1111-111111111111'::uuid, true, '11111111-1111-1111-1111-111111111111'::uuid)$$,
-  'An item added already ticked is stamped with the caller and now, not with what the app sent'
+select throws_ok(
+  $$insert into public.shopping_list_item (household_id, name, checked) values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'milk', true)$$,
+  '42501', null, 'A list item can''t be added already ticked'
 );
-
--- Bogdan edits the item Ana ticked.
-set local request.jwt.claims to '{"sub": "22222222-2222-2222-2222-222222222222", "role": "authenticated"}';
-
-update public.shopping_list_item
-  set checked_by = '33333333-3333-3333-3333-333333333333', checked_at = '2001-01-01';
-select results_eq(
-  $$select checked_by, checked_at = now() from public.shopping_list_item$$,
-  $$values ('11111111-1111-1111-1111-111111111111'::uuid, true)$$,
-  'A ticked item''s checked_by and checked_at can''t be rewritten'
+insert into public.shopping_list_item (id, household_id, name, created_by) values
+  ('aaaaaaaa-0000-0000-0000-000000000007', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'milk', '22222222-2222-2222-2222-222222222222');
+select is(
+  (select created_by from public.shopping_list_item), '11111111-1111-1111-1111-111111111111'::uuid,
+  'A list item is stamped with the caller, not with what the app sent'
 );
-update public.shopping_list_item
-  set checked = true, checked_by = '22222222-2222-2222-2222-222222222222', name = 'oat milk';
-select results_eq(
-  $$select name, checked_by from public.shopping_list_item$$,
-  $$values ('oat milk', '11111111-1111-1111-1111-111111111111'::uuid)$$,
-  'Editing a ticked item keeps who ticked it'
+select throws_ok('update public.shopping_list_item set checked = true', '42501', null, 'Ticks only go through tick_shopping_items()');
+select throws_ok(
+  $$update public.shopping_list_item set checked_by = '33333333-3333-3333-3333-333333333333', checked_at = '2001-01-01'$$,
+  '42501', null, 'Nobody can write who ticked, or when'
 );
-update public.shopping_list_item set created_by = '33333333-3333-3333-3333-333333333333';
-select results_eq(
-  $$select created_by from public.shopping_list_item$$,
-  $$values ('11111111-1111-1111-1111-111111111111'::uuid)$$,
-  'A list item''s created_by can''t be rewritten'
-);
-update public.shopping_list_item set checked = false, checked_by = '11111111-1111-1111-1111-111111111111', checked_at = now();
-select results_eq(
-  $$select checked_by, checked_at from public.shopping_list_item$$,
-  $$values (null::uuid, null::timestamptz)$$,
-  'Unticking clears who and when'
-);
-update public.shopping_list_item set checked = true, checked_by = '11111111-1111-1111-1111-111111111111', checked_at = '2001-01-01';
-select results_eq(
-  $$select checked_by, checked_at = now() from public.shopping_list_item$$,
-  $$values ('22222222-2222-2222-2222-222222222222'::uuid, true)$$,
-  'Ticking again records the member who ticked, not the one the app named'
+select throws_ok(
+  $$update public.shopping_list_item set created_by = '33333333-3333-3333-3333-333333333333'$$,
+  '42501', null, 'A list item''s created_by can''t be rewritten'
 );
 
 ---------------------------------------------------------------------------------------------------

@@ -22,7 +22,7 @@ final class FakePantryService: PantryService, @unchecked Sendable {
         return answer
     }
 
-    func read(_ text: String, household: UUID, today: Day, language: String) async throws -> [DraftItem] {
+    func read(_ text: String, household: UUID, today: Day, language: String, isShoppingList: Bool) async throws -> [DraftItem] {
         texts.append(text)
         try await whileWaiting?()
         return try answer.get()

@@ -205,7 +205,7 @@ select is(tests.updated_rows('pantry_item', 'quantity = 0', 'bbbbbbbb-bbbb-bbbb-
 select is(tests.updated_rows('recipe', 'title = ''Mine''', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'), 0, 'Ana can''t update B''s recipes');
 select is(tests.updated_rows('recipe_variant', 'name = ''Mine''', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'), 0, 'Ana can''t update B''s variants');
 select is(tests.updated_rows('meal_plan_entry', 'meal = ''lunch''', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'), 0, 'Ana can''t update B''s meal plan');
-select is(tests.updated_rows('shopping_list_item', 'checked = true', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'), 0, 'Ana can''t tick B''s list');
+select is(tests.updated_rows('shopping_list_item', 'name = ''Mine''', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'), 0, 'Ana can''t change B''s list');
 select is(tests.updated_rows('receipt', 'total = 0', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'), 0, 'Ana can''t update B''s receipts');
 select is(tests.updated_rows('receipt_line', 'discount = 1', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'), 0, 'Ana can''t update B''s receipt lines');
 

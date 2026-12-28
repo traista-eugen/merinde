@@ -17,12 +17,12 @@ struct SupabasePantryService: PantryService {
         return rows.map(\.item)
     }
 
-    func read(_ text: String, household: UUID, today: Day, language: String) async throws -> [DraftItem] {
+    func read(_ text: String, household: UUID, today: Day, language: String, isShoppingList: Bool) async throws -> [DraftItem] {
         do {
             let reply: PantryParseReply = try await client.functions.invoke(
                 "pantry-parse",
                 options: FunctionInvokeOptions(body: PantryParseBody(
-                    household_id: household, text: text, locale: language, today: today)))
+                    household_id: household, text: text, locale: language, today: today, shopping_list: isShoppingList)))
             return reply.items.map(\.draft)
         } catch let FunctionsError.httpError(status, data) {
             let code = (try? JSONDecoder().decode(FunctionErrorBody.self, from: data))?.error
@@ -133,6 +133,7 @@ struct PantryParseBody: Encodable {
     let text: String
     let locale: String
     let today: Day
+    let shopping_list: Bool
 }
 
 struct PantryParseReply: Decodable {

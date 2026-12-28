@@ -5,8 +5,46 @@ import Observation
 @MainActor
 @Observable
 final class ShoppingListModel {
+    enum State: Equatable {
+        case loading, loaded
+        /// The first load failed; there is nothing to show.
+        case failed(String)
+    }
+
+    private(set) var state = State.loading
+    private(set) var errorMessage: String?
+    /// What was typed or dictated and isn't on the list yet.
+    private(set) var entries: [ListEntry] = []
+
+    /// As the backend has it.
+    private var saved: [ListItem] = []
+    /// Ticks made here that the backend doesn't have yet, the last one per item.
+    private(set) var unsent: [ListItem.ID: ListTick] = [:]
+
+    /// The whole list, as it shows.
+    var items: [ListItem] {
+        saved.map { item in
+            guard let tick = unsent[item.id] else { return item }
+            var item = item
+            item.apply(tick)
+            return item
+        }
+    }
+
     /// What still has to be bought.
-    private(set) var items: [ListItem] = []
+    var open: [ListItem] { items.filter { !$0.isTicked } }
+    /// In the cart, the last one first.
+    var ticked: [ListItem] { items.filter(\.isTicked).sorted { ($0.tickedAt ?? .distantPast) > ($1.tickedAt ?? .distantPast) } }
+
+    var aisles: [(aisle: Aisle, items: [ListItem])] {
+        let groups = Dictionary(grouping: open, by: \.aisle)
+        return Aisle.allCases.compactMap { aisle in groups[aisle].map { (aisle, $0) } }
+    }
+
+    /// For Share: what is still to buy, one per line.
+    var text: String {
+        open.map { item in ["•", item.name, item.amountText].compactMap(\.self).joined(separator: " ") }.joined(separator: "\n")
+    }
 
     /// The most the backend takes at once.
     private static let batch = 60
@@ -14,23 +52,150 @@ final class ShoppingListModel {
     @ObservationIgnored private let service: any ShoppingListService
     /// Counts sign-outs, so answers that arrive after one are dropped.
     @ObservationIgnored private var resetCount = 0
+    /// Counts local changes, so a load that began before one doesn't undo it on screen.
+    @ObservationIgnored private var changeCount = 0
+    /// Sending the ticks, one request at a time.
+    @ObservationIgnored private var sending: Task<Void, Never>?
 
     init(service: any ShoppingListService) {
         self.service = service
     }
 
-    /// A failed load keeps what was there; adding checks the list again on the backend anyway.
-    func load() async {
-        let generation = resetCount
-        if let latest = try? await service.openItems(), generation == resetCount { items = latest }
+    /// Sends what wasn't sent, then reads the list. A failed refresh keeps the list on screen.
+    func load(household: UUID? = nil) async {
+        if let household { await send(household: household) }
+        let (generation, changes) = (resetCount, changeCount)
+        do {
+            let latest = try await service.items()
+            guard generation == resetCount else { return }
+            guard changes == changeCount else { return await load() }
+            saved = latest
+            state = .loaded
+            errorMessage = nil
+        } catch {
+            guard !Self.isCancellation(error), generation == resetCount else { return }
+            let message = AIFailure(error) == .offline
+                ? String(localized: "Needs internet. Check your connection and try again.")
+                : String(localized: "Couldn't load the list. Try again.")
+            if state == .loaded { errorMessage = message } else { state = .failed(message) }
+        }
     }
+
+    // MARK: Ticking
+
+    /// Shows at once, also without internet, and is sent as soon as possible.
+    func setTicked(_ id: ListItem.ID, _ isTicked: Bool, household: HouseholdInfo) {
+        guard let item = items.first(where: { $0.id == id }), item.isTicked != isTicked else { return }
+        unsent[id] = ListTick(item: id, isTicked: isTicked, at: Date(), by: household.currentUserID)
+        Task { await send(household: household.id) }
+    }
+
+    /// Sends the ticks that weren't. Those it can't send stay for the next time.
+    func send(household: UUID) async {
+        while let running = sending { await running.value }
+        guard !unsent.isEmpty else { return }
+        let task = Task { await sendAll(household: household) }
+        sending = task
+        await task.value
+    }
+
+    private func sendAll(household: UUID) async {
+        defer { sending = nil }
+        let generation = resetCount
+        // More may be ticked while these are on their way.
+        while !unsent.isEmpty {
+            let ticks = unsent
+            var isRefused = false
+            do {
+                try await service.tick(ticks.values.sorted { $0.at < $1.at }, household: household)
+            } catch ShoppingListError.refused {
+                isRefused = true
+            } catch {
+                if generation == resetCount, AIFailure(error) != .offline, !Self.isCancellation(error) {
+                    errorMessage = String(localized: "Couldn't save your ticks. They are sent again later.")
+                }
+                return
+            }
+            guard generation == resetCount else { return }
+            // Someone else may have changed the same items later, so the backend has the last word.
+            let latest = try? await service.items()
+            guard generation == resetCount else { return }
+            changeCount += 1
+            if let latest {
+                saved = latest
+                errorMessage = nil
+            } else if !isRefused {
+                for index in saved.indices { if let tick = ticks[saved[index].id] { saved[index].apply(tick) } }
+            }
+            if isRefused { errorMessage = String(localized: "Couldn't save your ticks.") }
+            for (id, tick) in ticks where unsent[id] == tick { unsent[id] = nil }
+        }
+    }
+
+    /// For tests: waits until the ticks are sent or have to wait.
+    func waitForTicks() async {
+        await Task.yield()
+        while let sending { await sending.value }
+    }
+
+    /// Takes the ticked items off the list, but not one somebody unticked meanwhile. False when it couldn't.
+    @discardableResult
+    func clearTicked(household: UUID) async -> Bool {
+        await send(household: household)
+        let ids = ticked.map(\.id)
+        guard !ids.isEmpty else { return true }
+        return await change { try await self.service.clear(ids) } locally: { $0.removeAll { ids.contains($0.id) } }
+    }
+
+    // MARK: Changing items
+
+    func setAmount(_ id: ListItem.ID, quantity: Double?, unit: PantryUnit?) async {
+        await change { try await self.service.setAmount(id, quantity: quantity, unit: unit) } locally: { items in
+            guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+            (items[index].quantity, items[index].unit) = (quantity, unit)
+        }
+    }
+
+    /// Takes an item off the list and offers Undo.
+    func remove(_ item: ListItem, household: UUID, toasts: ToastCenter) async {
+        guard await change({ try await self.service.remove(item.id) }, locally: { $0.removeAll { $0.id == item.id } }) else { return }
+        toasts.show(String(localized: "Removed “\(item.name)”"), actionTitle: String(localized: "Undo")) {
+            Task { await self.change { try await self.service.restore(item, household: household) } locally: { $0.append(item) } }
+        }
+    }
+
+    /// Shows a change at once; when it can't be saved, the list goes back to what the backend has.
+    @discardableResult
+    private func change(_ save: () async throws -> Void, locally: (inout [ListItem]) -> Void) async -> Bool {
+        let (generation, before) = (resetCount, saved)
+        changeCount += 1
+        locally(&saved)
+        do {
+            try await save()
+            guard generation == resetCount else { return true }
+            changeCount += 1
+            await load()
+            return true
+        } catch {
+            guard generation == resetCount else { return false }
+            changeCount += 1
+            saved = before
+            await load()
+            errorMessage = AIFailure(error) == .offline
+                ? String(localized: "Needs internet. Check your connection and try again.")
+                : String(localized: "Couldn't save the change. Try again.")
+            return false
+        }
+    }
+
+    // MARK: Adding
 
     func contains(_ name: String, productID: UUID?) -> Bool { item(for: name, productID: productID) != nil }
 
-    /// The food on the list, also as "ou" for "ouă".
+    /// The food still to buy, also as "ou" for "ouă".
     private func item(for name: String, productID: UUID?) -> ListItem? {
-        let words = FoodName.words(name)
-        return items.first { $0.productID != nil && $0.productID == productID } ?? items.first { FoodName.words($0.name) == words }
+        let words = FoodName.words(name), open = open
+        return open.first { $0.productID != nil && $0.productID == productID } ?? open.first { FoodName.words($0.name) == words }
     }
 
     /// Whether the list has it already, and as much as is needed.
@@ -42,19 +207,60 @@ final class ShoppingListModel {
         return needed <= there + 0.001
     }
 
+    /// Adds what was typed or dictated, read by the pantry's parser. More can be added meanwhile.
+    func add(_ text: String, household: UUID, reader: any PantryService, toasts: ToastCenter) {
+        let entry = ListEntry(text: text.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard !entry.text.isEmpty else { return }
+        entries.append(entry)
+        read(entry, household: household, reader: reader, toasts: toasts)
+    }
+
+    func retry(_ entry: ListEntry, household: UUID, reader: any PantryService, toasts: ToastCenter) {
+        read(entry, household: household, reader: reader, toasts: toasts)
+    }
+
+    /// Without reading it.
+    func addAsWritten(_ entry: ListEntry, household: UUID, toasts: ToastCenter) {
+        finish(entry, household: household, toasts: toasts) { entry.asWritten }
+    }
+
+    func dismiss(_ entry: ListEntry) { entries.removeAll { $0.id == entry.id } }
+
+    private func read(_ entry: ListEntry, household: UUID, reader: any PantryService, toasts: ToastCenter) {
+        finish(entry, household: household, toasts: toasts) {
+            let foods = try await reader.read(entry.text, household: household, today: Day(), language: AppLocale.language, isShoppingList: true).map(NeededFood.init)
+            if foods.isEmpty { throw AIFailure.unusableAnswer }
+            return foods
+        }
+    }
+
+    private func finish(_ entry: ListEntry, household: UUID, toasts: ToastCenter, foods: @escaping () async throws -> [NeededFood]) {
+        set(entry.id, .adding)
+        let generation = resetCount
+        Task {
+            do {
+                let foods = try await foods()
+                // Signed out or dismissed meanwhile.
+                guard generation == resetCount, entries.contains(where: { $0.id == entry.id }) else { return }
+                let additions = try await add(foods, household: household)
+                guard generation == resetCount else { return }
+                await load()
+                dismiss(entry)
+                if additions.isEmpty { toasts.show(String(localized: "Already on the list"), actionTitle: String(localized: "OK")) {} }
+            } catch {
+                if generation == resetCount { set(entry.id, .failed(AIFailure(error))) }
+            }
+        }
+    }
+
+    private func set(_ id: ListEntry.ID, _ status: ListEntry.Status) {
+        if let index = entries.firstIndex(where: { $0.id == id }) { entries[index].status = status }
+    }
+
     /// Adds the foods and offers Undo, or to try again when they couldn't be saved.
     func add(_ foods: [NeededFood], household: UUID, toasts: ToastCenter) async {
         do {
-            // By the name on the list, so that it stays one row.
-            let named = foods.map { food in
-                var food = food
-                if let item = item(for: food.name, productID: food.productID) { food.name = item.name }
-                return food
-            }
-            var additions: [ListAddition] = []
-            for start in stride(from: 0, to: named.count, by: Self.batch) {
-                additions += try await service.add(Array(named[start..<min(start + Self.batch, named.count)]), household: household)
-            }
+            let additions = try await add(foods, household: household)
             await load()
             guard !additions.isEmpty else {
                 return toasts.show(String(localized: "Already on the list"), actionTitle: String(localized: "OK")) {}
@@ -69,6 +275,21 @@ final class ShoppingListModel {
         }
     }
 
+    private func add(_ foods: [NeededFood], household: UUID) async throws -> [ListAddition] {
+        // By the name on the list, so that it stays one row.
+        let named = foods.map { food in
+            var food = food
+            if let item = item(for: food.name, productID: food.productID) { food.name = item.name }
+            return food
+        }
+        var additions: [ListAddition] = []
+        for start in stride(from: 0, to: named.count, by: Self.batch) {
+            additions += try await service.add(Array(named[start..<min(start + Self.batch, named.count)]), household: household)
+        }
+        changeCount += 1
+        return additions
+    }
+
     private func undo(_ additions: [ListAddition], toasts: ToastCenter) async {
         do {
             try await service.undo(additions)
@@ -77,12 +298,21 @@ final class ShoppingListModel {
                 Task { await self.undo(additions, toasts: toasts) }
             }
         }
+        changeCount += 1
         await load()
     }
 
     /// Back to the start when the person signs out.
     func reset() {
         resetCount += 1
-        items = []
+        state = .loading
+        saved = []
+        unsent = [:]
+        entries = []
+        errorMessage = nil
+    }
+
+    private static func isCancellation(_ error: Error) -> Bool {
+        error is CancellationError || (error as? URLError)?.code == .cancelled
     }
 }

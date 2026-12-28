@@ -43,7 +43,8 @@ interface MatchRow {
 }
 
 /**
- * POST `{ household_id, text, locale, today }` with the signed-in user's token.
+ * POST `{ household_id, text, locale, today, shopping_list? }` with the signed-in user's token.
+ * `shopping_list: true` reads it as things to buy, household goods too (#13).
  * `today` is the user's local date (YYYY-MM-DD). Answers `{ items, usage }`,
  * without the model: households don't see which provider answered (#69).
  */
@@ -73,6 +74,7 @@ export async function handlePantryParse(
       householdId: body.household_id,
       text: body.text as string,
       today: body.today as string,
+      isShoppingList: body.shopping_list === true,
     }, deps.ai);
 
     const matches = await matchProducts(

@@ -7,7 +7,13 @@ enum AppTab: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     /// The tab opened on first launch. The app reopens on the last-used tab after that.
-    static let launchDefault: AppTab = .plan
+    static var launchDefault: AppTab {
+        #if DEBUG
+        // `-sampleTab list` opens a tab to look at.
+        if let tab = UserDefaults.standard.string(forKey: "sampleTab").flatMap(AppTab.init) { return tab }
+        #endif
+        return .plan
+    }
 
     var title: LocalizedStringKey {
         switch self {

@@ -49,7 +49,8 @@ select results_eq(
 select results_eq(
   'select pg_temp.list()', $$values ('Făină 500 g'), ('ouă 3 pc'), ('Sare')$$, 'in the unit it had, and never lowered'
 );
-update public.shopping_list_item set checked = true where name = 'Sare';
+select public.tick_shopping_items('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+  (select jsonb_agg(jsonb_build_object('item_id', id, 'checked', true, 'at', now())) from public.shopping_list_item where name = 'Sare'), now());
 select is(
   (select count(*)::int from public.add_to_shopping_list('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '[{"name": "Sare"}, {"name": "sare"}]')),
   1, 'a ticked food is bought already, so it is added again, once'

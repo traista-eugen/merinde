@@ -112,12 +112,12 @@ select results_eq(
     where i.household_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
     order by p.canonical_name$$,
   $$values
-    ('Lapte', null::numeric, null::text, 'low', null::date, false),
-    ('Orez', 500::numeric, 'g', null, null, false),
+    ('Lapte', null::numeric, null::text, 'low', current_date + 7, true),
+    ('Orez', 500::numeric, 'g', null, current_date + 365, true),
     ('Ouă', 6::numeric, 'pc', null, date '2026-12-10', true),
-    ('sare', null, null, 'have', null, false),
+    ('sare', null, null, 'have', current_date + 730, true),
     ('Spanac', 300, 'g', null, date '2026-12-20', true)$$,
-  'save: amounts, levels (default "have") and estimated expiry are stored as given'
+  'save: amounts, levels (default "have") and expiry are stored as given; without a date it is estimated'
 );
 select is(
   (select count(*) from public.pantry_event
@@ -135,7 +135,7 @@ select results_eq(
 select results_eq(
   $$select quantity, unit::text, level, expiry_estimated from public.add_pantry_items(
       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-      '[{"name": "Cafea", "quantity": 0, "unit": "g", "expires_on": null, "expiry_estimated": true}]')$$,
+      '[{"name": "Borhot", "quantity": 0, "unit": "g", "expires_on": null, "expiry_estimated": true}]')$$,
   $$values (null::numeric, null::text, 'have', false)$$,
   'save: a zero amount counts as no amount, and an estimate needs a date'
 );
