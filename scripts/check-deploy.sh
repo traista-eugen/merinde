@@ -409,6 +409,7 @@ part_update() {
 
   title "Everything unused deleted in between"
   local before
+  call_home "A day later"
   next
   before=$(version_of)
   at 'cmd_update:swap_in' "$cut" update
