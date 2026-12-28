@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -95,7 +97,7 @@ func TestRequestCantLeaveItsRole(t *testing.T) {
 		`select set_config('role', 'none', true), count(*) from public.household`,
 	} {
 		err := d.AsUser(ctx, id, func(tx db.Tx) error {
-			if _, err := tx.Exec(ctx, sql); err != nil {
+			if _, err := tx.Exec(ctx, db.SQL(sql)); err != nil {
 				return err
 			}
 			_, err := tx.Exec(ctx, `select 1 from public.household`)
@@ -254,6 +256,40 @@ func TestWrongOwnerPassword(t *testing.T) {
 	}
 	if _, err := db.Open(context.Background(), bad); err == nil || strings.Contains(err.Error(), "wrong@") {
 		t.Errorf("got %v", err)
+	}
+}
+
+type ours struct{}
+
+func (ours) Error() string   { return "secret" }
+func (ours) LogText() string { return "ours" }
+
+func TestSafeErrorKeepsOnlySafeWords(t *testing.T) {
+	t.Parallel()
+	d := testdb.New(t)
+	var n int
+	encoding := d.Backend().QueryRow(context.Background(), `select $1::int`, "secret").Scan(&n)
+	if encoding == nil || !strings.Contains(encoding.Error(), "secret") {
+		t.Fatalf("pgx doesn't quote the value any more: %v", encoding)
+	}
+	closed, cancel := context.WithCancel(context.Background())
+	cancel()
+	for want, err := range map[string]error{
+		"":                                nil,
+		"*errors.errorString":             errors.New("secret"),
+		"ours":                            fmt.Errorf("secret: %w", ours{}),
+		"ours: *errors.errorString":       errors.Join(ours{}, errors.New("secret")),
+		"context canceled":                d.Backend().Ping(closed),
+		"no rows in result set":           fmt.Errorf("secret: %w", pgx.ErrNoRows),
+		"*strconv.NumError":               &strconv.NumError{Func: "secret", Err: nil},
+		"dial tcp 192.0.2.1:1: no way in": fmt.Errorf("secret: %w", &net.OpError{Op: "dial", Net: "tcp", Addr: &net.TCPAddr{IP: net.IPv4(192, 0, 2, 1), Port: 1}, Err: errors.New("no way in")}),
+	} {
+		if got := db.SafeError(err); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+	if got := db.SafeError(fmt.Errorf("read: %w", encoding)); got == "" || strings.Contains(got, "secret") {
+		t.Errorf("an argument that can't be converted: %q", got)
 	}
 }
 

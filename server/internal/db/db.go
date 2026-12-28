@@ -6,6 +6,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -79,12 +83,23 @@ func (d *DB) Check(ctx context.Context) error {
 // accounts and sessions.
 func (d *DB) Backend() *pgxpool.Pool { return d.backend }
 
+// SQL is the text of a statement. A constant becomes one by itself, but a string made at run time doesn't, so the
+// compiler stops anyone who puts a value into the text. Values are arguments: $1.
+type SQL string
+
 // Tx is what a request may do inside its transaction. Committing isn't its business.
-type Tx interface {
-	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
-	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
-	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
-	SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults
+type Tx struct{ tx pgx.Tx }
+
+func (t Tx) Exec(ctx context.Context, sql SQL, args ...any) (pgconn.CommandTag, error) {
+	return t.tx.Exec(ctx, string(sql), args...)
+}
+
+func (t Tx) Query(ctx context.Context, sql SQL, args ...any) (pgx.Rows, error) {
+	return t.tx.Query(ctx, string(sql), args...)
+}
+
+func (t Tx) QueryRow(ctx context.Context, sql SQL, args ...any) pgx.Row {
+	return t.tx.QueryRow(ctx, string(sql), args...)
 }
 
 var errNoUser = errors.New("db: a request needs a user")
@@ -104,12 +119,14 @@ func (d *DB) AsUser(ctx context.Context, user pgtype.UUID, fn func(Tx) error) er
 		if err != nil {
 			return fmt.Errorf("db: become the user: %w", err)
 		}
-		return fn(tx)
+		return fn(Tx{tx})
 	})
 }
 
-// SafeError describes an error for the log. A Postgres message can quote what someone typed, so of those it
-// keeps only the code and the names of our own tables and constraints.
+// SafeError describes an error for the log without what someone typed. A Postgres message can quote that, so of
+// those it keeps only the code and the names of our own tables and constraints. pgx quotes a value that it can't
+// convert, and any other error might too, so words are kept only of kinds known to be safe, and of errors that say
+// so themselves with LogText. Of the rest there is the type.
 func SafeError(err error) string {
 	if err == nil {
 		return ""
@@ -124,5 +141,27 @@ func SafeError(err error) string {
 		}
 		return s
 	}
-	return err.Error()
+	for _, known := range []error{context.Canceled, context.DeadlineExceeded, io.EOF, io.ErrUnexpectedEOF,
+		pgx.ErrNoRows, pgx.ErrTooManyRows, pgx.ErrTxClosed, pgx.ErrTxCommitRollback, pgconn.ErrConnClosed, errNoUser} {
+		if err == known {
+			return err.Error()
+		}
+	}
+	switch e := err.(type) {
+	case interface{ LogText() string }:
+		return e.LogText()
+	case *pgconn.ConnectError, *url.Error, *net.OpError, *net.DNSError: // addresses, all of them ours
+		return e.Error()
+	case interface{ Unwrap() error }:
+		if inner := e.Unwrap(); inner != nil {
+			return SafeError(inner)
+		}
+	case interface{ Unwrap() []error }:
+		var all []string
+		for _, inner := range e.Unwrap() {
+			all = append(all, SafeError(inner))
+		}
+		return strings.Join(all, ": ")
+	}
+	return fmt.Sprintf("%T", err)
 }

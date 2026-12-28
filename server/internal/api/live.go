@@ -31,7 +31,7 @@ func (s *api) follow(w http.ResponseWriter, r *http.Request, session auth.Sessio
 	check := func() error {
 		ctx, cancel := context.WithTimeout(r.Context(), requestTime)
 		defer cancel()
-		if _, err := s.auth.Session(ctx, token); err != nil {
+		if _, err := s.auth.Session(ctx, token, address(r)); err != nil {
 			return err
 		}
 		return s.db.AsUser(ctx, session.User.ID, func(tx db.Tx) error {

@@ -14,6 +14,7 @@ case "${1:-}" in
 esac
 
 cd "$(git rev-parse --show-toplevel)"
+tested=$(git rev-parse HEAD)
 
 # A status describes a commit, so check exactly what was pushed.
 if $post; then
@@ -48,8 +49,8 @@ until mkdir "$lock" 2>/dev/null; do
   waited=$((waited + 2))
 done
 log=$(mktemp)
-# Only this project's containers and data: the name is in the file.
-stack() { docker compose --progress quiet --file server/tests/compose.yaml "$@"; }
+# Only this project's containers and data. The name is in the file too, but COMPOSE_PROJECT_NAME would beat that.
+stack() { docker compose --progress quiet --project-name merinde-check-server --file server/tests/compose.yaml "$@"; }
 cleanup() {
   stack down --volumes --timeout 1 >/dev/null 2>&1 || true
   rm -rf "$lock" "$log"
@@ -66,12 +67,22 @@ step() {
   "$@" 2>&1 | tee "$log"
 }
 
+# post_status <state> <summary>: a status goes to the commit that is checked out now, so that must still be the
+# one that is tested
+post_status() {
+  if [ "$(git rev-parse HEAD)" != "$tested" ] || [ -n "$(git status --porcelain)" ]; then
+    echo "the checkout changed during the check of ${tested:0:7}; not posting $1, run it again" >&2
+    exit 1
+  fi
+  scripts/status.sh local/server "$1" "$2"
+}
+
 # finish <success|failure> <summary>: reports the result, posts it with --post, and exits
 finish() {
   echo
   echo "local/server $1: $2"
   if $post; then
-    scripts/status.sh local/server "$1" "$2"
+    post_status "$1" "$2"
   fi
   if [ "$1" = success ]; then
     exit 0
@@ -80,7 +91,7 @@ finish() {
 }
 
 if $post; then
-  scripts/status.sh local/server pending "running migrations and tests"
+  post_status pending "running migrations and tests"
 fi
 
 in_server() { (cd server && "$@"); }

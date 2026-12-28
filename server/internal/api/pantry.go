@@ -90,7 +90,7 @@ func (s *api) pantryEvents(w http.ResponseWriter, r *http.Request, session auth.
 }
 
 // mustExist answers "gone" when the query finds nothing.
-func mustExist(ctx context.Context, tx db.Tx, sql string, args ...any) error {
+func mustExist(ctx context.Context, tx db.Tx, sql db.SQL, args ...any) error {
 	tag, err := tx.Exec(ctx, sql, args...)
 	if err == nil && tag.RowsAffected() == 0 {
 		return gone
@@ -133,7 +133,7 @@ func (s *api) deletePantryItem(w http.ResponseWriter, r *http.Request, session a
 
 // deleteOne runs a delete by id and household. What is gone already is fine: that is what was asked, and the
 // phone may be asking again because the first answer got lost.
-func (s *api) deleteOne(w http.ResponseWriter, r *http.Request, session auth.Session, sql string) error {
+func (s *api) deleteOne(w http.ResponseWriter, r *http.Request, session auth.Session, sql db.SQL) error {
 	id, err := pathID(r)
 	if err != nil {
 		return err

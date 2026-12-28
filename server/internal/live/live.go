@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/traista-eugen/merinde/server/internal/db"
 )
 
 // Tables are the ones phones hear of. Triggers send their names (migration 20261228160000).
@@ -60,7 +62,7 @@ func (h *Hub) Run(ctx context.Context, source Source) {
 		}
 		if !said { // once, not every second of an outage
 			said = true
-			h.log.WarnContext(ctx, "not listening for changes, trying again", "error", err)
+			h.log.WarnContext(ctx, "not listening for changes, trying again", "error", db.SafeError(err))
 		}
 		select {
 		case <-ctx.Done():

@@ -22,7 +22,7 @@ var (
 	// ErrAppleToken: this isn't a valid identity token for our app and this sign-in.
 	ErrAppleToken = errors.New("auth: Apple identity token refused")
 	// ErrAppleUnavailable: Apple's keys couldn't be read, so nothing can be said about the token.
-	ErrAppleUnavailable = errors.New("auth: Apple's keys can't be read")
+	ErrAppleUnavailable = error(fault("auth: Apple's keys can't be read"))
 )
 
 const (
@@ -166,7 +166,7 @@ func (a *apple) fetch(ctx context.Context) (map[string]*rsa.PublicKey, error) {
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("status %d", res.StatusCode)
+		return nil, fault(fmt.Sprintf("status %d", res.StatusCode))
 	}
 	var set struct {
 		Keys []struct {
@@ -191,7 +191,7 @@ func (a *apple) fetch(ctx context.Context) (map[string]*rsa.PublicKey, error) {
 		keys[k.Kid] = &rsa.PublicKey{N: new(big.Int).SetBytes(n), E: int(exponent.Int64())}
 	}
 	if len(keys) == 0 {
-		return nil, errors.New("no usable keys")
+		return nil, fault("no usable keys")
 	}
 	return keys, nil
 }

@@ -83,7 +83,7 @@ func TestSignInAndOut(t *testing.T) {
 	if err != nil || *user.Email != "ana@example.test" {
 		t.Fatalf("%+v, %v", user, err)
 	}
-	session, err := c.Session(ctx, token)
+	session, err := c.Session(ctx, token, home)
 	if err != nil || session.User.ID != user.ID || *session.User.Email != "ana@example.test" || session.SecondFactor {
 		t.Errorf("%+v, %v", session, err)
 	}
@@ -103,14 +103,14 @@ func TestSignInAndOut(t *testing.T) {
 	if err := c.SignOut(ctx, token); err != nil {
 		t.Error(err)
 	}
-	_, err = c.Session(ctx, token)
+	_, err = c.Session(ctx, token, home)
 	want(t, "after signing out", err, ErrNotSignedIn)
 	want(t, "signing out twice", c.SignOut(ctx, token), nil)
-	if _, err := c.Session(ctx, other); err != nil {
+	if _, err := c.Session(ctx, other, home); err != nil {
 		t.Errorf("the other phone was signed out too: %v", err)
 	}
 	for _, bad := range []string{"", "x", token + "A", token[1:], "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"} {
-		_, err := c.Session(ctx, bad)
+		_, err := c.Session(ctx, bad, home)
 		want(t, "token "+bad, err, ErrNotSignedIn)
 	}
 }
@@ -156,7 +156,7 @@ func TestSessionsSlideAndEnd(t *testing.T) {
 		}
 		return days
 	}
-	use := func() error { _, err := c.Session(ctx, token); return err }
+	use := func() error { _, err := c.Session(ctx, token, home); return err }
 
 	// Used an hour ago: not written down again. Used a week ago: it is.
 	c.exec(t, `update auth.sessions set last_used_at = now() - interval '1 hour', expires_at = now() + interval '80 days'`)
@@ -200,10 +200,10 @@ func TestPasswordChangeEndsEverySession(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, token := range tokens {
-		_, err := c.Session(ctx, token)
+		_, err := c.Session(ctx, token, home)
 		want(t, "an old session", err, ErrNotSignedIn)
 	}
-	if _, err := c.Session(ctx, bogdan); err != nil {
+	if _, err := c.Session(ctx, bogdan, home); err != nil {
 		t.Errorf("someone else was signed out: %v", err)
 	}
 	_, _, err := c.SignIn(ctx, "ana@example.test", "password of ana@example.test", home)
@@ -212,7 +212,7 @@ func TestPasswordChangeEndsEverySession(t *testing.T) {
 	want(t, "the new password", err, nil)
 
 	// A sign-in that checked the old password just before the change gets no session after it.
-	if token, err := c.startSession(ctx, user.ID, &oldHash); err == nil {
+	if token, err := c.startSession(ctx, user.ID, &oldHash, home); err == nil {
 		t.Errorf("a session for the old password: %s", token)
 	}
 	want(t, "no account", c.SetPassword(ctx, "nobody@example.test", "a new password"), ErrNoSuchUser)
@@ -230,7 +230,7 @@ func TestPasswordChangeDuringSignIns(t *testing.T) {
 	c.d.Owner.QueryRow(ctx, `select id, password_hash from auth.users`).Scan(&user, &hash)
 	var wg sync.WaitGroup
 	for range 20 {
-		wg.Go(func() { c.startSession(ctx, user, &hash) })
+		wg.Go(func() { c.startSession(ctx, user, &hash, home) })
 	}
 	wg.Go(func() {
 		if err := c.SetPassword(ctx, "ana@example.test", "a new password"); err != nil {
@@ -256,7 +256,7 @@ func TestAddAndRemoveUsers(t *testing.T) {
 	}
 	token := c.in(t, "ana@example.test")
 	want(t, "remove", c.RemoveUser(ctx, "Ana@example.test"), nil)
-	_, err := c.Session(ctx, token)
+	_, err := c.Session(ctx, token, home)
 	want(t, "session of a removed account", err, ErrNotSignedIn)
 	want(t, "remove again", c.RemoveUser(ctx, "ana@example.test"), ErrNoSuchUser)
 }
@@ -270,7 +270,7 @@ func TestSignInWithApple(t *testing.T) {
 	// The first time links the account with that email; from then on Apple's id finds it, whatever the email.
 	token, first, err := c.withApple(nil)
 	want(t, "first", err, nil)
-	if s, err := c.Session(ctx, token); err != nil || s.User.ID != first.ID || *first.Email != "ana@example.test" {
+	if s, err := c.Session(ctx, token, home); err != nil || s.User.ID != first.ID || *first.Email != "ana@example.test" {
 		t.Errorf("%+v, %v", s, err)
 	}
 	_, again, err := c.withApple(map[string]any{"email": "relay@example.test"})
@@ -404,6 +404,111 @@ func TestGuessingTogetherFromManyAddresses(t *testing.T) {
 	c.pass(31 * time.Second) // and elsewhere it's over soon after they stop
 	if _, _, err := c.SignIn(ctx, "ana@example.test", "password of ana@example.test", stranger); err != nil {
 		t.Errorf("elsewhere, 31 s later: %v", err)
+	}
+}
+
+// One customer often has 256 or more of the networks that count as one address.
+func TestNeighbouringNetworksDontLockTheOwnerOut(t *testing.T) {
+	t.Parallel()
+	for name, network := range map[string]func(i int) netip.Addr{
+		"a /56": func(i int) netip.Addr { return netip.AddrFrom16([16]byte{0x20, 0x01, 0x0d, 0xb8, 7: byte(i)}) },
+		"a /48": func(i int) netip.Addr {
+			return netip.AddrFrom16([16]byte{0x20, 0x01, 0x0d, 0xb8, 6: byte(i), 7: byte(i >> 8)})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := newService(t)
+			ctx := context.Background()
+			c.add(t, "ana@example.test")
+			guess := func(i int) {
+				if _, _, err := c.SignIn(ctx, "ana@example.test", "a guess", network(i%256)); !tooMany(err) {
+					want(t, "a guess", err, ErrCredentials)
+				}
+			}
+			for i := range 256 {
+				guess(i)
+			}
+			for hour := range 5 {
+				for i := range 360 {
+					c.pass(10 * time.Second)
+					guess(i)
+				}
+				new := netip.AddrFrom4([4]byte{203, 0, 113, byte(hour)})
+				if _, _, err := c.SignIn(ctx, "ana@example.test", "password of ana@example.test", new); err != nil {
+					t.Errorf("hour %d: the owner, elsewhere: %v", hour, err)
+				}
+			}
+			// Nor may they ask for more than their share of everything.
+			asked := 0
+			for i := range 4 * 256 {
+				if !tooMany(c.SignUp(network(i % 256))) {
+					asked++
+				}
+			}
+			if asked > 120 {
+				t.Errorf("%d requests at once", asked)
+			}
+		})
+	}
+}
+
+// Attempts that are refused in the small network must not use up the wide one for the neighbours.
+func TestRefusedAttemptsDontCount(t *testing.T) {
+	a := newAttempts(time.Now)
+	try := func(from string) error {
+		_, err := a.onAccount("ana@example.test", netip.MustParseAddr(from), false)
+		return err
+	}
+	for i := range 100 {
+		if err := try("2001:db8::1"); tooMany(err) != (i >= 10) {
+			t.Fatalf("attempt %d: %v", i, err)
+		}
+	}
+	want(t, "in the same /56", try("2001:db8:0:1::1"), nil)
+	want(t, "in the same /48", try("2001:db8:0:100::1"), nil)
+}
+
+// What the program remembers is gone after a restart. Where the owner is signed in, that must not lock them out.
+func TestKnownAfterARestart(t *testing.T) {
+	t.Parallel()
+	c := newService(t)
+	ctx := context.Background()
+	c.add(t, "ana@example.test")
+	c.in(t, "ana@example.test")
+	signIn := func(from netip.Addr) error {
+		_, _, err := c.SignIn(ctx, "ana@example.test", "password of ana@example.test", from)
+		return err
+	}
+	restart := func() {
+		c.attempts = newAttempts(func() time.Time { return c.now })
+		for i := range 40 {
+			c.SignIn(ctx, "ana@example.test", "a guess", netip.AddrFrom4([4]byte{10, 0, 0, byte(i)}))
+		}
+	}
+	restart()
+	if err := signIn(stranger); !tooMany(err) {
+		t.Errorf("elsewhere: %v", err)
+	}
+	want(t, "where she signed in", signIn(home), nil)
+
+	// The phone is used elsewhere since: that is what counts.
+	c.exec(t, `delete from auth.sessions`)
+	token := c.in(t, "ana@example.test")
+	c.exec(t, `update auth.sessions set last_used_at = now() - interval '2 days'`)
+	moved := netip.MustParseAddr("2001:db8:1:2:3::4")
+	if _, err := c.Session(ctx, token, moved); err != nil {
+		t.Fatal(err)
+	}
+	restart()
+	want(t, "where the phone is now", signIn(netip.MustParseAddr("2001:db8:1:2::1")), nil)
+	if err := signIn(home); !tooMany(err) {
+		t.Errorf("where nothing is signed in any more: %v", err)
+	}
+	c.exec(t, `update auth.sessions set expires_at = now()`)
+	restart()
+	if err := signIn(moved); !tooMany(err) {
+		t.Errorf("with an expired session: %v", err)
 	}
 }
 

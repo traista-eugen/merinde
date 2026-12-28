@@ -49,6 +49,7 @@ Environment variables, checked at start.
 | `MERINDE_DATABASE_URL` | none | The owner's address: `postgres://merinde:PASSWORD@HOST:5432/merinde`. Use a long random password: the program's own two logins follow from it |
 | `MERINDE_LISTEN` | `127.0.0.1:8080` (`:8080` in the image) | |
 | `MERINDE_SIGN_UP` | `closed` | `open` is refused until confirmation emails exist ([#52](https://github.com/traista-eugen/merinde/issues/52)) |
+| `GOMEMLIMIT` | none (`96MiB` in the image) | From here on Go frees memory eagerly. Not a hard limit |
 | `MERINDE_APPLE_AUDIENCE` | `app.merinde.ios` | The iOS app's bundle ID |
 
 ## Check it

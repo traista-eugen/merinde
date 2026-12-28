@@ -50,6 +50,7 @@ server/
 | `merinde_backend` | Accounts and sessions; later AI settings and prices | `service_role`, which skips Row Level Security but can't read accounts |
 
 - Requests log in separately, so no SQL inside one can reach the other roles.
+- **The rules don't protect against SQL injection:** SQL that someone smuggles into a request can set another user's id. So the text of every SQL statement is constant, and values are always arguments (`$1`), never put into the text. In requests the compiler checks it: `db.Tx` takes a `db.SQL`, which a constant becomes by itself and a string made at run time doesn't.
 - There is one database password, the owner's. The other two follow from it and are set at every start.
 - Roles aren't part of a `pg_dump`. Restoring on a new server needs them first (`pg_dumpall --roles-only`), then `merinde migrate`, which sets passwords and the rights on the database again.
 
@@ -122,7 +123,7 @@ Addresses: [api.md](api.md).
 
 | Topic | Design |
 |-------|--------|
-| Password | Argon2id (32 MiB, 3 passes, 2 at once); at least 8 characters. An unknown email gets the same answer and takes as long |
+| Password | Argon2id (32 MiB, 3 passes, 2 at once; with 20 waiting the next gets `unavailable`); at least 8 characters. An unknown email gets the same answer and takes as long |
 | Attempts | See below; kept in memory, so a restart forgives |
 | Apple | The app sends Apple's identity token and the raw nonce; the server checks signature, app id, expiry and nonce. Apple's keys are read once a day |
 | Linking | Apple's id finds the account. The first time, a confirmed account with the same email is linked, if Apple says the email is verified. "Hide My Email" gives another address, so it doesn't link |
@@ -144,11 +145,13 @@ The token goes into `Authorization: Bearer <token>`.
 | Limit on attempts | At once | Then |
 |-------------------|---------|------|
 | One address, everything together | 30 | one every 10 s |
+| The same for an IPv6 /56, /48 | 60, 120 | one every 5 s, 2.5 s |
 | One account from one address | 10 wrong | one every 3 min |
+| The same for an IPv6 /56, /48 | 12, 15 wrong | one every 2 min, 1 min |
 | One account from everywhere | 20 wrong | one every 30 s |
 
-- One address alone can't use up an account's limit, so it can't lock the owner out elsewhere. Many together can, but not at an address where the owner signed in before, and it's over 30 s after they stop. Phones that are signed in notice nothing.
-- An address is what the connection comes from; half of it for IPv6. **For part 5:** Docker must pass on the real one. Behind a proxy, or Docker's own forwarding, everyone would share one limit.
+- One customer of a provider, up to a whole /48, can't use up an account's limit, so they can't lock the owner out. Many networks together can, and it's over 30 s after they stop. Even then the owner gets in where they signed in since the last start, or where a phone of theirs is signed in (`auth.sessions.last_used_from`, written at sign-in and about once a day). Phones that are signed in notice nothing.
+- An address is what the connection comes from; the first 64 bits for IPv6. **For part 5:** Docker must pass on the real one. Behind a proxy, or Docker's own forwarding, everyone would share one limit.
 
 ## The rest
 

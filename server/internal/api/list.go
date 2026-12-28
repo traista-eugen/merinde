@@ -91,9 +91,9 @@ func (s *api) undoAdditions(w http.ResponseWriter, r *http.Request, session auth
 	}
 	return s.asMember(w, r, session, func(ctx context.Context, tx db.Tx, m member) (any, error) {
 		for _, a := range body.Additions {
-			sql, args := `
+			sql, args := db.SQL(`
 				update public.shopping_list_item set quantity = $4::float8::numeric
-				where id = $1 and household_id = $2 and not checked and quantity = $3::float8::numeric`, []any{a.ID, m.household, a.Quantity, a.PreviousQuantity}
+				where id = $1 and household_id = $2 and not checked and quantity = $3::float8::numeric`), []any{a.ID, m.household, a.Quantity, a.PreviousQuantity}
 			if a.Added {
 				sql, args = `
 				delete from public.shopping_list_item

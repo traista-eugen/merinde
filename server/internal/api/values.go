@@ -69,7 +69,7 @@ func findMember(ctx context.Context, tx db.Tx, user pgtype.UUID) (member, error)
 }
 
 // rows reads a query into structs, by the columns' names (the db tags), as a list that is never null.
-func rows[T any](ctx context.Context, tx db.Tx, sql string, args ...any) ([]T, error) {
+func rows[T any](ctx context.Context, tx db.Tx, sql db.SQL, args ...any) ([]T, error) {
 	found, err := tx.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, err
@@ -82,7 +82,7 @@ func rows[T any](ctx context.Context, tx db.Tx, sql string, args ...any) ([]T, e
 }
 
 // row is rows for a query that finds one, or none when it is gone.
-func row[T any](ctx context.Context, tx db.Tx, sql string, args ...any) (*T, error) {
+func row[T any](ctx context.Context, tx db.Tx, sql db.SQL, args ...any) (*T, error) {
 	found, err := tx.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, err

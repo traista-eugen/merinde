@@ -67,6 +67,33 @@ func TestMigrateInOrderAndOnce(t *testing.T) {
 	}
 }
 
+func TestLateMigrationIsRefused(t *testing.T) {
+	t.Parallel()
+	url := testdb.Empty(t)
+	f := files(map[string]string{"2_a.sql": `create table a ();`, "5_b.sql": `create table b ();`})
+	if _, err := migrate(t, url, f); err != nil {
+		t.Fatal(err)
+	}
+	f["4_late.sql"] = &fstest.MapFile{Data: []byte(`create table late ();`)}
+	f["6_new.sql"] = &fstest.MapFile{Data: []byte(`create table new ();`)}
+	if n, err := migrate(t, url, f); n != 0 || err == nil || !strings.Contains(err.Error(), "4_late.sql is new, but sorts before 5_b.sql") {
+		t.Errorf("got %d, %v", n, err)
+	}
+	if got := text(t, url, `select concat_ws(' ', to_regclass('late'), to_regclass('new'))`); got != "" {
+		t.Errorf("applied all the same: %q", got)
+	}
+	f["7_late.sql"] = f["4_late.sql"]
+	delete(f, "4_late.sql")
+	if n, err := migrate(t, url, f); n != 2 || err != nil {
+		t.Errorf("renamed: %d, %v", n, err)
+	}
+	// An older version of the program, without the last file, still starts.
+	delete(f, "7_late.sql")
+	if n, err := migrate(t, url, f); n != 0 || err != nil {
+		t.Errorf("an older version: %d, %v", n, err)
+	}
+}
+
 func TestFailedMigrationLeavesNothingBehind(t *testing.T) {
 	t.Parallel()
 	url := testdb.Empty(t)

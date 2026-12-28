@@ -16,14 +16,14 @@ func (e TooManyAttempts) Error() string {
 
 // attempts limits guessing. It lives in memory: there is one program, and a restart forgives.
 //
-//   - Per address: how much anyone may ask for at all.
-//   - Per account from one address: what stops a single guesser. It uses up less than the account's own limit
-//     gives back, so one address can't lock an account for the others.
-//   - Per account from everywhere: what stops many addresses guessing together. An address that signed in to
-//     this account before isn't held by it, so its owner still gets in at home while that goes on.
+//   - Per network: how much anyone may ask for at all.
+//   - Per account from one network: what stops a single guesser. Even the widest network uses up less than the
+//     account's own limit gives back, so one customer of a provider can't lock an account for the others.
+//   - Per account from everywhere: what stops many networks guessing together. Where the owner signed in before,
+//     or has a session, it doesn't hold, so they still get in at home while that goes on.
 type attempts struct {
-	address     *limiter
-	accountFrom *limiter
+	network     perNetwork
+	accountFrom perNetwork
 	account     *limiter
 
 	mu    sync.Mutex
@@ -32,45 +32,86 @@ type attempts struct {
 
 func newAttempts(now func() time.Time) *attempts {
 	return &attempts{
-		address:     newLimiter(30, 10*time.Second, now),
-		accountFrom: newLimiter(10, 3*time.Minute, now),
-		account:     newLimiter(20, 30*time.Second, now),
-		known:       map[string]bool{},
+		network: perNetwork{
+			newLimiter(30, 10*time.Second, now),
+			newLimiter(60, 5*time.Second, now),
+			newLimiter(120, 2500*time.Millisecond, now),
+		},
+		accountFrom: perNetwork{
+			newLimiter(10, 3*time.Minute, now),
+			newLimiter(12, 2*time.Minute, now),
+			newLimiter(15, time.Minute, now),
+		},
+		account: newLimiter(20, 30*time.Second, now),
+		known:   map[string]bool{},
 	}
 }
 
-// someone is the part of an address that one customer of a provider has: all of IPv4, half of IPv6.
-func someone(from netip.Addr) string {
+// networks are the parts of an address that one customer of a provider may have, the smallest first. For IPv4
+// that is the address. For IPv6 it is a /64, but often a /56 at home and up to a /48 for a server.
+func networks(from netip.Addr) []string {
 	from = from.Unmap().WithZone("")
-	if from.Is6() {
-		if p, err := from.Prefix(64); err == nil {
-			return p.String()
+	if !from.Is6() {
+		return []string{from.String()}
+	}
+	var all []string
+	for _, bits := range []int{64, 56, 48} {
+		p, _ := from.Prefix(bits) // fails only for more bits than there are
+		all = append(all, p.String())
+	}
+	return all
+}
+
+// place is where an account is known: the smallest network.
+func place(from netip.Addr) string { return networks(from)[0] }
+
+// perNetwork has a limiter for each of the networks.
+type perNetwork [3]*limiter
+
+// take uses up one attempt in every network of the address, or in none. The widest comes first, so that someone
+// with very many small ones doesn't fill the memory with them.
+func (p perNetwork) take(from netip.Addr, account string) (giveBack func(), err error) {
+	keys := networks(from)
+	for i := range keys {
+		keys[i] += " " + account
+	}
+	first := len(keys)
+	giveBack = func() {
+		for i := first; i < len(keys); i++ {
+			p[i].giveBack(keys[i])
 		}
 	}
-	return from.String()
+	for first > 0 {
+		if wait, ok := p[first-1].take(keys[first-1]); !ok {
+			giveBack()
+			return nil, TooManyAttempts{wait}
+		}
+		first--
+	}
+	return giveBack, nil
 }
 
 func (a *attempts) fromAddress(from netip.Addr) error {
-	if wait, ok := a.address.take(someone(from)); !ok {
-		return TooManyAttempts{wait}
-	}
-	return nil
+	_, err := a.network.take(from, "")
+	return err
 }
 
 // onAccount counts an attempt before the password is checked, so many at once can't slip through together.
-// Call done with how it ended: only a wrong password keeps counting.
-func (a *attempts) onAccount(email string, from netip.Addr) (done func(outcome), err error) {
-	pair := someone(from) + " " + email
+// hasSession: the account is signed in from this address. Call done with how it ended: only a wrong password
+// keeps counting.
+func (a *attempts) onAccount(email string, from netip.Addr, hasSession bool) (done func(outcome), err error) {
+	pair := place(from) + " " + email
 	a.mu.Lock()
-	known := a.known[pair]
+	known := hasSession || a.known[pair]
 	a.mu.Unlock()
 
-	if wait, ok := a.accountFrom.take(pair); !ok {
-		return nil, TooManyAttempts{wait}
+	giveBack, err := a.accountFrom.take(from, email)
+	if err != nil {
+		return nil, err
 	}
 	if !known {
 		if wait, ok := a.account.take(email); !ok {
-			a.accountFrom.giveBack(pair)
+			giveBack()
 			return nil, TooManyAttempts{wait}
 		}
 	}
@@ -78,7 +119,7 @@ func (a *attempts) onAccount(email string, from netip.Addr) (done func(outcome),
 		if o == wrongPassword {
 			return
 		}
-		a.accountFrom.giveBack(pair)
+		giveBack()
 		if !known {
 			a.account.giveBack(email)
 		}

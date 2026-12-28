@@ -18,7 +18,7 @@ The app starts with two users: one household. Paying $25 a month for hosted Supa
 
 Option 1. One Go program serves the API, live updates, photos, the AI calls, the admin website and HTTPS. Postgres is the only other service. The design is in [backend.md](../backend.md).
 
-- **Postgres keeps the rules.** The tables, functions and Row Level Security we wrote stay, so a mistake in Go can't show one household's data to another.
+- **Postgres keeps the rules.** The tables, functions and Row Level Security we wrote stay, so a forgotten filter in Go can't show one household's data to another. SQL injection still could: see the rule in [backend.md](../backend.md#who-sees-what).
 - **The app keeps its screens.** It reaches the backend through service protocols, so only the classes behind them change.
 
 ## Consequences
