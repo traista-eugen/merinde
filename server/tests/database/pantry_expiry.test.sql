@@ -2,7 +2,7 @@
 -- become stated dates when edited, and edit_pantry_item().
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(52);
+select plan(53);
 
 insert into auth.users (id, email) values
   ('11111111-1111-1111-1111-111111111111', 'ana@example.test'),
@@ -321,6 +321,11 @@ select results_eq(
 select results_eq(
   $$select expires_on, expiry_estimated from public.edit_pantry_item('c0000000-0000-0000-0000-000000000031', '{"expires_on": null}')$$,
   $$values (current_date + 7, true)$$, 'again: and clearing the date counts from the new purchase'
+);
+select public.edit_pantry_item('c0000000-0000-0000-0000-000000000034', '{"quantity": 0}');
+select results_eq(
+  $$select expires_on, expiry_estimated from public.edit_pantry_item('c0000000-0000-0000-0000-000000000034', '{"quantity": 2}')$$,
+  $$values (current_date - 3, true)$$, 'again: a mistake put right soon after doesn''t make old food new'
 );
 reset role;
 

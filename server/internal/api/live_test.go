@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -50,25 +52,28 @@ func (s *server) until(what string, is func() bool) {
 
 // stream is a phone that follows. Its lines arrive in the channel, which closes with the stream.
 type stream struct {
-	t     *testing.T
-	lines chan string
-	close func()
+	t        *testing.T
+	lines    chan string
+	close    func()
+	protocol string
 }
 
-func (h *homes) follow(token string) *stream {
+func (h *homes) follow(token string) *stream { h.t.Helper(); return h.followOn(h.Server, token) }
+
+func (h *homes) followOn(server *httptest.Server, token string) *stream {
 	h.t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	h.t.Cleanup(cancel)
-	r, _ := http.NewRequestWithContext(ctx, "GET", h.URL+"/v1/live", nil)
+	r, _ := http.NewRequestWithContext(ctx, "GET", server.URL+"/v1/live", nil)
 	r.Header.Set("Authorization", "Bearer "+token)
-	answer, err := http.DefaultClient.Do(r)
+	answer, err := server.Client().Do(r)
 	if err != nil {
 		h.t.Fatal(err)
 	}
 	if answer.StatusCode != 200 || answer.Header.Get("Content-Type") != "text/event-stream" || answer.Header.Get("Cache-Control") != "no-store" {
 		h.t.Fatalf("stream: %d %v", answer.StatusCode, answer.Header)
 	}
-	s := &stream{h.t, make(chan string, 1000), cancel}
+	s := &stream{h.t, make(chan string, 1000), cancel, answer.Proto}
 	go func() {
 		defer close(s.lines)
 		defer answer.Body.Close()
@@ -140,8 +145,22 @@ func TestLiveTellsTheHouseholdWhatChanged(t *testing.T) {
 	ioana.next(changedEvent("pantry_item"))
 	h.want("PATCH", "/v1/plan/"+anasLunch, h.ana, `{"cooked": true}`, 200)
 	ioana.next(changedEvent("meal_plan_entry"))
-	h.want("DELETE", "/v1/recipes/"+anasSoup, h.ana, "", 204) // takes the recipe out of the plan
-	ioana.next(changedEvent("meal_plan_entry"))
+	h.want("PATCH", "/v1/variants/"+original, h.ana, `{"is_favourite": true}`, 200)
+	ioana.next(changedEvent("recipe"))
+	h.want("POST", "/v1/variants/"+original+"/versions", h.ana, `{"restore": "`+version1+`", "current": "`+version2+`"}`, 200)
+	ioana.next(changedEvent("recipe"))
+	h.want("DELETE", "/v1/recipes/"+anasSoup, h.ana, "", 204) // with its variants and versions, and out of the plan
+	if got := []string{ioana.event(), ioana.event()}; !slices.Contains(got, changedEvent("recipe")) || !slices.Contains(got, changedEvent("meal_plan_entry")) {
+		t.Errorf("a recipe is deleted: %q", got)
+	}
+	h.want("PATCH", "/v1/household/me", h.ana, `{"allergies": ["milk"]}`, 200)
+	ioana.next(changedEvent("member"))
+	h.want("POST", "/v1/household/join", h.dan, `{"code": "ANAS2345"}`, 200)
+	ioana.next(changedEvent("member"))
+	if _, err := h.d.Owner.Exec(t.Context(), `delete from public.member where user_id = $1`, h.danID); err != nil {
+		t.Fatal(err)
+	}
+	ioana.next(changedEvent("member"))
 	h.refused("POST", "/v1/list", h.ana, `{"items": [{"name": "d"}, {}]}`, 400, "invalid_request")
 	h.want("PATCH", "/v1/household", h.ana, `{"name": "x"}`, 200) // not a table phones follow
 	ioana.quiet()
@@ -155,6 +174,28 @@ func TestLiveTellsTheHouseholdWhatChanged(t *testing.T) {
 	ana.close()
 	ioana.close()
 	h.until("the hub forgets who left", func() bool { return h.hub.Open() == 1 })
+}
+
+// With HTTP/2, which phones use as soon as there is HTTPS, a deadline ends a stream even while nothing is sent.
+func TestLiveOverHTTP2(t *testing.T) {
+	t.Parallel()
+	h := newLiveHomes(t, func(a *api, _ *http.Server) { a.times.write = 200 * time.Millisecond })
+	secure := httptest.NewUnstartedServer(h.Config.Handler)
+	secure.EnableHTTP2 = true
+	secure.Config.ReadTimeout, secure.Config.WriteTimeout = 300*time.Millisecond, 300*time.Millisecond
+	secure.StartTLS()
+	t.Cleanup(secure.Close)
+	ana := h.followOn(secure, h.ana)
+	if ana.protocol != "HTTP/2.0" {
+		t.Fatalf("this tests %s", ana.protocol)
+	}
+	for _, quantity := range []string{"2", "3"} {
+		time.Sleep(600 * time.Millisecond)
+		h.want("PATCH", "/v1/list/"+anasButter, h.ana, `{"quantity": `+quantity+`, "unit": "pc"}`, 200)
+		ana.next(changedEvent("shopping_list_item"))
+	}
+	ana.close()
+	h.until("the hub forgets who left", func() bool { return h.hub.Open() == 0 })
 }
 
 // listeners counts, or cuts off, the connections that listen. Only their own role may.
@@ -229,7 +270,7 @@ func TestLiveEndsWhenTheHouseholdIsAnother(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.d.Owner.Exec(t.Context(), `select pg_notify('merinde_live', 'member ' || $1)`, h.ioanaID); err != nil {
+	if _, err := h.d.Owner.Exec(t.Context(), `select pg_notify('merinde_live', 'left ' || $1)`, h.ioanaID); err != nil {
 		t.Fatal(err)
 	}
 	ioana.next("end")

@@ -1,7 +1,7 @@
 -- Ticked list items in the pantry (issue #14).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(41);
+select plan(47);
 
 insert into auth.users (id, email) values
   ('11111111-1111-1111-1111-111111111111', 'ana@example.test'),
@@ -160,13 +160,32 @@ select pg_temp.ioana(6, true, -39);
 select pg_temp.ana(5, false, -38);
 select ok('Sare have 730 est' in (select pg_temp.pantry()), 'but not while the same food is ticked in another row');
 select pg_temp.ioana(6, false, -37);
-select ok('Sare have 730 est' in (select pg_temp.pantry()), 'there was some when that one was ticked, so there still is');
+select ok('Sare low 30 est' in (select pg_temp.pantry()), 'then it is low again, as before the two');
 update public.pantry_item set level = 'low' where level = 'have';
 select pg_temp.ana(5, true, -30);
 update public.pantry_item set level = 'out' where level = 'have';
 select pg_temp.ana(5, false, -20);
 select is((select count(*)::int from public.pantry_item where level = 'out'), 2, 'and a level someone set since stays');
 delete from public.pantry_item;
+
+-- The same food ticked in two rows, and nothing of it in the pantry before (review of #106).
+select pg_temp.ana(5, true, -15);
+select pg_temp.ioana(6, true, -14);
+select results_eq('select pg_temp.pantry()', $$values ('Sare have 730 est')$$, 'two rows with the same food bring it once');
+select pg_temp.ana(5, false, -13);
+select results_eq('select pg_temp.pantry()', $$values ('Sare have 730 est')$$, 'it stays while one is ticked');
+select pg_temp.ioana(6, false, -12);
+select is_empty('select pg_temp.pantry()', 'and goes with the last one: the one that found it there');
+select is_empty(
+  $$select 1 from public.pantry_event where shopping_list_item_id in ('aaaaaaaa-0000-0000-0000-000000000005', 'aaaaaaaa-0000-0000-0000-000000000006')$$,
+  'without a trace'
+);
+select pg_temp.ana(5, true, -11);
+select pg_temp.ioana(6, true, -10);
+select pg_temp.ioana(6, false, -9);
+select results_eq('select pg_temp.pantry()', $$values ('Sare have 730 est')$$, 'the other way round it stays too');
+select pg_temp.ana(5, false, -8);
+select is_empty('select pg_temp.pantry()', 'and goes with the one that brought it');
 
 -- A row that can't go to the pantry, such as one with another household's product, doesn't hold up the others.
 reset role;

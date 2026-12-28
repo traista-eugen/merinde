@@ -252,7 +252,7 @@ func (s *api) tick(w http.ResponseWriter, r *http.Request, session auth.Session)
 		return err
 	}
 	return s.asMember(w, r, session, func(ctx context.Context, tx db.Tx, m member) (any, error) {
-		found, err := tx.Query(ctx, `select n, result from public.tick_shopping_items($1, $2, $3)`, m.household, ticks, *body.SentAt)
+		found, err := tx.Query(ctx, `select n, result from public.tick_shopping_items($1, $2, $3, $4)`, m.household, ticks, *body.SentAt, session.ID)
 		if err != nil {
 			return nil, err
 		}

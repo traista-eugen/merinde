@@ -2,6 +2,9 @@
 -- once (issue #14).
 
 alter table public.shopping_list_item
+  -- The last tick by the clock of the phone that made it, and that phone's session. See tick_shopping_items().
+  add column tick_at timestamptz,
+  add column tick_session_id uuid,
   -- The pantry item its tick made or refilled, to take back when it is unticked.
   add column pantry_item_id uuid,
   add foreign key (pantry_item_id, household_id)
@@ -85,8 +88,8 @@ as $$
 declare
   item public.pantry_item;
   bought public.pantry_event;
+  other uuid;
   brought numeric;
-  bought_twice boolean;
 begin
   select * into item from public.pantry_item i where i.id = p_item.pantry_item_id for update;
   if not found then
@@ -98,13 +101,26 @@ begin
   if bought.receipt_line_id is not null then
     return item.id;
   end if;
-  -- Another list item that is still ticked brought the same food.
-  bought_twice := exists (
-    select 1 from public.shopping_list_item l where l.pantry_item_id = item.id and l.id <> p_item.id and l.checked);
+
+  -- Another list item that is still ticked brought the same food, so it stays. What was there before the two is now
+  -- what was there before the other: nothing, if this one made the item. So the last one to be unticked takes it back.
+  select l.id into other from public.shopping_list_item l
+  where l.pantry_item_id = item.id and l.id <> p_item.id and l.checked
+  order by l.tick_changed_at, l.id limit 1;
+  if found then
+    delete from public.pantry_event e where e.id = bought.id;
+    if bought.id is not null and bought.level_before is distinct from 'have' then
+      update public.pantry_event e
+      set level_before = bought.level_before, stocked_at_before = bought.stocked_at_before
+      where e.pantry_item_id = item.id and e.shopping_list_item_id = other and e.reason = 'bought'
+        and (e.level_before = 'have' or e.level_before is not null and bought.level_before is null);
+    end if;
+    return null;
+  end if;
 
   if bought.level_before is not null then
     delete from public.pantry_event e where e.id = bought.id;
-    if item.level = bought.level and bought.level_before <> bought.level and not bought_twice then
+    if item.level = bought.level and bought.level_before <> bought.level then
       update public.pantry_item i
       set level = bought.level_before, stocked_at = bought.stocked_at_before,
           expires_on = case when i.expiry_estimated then null else i.expires_on end
@@ -121,7 +137,7 @@ begin
   end if;
 
   if item.level is not null then
-    if item.level <> 'out' and not bought_twice then
+    if item.level <> 'out' then
       update public.pantry_item i set level = 'out' where i.id = item.id;
       insert into public.pantry_event (household_id, pantry_item_id, product_id, level, reason, level_before)
       values (item.household_id, item.id, item.product_id, 'out', 'corrected', item.level);
@@ -144,6 +160,8 @@ revoke all on function private.unstock_list_item(public.shopping_list_item) from
 -- `ticks` is a JSON array of at most 200 { item_id, checked, at }, `at` being when the person tapped by
 -- the phone's clock, and `p_sent_at` the same clock now. Only the time between the two counts, so a phone
 -- whose clock is wrong can't win or lose by it; a tap can't be in the future or older than 30 days.
+-- That time still has the sending in it, which is never twice the same. So two taps on one phone (`p_session_id`)
+-- are compared by its own clock, as long as nobody has set that clock in between.
 -- Per item the last tap wins, whoever's and whenever it arrives. What changes from unticked to ticked goes
 -- to the pantry, and back. Sending the same ticks again, or ticking what someone ticked already, changes
 -- nothing, so it adds nothing.
@@ -152,7 +170,7 @@ revoke all on function private.unstock_list_item(public.shopping_list_item) from
 --   outdated  somebody changed it later, and that stays
 --   gone      the item isn't on the list any more
 --   refused   this tick can't be used, now or later. It doesn't hold up the others
-create function public.tick_shopping_items(p_household_id uuid, ticks jsonb, p_sent_at timestamptz)
+create function public.tick_shopping_items(p_household_id uuid, ticks jsonb, p_sent_at timestamptz, p_session_id uuid default null)
 returns table (n integer, item_id uuid, result text)
 language plpgsql
 security definer
@@ -163,6 +181,7 @@ declare
   tick record;
   item public.shopping_list_item;
   made_at timestamptz;
+  is_older boolean;
   outcome text;
 begin
   if p_household_id is null
@@ -200,7 +219,13 @@ begin
     end if;
 
     made_at := now() - least(greatest(p_sent_at - tick.at, interval '0'), interval '30 days');
-    if made_at < item.tick_changed_at then
+    is_older := made_at < item.tick_changed_at;
+    if p_session_id = item.tick_session_id
+       -- How far the phone's clock is from ours, now and then. More than sending can take: it was set.
+       and abs(extract(epoch from (made_at - tick.at) - (item.tick_changed_at - item.tick_at))) < 120 then
+      is_older := tick.at < item.tick_at;
+    end if;
+    if is_older then
       return query select tick.n, tick.item_id, case when item.checked = tick.checked then 'saved' else 'outdated' end;
       continue;
     end if;
@@ -212,7 +237,8 @@ begin
         item.pantry_item_id := private.unstock_list_item(item);
       end if;
       update public.shopping_list_item i
-      set checked = tick.checked, tick_changed_at = made_at, pantry_item_id = item.pantry_item_id,
+      set checked = tick.checked, tick_changed_at = made_at, tick_at = tick.at, tick_session_id = p_session_id,
+          pantry_item_id = item.pantry_item_id,
           -- Two people ticking the same item: the first one has it.
           checked_by = case when item.checked then item.checked_by else auth.uid() end,
           checked_at = case when item.checked then item.checked_at else made_at end
@@ -227,8 +253,8 @@ begin
 end;
 $$;
 
-comment on function public.tick_shopping_items(uuid, jsonb, timestamptz) is
+comment on function public.tick_shopping_items(uuid, jsonb, timestamptz, uuid) is
   'Ticks and unticks list items, and puts what is ticked in the pantry. Per item the last change wins by when it was made. Safe to send twice.';
 
-revoke all on function public.tick_shopping_items(uuid, jsonb, timestamptz) from public, anon;
-grant execute on function public.tick_shopping_items(uuid, jsonb, timestamptz) to authenticated, service_role;
+revoke all on function public.tick_shopping_items(uuid, jsonb, timestamptz, uuid) from public, anon;
+grant execute on function public.tick_shopping_items(uuid, jsonb, timestamptz, uuid) to authenticated, service_role;

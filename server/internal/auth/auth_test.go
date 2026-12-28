@@ -394,8 +394,8 @@ func TestGuessingTogetherFromManyAddresses(t *testing.T) {
 			guesses++
 		}
 	}
-	if guesses != 20 || refused != 180 {
-		t.Errorf("%d guesses got through and %d didn't, want 20 and 180", guesses, refused)
+	if guesses != 40 || refused != 160 {
+		t.Errorf("%d guesses got through and %d didn't, want 40 and 160", guesses, refused)
 	}
 	c.in(t, "ana@example.test") // at home nothing is wrong
 	if _, _, err := c.SignIn(ctx, "ana@example.test", "password of ana@example.test", stranger); !tooMany(err) {
@@ -453,6 +453,28 @@ func TestNeighbouringNetworksDontLockTheOwnerOut(t *testing.T) {
 	}
 }
 
+// Whoever rents a few servers has a few /48s. The owner, at a new address, must still get in: always while there
+// are two, and soon again while there are five.
+func TestAFewWideNetworksDontLockTheOwnerOut(t *testing.T) {
+	for _, test := range []struct{ networks, patience int }{{2, 0}, {5, 45}} {
+		now := time.Unix(1_800_000_000, 0)
+		a := newAttempts(func() time.Time { return now })
+		for minute := range 5 * 60 {
+			for i := range test.networks * 40 {
+				from := netip.AddrFrom16([16]byte{0x20, 0x01, 0x0d, 0xb8, 5: byte(i % test.networks), 6: byte(i / test.networks)})
+				a.onAccount("ana@example.test", from, false) // every guess is wrong
+			}
+			done, err := a.onAccount("ana@example.test", netip.AddrFrom4([4]byte{203, 0, 113, 1}), false)
+			if err == nil {
+				done(notChecked)
+			} else if minute >= test.patience {
+				t.Fatalf("%d networks, minute %d: %v", test.networks, minute, err)
+			}
+			now = now.Add(time.Minute)
+		}
+	}
+}
+
 // Attempts that are refused in the small network must not use up the wide one for the neighbours.
 func TestRefusedAttemptsDontCount(t *testing.T) {
 	a := newAttempts(time.Now)
@@ -482,7 +504,7 @@ func TestKnownAfterARestart(t *testing.T) {
 	}
 	restart := func() {
 		c.attempts = newAttempts(func() time.Time { return c.now })
-		for i := range 40 {
+		for i := range 60 {
 			c.SignIn(ctx, "ana@example.test", "a guess", netip.AddrFrom4([4]byte{10, 0, 0, byte(i)}))
 		}
 	}

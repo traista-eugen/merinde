@@ -683,7 +683,7 @@ func TestSavedRecipesComeWithTheirCheck(t *testing.T) {
 		{"person_id": "` + c.ioanaID + `", "person": "Member 2", "allergy": "kiwi și nuci", "allergen": "nuts", "ingredient": "Cremă", "found_by": ["tag"]},
 		{"person_id": "` + c.anaID + `", "person": "Ana", "allergy": "lactate", "allergen": "milk", "ingredient": "Adaugă smântână.", "found_by": ["step"]}]}`
 	c.same("an older version", at(versions, "versions", 1, "check"), old)
-	restored := c.want("POST", "/v1/variants/"+original+"/versions", c.ana, `{"restore": "`+at(versions, "versions", 1, "id").(string)+`"}`, 200)
+	restored := c.want("POST", "/v1/variants/"+original+"/versions", c.ana, `{"restore": "`+at(versions, "versions", 1, "id").(string)+`", "current": "`+at(versions, "versions", 0, "id").(string)+`"}`, 200)
 	c.same("brought back", at(restored, "check"), old)
 }
 

@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/traista-eugen/merinde/server/internal/allergy"
 	"github.com/traista-eugen/merinde/server/internal/auth"
 	"github.com/traista-eugen/merinde/server/internal/db"
 )
@@ -26,6 +27,27 @@ type householdMember struct {
 	Role        string      `json:"role"` // owner or member
 	Diets       []string    `json:"diets"`
 	Allergies   []string    `json:"allergies"`
+	// AllergyChecks says how each of Allergies is understood, so the app needs no list of words.
+	AllergyChecks []allergyCheck `json:"allergy_checks" db:"-"`
+}
+
+type allergyCheck struct {
+	Allergy   string             `json:"allergy"`
+	Codes     []allergy.Allergen `json:"codes"`
+	Unchecked []string           `json:"unchecked"`
+}
+
+func (m *householdMember) checkAllergies() {
+	m.AllergyChecks = []allergyCheck{}
+	for _, text := range m.Allergies {
+		check := allergyCheck{Allergy: text, Codes: allergy.For(text), Unchecked: []string{}}
+		for _, item := range allergy.Items(text) {
+			if item.Unchecked {
+				check.Unchecked = append(check.Unchecked, item.Text)
+			}
+		}
+		m.AllergyChecks = append(m.AllergyChecks, check)
+	}
 }
 
 type invite struct {
@@ -53,6 +75,9 @@ func readHousehold(ctx context.Context, tx db.Tx, id pgtype.UUID) (*household, e
 	}
 	h.Members, err = rows[householdMember](ctx, tx, `
 		select `+memberColumns+` from public.member where household_id = $1 order by joined_at, user_id`, id)
+	for i := range h.Members {
+		h.Members[i].checkAllergies()
+	}
 	return h, err
 }
 
@@ -154,13 +179,18 @@ func (s *api) editMember(w http.ResponseWriter, r *http.Request, session auth.Se
 		}
 	}
 	return s.asMember(w, r, session, func(ctx context.Context, tx db.Tx, m member) (any, error) {
-		return row[householdMember](ctx, tx, `
+		stored, err := row[householdMember](ctx, tx, `
 			update public.member set
 				display_name = case when $2 then $3 else display_name end,
 				diets = coalesce($4, diets),
 				allergies = coalesce($5, allergies)
 			where user_id = $1
 			returning `+memberColumns, m.user, body.DisplayName.Sent, body.DisplayName.Value, body.Diets.Value, body.Allergies.Value)
+		if err != nil {
+			return nil, err
+		}
+		stored.checkAllergies()
+		return stored, nil
 	})
 }
 
@@ -181,6 +211,20 @@ func (s *api) createInvite(w http.ResponseWriter, r *http.Request, session auth.
 	return s.asMember(w, r, session, func(ctx context.Context, tx db.Tx, m member) (any, error) {
 		if !m.owner {
 			return nil, ownerOnly
+		}
+		// Asked twice, as after a lost answer: the same one. One request at a time, or both would find none.
+		if err := mustExist(ctx, tx, `select from public.household where id = $1 for update`, m.household); err != nil {
+			return nil, err
+		}
+		list, err := rows[invite](ctx, tx, `
+			select `+inviteColumns+` from public.invite
+			where household_id = $1 and uses = 0 and expires_at > now() and created_at > now() - interval '1 minute'
+			order by created_at desc, id limit 1`, m.household)
+		if err != nil {
+			return nil, err
+		}
+		if len(list) == 1 {
+			return list[0], nil
 		}
 		return row[invite](ctx, tx, `select `+inviteColumns+` from public.create_invite()`)
 	})

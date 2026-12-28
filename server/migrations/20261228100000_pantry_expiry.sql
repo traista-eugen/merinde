@@ -119,7 +119,22 @@ alter table public.pantry_event
 --              quantity or unit
 --   expires_on a date, which is then a stated date and not an estimate; null clears it, and the
 --              category's estimate comes back if the product has one
--- Food that had run out and is there again counts as bought today, so an estimated date starts again.
+-- Whether an item that is out ran out a while ago. When it is there again, it was bought; before that, someone more
+-- likely puts a mistaken "Used up" right, and the food is as old as it was.
+create function private.ran_out_long_ago(p_item_id uuid) returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select not exists (
+    select 1 from public.pantry_event e
+    where e.pantry_item_id = p_item_id and e.occurred_at > now() - interval '6 hours')
+$$;
+
+revoke all on function private.ran_out_long_ago(uuid) from public, anon;
+grant execute on function private.ran_out_long_ago(uuid) to authenticated, service_role;
+
+-- Food that ran out hours ago and is there again counts as bought today, so an estimated date starts again.
 -- A change of amount or level adds a 'corrected' event. A change of expiry alone adds none (the
 -- history is of stock). Runs as the caller, so row-level security keeps it to their household.
 -- Returns the updated row.
@@ -192,7 +207,8 @@ begin
     raise exception 'a unit needs an existing amount' using errcode = '22023';
   end if;
 
-  is_back := private.is_out(old_.quantity, old_.level) and not private.is_out(new_quantity, new_level);
+  is_back := private.is_out(old_.quantity, old_.level) and not private.is_out(new_quantity, new_level)
+    and private.ran_out_long_ago(p_item_id);
   update public.pantry_item
   set quantity = new_quantity,
       unit = new_unit,

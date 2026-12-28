@@ -152,10 +152,23 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 	w.Write(append(body, '\n'))
 }
 
+// watched remembers whether reading failed: too slow, or the connection was lost.
+type watched struct {
+	io.ReadCloser
+	failed bool
+}
+
+func (w *watched) Read(b []byte) (int, error) {
+	n, err := w.ReadCloser.Read(b)
+	w.failed = w.failed || err != nil && err != io.EOF
+	return n, err
+}
+
 // readJSON reads a body of at most limit bytes. Fields we don't know are ignored, so a newer app can talk to
 // an older server.
 func readJSON(w http.ResponseWriter, r *http.Request, limit int64, into any) error {
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
+	arriving := &watched{ReadCloser: r.Body}
+	d := json.NewDecoder(http.MaxBytesReader(w, arriving, limit))
 	err := d.Decode(into)
 	if err == nil {
 		if d.More() {
@@ -165,6 +178,11 @@ func readJSON(w http.ResponseWriter, r *http.Request, limit int64, into any) err
 	}
 	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 		return tooLarge
+	}
+	if arriving.failed {
+		// Only a body that is all here can be wrong. "invalid" would make the phone throw away what it wanted to
+		// save. The network's error stays out: it has the phone's address, and this one goes to the log.
+		return unavailable
 	}
 	// Not the decoder's own message, which can quote the body.
 	return invalid("The body isn't the JSON this address expects.")

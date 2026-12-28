@@ -16,8 +16,9 @@ import (
 	"github.com/traista-eugen/merinde/server/internal/db"
 )
 
-// Tables are the ones phones hear of. Triggers send their names (migration 20261228160000).
-var Tables = []string{"shopping_list_item", "pantry_item", "meal_plan_entry"}
+// Tables are the ones phones hear of. Triggers send their names (migration 20261228160000). "recipe" stands for
+// its variants and versions too.
+var Tables = []string{"shopping_list_item", "pantry_item", "meal_plan_entry", "member", "recipe"}
 
 const channel = "merinde_live"
 
@@ -96,7 +97,7 @@ func (h *Hub) got(message string) {
 			if p.Session == id {
 				p.tell(func(n *News) { n.Check = true })
 			}
-		case "member":
+		case "left":
 			if p.User == id {
 				p.tell(func(n *News) { n.Check = true })
 			}

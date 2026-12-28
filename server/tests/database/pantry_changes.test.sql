@@ -1,7 +1,7 @@
 -- change_pantry() and undo_pantry_changes() (issue #32).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(40);
+select plan(41);
 
 insert into auth.users (id, email) values
   ('11111111-1111-1111-1111-111111111111', 'ana@example.test'),
@@ -140,8 +140,9 @@ $$, 'change: yoghurt and rice are used up by mistake');
 reset role;
 -- Everything in this file has the same time.
 update public.pantry_event set occurred_at = now() - interval '1 minute' where batch_id = 'ba000000-0000-0000-0000-000000000006';
+update public.pantry_event set occurred_at = now() - interval '1 day' where pantry_item_id = 'c0000000-0000-0000-0000-000000000001';
 update public.pantry_item set stocked_at = now() - interval '10 days', expires_on = null
-where id = 'c0000000-0000-0000-0000-000000000001';
+where id in ('c0000000-0000-0000-0000-000000000001', 'c0000000-0000-0000-0000-000000000004');
 set local role authenticated;
 select lives_ok($$
   select public.change_pantry('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'ba000000-0000-0000-0000-000000000007',
@@ -151,6 +152,10 @@ $$, 'change: someone else sets the yoghurt right, and buys milk after it ran out
 select results_eq(
   $$select expires_on, expiry_estimated from public.pantry_item where id = 'c0000000-0000-0000-0000-000000000001'$$,
   $$values (current_date + 7, true)$$, 'change: new milk gets a new estimate'
+);
+select is(
+  (select (stocked_at at time zone 'UTC')::date from public.pantry_item where id = 'c0000000-0000-0000-0000-000000000004'),
+  (now() at time zone 'UTC')::date - 10, 'change: but the yoghurt is as old as it was'
 );
 select is(public.undo_pantry_changes('ba000000-0000-0000-0000-000000000006'), 1, 'undo: only the rice');
 select ok(

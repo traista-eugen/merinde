@@ -43,7 +43,7 @@ grant execute on function private.convert_amount(numeric, public.measure_unit, p
 --   { action: "set", item_id, quantity, unit } or { action: "set", item_id, level }
 --                                                      what there is now, as a correction
 -- All or nothing. An item can be changed once per batch. Food that is already gone, or already at
--- the new amount, stays as it is and gets no event. Food that had run out and is there again counts as
+-- the new amount, stays as it is and gets no event. Food that ran out hours ago and is there again counts as
 -- bought today, so an estimated date starts again. Runs as the caller, under row-level security.
 -- Returns the added and changed rows in order.
 create function public.change_pantry(p_household_id uuid, p_batch_id uuid, changes jsonb)
@@ -154,7 +154,8 @@ begin
     end if;
 
     if (item.quantity, item.unit, item.level) is distinct from (before_.quantity, before_.unit, before_.level) then
-      is_back := private.is_out(before_.quantity, before_.level) and not private.is_out(item.quantity, item.level);
+      is_back := private.is_out(before_.quantity, before_.level) and not private.is_out(item.quantity, item.level)
+        and private.ran_out_long_ago(item.id);
       update public.pantry_item i
       set quantity = item.quantity, unit = item.unit, level = item.level,
           stocked_at = case when is_back then now() else i.stocked_at end,

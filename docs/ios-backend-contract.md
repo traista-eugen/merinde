@@ -19,7 +19,8 @@ is `too_large` instead of a refusal.
   - `recipe_variant`: name, is_favourite, delete. `recipe`: delete. `recipe_version`: insert (restore)
   - `pantry_item`: delete. `meal_plan_entry`: delete by ids, `cooked_at` set or null
   - `shopping_list_item`: insert (restore, with the old id), quantity + unit, delete by ids, delete by ids *only if still ticked*
-- Reads carry no household filter: Row Level Security does it. Go must filter every read and write itself.
+- Reads carry no household filter: Row Level Security does it, and it stays in the Go backend
+  ([backend.md](backend.md#who-sees-what)). Every request must run as the user's role.
 
 ## Errors the app tells apart
 

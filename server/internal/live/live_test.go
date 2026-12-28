@@ -86,7 +86,8 @@ func TestCheckOnlyWhoeverItConcerns(t *testing.T) {
 		}
 	}
 	check("session "+home, true, false, false)
-	check("member "+home, true, true, false)
+	check("left "+home, true, true, false)
+	check("member "+home, false, false, false)
 }
 
 func TestTooManyPhonesEndTheOldest(t *testing.T) {

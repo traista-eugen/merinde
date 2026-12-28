@@ -39,7 +39,7 @@ server/
 
 ## Who sees what
 
-- Each request runs in one transaction as a database role that can't bypass Row Level Security, with the user's id set for that transaction only.
+- Database work runs in short transactions as a database role that can't bypass Row Level Security, with the user's id set for that transaction only. Never wait for an AI provider or a phone inside one: read, close, call, then save in a new one.
 - `auth.uid()` stays, as our own function that reads that id (the setting `merinde.user_id`). Without a user, not even the catalogue is visible.
 - In Go: `db.AsUser(ctx, user, func(tx db.Tx) error)`. An error undoes the whole request. Never wait for something outside the database in it: after 15 s Postgres ends the transaction.
 - Only a few named operations (sign-in, AI settings, usage counts) use a role with more rights.
@@ -85,7 +85,7 @@ The app decides and translates by `code`, which never changes its meaning. `mess
 | 500 | `internal` | Our fault; the log says more |
 | 502 | `invalid_output` | The AI answered nonsense, twice. Try again |
 | 503 | `ai_unavailable` | No AI provider answers, or none is set up |
-| 503 | `unavailable` | The database or Apple doesn't answer, or too many sign-ins or AI requests at once. Try again |
+| 503 | `unavailable` | The database or Apple doesn't answer, too many sign-ins or AI requests at once, or the request didn't arrive whole. Try again |
 | 504 | `timeout` | The AI took too long. Try again |
 
 A new code goes into `server/internal/api/problem.go` and this table.
@@ -119,7 +119,7 @@ Addresses: [api.md](api.md).
 | The stream itself, which holds no database connection | `internal/api/live.go` |
 
 - **After a gap** every phone gets `connected` again and reads everything.
-- **A stream ends** when the session ends (sign-out, new password, account removed: a trigger says so), when the user leaves the household, when the phone doesn't take what is sent for 10 s, at shutdown, and as the oldest of more than 10 of one user. Every 10 minutes it looks by itself, because nothing says when a session gets too old.
+- **A stream ends** when the session ends (sign-out, new password, account removed: a trigger says so), when the user leaves the household, when the phone doesn't take what is sent for 10 s (only while sending: with HTTP/2 a deadline would also end a quiet stream), at shutdown, and as the oldest of more than 10 of one user. Every 10 minutes it looks by itself, because nothing says when a session gets too old.
 - A phone that vanishes without a word is noticed when the system gives up on a ping, which can take some minutes.
 - **Measured** (2026-12-28, in Docker, 10 open streams, 2,000 list items): the program 21 MB, Postgres 68 MB; a change reached every phone within 0.15 s.
 - **For part 5:** anything between the phone and the program must not collect the answer before passing it on, nor cut connections that are quiet for less than 25 s.
@@ -133,7 +133,7 @@ Addresses: [api.md](api.md).
 | Apple | The app sends Apple's identity token and the raw nonce; the server checks signature, app id, expiry and nonce. Apple's keys are read once a day |
 | Linking | Apple's id finds the account. The first time, a confirmed account with the same email is linked, if Apple says the email is verified. "Hide My Email" gives another address, so it doesn't link |
 | Session | A random token of 256 bits. The database keeps only its hash, so a leaked backup signs nobody in. It ends at sign-out, after 90 days without use, a year after signing in, and with every password change |
-| New accounts | Closed by default: `merinde user add <email>` on the server. Open sign-up needs confirmation emails first ([#52](https://github.com/traista-eugen/merinde/issues/52)); until then the program refuses to start with it |
+| New accounts | Closed by default: `merinde user add <email>` on the server. Open sign-up needs confirmation emails first ([#52](https://github.com/traista-eugen/merinde/issues/52)); until then the program refuses to start with it. The app hides sign-up while accounts are closed |
 | Admin | `merinde admin add <email>` on the server, plus a code from an authenticator app at every sign-in: [Admin website](#admin-website) |
 
 | Address | Sends | Gets |
@@ -151,11 +151,11 @@ The token goes into `Authorization: Bearer <token>`.
 |-------------------|---------|------|
 | One address, everything together | 30 | one every 10 s |
 | The same for an IPv6 /56, /48 | 60, 120 | one every 5 s, 2.5 s |
-| One account from one address | 10 wrong | one every 3 min |
-| The same for an IPv6 /56, /48 | 12, 15 wrong | one every 2 min, 1 min |
-| One account from everywhere | 20 wrong | one every 30 s |
+| One account from one address | 10 wrong | one every 6 min |
+| The same for an IPv6 /56, /48 | 12, 15 wrong | one every 5.5 min, 5 min |
+| One account from everywhere | 40 wrong | one every 30 s |
 
-- One customer of a provider, up to a whole /48, can't use up an account's limit, so they can't lock the owner out. Many networks together can, and it's over 30 s after they stop. Even then the owner gets in where they signed in since the last start, or where a phone of theirs is signed in (`auth.sessions.last_used_from`, written at sign-in and about once a day). Phones that are signed in notice nothing.
+- One customer of a provider, up to a whole /48, can't use up an account's limit, so they can't lock the owner out. Nor can two. From three on they can for a while (five: about half an hour), and it takes ten to keep it locked, or twelve IPv4 addresses. It's over 30 s after they stop. Even then the owner gets in where they signed in since the last start, or where a phone of theirs is signed in (`auth.sessions.last_used_from`, written at sign-in and about once a day). Phones that are signed in notice nothing.
 - An address is what the connection comes from; the first 64 bits for IPv6. **For part 5:** Docker must pass on the real one. Behind a proxy, or Docker's own forwarding, everyone would share one limit.
 
 ## Admin website
@@ -193,9 +193,9 @@ Providers, order and prompts: [ai-models.md](ai-models.md#gateway). Addresses: [
 
 ## The rest
 
-- **Photos:** a folder per household on disk, read and written only through the API, which checks membership.
+- **Photos:** a folder per household on disk, read and written only through the API, which checks membership. Built with the receipts ([#16](https://github.com/traista-eugen/merinde/issues/16)), not in the parts below.
 - **Allergies:** one list of rules, in the backend (`internal/allergy`). The app gets the result with every recipe, instead of keeping a second copy.
-- **Backup:** every night a database dump, the photos and the settings file, with a copy off the server and a restore that was tried. The dump can be restored on any kind of server.
+- **Backup:** every night a database dump and the photos, encrypted before a copy leaves the server, and a restore that was tried. The dump can be restored on any kind of server. The settings file holds the key for the AI provider keys, so it is kept separately, never in the same place as the dump.
 
 ## Order of work
 
