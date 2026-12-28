@@ -53,8 +53,6 @@ type User struct {
 type Session struct {
 	ID   pgtype.UUID
 	User User
-	// SecondFactor: it passed the authenticator step of the admin website (part 3, #95). The app never does.
-	SecondFactor bool
 }
 
 // Service needs the backend's pool: requests can't read accounts.
@@ -236,10 +234,10 @@ func (s *Service) Session(ctx context.Context, token string, from netip.Addr) (S
 	var found Session
 	var touch bool
 	err := s.db.QueryRow(ctx, `
-		select s.id, u.id, u.email, s.second_factor_at is not null, s.last_used_at < now() - $2::interval
+		select s.id, u.id, u.email, s.last_used_at < now() - $2::interval
 		from auth.sessions s join auth.users u on u.id = s.user_id
 		where s.token_hash = $1 and s.expires_at > now()`, hash, sessionTouch).
-		Scan(&found.ID, &found.User.ID, &found.User.Email, &found.SecondFactor, &touch)
+		Scan(&found.ID, &found.User.ID, &found.User.Email, &touch)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Session{}, ErrNotSignedIn
 	}

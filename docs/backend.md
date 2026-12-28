@@ -129,7 +129,7 @@ Addresses: [api.md](api.md).
 | Linking | Apple's id finds the account. The first time, a confirmed account with the same email is linked, if Apple says the email is verified. "Hide My Email" gives another address, so it doesn't link |
 | Session | A random token of 256 bits. The database keeps only its hash, so a leaked backup signs nobody in. It ends at sign-out, after 90 days without use, a year after signing in, and with every password change |
 | New accounts | Closed by default: `merinde user add <email>` on the server. Open sign-up needs confirmation emails first ([#52](https://github.com/traista-eugen/merinde/issues/52)); until then the program refuses to start with it |
-| Admin (part 3) | `merinde admin add <email>`, plus a code from an authenticator app on every admin sign-in (`auth.sessions.second_factor_at`) |
+| Admin (part 3) | `merinde admin add <email>`, plus a code from an authenticator app on every admin sign-in (`auth.admin_sessions`) |
 
 | Address | Sends | Gets |
 |---------|-------|------|

@@ -84,7 +84,7 @@ func TestSignInAndOut(t *testing.T) {
 		t.Fatalf("%+v, %v", user, err)
 	}
 	session, err := c.Session(ctx, token, home)
-	if err != nil || session.User.ID != user.ID || *session.User.Email != "ana@example.test" || session.SecondFactor {
+	if err != nil || session.User.ID != user.ID || *session.User.Email != "ana@example.test" {
 		t.Errorf("%+v, %v", session, err)
 	}
 	other := c.in(t, "ana@example.test")

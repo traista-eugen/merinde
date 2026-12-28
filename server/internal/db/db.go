@@ -123,6 +123,18 @@ func (d *DB) AsUser(ctx context.Context, user pgtype.UUID, fn func(Tx) error) er
 	})
 }
 
+// AsService runs fn in one transaction as the role `service_role`, for the backend's own work: AI settings, usage
+// and clean-up. Row Level Security doesn't hold it back, so nothing a request says may choose the rows here
+// without a check of its own.
+func (d *DB) AsService(ctx context.Context, fn func(Tx) error) error {
+	return pgx.BeginFunc(ctx, d.backend, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `set local role service_role`); err != nil {
+			return fmt.Errorf("db: become the service: %w", err)
+		}
+		return fn(Tx{tx})
+	})
+}
+
 // SafeError describes an error for the log without what someone typed. A Postgres message can quote that, so of
 // those it keeps only the code and the names of our own tables and constraints. pgx quotes a value that it can't
 // convert, and any other error might too, so words are kept only of kinds known to be safe, and of errors that say

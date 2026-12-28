@@ -5,8 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"net/url"
 	"strings"
+
+	"github.com/traista-eugen/merinde/server/internal/ai"
+	"github.com/traista-eugen/merinde/server/internal/vault"
 )
 
 type Config struct {
@@ -16,6 +20,15 @@ type Config struct {
 	Listen      string
 	// AppleAudience is the app Apple's identity tokens must be made for: the iOS app's bundle ID.
 	AppleAudience string
+
+	// MasterKey encrypts what the admin website saves. Nil: none is set, and nothing may be saved.
+	MasterKey []byte
+	// AdminHost is the host name of the admin website, without a port. "" turns the website off.
+	AdminHost string
+	// AIKeys are used for a provider without a key from the admin website.
+	AIKeys map[ai.Provider]string
+	// FakeAI is a made-up provider on this computer that gets every AI request, for trying things out.
+	FakeAI string
 }
 
 // Load reads and checks every setting, and reports all problems at once. Messages never contain a value that
@@ -59,5 +72,39 @@ func Load(getenv func(string) string) (Config, error) {
 		problem("MERINDE_SIGN_UP must be closed or open")
 	}
 
+	var err error
+	if key := setting("MERINDE_MASTER_KEY", ""); key != "" {
+		if c.MasterKey, err = vault.ParseKey(key); err != nil {
+			problem("MERINDE_MASTER_KEY %w", err)
+		}
+	}
+	if c.AdminHost = strings.ToLower(setting("MERINDE_ADMIN_HOST", "")); c.AdminHost != "" {
+		if strings.ContainsAny(c.AdminHost, ":/@ ") || strings.HasPrefix(c.AdminHost, ".") {
+			problem("MERINDE_ADMIN_HOST must be a host name only, such as admin.example.org")
+		}
+		if setting("MERINDE_MASTER_KEY", "") == "" {
+			problem("MERINDE_ADMIN_HOST needs MERINDE_MASTER_KEY: 32 random bytes in base64 that encrypt what the website saves")
+		}
+	}
+	c.AIKeys = map[ai.Provider]string{}
+	for provider, info := range ai.Catalogue {
+		if key := setting(info.Setting, ""); key != "" {
+			c.AIKeys[provider] = key
+		}
+	}
+	if c.FakeAI = strings.TrimSuffix(setting("MERINDE_FAKE_AI_URL", ""), "/"); c.FakeAI != "" && !isHere(c.FakeAI) {
+		problem("MERINDE_FAKE_AI_URL must be an http:// address on this computer, such as http://127.0.0.1:8090")
+	}
+
 	return c, errors.Join(problems...)
+}
+
+// isHere: only a loopback address, written as a number, so no name can lead the providers' keys elsewhere.
+func isHere(address string) bool {
+	u, err := url.Parse(address)
+	if err != nil || u.Scheme != "http" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	ip, err := netip.ParseAddr(u.Hostname())
+	return err == nil && ip.IsLoopback()
 }
