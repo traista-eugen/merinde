@@ -1,6 +1,6 @@
 # 0009: A small website for the admin
 
-- **Status:** accepted; the host is still to be chosen
+- **Status:** accepted; where it runs and how the admin signs in changed in [0011](0011-admin-sign-in-and-keys.md)
 - **Date:** 2026-12-27
 - **Changes:** [0002](0002-native-mobile-apps.md): "no web app" stays true for households, not for the admin
 

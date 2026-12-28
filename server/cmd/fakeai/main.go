@@ -30,11 +30,11 @@ func smallest(s schema) any {
 	case s.Enum != nil:
 		return s.Enum[0]
 	case s.AnyOf != nil:
-		return smallest(s.AnyOf[0])
+		return smallest(s.AnyOf[len(s.AnyOf)-1]) // a new recipe rather than a saved one, which may not exist
 	}
 	kind, _ := s.Type.(string)
-	if kinds, ok := s.Type.([]any); ok {
-		kind, _ = kinds[0].(string)
+	if _, ok := s.Type.([]any); ok { // or null, which always fits
+		return nil
 	}
 	switch kind {
 	case "object":

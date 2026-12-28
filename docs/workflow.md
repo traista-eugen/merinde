@@ -26,11 +26,10 @@ There are no GitHub Actions. Every check runs on our own machines and reports to
 |--------|---------|----------------|
 | `local/ios` | the Mac | `xcodebuild` build and tests on the iOS simulator (`scripts/check-ios.sh --post`) |
 | `local/backend` | the Windows PC | migrations and database tests (local Supabase in Docker), edge function tests |
-| `local/server` | the Mac (Go and Docker) | Go backend: format, vet, image, migrations, access rule tests, unit and API tests (`scripts/check-server.sh --post`) |
-| `local/admin` | any computer | format, lint, types and tests of the admin website |
+| `local/server` | the Mac (Go, Node and Docker) | Go backend and the admin website in it: format, vet, image, migrations, access rule tests, unit, API and page tests (`scripts/check-server.sh --post`) |
 | `local/review` | the Windows PC | independent Claude code review; `success` only when no findings are open |
 
-A PR needs `local/review` plus the status for each part it touches: `ios/` needs `local/ios`, `server/` needs `local/server`, `supabase/` needs `local/backend`, and `admin/` needs `local/admin`.
+A PR needs `local/review` plus the status for each part it touches: `ios/` needs `local/ios`, `server/` needs `local/server`, and `supabase/` needs `local/backend`.
 
 ### The loop
 
@@ -54,12 +53,11 @@ It posts to the checked-out commit, which must already be pushed.
 scripts/check-backend.sh --post
 ```
 
-**Admin website:** every PR that touches `admin/` runs `scripts/check-admin.sh --post` after pushing. It needs only Node, no Supabase stack.
-
 **Go backend:** every PR that touches `server/` runs `scripts/check-server.sh --post` after pushing. It takes about 20 seconds (a minute or two the first time).
 
 - Builds the image and applies every migration with it to a fresh Postgres, twice: the second time must change nothing.
 - Runs the pgTAP tests in `server/tests/database/`, then all Go tests with the race detector. A skipped test counts as a failure.
+- Runs the admin page's own tests (`server/internal/admin/site_test.mjs`) with Node, which needs no packages. Go's tests check its files, headers and API.
 - Uses its own Compose project (`merinde-check-server`), port 54390 and lock (`/tmp/merinde-server-check.lock`), and removes its containers and data afterwards. The local stack from `server/compose.yaml` can keep running.
 
 The Supabase check (`local/backend`), until `supabase/` is deleted:

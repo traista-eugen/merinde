@@ -221,7 +221,7 @@ function providersPage() {
       h(
         "p",
         { class: "muted narrow" },
-        "These settings apply to every Merinde user. A change takes effect within a minute, with no app update.",
+        "These settings apply to every Merinde user. A change takes effect at once, with no app update.",
       ),
     ),
     notice(),
@@ -748,7 +748,7 @@ function primaryDialog(p) {
       h(
         "p",
         {},
-        `All users move to ${p.label} within a minute. ${old.label} stays on as the first backup.`,
+        `All users move to ${p.label} at once. ${old.label} stays on as the first backup.`,
       ),
       results,
     ],

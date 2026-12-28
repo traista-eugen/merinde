@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks for the Go backend: format, vet, the image, migrations on a fresh Postgres, access rule tests (pgTAP),
-# and unit and API tests with the race detector. Needs Go and Docker. Runs take turns through a lock, and each one removes its
+# unit and API tests with the race detector, and the admin page's own tests. Needs Go, Node and Docker. Runs take turns through a lock, and each one removes its
 # containers and data again.
 # Usage: scripts/check-server.sh [--post]
 #   --post  also posts the result as the local/server status of the checked-out commit, which must be pushed
@@ -97,9 +97,15 @@ fi
 in_server() { (cd server && "$@"); }
 command -v go >/dev/null || finish failure "Go isn't installed (brew install go)"
 
+command -v node >/dev/null || finish failure "Node isn't installed (brew install node)"
+
 unformatted=$(gofmt -l server)
 [ -z "$unformatted" ] || finish failure "gofmt: $(echo "$unformatted" | tr '\n' ' ')"
 step "go vet" in_server go vet ./... || finish failure "go vet: $(grep -m1 '\.go:' "$log" || echo 'see the output')"
+
+step "the admin page's tests" node --test server/internal/admin/site_test.mjs \
+  || finish failure "admin page: $(grep -m1 '^✖' "$log" || echo 'see the output')"
+page_tests=$(grep -oE '(ℹ|#) pass [0-9]+' "$log" | grep -oE '[0-9]+' || true)
 
 echo "==> building the image"
 if ! stack build merinde >"$log" 2>&1; then
@@ -144,4 +150,4 @@ if grep -q '"Action":"skip".*"Test"' "$log"; then
 fi
 passed=$(grep '"Action":"pass"' "$log" | grep -c '"Test"')
 
-finish success "$migrations migrations; ${db_tests:-?} access rule and $passed Go tests passed"
+finish success "$migrations migrations; ${db_tests:-?} access rule, $passed Go and ${page_tests:-?} admin page tests passed"

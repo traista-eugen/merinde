@@ -1,6 +1,6 @@
 # Backend
 
-_Plan, 2026-12-28 ([0010](decisions/0010-own-go-backend.md), [#92](https://github.com/traista-eugen/merinde/issues/92)). Parts 1 and 2 are built; the app still uses the Supabase version in [architecture.md](architecture.md) until part 4. Run it: [server/README.md](../server/README.md)._
+_Plan, 2026-12-28 ([0010](decisions/0010-own-go-backend.md), [#92](https://github.com/traista-eugen/merinde/issues/92)). Parts 1 to 3 are built; the app still uses the Supabase version in [architecture.md](architecture.md) until part 4. Run it: [server/README.md](../server/README.md)._
 
 ## Shape
 
@@ -20,15 +20,16 @@ flowchart LR
 | HTTP | Go standard library (`net/http`), JSON under `/v1` |
 | Database | `pgx`, SQL written by hand |
 | HTTPS | Let's Encrypt from inside the program (`autocert`); no separate proxy |
-| Admin website | The files in `admin/`, built into the program |
+| Admin website | Plain files in `server/internal/admin/site`, built into the program, under their own host name |
 | Install | Docker Compose with two containers: `merinde` and `postgres` |
 
 ## Repo layout
 
 ```
 server/
-  cmd/merinde/     the program: serve, migrate, user (later: admin, backup)
-  internal/        api, auth, config, db, live (later: photos, ai)
+  cmd/merinde/     the program: serve, migrate, user, admin (later: backup)
+  cmd/fakeai/      made-up AI providers for development; not in the image
+  internal/        admin, ai, allergy, api, auth, config, db, live, vault (later: photos)
   migrations/      SQL, applied in order at start
   postgres/        makes the database and its owner in a new container
   tests/database/  access rule tests (pgTAP)
@@ -47,7 +48,7 @@ server/
 |-------|----------|------------|
 | `merinde` | Migrations, at start only. Owns everything; not a superuser | |
 | `merinde_api` | Requests. No rights of its own | `authenticated` |
-| `merinde_backend` | Accounts and sessions; later AI settings and prices | `service_role`, which skips Row Level Security but can't read accounts |
+| `merinde_backend` | Accounts, sessions and admin codes; as `service_role`, AI settings and records, later prices | `service_role`, which skips Row Level Security but can't read accounts |
 
 - Requests log in separately, so no SQL inside one can reach the other roles.
 - **The rules don't protect against SQL injection:** SQL that someone smuggles into a request can set another user's id. So the text of every SQL statement is constant, and values are always arguments (`$1`), never put into the text. In requests the compiler checks it: `db.Tx` takes a `db.SQL`, which a constant becomes by itself and a string made at run time doesn't.
@@ -80,8 +81,12 @@ The app decides and translates by `code`, which never changes its meaning. `mess
 | 409 | `changed`, `already_in_household`, `owner_only`, `last_variant` | See [api.md](api.md) |
 | 413 | `too_large` | |
 | 429 | `too_many_attempts` | `Retry-After` says how many seconds |
+| 429 | `ai_busy` | Two AI requests of the household are running |
 | 500 | `internal` | Our fault; the log says more |
-| 503 | `unavailable` | The database or Apple doesn't answer, or too many sign-ins at once. Try again |
+| 502 | `invalid_output` | The AI answered nonsense, twice. Try again |
+| 503 | `ai_unavailable` | No AI provider answers, or none is set up |
+| 503 | `unavailable` | The database or Apple doesn't answer, or too many sign-ins or AI requests at once. Try again |
+| 504 | `timeout` | The AI took too long. Try again |
 
 A new code goes into `server/internal/api/problem.go` and this table.
 
@@ -101,7 +106,7 @@ Addresses: [api.md](api.md).
 - Handlers call `s.asMember(w, r, session, work)`: one transaction as the user, with their household looked up. Read the body before it, so a slow phone holds no connection.
 - Row Level Security is the guard. Queries name the household as well, for clarity and speed.
 - Rules that more than one request needs, or that need a lock, are SQL functions; plain reads and writes are in Go.
-- **One lock per variant:** whoever adds a `recipe_version` first locks the `recipe_variant` row (`for update`), then takes the highest number plus one. Part 3 must do the same.
+- **One lock per variant:** whoever adds a `recipe_version` first locks the `recipe_variant` row (`for update`), then takes the highest number plus one.
 - `TestNobodyElseGetsIn` calls every address signed out, without a household and from another one, and fails for an address that isn't in its list.
 
 ## Live updates
@@ -129,7 +134,7 @@ Addresses: [api.md](api.md).
 | Linking | Apple's id finds the account. The first time, a confirmed account with the same email is linked, if Apple says the email is verified. "Hide My Email" gives another address, so it doesn't link |
 | Session | A random token of 256 bits. The database keeps only its hash, so a leaked backup signs nobody in. It ends at sign-out, after 90 days without use, a year after signing in, and with every password change |
 | New accounts | Closed by default: `merinde user add <email>` on the server. Open sign-up needs confirmation emails first ([#52](https://github.com/traista-eugen/merinde/issues/52)); until then the program refuses to start with it |
-| Admin (part 3) | `merinde admin add <email>`, plus a code from an authenticator app on every admin sign-in (`auth.admin_sessions`) |
+| Admin | `merinde admin add <email>` on the server, plus a code from an authenticator app at every sign-in: [Admin website](#admin-website) |
 
 | Address | Sends | Gets |
 |---------|-------|------|
@@ -153,12 +158,43 @@ The token goes into `Authorization: Bearer <token>`.
 - One customer of a provider, up to a whole /48, can't use up an account's limit, so they can't lock the owner out. Many networks together can, and it's over 30 s after they stop. Even then the owner gets in where they signed in since the last start, or where a phone of theirs is signed in (`auth.sessions.last_used_from`, written at sign-in and about once a day). Phones that are signed in notice nothing.
 - An address is what the connection comes from; the first 64 bits for IPv6. **For part 5:** Docker must pass on the real one. Behind a proxy, or Docker's own forwarding, everyone would share one limit.
 
+## Admin website
+
+Decision: [0011](decisions/0011-admin-sign-in-and-keys.md). What it does: [architecture.md](architecture.md#web-admin).
+
+| Topic | Design |
+|-------|--------|
+| Address | `MERINDE_ADMIN_HOST`. Only that name shows the website, and it has no `/v1` |
+| Sign-in | Password (the same limits as the app's), then six digits (TOTP, RFC 6238), every time |
+| First time | After `merinde admin add`, for one hour: the first right password gets the QR code. Whoever has the password in that hour sets up the code, so do it at once |
+| Codes | One step early or late is fine; each works once; 5 wrong, then one every 10 minutes per admin. The secret is encrypted with the master key |
+| Session | Ends after 30 minutes without use, after 8 hours, with a new password, `reset-code` or `remove`. Only its hash is stored, apart from the app's (`auth.admin_sessions`) |
+| Cookie | `__Host-`, HttpOnly, Secure, SameSite=Strict |
+| Requests from other sites | Refused: the `Origin` must be exactly the website's own, and the body JSON |
+| Who may | Each database function asks `app_admin` again. The running program can't add an admin; only the database's owner can |
+| Page | Headers forbid anything from another address, inline code and frames |
+
+- `POST /api/sign-in`, `code`, `touch`, `sign-out`, and `settings` with an `action` (`internal/admin/settings.go`). Not for the app.
+
+## AI requests
+
+Providers, order and prompts: [ai-models.md](ai-models.md#gateway). Addresses: [api.md](api.md#ai).
+
+| Rule | How |
+|------|-----|
+| Paid for once | `ai_request` keeps the phone's id with the answer for a day, per user. The same id waits for the first one or gets its answer; what is saved and the answer are one transaction. A failed one can be tried again |
+| A phone that hangs up | The work goes on and is saved |
+| At once | 2 per household (`ai_busy`), 6 in total (`unavailable`), each up to 150 s |
+| While waiting | No database connection is held. What was read is checked again before saving: the version, who is in the household, the meals |
+| Stopping the program | Waits up to 25 s. What isn't done by then is cut off and may be asked, and paid, again |
+
+- **Keys** are encrypted with AES-256-GCM under `MERINDE_MASTER_KEY`, each with a fresh nonce and bound to its provider. The program refuses to start when keys are stored and that key is missing.
+- **Measured** (2026-12-28, in Docker, made-up provider): the program 7 MB when idle, 10 MB with 6 requests waiting. A password check adds 32 MB for a moment.
+
 ## The rest
 
 - **Photos:** a folder per household on disk, read and written only through the API, which checks membership.
-- **AI provider keys:** encrypted in the database with a key kept in the server's settings file. Never sent to an app or the admin website.
-- **AI calls:** the same tasks, prompts, checks and provider order as in [ai-models.md](ai-models.md). A request carries an id, so sending it again after a lost answer returns the first result instead of paying twice.
-- **Allergies:** one list of rules, in the backend. The app gets the result instead of keeping a second copy.
+- **Allergies:** one list of rules, in the backend (`internal/allergy`). The app gets the result with every recipe, instead of keeping a second copy.
 - **Backup:** every night a database dump, the photos and the settings file, with a copy off the server and a restore that was tried. The dump can be restored on any kind of server.
 
 ## Order of work

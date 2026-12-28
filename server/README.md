@@ -30,6 +30,32 @@ curl http://127.0.0.1:8080/v1/me --header 'Authorization: Bearer THE_TOKEN'
 | Start over | `docker compose down --volumes` |
 | Use other ports | `MERINDE_PORT` (8080) and `MERINDE_DB_PORT` (5433); both only on 127.0.0.1 |
 
+### With AI and the admin website, all made up
+
+`cmd/fakeai` answers in place of the AI providers, so nothing is sent out or paid. Needs Go.
+
+```bash
+cp .env.example .env && docker compose up postgres --detach --wait
+```
+
+```bash
+go run ./cmd/fakeai
+```
+
+In a second terminal:
+
+```bash
+set -a && . ./.env && set +a && go run ./cmd/merinde serve
+```
+
+In a third one, make an account and an admin of it:
+
+```bash
+set -a && . ./.env && set +a && go run ./cmd/merinde user add admin@example.test && go run ./cmd/merinde admin add admin@example.test
+```
+
+Then open <http://admin.localhost:8080>, sign in with the code left empty, and scan the QR code. A key with `refused`, `noaccess` or `nocredit` in it fails that way.
+
 ## Commands
 
 | Command | Does |
@@ -39,6 +65,9 @@ curl http://127.0.0.1:8080/v1/me --header 'Authorization: Bearer THE_TOKEN'
 | `merinde user add <email>` | Makes an account with a confirmed email. Asks for the password without showing it, or reads one line from stdin |
 | `merinde user password <email>` | Changes it and ends all the account's sessions |
 | `merinde user remove <email>` | Deletes the account. Its household's data stays |
+| `merinde admin add <email>` | Lets an account into the admin website. It has an hour to set up its authenticator; run it again for another hour |
+| `merinde admin reset-code <email>` | For a lost phone: forgets the authenticator, ends the admin sessions, and gives an hour for a new one |
+| `merinde admin remove <email>` | Takes the rights, the authenticator and the admin sessions. The account stays |
 
 ## Settings
 
@@ -49,6 +78,10 @@ Environment variables, checked at start.
 | `MERINDE_DATABASE_URL` | none | The owner's address: `postgres://merinde:PASSWORD@HOST:5432/merinde`. Use a long random password: the program's own two logins follow from it |
 | `MERINDE_LISTEN` | `127.0.0.1:8080` (`:8080` in the image) | |
 | `MERINDE_SIGN_UP` | `closed` | `open` is refused until confirmation emails exist ([#52](https://github.com/traista-eugen/merinde/issues/52)) |
+| `MERINDE_MASTER_KEY` | none | Encrypts the AI keys and the admins' authenticators in the database: `openssl rand -base64 32`. Without it the program doesn't start once keys are stored. **Keep a copy away from the database's backup;** if it's lost, save the AI keys again and run `reset-code` |
+| `MERINDE_ADMIN_HOST` | none: website off | The admin website's host name, such as `admin.example.org`. Needs the master key |
+| `MERINDE_ANTHROPIC_API_KEY`, `_OPENAI_`, `_GEMINI_`, `_META_` | none | Used for a provider without a key on the admin website |
+| `MERINDE_FAKE_AI_URL` | none | Development only: sends every AI request to this address on the same computer |
 | `GOMEMLIMIT` | none (`96MiB` in the image) | From here on Go frees memory eagerly. Not a hard limit |
 | `MERINDE_APPLE_AUDIENCE` | `app.merinde.ios` | The iOS app's bundle ID |
 
@@ -58,7 +91,7 @@ Environment variables, checked at start.
 scripts/check-server.sh
 ```
 
-From the top folder; needs Go (`brew install go`) and Docker. What it runs: [workflow.md](../docs/workflow.md).
+From the top folder; needs Go (`brew install go`), Node (`brew install node`) and Docker. What it runs: [workflow.md](../docs/workflow.md).
 
 - `go test ./...` alone skips the tests that need a database. To run those by hand, start `tests/compose.yaml` and set `MERINDE_TEST_DATABASE_URL` as the script does.
 - A migration that was applied somewhere is never edited: the program refuses to start. Add a new file.
