@@ -1,0 +1,63 @@
+# Server
+
+The backend: one Go program and Postgres 17. Design: [docs/backend.md](../docs/backend.md).
+
+## Run it locally
+
+Needs Docker. From this folder:
+
+```bash
+docker compose up --build --detach --wait
+```
+
+```bash
+docker compose exec merinde /merinde user add ana@example.test
+```
+
+```bash
+curl http://127.0.0.1:8080/v1/auth/sign-in --data '{"email": "ana@example.test", "password": "THE PASSWORD"}'
+```
+
+```bash
+curl http://127.0.0.1:8080/v1/me --header 'Authorization: Bearer THE_TOKEN'
+```
+
+| To | Do |
+|----|----|
+| Look in the database | `docker compose exec -u postgres postgres psql merinde` |
+| Read the log | `docker compose logs merinde` |
+| Stop, keep the data | `docker compose down` |
+| Start over | `docker compose down --volumes` |
+| Use other ports | `MERINDE_PORT` (8080) and `MERINDE_DB_PORT` (5433); both only on 127.0.0.1 |
+
+## Commands
+
+| Command | Does |
+|---------|------|
+| `merinde serve` | Applies migrations, then answers requests |
+| `merinde migrate` | Only applies migrations |
+| `merinde user add <email>` | Makes an account with a confirmed email. Asks for the password without showing it, or reads one line from stdin |
+| `merinde user password <email>` | Changes it and ends all the account's sessions |
+| `merinde user remove <email>` | Deletes the account. Its household's data stays |
+
+## Settings
+
+Environment variables, checked at start.
+
+| Variable | Default | |
+|----------|---------|-|
+| `MERINDE_DATABASE_URL` | none | The owner's address: `postgres://merinde:PASSWORD@HOST:5432/merinde`. Use a long random password: the program's own two logins follow from it |
+| `MERINDE_LISTEN` | `127.0.0.1:8080` (`:8080` in the image) | |
+| `MERINDE_SIGN_UP` | `closed` | `open` is refused until confirmation emails exist ([#52](https://github.com/traista-eugen/merinde/issues/52)) |
+| `MERINDE_APPLE_AUDIENCE` | `app.merinde.ios` | The iOS app's bundle ID |
+
+## Check it
+
+```bash
+scripts/check-server.sh
+```
+
+From the top folder; needs Go (`brew install go`) and Docker. What it runs: [workflow.md](../docs/workflow.md).
+
+- `go test ./...` alone skips the tests that need a database. To run those by hand, start `tests/compose.yaml` and set `MERINDE_TEST_DATABASE_URL` as the script does.
+- A migration that was applied somewhere is never edited: the program refuses to start. Add a new file.

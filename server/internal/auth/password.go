@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"runtime/debug"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -51,7 +52,13 @@ func (p *passwords) slot(ctx context.Context) (release func(), err error) {
 	defer timer.Stop()
 	select {
 	case p.slots <- struct{}{}:
-		return func() { <-p.slots }, nil
+		return func() {
+			<-p.slots
+			if len(p.slots) == 0 {
+				// Go would keep the memory of the last passwords for minutes, more than all the rest takes.
+				debug.FreeOSMemory()
+			}
+		}, nil
 	case <-timer.C:
 		return nil, ErrBusy
 	case <-ctx.Done():

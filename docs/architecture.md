@@ -8,7 +8,7 @@ _Draft, 2026-10-28._
 |-------|--------|--------|
 | iOS app | Swift, SwiftUI; ships first | decided ([0002](decisions/0002-native-mobile-apps.md)) |
 | Android app | Kotlin, Jetpack Compose; after the hackathon | decided ([0002](decisions/0002-native-mobile-apps.md)) |
-| Backend | Our own: one Go program with Postgres, on a small EU server; plan in [backend.md](backend.md) | decided ([0010](decisions/0010-own-go-backend.md)), not built yet |
+| Backend | Our own: one Go program with Postgres, on a small EU server; plan in [backend.md](backend.md) | decided ([0010](decisions/0010-own-go-backend.md)); part 1 of 5 built |
 | AI | Anthropic, OpenAI, Gemini or Meta, chosen on the admin website, called only from the backend; details in [ai-models.md](ai-models.md#gateway) | decided ([0008](decisions/0008-ai-providers.md)) |
 | Barcode scanning | On device: Apple VisionKit, Google ML Kit | proposed |
 | Product and nutrition data | Open Food Facts API | decided ([#24](https://github.com/traista-eugen/merinde/issues/24)) |
@@ -22,7 +22,8 @@ _Draft, 2026-10-28._
 ```
 ios/         SwiftUI app
 android/     Kotlin / Compose app
-supabase/    migrations (schema, RLS) and edge functions
+server/      our Go backend: program, migrations, access rule tests
+supabase/    migrations (schema, RLS) and edge functions; replaced by server/, deleted in part 5
 admin/       admin website, static
 docs/        product and technical docs
 ```
@@ -70,7 +71,16 @@ flowchart LR
 
 ## Auth
 
-Supabase Auth ([0004](decisions/0004-backend.md)); the app side is `ios/Merinde/Auth/` (iOS PR [#49](https://github.com/traista-eugen/merinde/pull/49)). Config for local development is in `supabase/config.toml`; a hosted project has to be set to match (checklist below).
+**Moving to our own server.** Accounts, sessions and Sign in with Apple are built in `server/internal/auth/` ([backend.md](backend.md#accounts)), with the addresses, limits and error codes the app will use. The app switches in part 4 ([#96](https://github.com/traista-eugen/merinde/issues/96)); until then it signs in as described here.
+
+| | Supabase (the app today) | Our server |
+|-|--------------------------|------------|
+| Session | Access and refresh token | One token, kept in the Keychain |
+| New accounts | Open, with a confirmation email | Closed; `merinde user add <email>` |
+| Apple without an account | Makes one | Refused (`sign_up_closed`) |
+| Same nonce and at least 8 characters | yes | yes |
+
+Today: Supabase Auth ([0004](decisions/0004-backend.md)); the app side is `ios/Merinde/Auth/` (iOS PR [#49](https://github.com/traista-eugen/merinde/pull/49)). Config for local development is in `supabase/config.toml`; a hosted project has to be set to match (checklist below).
 
 | Method | How it works |
 |--------|--------------|
@@ -319,7 +329,7 @@ Story [#14](https://github.com/traista-eugen/merinde/issues/14); migration `2026
 
 ## Data model
 
-Migrations live in `supabase/migrations/`; the tests that prove the access rules are in `supabase/tests/`.
+Migrations live in `server/migrations/`; the tests that prove the access rules are in `server/tests/database/`. The app still runs on the older copy in `supabase/`; change only `server/`.
 
 **Shared by everyone:**
 

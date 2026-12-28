@@ -26,10 +26,11 @@ There are no GitHub Actions. Every check runs on our own machines and reports to
 |--------|---------|----------------|
 | `local/ios` | the Mac | `xcodebuild` build and tests on the iOS simulator (`scripts/check-ios.sh --post`) |
 | `local/backend` | the Windows PC | migrations and database tests (local Supabase in Docker), edge function tests |
+| `local/server` | the Mac (Go and Docker) | Go backend: format, vet, image, migrations, access rule tests, unit and API tests (`scripts/check-server.sh --post`) |
 | `local/admin` | any computer | format, lint, types and tests of the admin website |
 | `local/review` | the Windows PC | independent Claude code review; `success` only when no findings are open |
 
-A PR needs `local/review` plus the status for each part it touches: `ios/` needs `local/ios`, `supabase/` needs `local/backend`, and `admin/` needs `local/admin`.
+A PR needs `local/review` plus the status for each part it touches: `ios/` needs `local/ios`, `server/` needs `local/server`, `supabase/` needs `local/backend`, and `admin/` needs `local/admin`.
 
 ### The loop
 
@@ -55,7 +56,13 @@ scripts/check-backend.sh --post
 
 **Admin website:** every PR that touches `admin/` runs `scripts/check-admin.sh --post` after pushing. It needs only Node, no Supabase stack.
 
-The backend check:
+**Go backend:** every PR that touches `server/` runs `scripts/check-server.sh --post` after pushing. It takes about 20 seconds (a minute or two the first time).
+
+- Builds the image and applies every migration with it to a fresh Postgres, twice: the second time must change nothing.
+- Runs the pgTAP tests in `server/tests/database/`, then all Go tests with the race detector. A skipped test counts as a failure.
+- Uses its own Compose project (`merinde-check-server`), port 54390 and lock (`/tmp/merinde-server-check.lock`), and removes its containers and data afterwards. The local stack from `server/compose.yaml` can keep running.
+
+The Supabase check (`local/backend`), until `supabase/` is deleted:
 
 - Starts the local Supabase stack if it isn't running (`npx supabase start`, needs Docker Desktop).
 - `npx supabase db reset`: applies every migration to a fresh database.
@@ -68,7 +75,7 @@ The backend check:
 ### Keeping parallel branches apart
 
 - **Xcode:** use folder-synced groups (Xcode 16) so adding files doesn't edit `project.pbxproj`.
-- **Database:** one new timestamped migration per change; never edit a merged migration.
+- **Database:** one new timestamped migration per change, in `server/migrations/`; never edit a merged migration.
 - **Folders:** each area keeps to its own folders, e.g. `ios/Merinde/Features/Recipes/` and `supabase/functions/recipe-*`.
 - **Shared code** (design system, shared models) changes in its own small PR, merged first.
 

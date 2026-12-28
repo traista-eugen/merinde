@@ -4,6 +4,7 @@ package api
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -190,8 +191,7 @@ func (s *api) health(w http.ResponseWriter, r *http.Request) error {
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
 	if err := s.db.Check(ctx); err != nil {
-		s.log.ErrorContext(ctx, "the database doesn't answer", "id", requestID(ctx), "error", db.SafeError(err))
-		return unavailable
+		return errors.Join(unavailable, err)
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	return nil

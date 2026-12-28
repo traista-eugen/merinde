@@ -30,6 +30,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # Requests that are being answered may finish.
+    stop_grace_period: 30s
     read_only: true
     cap_drop: [all]
     security_opt: [no-new-privileges:true]

@@ -1,4 +1,4 @@
-# The database for scripts/check-server.sh. Its own project name, port and data, which lives in memory.
+# For scripts/check-server.sh: the database for the tests, and the image we ship, which applies the migrations. Its own project name, port and data, which lives in memory.
 name: merinde-check-server
 
 services:
@@ -20,3 +20,12 @@ services:
       test: pg_isready --quiet --host 127.0.0.1 --username merinde
       interval: 1s
       retries: 60
+
+  # Only with: docker compose run merinde <command>
+  merinde:
+    build: ..
+    profiles: [commands]
+    environment:
+      MERINDE_DATABASE_URL: postgres://merinde:check-only@postgres:5432/merinde
+    read_only: true
+    cap_drop: [all]

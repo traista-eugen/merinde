@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Checks for the Go backend: format, vet, migrations on a fresh Postgres, access rule tests (pgTAP), and unit and
-# API tests with the race detector. Needs Go and Docker. Runs take turns through a lock, and each one removes its
+# Checks for the Go backend: format, vet, the image, migrations on a fresh Postgres, access rule tests (pgTAP),
+# and unit and API tests with the race detector. Needs Go and Docker. Runs take turns through a lock, and each one removes its
 # containers and data again.
 # Usage: scripts/check-server.sh [--post]
 #   --post  also posts the result as the local/server status of the checked-out commit, which must be pushed
@@ -49,7 +49,7 @@ until mkdir "$lock" 2>/dev/null; do
 done
 log=$(mktemp)
 # Only this project's containers and data: the name is in the file.
-stack() { docker compose --file server/tests/compose.yaml "$@"; }
+stack() { docker compose --progress quiet --file server/tests/compose.yaml "$@"; }
 cleanup() {
   stack down --volumes --timeout 1 >/dev/null 2>&1 || true
   rm -rf "$lock" "$log"
@@ -88,7 +88,13 @@ command -v go >/dev/null || finish failure "Go isn't installed (brew install go)
 
 unformatted=$(gofmt -l server)
 [ -z "$unformatted" ] || finish failure "gofmt: $(echo "$unformatted" | tr '\n' ' ')"
-step "go vet" in_server go vet ./... || finish failure "go vet found a problem"
+step "go vet" in_server go vet ./... || finish failure "go vet: $(grep -m1 '\.go:' "$log" || echo 'see the output')"
+
+echo "==> building the image"
+if ! stack build merinde >"$log" 2>&1; then
+  tail -n 30 "$log"
+  finish failure "the image didn't build"
+fi
 
 echo "==> starting Postgres"
 stack down --volumes --timeout 1 >/dev/null 2>&1 || true # left behind by a run that was killed
@@ -100,9 +106,9 @@ fi
 # The same address and password as in server/tests/compose.yaml.
 export MERINDE_TEST_DATABASE_URL=postgres://merinde:check-only@127.0.0.1:54390/merinde
 migrations=$(find server/migrations -name '*.sql' | wc -l | tr -d ' ')
-migrate() { MERINDE_DATABASE_URL=$MERINDE_TEST_DATABASE_URL in_server go run ./cmd/merinde migrate; }
+migrate() { stack run --rm --no-deps -T merinde migrate; }
 step "applying $migrations migrations to a fresh database" migrate \
-  || finish failure "migrations failed: $(grep -m1 '^merinde:' "$log")"
+  || finish failure "migrations failed: $(grep -m1 '^merinde:' "$log" || echo 'see the output')"
 grep -q "\"applied\":$migrations}" "$log" || finish failure "not every migration was applied"
 step "and again, which must change nothing" migrate || finish failure "migrating twice failed"
 grep -q '"applied":0}' "$log" || finish failure "a second start applied migrations again"
