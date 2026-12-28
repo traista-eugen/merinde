@@ -1,0 +1,362 @@
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["PLATA CARD VISA 1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Mastercard ...1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CARD: 1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["PLATĂ CARD: 1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Nr. card: 1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CARD BANCAR ....1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["VISA CONTACTLESS **** 1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["PLATA CARD MASTERCARD DEBIT xxxx5678"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Maestro **34"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CARDUL NR 9012"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["VISA ELECTRON 4321 APROBAT"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["VISA 4111 1111 1111 1112"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CARD VISA 1234 49,98"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["VISA CLASSIC 1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["MASTERCARD GOLD 1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CARD MASTERCARD GOLD 5678"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CARD NUMAR 1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CARD BT 1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["APPLE PAY ...1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["PAN: 1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Card .1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["VISA DEBIT 1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["VISA CLASSIC ****1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["VISA BANCA TRANSILVANIA PLATINUM 1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CARD RAIFFEISEN PREMIUM WORLD ELITE xx34"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Google Pay Mastercard virtual ..5678"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CARD:1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["MAESTRO 1234 49,98"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CARD NR.1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Card nr:1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CARD NO.1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["VISA/1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["MC DEBIT ***1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["MC **1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CREDIT ***1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["DEBIT MC xxxx1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["DEBIT 1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CARDULUI 1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["1234 VISA"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["ACHITAT CU CARD VISA 1234 49,98"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Achitat card 49,98 nr 1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Suma achitata card 1234 49,98"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["TRANZACTIE CARD 1234 APROBATA 49,98"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CASHBACK CARD 2,00 1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["BT PAY 1234 49,98"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["PLUXEE CARD 1234 40,00"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["TICHET MASA EDENRED 1234 50,00"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["BCR MAESTRO 1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["PLATA CU CARDUL REVOLUT 9012"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CARD ****1234 49,98"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["PLATA CU CARDUL 49,98 VISA DEBIT **** 1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["MASTERCARD CONTACTLESS 5412 75** **** 1234 49,98"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["EDENRED 603123******1234 40,00"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["TOTAL CARD 49,98 1234"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["VISA COLA 2000 3,99"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CARD CADOU 1000"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["PLATA 4111 1111 1111 1111 49,98"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["PLATA 4111-1111-1111-1111 49,98"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["PLATA **** **** **** 1234 49,98"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["PLATA ************1111 49,98"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["PLATA 411111******1111 49,98"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["PLATA XXXXXXXXXXXX1111 49,98"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["PLATA 4111111111111111 49,98"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["PLATA 3782 822463 10005 49,98"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["X 5555 5555 5555 4444"],"want":"card"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Card client: 9876 5432 1098"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Mega Card 0012345678 puncte 4"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Lidl Plus 123456789"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["KAUFLAND CARD nr. 7001 2345 6789"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Lidl Plus ID AB12CD34EF"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Lidl Plus: ab12cd34ef"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CARD FIDELITATE: MG12345678"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Card de fidelitate nr. K7F3X91Q2"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Card Kaufland K7F3X91Q2"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Mega Card nr MI-0042-7719"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Card client cod A1B2C3"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CLUBCARD 63400X1234Z"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Număr card Carrefour: CRF9981A22"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Cod client Lidl Plus: LP-48A7-22X9 puncte 12"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["KAUFLAND CARD XTRA 2700012345678"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Card Kaufland XTRA: 2700012345678"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Kaufland Card XTRA nr. 2700012345678"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["MEGA CONNECT 2090012345678"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["MEGA IMAGE CONNECT 2090012345678"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CARD CONNECT: 2090012345678"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Carrefour Act for Good 9134001234567"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Auchan MyCLUB 1234567890123"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Membru 2700012345678"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Cod membru: 12345678"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["ID CLIENT 12345678"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CLIENT NR.12345678"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CARD CLIENT NR.2700012345678"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CARD FIDELITATE 123.456.789"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Kaufland Card 2700/0123/4567"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["LIDL PLUS/2700012345678"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Card fidelitate <2700012345678>"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Kaufland Card XTRA '2700012345678'"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Mega Image Connect ID:AB12/CD34"],"want":"loyalty"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Casier: Ioana Popescu"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CASIERA 03 Maria Ionescu"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Operator: 12"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Client: Ion Vasilescu"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Vânzător: Dan"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Bon emis de Ioana Popescu"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Ati fost servit de Dan"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Ați fost serviți de: Maria I."],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Deservit de Ana"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Served by John"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["VANZATOARE: ELENA POPA"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Vânzătoare: Elena"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["VANZATOR: DAN"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CASIERUL: POPESCU ION"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CASIERITA: MARIA"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Casieră: Maria"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["OP: MARIA"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["V-A SERVIT: ANA"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Va servit Ana"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Client Popescu Ion"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Posesor card: POPESCU ION 9,99"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Detinator card POPESCU ION 9,99"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CASA 02 CASIER ANA POPESCU 9,99"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Casa 3 Casier Ana 9,99"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["BON 123 CASIER MARIA"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["NR BON 0042 CASA 3 CASIER IOANA POPESCU"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["POS 2 OPERATOR 14 ION"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["NUME CASIER POPESCU ANA"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["COD CASIER 0012 ANA"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Va multumim, casier Ana"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["BON FISCAL EMIS DE IOANA POPESCU 9,99"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Va multumim! Ati fost servit de Ana"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Azi ati fost servit de Dan"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Dvs. ati fost servit de Maria"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Operatoare: Ana"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CASIERITEI ANA"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["VANZ: ION"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["LUCRATOR COMERCIAL: ANA POP"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Servit: Dan"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Client fidel Popescu Ion"],"want":"staff"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Tel 0721 234 567"],"want":"phone"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Tel 0721 23 45 67"],"want":"phone"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Tel 0721/234567"],"want":"phone"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Tel. 0721.23.45.67"],"want":"phone"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["Telefon: (0721) 234 567"],"want":"phone"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["+40 721 23 45 67"],"want":"phone"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["0040721234567"],"want":"phone"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["PLATA CARD 49,98"],"want":"summary"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["TOTAL 49,98"],"want":"summary"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["NUMERAR 100,00"],"want":"summary"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["SUBTOTAL 49,98"],"want":"summary"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["TOTAL LEI 49,98"],"want":"summary"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["TOTAL PLATA 149,98"],"want":"summary"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["PLATA NUMERAR 50,00"],"want":"summary"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["REST 0,02"],"want":"summary"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["TVA B 9% 1,23"],"want":"summary"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CARD 49.98"],"want":"summary"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CARD 1249,98"],"want":"summary"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["TOTAL 49,98 LEI"],"want":"summary"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["TOTAL: 49,98 LEI"],"want":"summary"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["TOTAL 49,98 RON"],"want":"summary"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["REST 0,02 LEI"],"want":"summary"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["NUMERAR 50,00 LEI"],"want":"summary"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["CARD 49,98 LEI"],"want":"summary"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["TVA A 19,00% 3,45"],"want":"summary"}
+{"test":"guard: every card, loyalty, staff, contact and summary line from the reviews is not an item","call":"nonItemReason","args":["TVA B 9,00% 1,23"],"want":"summary"}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["LAPTE 3.5% 1L"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["2 x 5,49 = 10,98"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["BANANE 1,215 KG x 6,99"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["GARL 250G 4,99 B"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["SACOSA BIO 0,45"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["GARANTIE SGR 0,50"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["LAPTE 5941355000688"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["OUA M 10BUC 2026 1028 1200 5"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["LOT 2026 1028 1200 0001"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["BON 0012 0034 0056"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["3782 822463 10006"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["CARD CADOU 100"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["CARD CADOU 100 LEI"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["CARD CADOU 100LEI"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["CARD CADOU 1000 LEI"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["CARD CADOU 50"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["CARD CADOU 200 200,00"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["REDUCERE CARD -2,00"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["REDUCERE CARD KAUFLAND -10%"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["REDUCERE CARD KAUFLAND 6X330ML -3,00"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["LIDL PLUS REDUCERE -3,00"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["Lidl Plus cupon 2LEI"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["Kaufland Card -1,50"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["Kaufland Card XTRA -1,50"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["MEGA CONNECT REDUCERE 10% -2,30"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["Pret client 5,99"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["Client fidel -2,00"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["Oferta Lidl Plus pana la 28-10-2026"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["TOP 10 OUA"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["OPTIM 3"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["CAFEA MAESTRO 1000G"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["CAFEA MAESTRO 1000 G"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["CAFEA MAESTRO 1000G 45,99"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["CAFEA MAESTRO 1000 GR 45,99"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["VIN MAESTRO 2019 0.75L"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["CAFEA MAESTRO 1000 BOABE"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["DETERGENT ARIEL XL40 SPAL AUTO COLOR"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["BATERII VARTA AA10 LONG LIFE PLUS 29,99"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["ROSII CHERRY NL24 500G CAL1 EXTRA"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["PAMPERS MEGA BOX NR5 11-16KG 129,99"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["PAMPERS MEGA BOX NR6 13-18KG"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["HUGGIES MEGA PACK 5 12-17KG"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["PAMPERS PREMIUM 5 11-16KG"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["ZEWA DELUXE MEGA PACK 16ROLE"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["FINISH MEGA PACK 100TABS 89,99"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["FAIRY PLATINUM MEGA PACK 75CAPS 79,99"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["ORBIT MEGA PACK 46DRAJ"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["ARIEL XTRA 40SPAL 2,2L"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["CARREFOUR HARTIE IGIENICA 10ROLE 19,99"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["AUCHAN HARTIE IG 3STR 24ROLE 29,90"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["AUCHAN DETERGENT 40SPALARI 39,99"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["CARREFOUR CEAI 20PLIC 2,99"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["CARREFOUR CAPSULE CAFEA 10CAPS"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["CARREFOUR TABLETE VASE 60TABS"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["CARREFOUR IAURT 125GX4 6,99"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["CARREFOUR FAINA 000 650 1KG"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["MEGA IMAGE FAINA TIP 000 650 1 KG"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["METRO CHEF UNT 82% 1KG 123456 45,99"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["CARREFOUR BIO OUA 10BUC 5941355000688 12,99"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["BISCUITI CLUB 100G 12345678"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["PROFI PAINE FELIATA 500G 20241215"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["APA PLATA DORNA 2L 1234 3,29"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["APA PLATA 5L 2,99 A 100234"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["APA PLATA BORSEC 2L 5942321000012"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["APA PLATA DORNA 2L 59400123"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["APA PLATA IZVORUL MINUNILOR 2L #1045"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["APA PLATA BUCOVINA 2L 6 X 3,49 20,94 B"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["APA PLATA 2000 ML"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["PAN CARRE 500G 1234"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["TIGAIE GRILL PAN 2800"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["SALAM VISA 1234"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["IAURT 0721234567 4,99"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["INCARCATOR TELEFON 2A 29,99"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["HUSA TELEFON 6.1 19,99"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["SUPORT TEL. 360 15,00"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["FOLIE TELEFON 9H"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["MOBIL 1 5W30 1L 59,99"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["MOBIL SUPER 3000 5W40 4L 129,00"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["TELEFON JUCARIE"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["FAX SERVETELE 100BUC"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["TEL DRUM 30G TUTUN"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["LAPTE 00402361 4,99"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["COD FILE 400G 24,99 B"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["FICAT COD 120G 8,99 B"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["SAMSUNG A15 899,00"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["MASTER GOOD PIEPT PUI 1234 23,45"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["MASTER GOOD PIEPT PUI 1,2KG 23,45"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["MC CAIN CARTOFI 2500 12,99"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["CARD SIM ORANGE 5942321000012"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["CARD PREPAY VODAFONE 594000123456 25,00"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["2 BUC * 250 G 5,00"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["LAPTE ZUZU 1L *1234"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["PIZZA ** 450 12,00"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["PAINE ... 350 12,50"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["XXXX BERE 500ML"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["2 * 3,49"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["2*12,99"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["COCA-COLA ZERO 2L 2 * 7,49 14,98"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["XTRA 1000ML 12,99"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["PLUS 500G 3,99"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["CORA PLUS 500G 3,99"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["CLUB 330ML"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["FIDELIO 100G"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["MEMBRANA 100M 12,00"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["DETERGENT OP. 2L"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["SAPUN OP:3"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["TORT SERVIT DE CASA 500G"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["JOC OPERATOR 49,99"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["TOTAL BLACK CAFEA 250G 12,99"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["REST DE CIOCOLATA 5,00"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["APA PLATA 2,99"],"want":null}
+{"test":"guard: every product line from the reviews is an item","call":"nonItemReason","args":["TOTAL 0% 150G 6,99"],"want":null}
+{"test":"guard: the known limit, a non-item line in words no list knows, passes it","call":"nonItemReason","args":["PROFI CLUB SUPER PREMIUM 5941355000688"],"want":null}
+{"test":"guard: the known limit, a non-item line in words no list knows, passes it","call":"nonItemReason","args":["Penny Vip Gold Member no 7001 2345 6789"],"want":null}
+{"test":"guard: the known limit, a non-item line in words no list knows, passes it","call":"nonItemReason","args":["Selgros partener afaceri K7F3X91Q2"],"want":null}
+{"test":"guard: the known limit, a non-item line in words no list knows, passes it","call":"nonItemReason","args":["Card de fidelitate al clientului nostru 7001-2345-6789"],"want":null}
+{"test":"guard: the known limit, a non-item line in words no list knows, passes it","call":"nonItemReason","args":["CARD PLATINUM EXCLUSIV PRIVATE 12345"],"want":null}
+{"test":"guard: email, IBAN and national ID shapes make a line a non-item","call":"nonItemReason","args":["Trimis la ana.pop@example.com azi"],"want":"email"}
+{"test":"guard: email, IBAN and national ID shapes make a line a non-item","call":"nonItemReason","args":["Cont RO49AAAA1B31007593840000 ok"],"want":"iban"}
+{"test":"guard: email, IBAN and national ID shapes make a line a non-item","call":"nonItemReason","args":["Cont RO49AAAA1B31007593840000 OK"],"want":"iban"}
+{"test":"guard: email, IBAN and national ID shapes make a line a non-item","call":"nonItemReason","args":["RO49 AAAA 1B31 0075 9384 0000 BANCA"],"want":"iban"}
+{"test":"guard: email, IBAN and national ID shapes make a line a non-item","call":"nonItemReason","args":["DE89 3704 0044 0532 0130 00"],"want":"iban"}
+{"test":"guard: email, IBAN and national ID shapes make a line a non-item","call":"nonItemReason","args":["CNP 1800101221144"],"want":"national_id"}
+{"test":"guard: email, IBAN and national ID shapes make a line a non-item","call":"nonItemReason","args":["1800101221145"],"want":null}
+{"test":"guard: email, IBAN and national ID shapes make a line a non-item","call":"nonItemReason","args":["LAPTE 5941355000688"],"want":null}
+{"test":"guard: email, IBAN and national ID shapes make a line a non-item","call":"nonItemReason","args":["LAPTE 5949084021516"],"want":null}
+{"test":"guard: email, IBAN and national ID shapes make a line a non-item","call":"nonItemReason","args":["LAPTE 3560070799817"],"want":null}
+{"test":"guard: a multi-line text is a non-item if any of its lines is","call":"nonItemReason","args":["LAPTE 1L 5,99\nCARD NR.1234"],"want":"card"}
+{"test":"guard: a multi-line text is a non-item if any of its lines is","call":"nonItemReason","args":["LAPTE 1L\n2 x 5,99"],"want":null}
+{"test":"free text: a discount label keeps the programme and loses the number","call":"scrubFreeText","args":["Lidl Plus","label"],"want":"Lidl Plus"}
+{"test":"free text: a discount label keeps the programme and loses the number","call":"scrubFreeText","args":["REDUCERE","label"],"want":"REDUCERE"}
+{"test":"free text: a discount label keeps the programme and loses the number","call":"scrubFreeText","args":["Promo 20% 3+1 gratis","label"],"want":"Promo 20% 3+1 gratis"}
+{"test":"free text: a discount label keeps the programme and loses the number","call":"scrubFreeText","args":["Lidl Plus 123456789","label"],"want":"Lidl Plus"}
+{"test":"free text: a discount label keeps the programme and loses the number","call":"scrubFreeText","args":["Lidl Plus 12.345.678","label"],"want":"Lidl Plus"}
+{"test":"free text: a discount label keeps the programme and loses the number","call":"scrubFreeText","args":["Lidl Plus ID AB12CD34EF","label"],"want":"Lidl Plus"}
+{"test":"free text: a discount label keeps the programme and loses the number","call":"scrubFreeText","args":["LIDL PLUS/2700012345678","label"],"want":"LIDL PLUS"}
+{"test":"free text: a discount label keeps the programme and loses the number","call":"scrubFreeText","args":["Kaufland Card XTRA 2700012345678","label"],"want":"Kaufland Card XTRA"}
+{"test":"free text: a discount label keeps the programme and loses the number","call":"scrubFreeText","args":["Kaufland Card XTRA '2700012345678'","label"],"want":"Kaufland Card XTRA"}
+{"test":"free text: a discount label keeps the programme and loses the number","call":"scrubFreeText","args":["Kaufland Card 2700/0123/4567","label"],"want":"Kaufland Card"}
+{"test":"free text: a discount label keeps the programme and loses the number","call":"scrubFreeText","args":["Card fidelitate <2700012345678>","label"],"want":"Card fidelitate"}
+{"test":"free text: a discount label keeps the programme and loses the number","call":"scrubFreeText","args":["CARD FIDELITATE 123.456.789","label"],"want":"CARD FIDELITATE"}
+{"test":"free text: a discount label keeps the programme and loses the number","call":"scrubFreeText","args":["CLIENT NR.12345678","label"],"want":"CLIENT"}
+{"test":"free text: a discount label keeps the programme and loses the number","call":"scrubFreeText","args":["Mega Image Connect ID:AB12/CD34","label"],"want":"Mega Image Connect"}
+{"test":"free text: a discount label keeps the programme and loses the number","call":"scrubFreeText","args":["Reducere 2700 0123 4567 8","label"],"want":"Reducere"}
+{"test":"free text: a discount label keeps the programme and loses the number","call":"scrubFreeText","args":["Card 9876 5432","label"],"want":"Card"}
+{"test":"free text: a discount label keeps the programme and loses the number","call":"scrubFreeText","args":["Promo ****1234","label"],"want":"Promo"}
+{"test":"free text: a discount label keeps the programme and loses the number","call":"scrubFreeText","args":["2700012345678","label"],"want":""}
+{"test":"free text: a discount label keeps the programme and loses the number","call":"scrubFreeText","args":["Lidl Plus cod: 12345678","label"],"want":"Lidl Plus"}
+{"test":"free text: a discount label keeps the programme and loses the number","call":"scrubFreeText","args":["Reducere cod","label"],"want":"Reducere cod"}
+{"test":"free text: a product name keeps sizes and loses numbers, emails and codes","call":"scrubFreeText","args":["Coca-Cola 6x330ml","name"],"want":"Coca-Cola 6x330ml"}
+{"test":"free text: a product name keeps sizes and loses numbers, emails and codes","call":"scrubFreeText","args":["Pampers Mega Box NR5 11-16KG","name"],"want":"Pampers Mega Box NR5 11-16KG"}
+{"test":"free text: a product name keeps sizes and loses numbers, emails and codes","call":"scrubFreeText","args":["Finish Mega Pack 100TABS","name"],"want":"Finish Mega Pack 100TABS"}
+{"test":"free text: a product name keeps sizes and loses numbers, emails and codes","call":"scrubFreeText","args":["Iaurt 125GX4","name"],"want":"Iaurt 125GX4"}
+{"test":"free text: a product name keeps sizes and loses numbers, emails and codes","call":"scrubFreeText","args":["Apă plată Dorna 2L","name"],"want":"Apă plată Dorna 2L"}
+{"test":"free text: a product name keeps sizes and loses numbers, emails and codes","call":"scrubFreeText","args":["Lapte client 12.345.678","name"],"want":"Lapte client"}
+{"test":"free text: a product name keeps sizes and loses numbers, emails and codes","call":"scrubFreeText","args":["Smântână ana.pop@example.com","name"],"want":"Smântână"}
+{"test":"free text: a product name keeps sizes and loses numbers, emails and codes","call":"scrubFreeText","args":["Smântână 9134001234567","name"],"want":"Smântână"}
+{"test":"free text: a product name keeps sizes and loses numbers, emails and codes","call":"scrubFreeText","args":["Ouă AB12CD34EF","name"],"want":"Ouă"}
+{"test":"free text: a product name keeps sizes and loses numbers, emails and codes","call":"scrubFreeText","args":["Paine Casier Ana","name"],"want":"Paine"}
+{"test":"free text: a product name keeps sizes and loses numbers, emails and codes","call":"scrubFreeText","args":["Tort servit de casa","name"],"want":"Tort servit de casa"}
+{"test":"free text: a product name keeps sizes and loses numbers, emails and codes","call":"scrubFreeText","args":["Lapte nr. 12.345.678 bio","name"],"want":"Lapte bio"}
+{"test":"free text: a product name keeps sizes and loses numbers, emails and codes","call":"scrubFreeText","args":["Ficat de cod","name"],"want":"Ficat de cod"}
+{"test":"free text: a product name keeps sizes and loses numbers, emails and codes","call":"scrubFreeText","args":["File de cod","name"],"want":"File de cod"}
+{"test":"free text: a product name keeps sizes and loses numbers, emails and codes","call":"scrubFreeText","args":["Atlantic cod","name"],"want":"Atlantic cod"}
+{"test":"free text: a product name keeps sizes and loses numbers, emails and codes","call":"scrubFreeText","args":["Husă telefon","name"],"want":"Husă telefon"}
+{"test":"free text: a product name keeps sizes and loses numbers, emails and codes","call":"scrubFreeText","args":["Ulei Mobil","name"],"want":"Ulei Mobil"}
+{"test":"free text: a product name keeps sizes and loses numbers, emails and codes","call":"scrubFreeText","args":["Cod","name"],"want":"Cod"}
+{"test":"free text: a product name keeps sizes and loses numbers, emails and codes","call":"scrubFreeText","args":["Telefon mobil","name"],"want":"Telefon mobil"}
+{"test":"free text: a product name keeps sizes and loses numbers, emails and codes","call":"scrubFreeText","args":["Mobil","name"],"want":"Mobil"}
+{"test":"free text: a product name keeps sizes and loses numbers, emails and codes","call":"scrubFreeText","args":["Vin Fetească Neagră 2021 750 ml","name"],"want":"Vin Fetească Neagră 2021 750 ml"}
+{"test":"free text: a product name keeps sizes and loses numbers, emails and codes","call":"scrubFreeText","args":["Test rapid COVID-19","name"],"want":"Test rapid COVID-19"}
+{"test":"free text: a product name keeps sizes and loses numbers, emails and codes","call":"scrubFreeText","args":["Baterii Varta CR2032","name"],"want":"Baterii Varta CR2032"}
+{"test":"free text: a product name keeps sizes and loses numbers, emails and codes","call":"scrubFreeText","args":["Omega-3-6-9","name"],"want":"Omega-3-6-9"}
+{"test":"free text: a product name keeps sizes and loses numbers, emails and codes","call":"scrubFreeText","args":["Faina 000 650 1kg","name"],"want":"Faina 000 650 1kg"}
+{"test":"free text: a shop chain loses phone numbers and IDs","call":"scrubFreeText","args":["Mega Image","chain"],"want":"Mega Image"}
+{"test":"free text: a shop chain loses phone numbers and IDs","call":"scrubFreeText","args":["Lidl 0721.23.45.67","chain"],"want":"Lidl"}
+{"test":"free text: a shop chain loses phone numbers and IDs","call":"scrubFreeText","args":["Kaufland 2700012345678","chain"],"want":"Kaufland"}
+{"test":"free text: a shop chain loses phone numbers and IDs","call":"scrubFreeText","args":["Lidl Casier Ana","chain"],"want":"Lidl"}
+{"test":"free text: a branch keeps its address and postcode, and loses phones, IDs and names","call":"scrubFreeText","args":["Calea Moșilor","branch"],"want":"Calea Moșilor"}
+{"test":"free text: a branch keeps its address and postcode, and loses phones, IDs and names","call":"scrubFreeText","args":["Kaufland Cluj Str. Fabricii 12 400632","branch"],"want":"Kaufland Cluj Str. Fabricii 12 400632"}
+{"test":"free text: a branch keeps its address and postcode, and loses phones, IDs and names","call":"scrubFreeText","args":["Mega Image Bd. Unirii 45, 030823 Bucuresti","branch"],"want":"Mega Image Bd. Unirii 45, 030823 Bucuresti"}
+{"test":"free text: a branch keeps its address and postcode, and loses phones, IDs and names","call":"scrubFreeText","args":["Bl.A12 Sc.B DN1-km12","branch"],"want":"Bl.A12 Sc.B DN1-km12"}
+{"test":"free text: a branch keeps its address and postcode, and loses phones, IDs and names","call":"scrubFreeText","args":["Str. 1 Decembrie 1918 nr. 33","branch"],"want":"Str. 1 Decembrie 1918 nr. 33"}
+{"test":"free text: a branch keeps its address and postcode, and loses phones, IDs and names","call":"scrubFreeText","args":["Dorobanți, tel 0721 234 567","branch"],"want":"Dorobanți"}
+{"test":"free text: a branch keeps its address and postcode, and loses phones, IDs and names","call":"scrubFreeText","args":["tel 0721 234 567 Dorobanți","branch"],"want":"Dorobanți"}
+{"test":"free text: a branch keeps its address and postcode, and loses phones, IDs and names","call":"scrubFreeText","args":["Cluj Mărăști, Tel 0721 23 45 67","branch"],"want":"Cluj Mărăști"}
+{"test":"free text: a branch keeps its address and postcode, and loses phones, IDs and names","call":"scrubFreeText","args":["Titan 0721.23.45.67","branch"],"want":"Titan"}
+{"test":"free text: a branch keeps its address and postcode, and loses phones, IDs and names","call":"scrubFreeText","args":["Titan 0721/234567","branch"],"want":"Titan"}
+{"test":"free text: a branch keeps its address and postcode, and loses phones, IDs and names","call":"scrubFreeText","args":["Titan (0721) 234 567","branch"],"want":"Titan"}
+{"test":"free text: a branch keeps its address and postcode, and loses phones, IDs and names","call":"scrubFreeText","args":["Titan +40 721 23 45 67","branch"],"want":"Titan"}
+{"test":"free text: a branch keeps its address and postcode, and loses phones, IDs and names","call":"scrubFreeText","args":["Titan 021 123 4567","branch"],"want":"Titan"}
+{"test":"free text: a branch keeps its address and postcode, and loses phones, IDs and names","call":"scrubFreeText","args":["Militari 5941355000688","branch"],"want":"Militari"}
+{"test":"free text: a branch keeps its address and postcode, and loses phones, IDs and names","call":"scrubFreeText","args":["Militari, card Lidl Plus LP77AB12CD","branch"],"want":"Militari, card Lidl Plus"}
+{"test":"free text: a branch keeps its address and postcode, and loses phones, IDs and names","call":"scrubFreeText","args":["Pipera, Casier: Ana Pop","branch"],"want":"Pipera"}
+{"test":"free text: a branch keeps its address and postcode, and loses phones, IDs and names","call":"scrubFreeText","args":["Calea Mosilor, operator Ana Pop","branch"],"want":"Calea Mosilor"}
+{"test":"free text: a branch keeps its address and postcode, and loses phones, IDs and names","call":"scrubFreeText","args":["Calea Mosilor 12, servit de Ana","branch"],"want":"Calea Mosilor 12"}
+{"test":"free text: a branch keeps its address and postcode, and loses phones, IDs and names","call":"scrubFreeText","args":["Obor **** 1234","branch"],"want":"Obor"}
+{"test":"free text: a branch keeps its address and postcode, and loses phones, IDs and names","call":"scrubFreeText","args":["Obor RO49AAAA1B31007593840000","branch"],"want":"Obor"}

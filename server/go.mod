@@ -3,6 +3,7 @@ module github.com/traista-eugen/merinde/server
 go 1.27.5
 
 require (
+	github.com/dlclark/regexp2/v2 v2.18.0
 	github.com/jackc/pgx/v5 v5.14.1
 	golang.org/x/crypto v0.62.0
 	golang.org/x/term v0.49.0
