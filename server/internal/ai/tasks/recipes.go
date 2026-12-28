@@ -146,15 +146,17 @@ func (c modelContent) dish() allergy.Dish {
 // both it gets the allergens they are known to have. The model may leave one out that no word of the name explains
 // ("condiment de casă" with celery), and then nobody would be warned.
 //
-// An ingredient is the one before when the model says so, or by its name, or by its product. Of one that went away:
-//   - with another new ingredient that shares a word of its name, it is taken for that one, whatever the model says;
-//   - when the model says it is removed, it is;
-//   - otherwise the allergens no ingredient got are unsure.
+// An ingredient is the one before when the model says so, or by its name, or by its product. Then it has all its tags,
+// whatever its new name says. Of one that went away, the tags may go only where nobody can overlook them:
+//   - an ingredient that is new or has another name, and shares a word with it, may be it. One that is new gets the tags
+//     the old name didn't explain ("amestec de casă" with celery). What it doesn't get is unsure, unless the model
+//     says that the old one is removed and the new name that it is without it ("paste" to "paste fără gluten").
+//   - if there is none, the allergens are unsure, unless the model says that the ingredient is removed.
 func (c *modelContent) settle(refs map[string]PantryItem, before Content) {
 	c.products = make([]*string, len(c.Ingredients))
 	c.unsure = slices.Clone(before.Unsure)
 	found := make([]bool, len(before.Ingredients))
-	isNew := make([]bool, len(c.Ingredients))
+	isNew, sameName := make([]bool, len(c.Ingredients)), make([]bool, len(c.Ingredients))
 	add := func(i int, allergens []allergy.Allergen) {
 		in := &c.Ingredients[i]
 		for _, a := range allergens {
@@ -180,31 +182,40 @@ func (c *modelContent) settle(refs map[string]PantryItem, before Content) {
 				continue
 			}
 			found[j], isNew[i] = true, false
-			add(i, allergy.Kept(old.Allergens, old.Name, in.Name))
+			sameName[i] = sameName[i] || allergy.Normalize(in.Name) == allergy.Normalize(old.Name)
+			add(i, old.Allergens)
 			if pantry == nil && old.ProductID != nil {
 				c.products[i] = old.ProductID
 			}
 		}
 	}
+	unsure := func(a allergy.Allergen) {
+		if !slices.Contains(c.unsure, a) {
+			c.unsure = append(c.unsure, a)
+		}
+	}
 	for j, old := range before.Ingredients {
-		if found[j] || len(old.Allergens) == 0 {
+		if found[j] {
 			continue
 		}
 		explained := allergy.InName(old.Name)
-		hidden := slices.DeleteFunc(slices.Clone(old.Allergens), func(a allergy.Allergen) bool { return slices.Contains(explained, a) })
-		lost := old.Allergens
-		for i, in := range c.Ingredients {
-			if isNew[i] && len(hidden) > 0 && shareAWord(old.Name, in.Name) {
-				add(i, hidden)
-				lost = explained
+		removed := slices.Contains(c.Removed, oldRef(j))
+		for _, a := range old.Allergens {
+			replaced := false
+			for i, in := range c.Ingredients {
+				if !isNew[i] && sameName[i] || !shareAWord(old.Name, in.Name) {
+					continue
+				}
+				replaced = true
+				if isNew[i] && !slices.Contains(explained, a) {
+					add(i, []allergy.Allergen{a})
+				}
+				if !slices.Contains(allergy.Tags(in.Name, c.Ingredients[i].Allergens), a) && !(removed && allergy.IsWithout(in.Name, a)) {
+					unsure(a)
+				}
 			}
-		}
-		if slices.Contains(c.Removed, oldRef(j)) {
-			continue
-		}
-		for _, a := range lost {
-			if slices.Contains(old.Allergens, a) && !slices.Contains(c.unsure, a) {
-				c.unsure = append(c.unsure, a)
+			if !replaced && !removed {
+				unsure(a)
 			}
 		}
 	}
@@ -215,11 +226,10 @@ func oldRef(i int) string { return "i" + strconv.Itoa(i+1) }
 
 // shareAWord tells whether two names have a word in common, by its first four letters: "bază de supă", "baza supei".
 func shareAWord(a, b string) bool {
-	const enough = 4
 	starts := func(name string) (list []string) {
 		for word := range strings.FieldsSeq(allergy.Normalize(name)) {
-			if letters := []rune(word); len(letters) >= enough && !linkWords[word] {
-				list = append(list, string(letters[:enough]))
+			if letters := []rune(word); len(letters) >= 3 && !saysNothing[word] {
+				list = append(list, string(letters[:min(4, len(letters))]))
 			}
 		}
 		return list
@@ -228,7 +238,20 @@ func shareAWord(a, b string) bool {
 	return slices.ContainsFunc(starts(a), func(start string) bool { return slices.Contains(in, start) })
 }
 
-var linkWords = map[string]bool{"pentru": true, "fara": true, "with": true, "without": true, "from": true}
+// saysNothing are words that two foods share without being the same: "file de somon" and "file de pui", "ulei de susan"
+// and "ulei de măsline".
+var saysNothing = func() map[string]bool {
+	m := map[string]bool{}
+	for word := range strings.FieldsSeq(`
+		pentru fara din cel cea with without from and the for free
+		ulei oil file fillet fillets piept breast pui chicken carne meat pudra powder praf boabe seminte seeds
+		proaspat proaspata proaspete fresh dried uscat uscata uscate tocat tocata tocate chopped
+		alb alba albe white negru neagra negre black rosu rosie rosii red verde verzi green mic mica mici mare mari
+	`) {
+		m[word] = true
+	}
+	return m
+}()
 
 // stored turns the settled content into what is saved. What a name says joins the tags.
 func (c modelContent) stored() Content {

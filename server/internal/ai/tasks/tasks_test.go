@@ -81,19 +81,24 @@ func TestARenamedIngredientKeepsItsAllergens(t *testing.T) {
 		want    string // of the first ingredient
 		unsure  string
 	}{
-		"by reference":          {append([]modelIngredient{{Name: "home blend", FromRef: ptr("i1")}}, rest...), nil, "celery", "soy"},
-		"by product":            {append([]modelIngredient{{Name: "home blend", PantryRef: ptr("p1")}}, rest...), nil, "celery", "soy"},
-		"by name":               {append([]modelIngredient{{Name: "AMESTEC de casa"}}, rest...), nil, "celery", "soy"},
-		"by a word of the name": {append([]modelIngredient{{Name: "amestecul bunicii"}}, rest...), []string{"i1"}, "celery", "soy"},
-		"not a word":            {append([]modelIngredient{{Name: "home blend"}}, rest...), nil, "", "soy,celery"},
-		"removed":               {append([]modelIngredient{{Name: "sare"}}, rest...), []string{"i1"}, "", "soy"},
-		"both kept and removed": {append([]modelIngredient{{Name: "home blend", FromRef: ptr("i1")}}, rest...), []string{"i1"}, "celery", "soy"},
-		"an unknown reference":  {append([]modelIngredient{{Name: "home blend", FromRef: ptr("i9")}}, rest...), nil, "", "soy,celery"},
-		"now without gluten":    {[]modelIngredient{{Name: "paste fără gluten", FromRef: ptr("i2")}}, []string{"i1", "i3"}, "", "soy"},
-		"still with gluten":     {[]modelIngredient{{Name: "noodles", FromRef: ptr("i2")}}, []string{"i1", "i3"}, "gluten", "soy"},
-		"now coconut milk":      {[]modelIngredient{{Name: "lapte de cocos", FromRef: ptr("i3")}}, []string{"i1", "i2"}, "", "soy"},
-		"all gone":              {[]modelIngredient{{Name: "sare"}}, nil, "", "soy,celery,gluten,milk"},
-		"the product's tags":    {append([]modelIngredient{{Name: "sare", PantryRef: ptr("p2")}}, rest...), []string{"i1"}, "milk,sesame", "soy"},
+		"by reference":              {append([]modelIngredient{{Name: "home blend", FromRef: ptr("i1")}}, rest...), nil, "celery", "soy"},
+		"by product":                {append([]modelIngredient{{Name: "home blend", PantryRef: ptr("p1")}}, rest...), nil, "celery", "soy"},
+		"by name":                   {append([]modelIngredient{{Name: "AMESTEC de casa"}}, rest...), nil, "celery", "soy"},
+		"by a word of the name":     {append([]modelIngredient{{Name: "amestecul bunicii"}}, rest...), []string{"i1"}, "celery", "soy"},
+		"not a word":                {append([]modelIngredient{{Name: "home blend"}}, rest...), nil, "", "soy,celery"},
+		"removed":                   {append([]modelIngredient{{Name: "sare"}}, rest...), []string{"i1"}, "", "soy"},
+		"both kept and removed":     {append([]modelIngredient{{Name: "home blend", FromRef: ptr("i1")}}, rest...), []string{"i1"}, "celery", "soy"},
+		"an unknown reference":      {append([]modelIngredient{{Name: "home blend", FromRef: ptr("i9")}}, rest...), nil, "", "soy,celery"},
+		"gluten-free instead":       {[]modelIngredient{{Name: "paste fără gluten"}}, []string{"i1", "i2", "i3"}, "", "soy"},
+		"nothing said of the old":   {[]modelIngredient{{Name: "paste fără gluten"}}, []string{"i1", "i3"}, "", "soy,gluten"},
+		"or gluten-free, or not":    {[]modelIngredient{{Name: "paste fără gluten sau normale"}}, []string{"i1", "i2", "i3"}, "gluten", "soy"},
+		"the same, and gluten-free": {[]modelIngredient{{Name: "paste fără gluten", FromRef: ptr("i2")}}, []string{"i1", "i3"}, "gluten", "soy"},
+		"still with gluten":         {[]modelIngredient{{Name: "noodles", FromRef: ptr("i2")}}, []string{"i1", "i3"}, "gluten", "soy"},
+		"coconut milk instead":      {[]modelIngredient{{Name: "lapte de cocos"}}, []string{"i1", "i2", "i3"}, "", "soy"},
+		"the same, coconut milk":    {[]modelIngredient{{Name: "lapte de cocos", FromRef: ptr("i3")}}, []string{"i1", "i2"}, "milk", "soy"},
+		"a choice of milk":          {[]modelIngredient{{Name: "lapte de cocos sau de vacă", FromRef: ptr("i3")}}, []string{"i1", "i2"}, "milk", "soy"},
+		"all gone":                  {[]modelIngredient{{Name: "sare"}}, nil, "", "soy,celery,gluten,milk"},
+		"the product's tags":        {append([]modelIngredient{{Name: "sare", PantryRef: ptr("p2")}}, rest...), []string{"i1"}, "milk,sesame", "soy"},
 	} {
 		content := modelContent{Ingredients: slices.Clone(c.in), Removed: c.removed}
 		content.settle(pantry, before)
@@ -114,6 +119,33 @@ func TestARenamedIngredientKeepsItsAllergens(t *testing.T) {
 	}
 	if len(before.Unsure) != 1 {
 		t.Error("the version before was changed")
+	}
+}
+
+// The model says that an ingredient is removed, but the dish has one that may hold it.
+func TestARemovedIngredientMayBeInAnother(t *testing.T) {
+	const celery, milk, gluten, soy = allergy.Celery, allergy.Milk, allergy.Gluten, allergy.Soy
+	for _, c := range []struct {
+		old        string
+		has        []allergy.Allergen
+		now        modelIngredient
+		want, sure string
+	}{
+		{"sos de soia", []allergy.Allergen{soy, gluten}, modelIngredient{Name: "sos pentru wok"}, "", "soy,gluten"},
+		{"bază de supă", []allergy.Allergen{celery}, modelIngredient{Name: "supă de roșii cu bază", FromRef: ptr("i2")}, "", "celery"},
+		{"bază de supă", []allergy.Allergen{celery}, modelIngredient{Name: "supă de roșii", FromRef: ptr("i2")}, "", ""}, // as it was
+		{"unt", []allergy.Allergen{milk}, modelIngredient{Name: "unt de arahide"}, "peanuts", ""},
+		{"unt", []allergy.Allergen{milk}, modelIngredient{Name: "unt de casă"}, "milk", ""},
+		{"file de somon", []allergy.Allergen{allergy.Fish}, modelIngredient{Name: "file de pui"}, "", ""},
+		{"ulei de susan", []allergy.Allergen{allergy.Sesame}, modelIngredient{Name: "ulei de măsline"}, "", ""},
+	} {
+		before := Content{Ingredients: []Ingredient{{Name: c.old, Allergens: c.has}, {Name: "supă de roșii"}}}
+		content := modelContent{Ingredients: []modelIngredient{c.now}, Removed: []string{"i1", "i2"}}
+		content.settle(nil, before)
+		got := content.stored()
+		if has, unsure := strings.Join(texts(got.Ingredients[0].Allergens), ","), strings.Join(texts(got.Unsure), ","); has != c.want || unsure != c.sure {
+			t.Errorf("%s to %s: got %q and unsure of %q, want %q and %q", c.old, c.now.Name, has, unsure, c.want, c.sure)
+		}
 	}
 }
 

@@ -95,7 +95,7 @@ var foodWords = map[Allergen][]string{
 	`),
 	Soy: list(`
 		soiei$, doenjang, bean sprout, soymilk, soy bean, boabe de soia, bean curd, kecap, gochujang, lecitina,
-		lecithin, soybean, tamari, teriyaki, shoyu, natto, hoisin, soia, soya, soy, tofu, edamame, miso, tempeh, tvp,
+		lecithin, soybean, tamari$, teriyaki, shoyu, natto, hoisin, soia, soya, soy, tofu, edamame, miso, tempeh, tvp,
 		textured vegetable, vegetala texturata, vegetale texturate, ponzu, yuba, okara, tempe$, ketjap, doubanjiang,
 		black bean sauce, sos de fasole neagra, ssamjang, bulgogi, oyster sauce, sos de stridii, nutella, surimi
 	`),
@@ -118,7 +118,7 @@ var foodWords = map[Allergen][]string{
 		tilsit, raclette, reblochon, munster, appenzeller, comte$, jarlsberg, boursin, chevre, danablu, colby, pepper
 		jack, oaxaca, cotija, wensleydale, cambozola, saint agur, neufchatel, petit suisse, fromage, fondue, cappuccino,
 		macchiato, butterscotch, buttered, buttery$, buttercream, creamer, cheesecake, cheeseburger, cheesy$, milkshake,
-		leche$, cajeta, panna cotta, raita, korma, panir, kulfi, labne$, beurre, cazein, bulz$, balmos, hollandaise, sos
+		leche$, cajeta, panna cotta, raita, korma, panir$, kulfi, labne$, beurre, cazein, bulz$, balmos, hollandaise, sos
 		olandez, bearnaise, white sauce, sos alb, pizza, quesadilla, spanakopita, crepe$, crepes$, blini, blinis,
 		pancake, waffle, vafa, vafe, muffin, cupcake, brownie, donut, doughnut, cake, tort$, prajitura, blat de tort,
 		eclair, profiterol, choux, madeleine, yorkshire pudding, popover, poale in brau, poalen brau, alivenci,
@@ -171,7 +171,7 @@ var foodWords = map[Allergen][]string{
 		paella, sos xo, xo sauce, calmar, rapan, escargot, abalone, cockle, whelk, saint jacques, st jacques, midii,
 		mussel, mussels, scoica, clam, clams, stridii, stridie, midie, oyster, oysters, calamar, calamari, squid,
 		caracatita, octopus, sepie, cuttlefish, melc, snail, shellfish, scallop, vongole, fructe de mare, seafood,
-		octopi, polpo, pulpo, cozze, coquille, conch, limpet, periwinkle, geoduck, bouillabaisse
+		octopi, polpo, pulpo$, cozze, coquille, conch, limpet, periwinkle, geoduck, bouillabaisse
 	`),
 }
 

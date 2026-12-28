@@ -489,16 +489,3 @@ func Tags(name string, tags []string) []Allergen {
 	}
 	return joined
 }
-
-// Kept lists which of an ingredient's allergens go on with it under a new name: all, but for one that its old name
-// explains and the new one says it is free of ("paste" that become "paste fără gluten").
-func Kept(allergens []Allergen, before, after string) []Allergen {
-	kept := []Allergen{}
-	explained := InName(before)
-	for _, a := range allergens {
-		if !slices.Contains(explained, a) || !frees(after, a) {
-			kept = append(kept, a)
-		}
-	}
-	return kept
-}

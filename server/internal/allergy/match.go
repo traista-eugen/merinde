@@ -1,6 +1,7 @@
 package allergy
 
 import (
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -147,8 +148,8 @@ var (
 	// recipes are checked on every load, so this must be quick.
 	keywords   = map[Allergen]map[string][]keyword{}
 	notPhrases = map[Allergen][]keyword{}
-	// notByStart has the same phrases by their first two letters.
-	notByStart = map[Allergen]map[string][]keyword{}
+	// notByStart has the same phrases by their first two letters, and stepsByStart those that count only in steps.
+	notByStart, stepsByStart = map[Allergen]map[string][]keyword{}, map[Allergen]map[string][]keyword{}
 )
 
 // beginning is the first two letters of a text's first word, or its only one.
@@ -171,7 +172,10 @@ func compile() {
 			byStart[beginning(text)] = append(byStart[beginning(text)], k)
 		}
 		keywords[a] = byStart
-		notByStart[a] = map[string][]keyword{}
+		notByStart[a], stepsByStart[a] = map[string][]keyword{}, map[string][]keyword{}
+		for _, text := range inSteps[a] {
+			stepsByStart[a][beginning(text)] = append(stepsByStart[a][beginning(text)], newKeyword(text))
+		}
 		for _, text := range lookAlikes[a] {
 			phrase := newKeyword(text)
 			notPhrases[a] = append(notPhrases[a], phrase)
@@ -199,14 +203,24 @@ func allergenWords(w words, a Allergen, inStep, namingOnly bool) map[int]bool {
 		left[i] = "" // matches nothing
 	}
 	for start, word := range w.list {
+		if word == "" || w.literal {
+			continue
+		}
 		if w.own != nil && w.own[start]&bit != 0 {
 			drop(start)
 		}
-		if word == "" {
+		for _, phrase := range notByStart[a][beginning(word)] {
+			if n := len(phrase.parts); phrase.at(w.list, start) && (n == 1 || w.sure(start, n)) {
+				for k := range n {
+					drop(start + k)
+				}
+			}
+		}
+		if !inStep {
 			continue
 		}
-		for _, phrase := range notByStart[a][beginning(word)] {
-			if phrase.at(w.list, start) && !w.from(start).brokenIn(len(phrase.parts)) {
+		for _, phrase := range stepsByStart[a][beginning(word)] {
+			if phrase.at(w.list, start) && !slices.ContainsFunc(w.gaps[start+1:start+len(phrase.parts)], func(g gap) bool { return g != noGap }) {
 				for k := range phrase.parts {
 					drop(start + k)
 				}
@@ -214,7 +228,7 @@ func allergenWords(w words, a Allergen, inStep, namingOnly bool) map[int]bool {
 		}
 	}
 	excused := func(i, n int) bool {
-		if w.free == nil {
+		if w.free == nil || w.literal {
 			return false
 		}
 		for _, free := range w.free[i : i+n] {

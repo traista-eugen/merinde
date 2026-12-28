@@ -16,13 +16,20 @@ type words struct {
 	// own and free are what "fără gluten" or "dairy-free" does here (freefrom.go), one bit per allergen: own for its
 	// own words, free for the words it speaks of. nil when there is no such phrase.
 	own, free []allergens
+	// open says of each word whether a choice stands in its name or sentence. Then nothing about it is excused.
+	open []bool
+	// isList is a name that lists several foods ("&", "și"), which look-alikes don't survive either.
+	isList bool
+	// literal reads the words without any excuse.
+	literal bool
 }
 
 type gap byte
 
 const (
 	noGap    gap = iota
-	comma        // or a bracket, slash, dash…
+	comma        // or a bracket, dash…
+	slash        // like "or"
 	sentence     // a full stop, a new line…
 )
 
@@ -36,10 +43,6 @@ var bits = func() map[Allergen]allergens {
 	}
 	return m
 }()
-
-func (w words) from(i int) words {
-	return words{list: w.list[i:], gaps: w.gaps[min(i, len(w.gaps)):]}
-}
 
 func isWord(r rune) bool {
 	return unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.Is(unicode.M, r)
@@ -68,6 +71,10 @@ func split(text string) (spelled []string, gaps []gap) {
 		case r == '\n' || strings.ContainsRune(".!?;:", r):
 			before = sentence
 		case unicode.IsSpace(r) || strings.ContainsRune(`'’"„”“`, r) || unicode.Is(unicode.Cf, r):
+		case r == '&' || r == '+': // like "and"
+			spelled, gaps, before = append(spelled, "and"), append(gaps, before), noGap
+		case (r == '/' || r == '|') && !(i+1 < len(runes) && unicode.IsNumber(runes[i+1])): // not "1/2"
+			before = max(before, slash)
 		case strings.ContainsRune("-‐‑", r) && !spaced && i+1 < len(runes) && isWord(runes[i+1]):
 			// "gluten-free"
 		default:
@@ -92,7 +99,9 @@ func readName(name string) words {
 	for i, s := range spelled {
 		w.list[i] = normalized(s)
 	}
-	w.freeFrom(false)
+	w.isList = slices.ContainsFunc(w.list, func(word string) bool { return word == "si" || word == "and" || word == "plus" })
+	w.findChoices(false)
+	w.findFree(false)
 	return w
 }
 
@@ -113,7 +122,8 @@ func readStep(step string, usesDiacritics bool) words {
 		}
 		w.list[i] = normalized(s)
 	}
-	w.freeFrom(true)
+	w.findChoices(true)
+	w.findFree(true)
 	return w
 }
 
@@ -132,3 +142,8 @@ func isVerbCream(spelled []string, gaps []gap, i int) bool {
 
 // listed is for an allergy text: "fără gluten" is how some people type a gluten allergy, so nothing is excused.
 func listed(list []string) words { return words{list: list} }
+
+// sure tells whether the look-alike phrase of n words at i can be believed.
+func (w words) sure(i, n int) bool {
+	return w.gaps == nil || !w.isList && !w.open[i] && !slices.ContainsFunc(w.gaps[i+1:i+n], func(g gap) bool { return g != noGap })
+}

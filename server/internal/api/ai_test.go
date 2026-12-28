@@ -718,6 +718,8 @@ func TestALostTagIsNeverSilent(t *testing.T) {
 	list := c.want("GET", "/v1/recipes", c.ana, "", 200)
 	c.is("the list", at(list, "recipes", 0, "variants", 0, "current", "checks"), unsure)
 
+	// Ioana's allergy is one that is always unchecked too, so that alone doesn't tell the recipe apart.
+	c.exec(`update public.member set allergies = '{🌰}' where user_id = '` + c.ioanaID + `'`)
 	for day, eater := range map[string]string{"2026-10-31": c.anaID, "2026-11-01": c.ioanaID} {
 		c.fake.Add(planOf(day, newMeal("dinner", "Orez", spinach), newMeal("lunch", "Piure", spinach)))
 		c.ask("plan", strings.ReplaceAll(twoMeal, "2026-10-31", day)+`, "eaters": ["`+eater+`"]`, 200)
