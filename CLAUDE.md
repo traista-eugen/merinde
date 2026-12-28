@@ -5,7 +5,7 @@ Merinde is a household food app: AI recipes with variants, pantry with expiry tr
 ## Where things live
 
 - `docs/`: product and technical docs (index in `README.md`, process in `docs/workflow.md`)
-- `ios/`, `android/`, `server/` (Go, with the admin website in `internal/admin`): planned code layout (see `docs/architecture.md`). `supabase/` is being replaced by `server/` (`docs/backend.md`); don't add to it.
+- `ios/`, `android/`, `server/` (Go, with the admin website in `internal/admin`): code layout (see `docs/architecture.md`)
 - GitHub Issues: source of truth for work items; milestones mirror `docs/roadmap.md`
 
 ## Working agreements
