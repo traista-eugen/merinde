@@ -115,6 +115,7 @@ Addresses: [api.md](api.md).
 - **After a gap** every phone gets `connected` again and reads everything.
 - **A stream ends** when the session ends (sign-out, new password, account removed: a trigger says so), when the user leaves the household, when the phone doesn't take what is sent for 10 s, at shutdown, and as the oldest of more than 10 of one user. Every 10 minutes it looks by itself, because nothing says when a session gets too old.
 - A phone that vanishes without a word is noticed when the system gives up on a ping, which can take some minutes.
+- **Measured** (2026-12-28, in Docker, 10 open streams, 2,000 list items): the program 21 MB, Postgres 68 MB; a change reached every phone within 0.15 s.
 - **For part 5:** anything between the phone and the program must not collect the answer before passing it on, nor cut connections that are quiet for less than 25 s.
 
 ## Accounts
