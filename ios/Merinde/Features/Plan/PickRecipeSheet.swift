@@ -31,7 +31,7 @@ struct PickRecipeSheet: View {
 
     private var options: [Option] {
         let all = recipes.search(search).flatMap { recipe in
-            recipe.variants.map { Option(recipe: recipe, variant: $0, warnings: AllergyCheck($0.current.content, for: eating).summaries) }
+            recipe.variants.map { Option(recipe: recipe, variant: $0, warnings: AllergyCheck($0.current.checks, eaters: slot.eaters, in: household.household).summaries) }
         }
         return all.filter(\.variant.isFavourite) + all.filter { !$0.variant.isFavourite }
     }

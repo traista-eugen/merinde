@@ -246,6 +246,8 @@ final class QuickAddModel {
     @ObservationIgnored private var task: Task<Void, Never>?
     /// Kept for a retry, so changes whose answer got lost aren't made twice.
     @ObservationIgnored private var batch = UUID()
+    /// Read last, without an answer yet.
+    @ObservationIgnored private var asked: (text: String, call: AICall, service: any PantryService)?
 
     var trimmedText: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     // Unicode scalars, as the backend counts them.
@@ -269,9 +271,15 @@ final class QuickAddModel {
         phase = .reading
         saveError = nil
         let text = trimmedText
+        // The same text again is the same request, in case only the answer got lost.
+        if asked?.text != text {
+            giveUp()
+            asked = (text, AICall(), service)
+        }
+        let call = asked!.call
         task = Task {
             do {
-                let found = try await service.read(text, today: Day(), language: AppLocale.language, isShoppingList: false)
+                let found = try await service.read(text, call, isShoppingList: false)
                 if Task.isCancelled { return }
                 drafts = found.map { draft in
                     var draft = draft
@@ -279,6 +287,7 @@ final class QuickAddModel {
                     return draft
                 }
                 batch = UUID()
+                asked = nil
                 phase = .checking
             } catch {
                 if !Task.isCancelled { phase = .failed(AIFailure(error)) }
@@ -290,9 +299,17 @@ final class QuickAddModel {
     func backToText() {
         task?.cancel()
         task = nil
+        giveUp()
         phase = .typing
         drafts = []
         saveError = nil
+    }
+
+    /// The household can only have two requests running.
+    private func giveUp() {
+        guard let asked else { return }
+        self.asked = nil
+        Task { _ = await asked.service.giveUp(asked.call) }
     }
 
     func remove(_ id: DraftItem.ID) { drafts.removeAll { $0.id == id } }

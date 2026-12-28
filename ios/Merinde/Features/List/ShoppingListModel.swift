@@ -160,7 +160,7 @@ final class ShoppingListModel {
     /// Sends the ticks that weren't. Those it can't send stay for the next time.
     func send() async {
         while let running = sending { await running.value }
-        guard !unsent.isEmpty, let owner else { return }
+        guard !unsent.isEmpty, owner != nil else { return }
         let task = Task { await sendAll() }
         sending = task
         await task.value
@@ -307,6 +307,12 @@ final class ShoppingListModel {
     }
 
     func retry(_ entry: ListEntry, reader: any PantryService, toasts: ToastCenter) {
+        var entry = entry
+        // An answer of ours that can't be used would come back under the same id.
+        if entry.status == .failed(.unusableAnswer) {
+            entry.call = AICall()
+            if let index = entries.firstIndex(where: { $0.id == entry.id }) { entries[index].call = entry.call }
+        }
         read(entry, reader: reader, toasts: toasts)
     }
 
@@ -319,7 +325,7 @@ final class ShoppingListModel {
 
     private func read(_ entry: ListEntry, reader: any PantryService, toasts: ToastCenter) {
         finish(entry, toasts: toasts) {
-            let foods = try await reader.read(entry.text, today: Day(), language: AppLocale.language, isShoppingList: true).map(NeededFood.init)
+            let foods = try await reader.read(entry.text, entry.call, isShoppingList: true).map(NeededFood.init)
             if foods.isEmpty { throw AIFailure.unusableAnswer }
             return foods
         }

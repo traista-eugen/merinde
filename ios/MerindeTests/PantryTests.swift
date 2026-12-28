@@ -176,6 +176,25 @@ final class PantryModelTests: XCTestCase {
         XCTAssertEqual(add.text, "6 eggs")
     }
 
+    func testTheSameTextIsTheSameCallUntilItIsReadOrGivenUp() async {
+        let add = QuickAddModel()
+        add.text = "lapte"
+        fake.answer = .failure(AIFailure.interrupted)
+        for text in ["lapte", "lapte", "lapte, ouă"] {
+            add.text = text
+            add.read(with: fake, items: [])
+            await add.wait()
+        }
+        XCTAssertEqual(fake.calls[0], fake.calls[1])
+        XCTAssertNotEqual(fake.calls[1], fake.calls[2])
+        add.backToText()
+        await until { self.fake.stopped.count == 2 }
+        XCTAssertEqual(fake.stopped, [fake.calls[0], fake.calls[2]])
+        add.read(with: fake, items: [])
+        await add.wait()
+        XCTAssertNotEqual(fake.calls[2], fake.calls[3], "A stopped one stays stopped")
+    }
+
     func testAFailedSaveKeepsTheItems() async {
         let add = QuickAddModel()
         add.drafts = [eggs]

@@ -18,6 +18,8 @@ struct RecipeJob: Equatable, Identifiable {
 
     let id: UUID
     var request: RecipeRequest
+    /// The same as long as the request is.
+    var call = AICall()
     var status: Status
 }
 
@@ -149,17 +151,32 @@ final class RecipesModel {
     /// Runs the job again, after a failure or an allergy conflict, with a changed request if given.
     func retry(_ id: RecipeJob.ID, with request: RecipeRequest? = nil) {
         guard let index = jobs.firstIndex(where: { $0.id == id }), jobs[index].status != .writing else { return }
-        if let request { jobs[index].request = request }
+        if let request, request != jobs[index].request {
+            giveUp(jobs[index])
+            jobs[index].request = request
+            jobs[index].call = AICall()
+        }
         jobs[index].status = .writing
         run(id)
     }
 
-    /// Stops waiting and forgets the request. If the backend was about to save, the recipe still shows up
-    /// at the next refresh.
+    /// Stops the request and forgets it. A recipe that was saved already shows in the list.
     func discard(_ id: RecipeJob.ID) {
+        if let job = job(id) { giveUp(job) }
         tasks.removeValue(forKey: id)?.cancel()
         jobs.removeAll { $0.id == id }
         path.removeAll { $0 == .job(id) }
+    }
+
+    private func giveUp(_ job: RecipeJob) {
+        if job.status == .writing || job.status == .failed(.interrupted) { giveUp(job.call) }
+    }
+
+    private func giveUp(_ call: AICall) {
+        let generation = resetCount
+        Task { [weak self, service] in
+            if await service.giveUp(call), let self, generation == self.resetCount { await self.load() }
+        }
     }
 
     func delete(_ recipe: Recipe) async {
@@ -189,10 +206,9 @@ final class RecipesModel {
     /// Nil for everyone.
     func setEaters(_ people: Set<UUID>?, of recipe: Recipe.ID) { eaters[recipe] = people }
 
-    /// Those of `people` who eat this recipe.
-    func eating(_ recipe: Recipe.ID, of people: [AllergyCheck.Person]) -> [AllergyCheck.Person] {
-        guard let chosen = eaters[recipe] else { return people }
-        return people.filter { chosen.contains($0.id) }
+    /// The variant as it is now, for those who eat it.
+    func check(_ variant: RecipeVariant?, of recipe: Recipe.ID, in household: HouseholdInfo?) -> AllergyCheck {
+        AllergyCheck(variant?.current.checks ?? [], eaters: eaters[recipe], in: household)
     }
 
     func versions(of variant: RecipeVariant.ID) async throws -> [RecipeVersion] {
@@ -217,6 +233,8 @@ final class RecipesModel {
         changeCount += 1
         for index in recipes.indices {
             guard let place = recipes[index].variants.firstIndex(where: { $0.id == variant }) else { continue }
+            // The answer to an older request can be behind.
+            guard version.number >= recipes[index].variants[place].current.number else { continue }
             recipes[index].variants[place].current = version
         }
         recipes = Self.sorted(recipes)
@@ -227,10 +245,28 @@ final class RecipesModel {
     /// Asks for a change to a variant, or for a new variant made from it. One at a time per recipe; what is
     /// there stays as it is until it's done.
     func change(_ recipe: Recipe.ID, _ variant: RecipeVariant, text: String, kind: RecipeChange.Kind = .update) {
-        guard changes[recipe]?.status != .running else { return }
-        let change = RecipeChange(recipeID: recipe, variantID: variant.id, kind: kind, text: text)
-        changes[recipe] = change
-        tasks[change.id] = Task { [weak self] in await self?.run(change, on: variant.current) }
+        let old = changes[recipe]
+        guard old?.status != .running else { return }
+        if let old, case .failed(let failure) = old.status, failure != .changed, old.kind == kind, old.variantID == variant.id,
+            old.text == text, old.request.eaters == eaters[recipe] {
+            // The very same request, whatever the recipe looks like now: it may be its own answer that got lost.
+            return start(old)
+        }
+        if let old { giveUp(old) }
+        start(RecipeChange(
+            recipeID: recipe, kind: kind, before: variant.current,
+            request: RecipeEditRequest(variantID: variant.id, version: variant.current.number, text: text, eaters: eaters[recipe]),
+            call: AICall()))
+    }
+
+    private func start(_ change: RecipeChange) {
+        changes[change.recipeID] = change
+        changes[change.recipeID]?.status = .running
+        tasks[change.id] = Task { [weak self] in await self?.run(change) }
+    }
+
+    private func giveUp(_ change: RecipeChange) {
+        if change.status == .running || change.status == .failed(.interrupted) { giveUp(change.call) }
     }
 
     /// The same change again, for other people: "Mihai isn't eating".
@@ -242,9 +278,10 @@ final class RecipesModel {
         self.change(recipe, variant, text: change.text, kind: change.kind)
     }
 
-    /// Stops waiting. If the backend was about to save, the new version shows up at the next refresh.
+    /// Stops the change. A version that was saved already shows.
     func stopChange(of recipe: Recipe.ID) {
         guard let change = changes.removeValue(forKey: recipe) else { return }
+        giveUp(change)
         tasks.removeValue(forKey: change.id)?.cancel()
     }
 
@@ -259,28 +296,17 @@ final class RecipesModel {
         }
     }
 
-    private func run(_ change: RecipeChange, on before: RecipeVersion) async {
+    private func run(_ change: RecipeChange) async {
         let generation = resetCount
-        let request = RecipeEditRequest(
-            variantID: change.variantID, version: before.number, text: change.text, eaters: eaters[change.recipeID])
-        let known = Set(recipe(change.recipeID)?.variants.map(\.id) ?? [])
         var status: RecipeChange.Status
         do {
-            status = try await send(change, request, before: before, generation: generation)
+            status = try await send(change, generation: generation)
         } catch {
             if Task.isCancelled || Self.isCancellation(error) { return }
             let failure = AIFailure(error)
             status = .failed(failure)
-            // It may have been saved without us hearing of it, or someone else changed the recipe.
-            if failure != .offline {
-                await load()
-                let variants = recipe(change.recipeID)?.variants ?? []
-                if let current = variants.first(where: { $0.id == change.variantID })?.current, current.number != before.number {
-                    status = .failed(.changed)
-                } else if change.kind == .variant, let new = variants.last(where: { !known.contains($0.id) }) {
-                    status = .added(new)
-                }
-            }
+            // Someone else changed the recipe, or this was saved without us hearing of it.
+            if failure == .changed || failure == .interrupted { await load() }
         }
         guard generation == resetCount, changes[change.recipeID]?.id == change.id else { return }
         tasks[change.id] = nil
@@ -292,20 +318,18 @@ final class RecipesModel {
     }
 
     /// A version or variant that was saved is shown even if the cook stopped waiting for it.
-    private func send(
-        _ change: RecipeChange, _ request: RecipeEditRequest, before: RecipeVersion, generation: Int
-    ) async throws -> RecipeChange.Status {
+    private func send(_ change: RecipeChange, generation: Int) async throws -> RecipeChange.Status {
         switch change.kind {
         case .update:
-            let result = try await service.edit(request, today: Day(), language: AppLocale.language)
+            let result = try await service.edit(change.request, change.call)
             guard generation == resetCount else { throw CancellationError() }
-            guard let version = result.version else { return .conflict(result.conflicts, result.eaters) }
+            guard let version = result.version else { return .conflict(result.checks, eaters: result.eaters) }
             show(version, in: change.variantID)
-            return .updated(version, before: before, result.highlights)
+            return .updated(version, before: change.before, result.highlights)
         case .variant:
-            let result = try await service.makeVariant(request, today: Day(), language: AppLocale.language)
+            let result = try await service.makeVariant(change.request, change.call)
             guard generation == resetCount else { throw CancellationError() }
-            guard let variant = result.variant else { return .conflict(result.conflicts, result.eaters) }
+            guard let variant = result.variant else { return .conflict(result.checks, eaters: result.eaters) }
             edit(change.recipeID) { recipe in
                 if !recipe.variants.contains(where: { $0.id == variant.id }) { recipe.variants.append(variant) }
             }
@@ -433,11 +457,11 @@ final class RecipesModel {
     }
 
     private func run(_ id: RecipeJob.ID) {
-        guard let request = job(id)?.request else { return }
+        guard let job = job(id) else { return }
         tasks[id] = Task { [weak self, service] in
             let status: RecipeJob.Status
             do {
-                status = .done(try await service.generate(request, today: Day(), language: AppLocale.language))
+                status = .done(try await service.generate(job.request, job.call))
             } catch {
                 if Task.isCancelled || Self.isCancellation(error) { return }
                 status = .failed(AIFailure(error))

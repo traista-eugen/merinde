@@ -5,7 +5,6 @@ import XCTest
 final class RecipesModelTests: XCTestCase {
     private let fake = FakeRecipeService()
     private lazy var model = RecipesModel(service: fake)
-    private let conflict = AllergyConflict(person: "Mihai", allergy: "nuts", allergen: "nuts", ingredient: "almonds", foundBy: ["tag"])
 
     func testLoadsNewestFirst() async {
         fake.saved = [FakeRecipeService.recipe("Old", editedAt: .distantPast), FakeRecipeService.recipe("New")]
@@ -54,6 +53,7 @@ final class RecipesModelTests: XCTestCase {
         model.retry(id)
         await model.waitForJobs()
         XCTAssertEqual(fake.requests, [request, request])
+        XCTAssertEqual(fake.calls[0], fake.calls[1], "So a recipe whose answer got lost isn't written twice")
         XCTAssertEqual(model.recipes.count, 1)
     }
 
@@ -109,7 +109,7 @@ final class RecipesModelTests: XCTestCase {
     }
 
     func testAnAllergyConflictIsNotListedAsARecipe() async {
-        fake.answers = [.success(FakeRecipeService.generated(nil, conflicts: [conflict]))]
+        fake.answers = [.success(FakeRecipeService.generated(nil, checks: [FakeRecipeService.nuts(UUID())]))]
         let id = model.write(RecipeRequest(text: "trout"))
         await model.waitForJobs()
         XCTAssertTrue(model.recipes.isEmpty)
@@ -117,21 +117,49 @@ final class RecipesModelTests: XCTestCase {
     }
 
     func testARecipeWrittenForSomeIsCheckedForThem() async {
-        let ana = AllergyCheck.Person(id: UUID(), name: "Ana", allergies: [])
-        let mihai = AllergyCheck.Person(id: UUID(), name: "Mihai", allergies: ["nuts"])
+        let ana = UUID(), mihai = UUID()
+        let household = HouseholdInfo(id: UUID(), name: "P", members: [
+            HouseholdMember(userID: ana, displayName: "Ana", role: .owner), HouseholdMember(userID: mihai, displayName: "Mihai", role: .member),
+        ], currentUserID: ana)
+        func eating(_ recipe: Recipe) -> [String] { model.check(recipe.original, of: recipe.id, in: household).eating.map(\.name) }
         let pie = FakeRecipeService.recipe("Pie"), soup = FakeRecipeService.recipe("Soup")
         fake.answers = [.success(FakeRecipeService.generated(pie)), .success(FakeRecipeService.generated(soup))]
-        model.write(RecipeRequest(text: "pie", eaters: [ana.id]))
+        model.write(RecipeRequest(text: "pie", eaters: [ana]))
         await model.waitForJobs()
         model.write(RecipeRequest(text: "soup"))
         await model.waitForJobs()
-        XCTAssertEqual(model.eating(pie.id, of: [ana, mihai]), [ana])
-        XCTAssertEqual(model.eating(soup.id, of: [ana, mihai]), [ana, mihai])
+        XCTAssertEqual(eating(pie), ["Ana"])
+        XCTAssertEqual(eating(soup), ["Ana", "Mihai"])
         model.setEaters(nil, of: pie.id)
-        XCTAssertEqual(model.eating(pie.id, of: [ana, mihai]), [ana, mihai])
-        model.setEaters([ana.id], of: pie.id)
+        XCTAssertEqual(eating(pie), ["Ana", "Mihai"])
+        model.setEaters([ana], of: pie.id)
         model.reset()
-        XCTAssertEqual(model.eating(pie.id, of: [ana, mihai]), [ana, mihai])
+        XCTAssertEqual(eating(pie), ["Ana", "Mihai"])
+    }
+
+    func testAnotherRequestIsAnotherCall() async {
+        fake.answers = [.failure(AIFailure.interrupted), .success(FakeRecipeService.generated(FakeRecipeService.recipe("Pie")))]
+        let id = model.write(RecipeRequest(text: "pie"))
+        await model.waitForJobs()
+        model.retry(id, with: RecipeRequest(text: "small pie"))
+        await model.waitForJobs()
+        XCTAssertNotEqual(fake.calls[0], fake.calls[1], "The server refuses other words under the same id")
+        await until { !self.fake.stopped.isEmpty }
+        XCTAssertEqual(fake.stopped, [fake.calls[0]], "The first may still be running")
+    }
+
+    func testStoppingTellsTheServerAndShowsWhatWasSavedAlready() async {
+        fake.whileWaiting = { try await Task.sleep(for: .seconds(5)) }
+        fake.answers = [.failure(AIFailure.unavailable)]
+        let id = model.write(RecipeRequest(text: "pie"))
+        await until { !self.fake.calls.isEmpty }
+        fake.whileWaiting = nil
+        fake.saved = [FakeRecipeService.recipe("Pie")]
+        fake.stopWorks = false
+        model.discard(id)
+        await until { !self.model.recipes.isEmpty }
+        XCTAssertEqual(fake.stopped, fake.calls)
+        XCTAssertEqual(model.recipes.map(\.title), ["Pie"])
     }
 
     func testStoppingForgetsTheRequestAndItsLateAnswer() async {

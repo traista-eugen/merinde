@@ -92,6 +92,8 @@ struct DraftItem: Identifiable, Equatable, Sendable {
     private(set) var match: ProductMatch?
     /// False when the person says it is something else than `match`.
     var usesMatch: Bool
+    /// False only on a shopping list, which may have more than food.
+    var isFood = true
     /// The food in the pantry this is about, unless it is added.
     var target: PantryItem?
     /// What in the pantry it could be about.

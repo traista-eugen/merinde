@@ -6633,6 +6633,66 @@
           }
         }
       }
+    },
+    "The connection dropped. Try again: nothing is done twice.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conexiunea s-a întrerupt. Încearcă din nou: nimic nu se face de două ori."
+          }
+        }
+      }
+    },
+    "Merinde is still working on two other requests from your household. Try again in a moment.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde lucrează încă la alte două cereri din gospodăria ta. Încearcă din nou imediat."
+          }
+        }
+      }
+    },
+    "You are allergic to %@.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ai alergie la %@."
+          }
+        }
+      }
+    },
+    "You are allergic to %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ai alergie la %@"
+          }
+        }
+      }
+    },
+    "I'm not eating": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eu nu mănânc"
+          }
+        }
+      }
+    },
+    "Nothing with %@ for you.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fără %@ pentru tine."
+          }
+        }
+      }
     }
   }
 }

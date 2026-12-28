@@ -82,11 +82,6 @@ final class ShoppingListModelTests: XCTestCase {
         ListItem(id: UUID(), productID: nil, name: name, quantity: quantity, unit: unit, category: category)
     }
 
-    private func until(_ condition: () -> Bool) async {
-        for _ in 0..<10_000 where !condition() { await Task.yield() }
-        XCTAssertTrue(condition())
-    }
-
     // MARK: Adding what is needed
 
     func testAddingShowsOnTheListAndOffersUndo() async {
@@ -155,7 +150,8 @@ final class ShoppingListModelTests: XCTestCase {
         await until { list.entries.isEmpty }
         // A name that is only close stays as typed, and what is left isn't what to buy.
         XCTAssertEqual(fake.added, [[
-            NeededFood(name: "lapte", productID: milk, quantity: 2, unit: .l), NeededFood(name: "smântână"), NeededFood(name: "ouă"),
+            NeededFood(name: "lapte", productID: milk, quantity: 2, unit: .l, isFood: true), NeededFood(name: "smântână", isFood: true),
+            NeededFood(name: "ouă", isFood: true),
         ]])
         XCTAssertNil(toasts.toast)
     }

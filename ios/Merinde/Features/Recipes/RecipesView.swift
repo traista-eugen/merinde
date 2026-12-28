@@ -79,8 +79,7 @@ struct RecipesView: View {
 
     /// "Mihai: nuts" for each person the recipe, as it opens, isn't safe for.
     private func warnings(for recipe: Recipe) -> [String] {
-        guard let content = recipes.selectedVariant(of: recipe)?.current.content, let info = household.household else { return [] }
-        return AllergyCheck(content, for: recipes.eating(recipe.id, of: info.people)).summaries
+        recipes.check(recipes.selectedVariant(of: recipe), of: recipe.id, in: household.household).summaries
     }
 
     private var found: [Recipe] {

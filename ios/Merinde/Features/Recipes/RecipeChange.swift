@@ -1,6 +1,6 @@
 import Foundation
 
-/// What `recipe-edit` and `recipe-variant` get: a change to the version of a variant that is on screen.
+/// What the AI gets for an edit or a variant: a change to the version of a variant that is on screen.
 struct RecipeEditRequest: Equatable, Sendable {
     let variantID: RecipeVariant.ID
     let version: Int
@@ -9,21 +9,21 @@ struct RecipeEditRequest: Equatable, Sendable {
     let eaters: Set<UUID>?
 }
 
-/// What `recipe-edit` answered.
+/// The recipe after an edit.
 struct RecipeEditResult: Equatable, Sendable {
     /// Nil when the change would break an allergy: then nothing was saved.
     let version: RecipeVersion?
     let highlights: RecipeHighlights
-    let eaters: [Eater]
-    let conflicts: [AllergyConflict]
+    let eaters: [UUID]
+    let checks: [MemberCheck]
 }
 
-/// What `recipe-variant` answered.
+/// The new variant.
 struct NewVariantResult: Equatable, Sendable {
     /// Nil when it would break an allergy: then nothing was saved.
     let variant: RecipeVariant?
-    let eaters: [Eater]
-    let conflicts: [AllergyConflict]
+    let eaters: [UUID]
+    let checks: [MemberCheck]
 }
 
 /// Positions of the ingredients and steps that an update changed.
@@ -47,17 +47,22 @@ struct RecipeChange: Equatable, Identifiable {
         case updated(RecipeVersion, before: RecipeVersion, RecipeHighlights)
         case added(RecipeVariant)
         /// It would break someone's allergy, so the recipe is as it was.
-        case conflict([AllergyConflict], [Eater])
+        case conflict([MemberCheck], eaters: [UUID])
         case failed(AIFailure)
     }
 
     let id = UUID()
     let recipeID: Recipe.ID
-    /// The variant it is asked of.
-    let variantID: RecipeVariant.ID
     let kind: Kind
-    let text: String
+    /// The version it is asked of.
+    let before: RecipeVersion
+    /// Both stay the same for "Try again", so a change whose answer got lost isn't made twice.
+    let request: RecipeEditRequest
+    let call: AICall
     var status: Status = .running
+
+    var variantID: RecipeVariant.ID { request.variantID }
+    var text: String { request.text }
 
     static let maxLength = RecipeRequest.maxLength
 
@@ -82,6 +87,8 @@ extension AIFailure {
         switch self {
         case .changed: String(localized: "Someone changed this recipe meanwhile. Look at it, then try again.")
         case .refused: String(localized: "Merinde couldn't use this request. Edit it and try again.")
+        case .busy: Self.busyExplanation
+        case .interrupted: String(localized: "The connection dropped. Try again: nothing is done twice.")
         case .signedOut: String(localized: "Your sign-in or household has changed. Sign out and in again.")
         default:
             kind == .update

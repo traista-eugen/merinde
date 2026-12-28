@@ -10,17 +10,78 @@ struct APIRecipeService: RecipeService {
         return reply.recipes.compactMap(\.recipe)
     }
 
-    func generate(_ request: RecipeRequest, today: Day, language: String) async throws -> GeneratedRecipe {
-        throw AIFailure.unavailable // comes with the AI requests
+    func generate(_ request: RecipeRequest, _ call: AICall) async throws -> GeneratedRecipe {
+        struct Body: Encodable {
+            let request: String
+            let servings: Int
+            let use_pantry: Bool
+            let eaters: [UUID]?
+        }
+        struct Reply: Decodable {
+            struct Draft: Decodable {
+                let title: String
+                let cover_colour: Int
+                let content: RecipeContent
+            }
+
+            let recipe: RecipeRow?
+            let draft: Draft?
+            let eaters: [UUID]
+            let checks: [MemberCheck]
+        }
+        let reply: Reply = try await client.ask("v1/ai/recipes", call, Body(
+            request: request.trimmedText, servings: request.servings, use_pantry: request.usePantry, eaters: request.eaters?.inOrder))
+        if let recipe = reply.recipe?.recipe, let content = recipe.original?.current.content {
+            return GeneratedRecipe(
+                title: recipe.title, cover: recipe.cover, content: content, saved: recipe, eaters: reply.eaters, checks: reply.checks)
+        }
+        guard let draft = reply.draft else { throw AIFailure.unusableAnswer }
+        return GeneratedRecipe(
+            title: draft.title, cover: draft.cover_colour, content: draft.content, saved: nil, eaters: reply.eaters, checks: reply.checks)
     }
 
-    func edit(_ request: RecipeEditRequest, today: Day, language: String) async throws -> RecipeEditResult {
-        throw AIFailure.unavailable
+    func edit(_ request: RecipeEditRequest, _ call: AICall) async throws -> RecipeEditResult {
+        struct Body: Encodable {
+            let variant_id: UUID
+            let version: Int
+            let change: String
+            let eaters: [UUID]?
+        }
+        struct Reply: Decodable {
+            let saved: Bool
+            let version: RecipeVersionRow?
+            let changes: RecipeHighlights?
+            let eaters: [UUID]
+            let checks: [MemberCheck]
+        }
+        let reply: Reply = try await client.ask("v1/ai/edits", call, Body(
+            variant_id: request.variantID, version: request.version, change: request.text, eaters: request.eaters?.inOrder))
+        let version = reply.version?.readable
+        if reply.saved, version == nil { throw AIFailure.unusableAnswer }
+        return RecipeEditResult(version: version, highlights: reply.changes ?? RecipeHighlights(), eaters: reply.eaters, checks: reply.checks)
     }
 
-    func makeVariant(_ request: RecipeEditRequest, today: Day, language: String) async throws -> NewVariantResult {
-        throw AIFailure.unavailable
+    func makeVariant(_ request: RecipeEditRequest, _ call: AICall) async throws -> NewVariantResult {
+        struct Body: Encodable {
+            let variant_id: UUID
+            let version: Int
+            let request: String
+            let eaters: [UUID]?
+        }
+        struct Reply: Decodable {
+            let saved: Bool
+            let variant: RecipeVariantRow?
+            let eaters: [UUID]
+            let checks: [MemberCheck]
+        }
+        let reply: Reply = try await client.ask("v1/ai/variants", call, Body(
+            variant_id: request.variantID, version: request.version, request: request.text, eaters: request.eaters?.inOrder))
+        let variant = reply.variant?.variant
+        if reply.saved, variant == nil { throw AIFailure.unusableAnswer }
+        return NewVariantResult(variant: variant, eaters: reply.eaters, checks: reply.checks)
     }
+
+    func stop(_ call: AICall) async throws -> Bool { try await client.stop(call) }
 
     func rename(variant id: RecipeVariant.ID, to name: String) async throws {
         let _: ChangedVariantRow = try await client.call(.patch, "v1/variants/\(id)", body: ["name": name])
@@ -63,8 +124,9 @@ struct RecipeVersionRow: Decodable {
     let change_note: String?
     let created_by: UUID?
     let created_at: Date
+    let checks: [MemberCheck]
 
-    private enum CodingKeys: CodingKey { case id, number, content, change_note, created_by, created_at }
+    private enum CodingKeys: CodingKey { case id, number, content, change_note, created_by, created_at, checks }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -74,11 +136,12 @@ struct RecipeVersionRow: Decodable {
         change_note = try container.decodeIfPresent(String.self, forKey: .change_note)
         created_by = try container.decodeIfPresent(UUID.self, forKey: .created_by)
         created_at = try container.decode(Date.self, forKey: .created_at)
+        checks = try container.decode([MemberCheck].self, forKey: .checks)
     }
 
     var readable: RecipeVersion? {
         content.map {
-            RecipeVersion(id: id, number: number, content: $0, createdBy: created_by, createdAt: created_at, changeNote: change_note)
+            RecipeVersion(id: id, number: number, content: $0, createdBy: created_by, createdAt: created_at, changeNote: change_note, checks: checks)
         }
     }
 }

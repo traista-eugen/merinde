@@ -228,24 +228,17 @@ struct PlanView: View {
     }
 
     private func blocked(_ meal: BlockedMeal) -> some View {
-        let ingredients = meal.conflicts.map(\.ingredient).uniqued().formatted(.list(type: .and))
-        let everyone = household.household?.members.count ?? 0
-        let eating = Set(meal.eaters.map(\.userID))
+        let check = AllergyCheck(meal.checks, eaters: Set(meal.eaters), in: household.household)
+        let everyone = Set(household.household?.members.map(\.userID) ?? [])
         return Section {
             PlanCard(color: .beet, symbol: "exclamationmark.triangle", title: String(localized: "Not planned: \(meal.place.title)")) {
-                Text("“\(meal.title)” contains \(ingredients).")
-                ForEach(meal.conflicts.map(\.person).uniqued(), id: \.self) { person in
-                    let allergies = meal.conflicts.filter { $0.person == person }.map(\.allergyName).uniqued()
-                    Text("\(person) is allergic to \(allergies.formatted(.list(type: .and))).")
-                }
+                Text("“\(meal.title)” contains \(check.avoid.formatted(.list(type: .and))).")
+                ForEach(check.warnings) { Text($0.sentence) }
             } actions: {
-                Button("Plan another") { plan.planAgain(meal, eaters: eating.count == everyone ? nil : eating) }
+                Button("Plan another") { plan.planAgain(meal, eaters: Set(meal.eaters) == everyone ? nil : Set(meal.eaters)) }
                     .buttonStyle(.borderedProminent)
-                if eating.count > 1 {
-                    ForEach(meal.eaters.filter { eater in meal.conflicts.contains { $0.person == eater.name } }) { person in
-                        Button("\(person.name) isn't eating") { plan.planAgain(meal, eaters: eating.subtracting([person.userID])) }
-                            .buttonStyle(.bordered)
-                    }
+                ForEach(check.canStayAway) { person in
+                    Button(person.notEating) { plan.planAgain(meal, eaters: check.eaters(without: person)) }.buttonStyle(.bordered)
                 }
                 Button("Dismiss") { plan.dismissBlocked(meal.place) }.buttonStyle(.bordered)
             }
@@ -294,11 +287,10 @@ struct PlanView: View {
     }
 
     private func row(_ dish: PlannedDish) -> some View {
-        let people = household.household?.people ?? []
-        let eating = dish.meal.eaters.map { eaters in people.filter { eaters.contains($0.id) } } ?? people
+        let check = AllergyCheck(dish.variant?.current.checks ?? [], eaters: dish.meal.eaters, in: household.household)
         let canPlan = !plan.isPlanning && connectivity.isOnline && !dish.meal.isCooked
         return Button { show(dish) } label: {
-            MealRow(dish: dish, warnings: dish.content.map { AllergyCheck($0, for: eating).summaries } ?? [])
+            MealRow(dish: dish, warnings: dish.variant == nil ? [] : check.summaries)
         }
         .buttonStyle(.plain)
         .disabled(dish.recipe == nil)

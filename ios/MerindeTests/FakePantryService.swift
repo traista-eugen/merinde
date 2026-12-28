@@ -15,6 +15,16 @@ final class FakePantryService: PantryService, @unchecked Sendable {
     private(set) var batches: [UUID] = []
     private(set) var undone: [UUID] = []
 
+    private(set) var calls: [AICall] = []
+    /// Calls given up, and whether they were still running.
+    private(set) var stopped: [AICall] = []
+    var stopWorks = true
+
+    func stop(_ call: AICall) async throws -> Bool {
+        stopped.append(call)
+        return stopWorks
+    }
+
     func items() async throws -> [PantryItem] {
         let answer = saved
         try await whileWaiting?()
@@ -22,8 +32,9 @@ final class FakePantryService: PantryService, @unchecked Sendable {
         return answer
     }
 
-    func read(_ text: String, today: Day, language: String, isShoppingList: Bool) async throws -> [DraftItem] {
+    func read(_ text: String, _ call: AICall, isShoppingList: Bool) async throws -> [DraftItem] {
         texts.append(text)
+        calls.append(call)
         try await whileWaiting?()
         return try answer.get()
     }

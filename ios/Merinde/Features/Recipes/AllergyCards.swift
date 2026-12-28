@@ -1,37 +1,13 @@
 import SwiftUI
 
-/// Shown on a recipe that breaks someone's allergy, with the ways forward. The backend doesn't save such a
+/// Shown on a recipe that breaks someone's allergy, with the ways forward. The server doesn't save such a
 /// recipe; a saved one can still break an allergy that was added later.
 struct AllergyCard: View {
-    let conflicts: [AllergyConflict]
-    let eaters: [Eater]
+    let check: AllergyCheck
     /// A saved recipe gets a variant; one that isn't saved is written again.
     let isSaved: Bool
     let onWithout: ([String]) -> Void
-    let onNotEating: (Eater) -> Void
-
-    private var ingredients: [String] {
-        conflicts.filter { !$0.isInStep }.map(\.ingredient).uniqued()
-    }
-
-    /// One line per person: "Mihai is allergic to nuts and milk."
-    private var lines: [String] {
-        conflicts.map(\.person).uniqued().map { person in
-            let allergies = conflicts.filter { $0.person == person }.map(\.allergyName).uniqued()
-            return String(localized: "\(person) is allergic to \(allergies.formatted(.list(type: .and))).")
-        }
-    }
-
-    private var people: [Eater] {
-        // Someone has to be eating.
-        guard eaters.count > 1 else { return [] }
-        return eaters.filter { eater in conflicts.contains { $0.person == eater.name } }
-    }
-
-    /// What to leave out: the ingredients, or the allergens when only the steps mention one.
-    private var avoid: [String] {
-        ingredients.isEmpty ? conflicts.map(\.allergyName).uniqued() : ingredients
-    }
+    let onNotEating: (AllergyCheck.Person) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -39,7 +15,7 @@ struct AllergyCard: View {
                 Label(title, systemImage: "exclamationmark.triangle")
                     .font(.headline)
                     .foregroundStyle(Color.beet)
-                ForEach(lines, id: \.self) { Text($0) }
+                ForEach(check.warnings) { Text($0.sentence) }
                 if !isSaved { Text("This recipe isn't saved.") }
             }
             .font(.subheadline)
@@ -47,11 +23,11 @@ struct AllergyCard: View {
             .accessibilityElement(children: .combine)
 
             FlowLayout {
-                let list = avoid.formatted(.list(type: .and))
-                Button(isSaved ? "Variant without \(list)" : "Write it without \(list)") { onWithout(avoid) }
+                let list = check.avoid.formatted(.list(type: .and))
+                Button(isSaved ? "Variant without \(list)" : "Write it without \(list)") { onWithout(check.avoid) }
                     .buttonStyle(.borderedProminent)
-                ForEach(people) { person in
-                    Button("\(person.name) isn't eating") { onNotEating(person) }
+                ForEach(check.canStayAway) { person in
+                    Button(person.notEating) { onNotEating(person) }
                         .buttonStyle(.bordered)
                 }
             }
@@ -68,9 +44,9 @@ struct AllergyCard: View {
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 16, style: .continuous) }
 
     private var title: String {
-        ingredients.isEmpty
+        check.ingredients.isEmpty
             ? String(localized: "A step breaks an allergy")
-            : String(localized: "Contains \(ingredients.formatted(.list(type: .and)))")
+            : String(localized: "Contains \(check.ingredients.formatted(.list(type: .and)))")
     }
 }
 
@@ -93,10 +69,10 @@ struct NotEatingRow: View {
 
 /// Allergies the check can't cover. They are always shown, never treated as passed.
 struct UncheckedAllergyCard: View {
-    let unchecked: [UncheckedAllergy]
+    let check: AllergyCheck
 
     var body: some View {
-        let items = unchecked.uniqued().map { "\($0.allergy) (\($0.person))" }.formatted(.list(type: .and))
+        let items = check.unchecked.map { "\($0.allergy) (\($0.person.name))" }.uniqued().formatted(.list(type: .and))
         VStack(alignment: .leading, spacing: 4) {
             Label("Check this yourself", systemImage: "exclamationmark.triangle")
                 .font(.headline)
@@ -123,16 +99,6 @@ struct AllergyPills: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Allergy warning: \(warnings.joined(separator: ", "))"))
-    }
-}
-
-extension AllergyCheck {
-    /// "Mihai: nuts and milk" for each person it isn't safe for.
-    var summaries: [String] {
-        conflicts.map(\.person).uniqued().map { person in
-            let allergies = conflicts.filter { $0.person == person }.map(\.allergyName).uniqued()
-            return "\(person): \(allergies.formatted(.list(type: .and)))"
-        }
     }
 }
 

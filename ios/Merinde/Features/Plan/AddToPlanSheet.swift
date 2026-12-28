@@ -22,8 +22,7 @@ struct AddToPlanSheet: View {
 
     var body: some View {
         let replaced = plan.meal(at: place)
-        let eating = recipes.eating(recipe.id, of: household.household?.people ?? [])
-        let warnings = AllergyCheck(variant.current.content, for: eating).summaries
+        let warnings = recipes.check(variant, of: recipe.id, in: household.household).summaries
         NavigationStack {
             List {
                 Section {

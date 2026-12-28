@@ -85,6 +85,8 @@ struct ListEntry: Identifiable, Equatable {
 
     let id = UUID()
     let text: String
+    /// The same for "Try again", so it is read only once.
+    var call = AICall()
     var status = Status.adding
 
     /// Each line or part between commas as it is, for when it can't be read.
@@ -110,7 +112,7 @@ extension NeededFood {
     /// What the pantry's parser read. "Out of milk" and "only 2 eggs left" mean to buy some.
     init(_ draft: DraftItem) {
         // A name that is only close stays as it was written.
-        self.init(name: draft.name, productID: draft.match.flatMap { $0.score == 1 ? $0.id : nil })
+        self.init(name: draft.name, productID: draft.match.flatMap { $0.score == 1 ? $0.id : nil }, isFood: draft.isFood)
         if draft.action == .add, case .quantity(let value, let unit) = draft.amount, value > 0 { (quantity, self.unit) = (value, unit) }
     }
 }

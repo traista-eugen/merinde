@@ -4,6 +4,7 @@ import SwiftUI
 /// ([Change bar](../../../../docs/design/recipes.md#change-bar)). There is no chat: only the last change shows.
 struct ChangeBar: View {
     @Environment(RecipesModel.self) private var recipes
+    @Environment(HouseholdModel.self) private var household
     @Environment(Connectivity.self) private var connectivity
 
     let recipe: Recipe
@@ -22,7 +23,7 @@ struct ChangeBar: View {
     private var change: RecipeChange? { recipes.changes[recipe.id] }
     private var isRunning: Bool { change?.status == .running }
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var isTooLong: Bool { trimmed.utf16.count > RecipeChange.maxLength }
+    private var isTooLong: Bool { trimmed.unicodeScalars.count > RecipeChange.maxLength }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -165,18 +166,18 @@ struct ChangeBar: View {
             } actions: {
                 EmptyView()
             }
-        case .conflict(let conflicts, let eaters):
+        case .conflict(let checks, let eaters):
+            let check = AllergyCheck(checks, eaters: Set(eaters), in: household.household)
             notice("exclamationmark.triangle", .beet) {
-                Text(conflictText(conflicts)).foregroundStyle(Color.ink)
+                Text((check.warnings.map(\.sentence) + [String(localized: "Your recipe hasn't changed.")]).joined(separator: " ")).foregroundStyle(Color.ink)
             } actions: {
                 EmptyView()
             }
-            let people = eaters.filter { eater in conflicts.contains { $0.person == eater.name } }
-            if eaters.count > people.count {
+            if !check.canStayAway.isEmpty {
                 FlowLayout {
-                    ForEach(people) { person in
-                        Button("\(person.name) isn't eating") {
-                            recipes.retryChange(of: recipe.id, eaters: Set(eaters.map(\.userID)).subtracting([person.userID]))
+                    ForEach(check.canStayAway) { person in
+                        Button(person.notEating) {
+                            recipes.retryChange(of: recipe.id, eaters: check.eaters(without: person))
                         }
                         .buttonStyle(.bordered)
                         .buttonBorderShape(.capsule)
@@ -208,14 +209,6 @@ struct ChangeBar: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 4)
         .background(color.opacity(0.13), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-    }
-
-    private func conflictText(_ conflicts: [AllergyConflict]) -> String {
-        let reasons = conflicts.map(\.person).uniqued().map { person in
-            let allergies = conflicts.filter { $0.person == person }.map(\.allergyName).uniqued()
-            return String(localized: "\(person) is allergic to \(allergies.formatted(.list(type: .and))).")
-        }
-        return (reasons + [String(localized: "Your recipe hasn't changed.")]).joined(separator: " ")
     }
 
     /// Its name now: it may have been renamed since.

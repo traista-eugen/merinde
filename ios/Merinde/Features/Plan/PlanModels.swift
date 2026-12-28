@@ -56,7 +56,7 @@ struct MealSlot: Equatable, Sendable {
     init(replacing meal: PlannedMeal) { self.init(meal.place, replaces: meal.id, eaters: meal.eaters) }
 }
 
-/// What `meal-plan` gets. All its meals are for the same people.
+/// What the AI gets. All its meals are for the same people.
 struct PlanRequest: Equatable, Sendable {
     let slots: [MealSlot]
     var eaters: Set<UUID>? { slots.first?.eaters }
@@ -65,7 +65,7 @@ struct PlanRequest: Equatable, Sendable {
     let wish: String?
 }
 
-/// What `meal-plan` answered.
+/// What became of the meals asked for.
 struct PlanResult: Equatable, Sendable {
     var planned: [MealPlace] = []
     /// Someone else changed these meanwhile, and theirs stay.
@@ -77,8 +77,8 @@ struct PlanResult: Equatable, Sendable {
 struct BlockedMeal: Equatable, Sendable, Identifiable {
     let place: MealPlace
     let title: String
-    let conflicts: [AllergyConflict]
-    let eaters: [Eater]
+    let checks: [MemberCheck]
+    let eaters: [UUID]
 
     var id: MealPlace { place }
 }

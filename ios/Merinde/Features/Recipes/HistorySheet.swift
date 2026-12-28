@@ -267,7 +267,7 @@ private struct VersionView: View {
                 }
                 RecipeBody(
                     content: version.content,
-                    conflicts: AllergyCheck(version.content, for: household.household?.people ?? []).conflicts)
+                    check: AllergyCheck(version.checks, in: household.household))
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)

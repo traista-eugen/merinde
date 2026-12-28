@@ -125,8 +125,15 @@ final class ServiceTests: XCTestCase {
     private func versionJSON(_ number: Int, _ content: String? = nil) -> String {
         #"""
         {"id":"\#(id)","number":\#(number),"content":\#(content ?? version),"change_note":"Less salt","created_by":null,
-        "created_at":"2026-10-30T10:00:00.123Z","checks":[]}
+        "created_at":"2026-10-30T10:00:00.123Z","checks":[\#(checkJSON)]}
         """#
+    }
+    private var checkJSON: String {
+        #"{"user_id":"\#(me)","conflicts":[{"allergy":"alune","allergen":"nuts","ingredient":1,"step":null,"text":"alune"}],"unchecked":["kiwi"]}"#
+    }
+    private var check: MemberCheck {
+        MemberCheck(
+            userID: me, conflicts: [AllergyConflict(allergy: "alune", allergen: "nuts", ingredient: 1, step: nil, text: "alune")], unchecked: ["kiwi"])
     }
     private func recipeJSON(_ content: String? = nil) -> String {
         #"{"id":"\#(UUID())","title":"Pie","cover_colour":2,"variants":[{"id":"\#(id)","name":"Original","is_favourite":true,"current":\#(versionJSON(2, content))}]}"#
@@ -139,6 +146,7 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(found.map(\.title), ["Pie"])
         XCTAssertEqual(found.first?.original?.current.number, 2)
         XCTAssertEqual(found.first?.isFavourite, true)
+        XCTAssertEqual(found.first?.original?.current.checks, [check])
         XCTAssertEqual(found.first?.editedAt.timeIntervalSince1970 ?? 0, 1_793_354_400.123, accuracy: 0.001)
     }
 
@@ -262,6 +270,142 @@ final class ServiceTests: XCTestCase {
         try await lists.clear([id])
         XCTAssertEqual(last.line, "POST /v1/list/clear")
         XCTAssertEqual(last.json, ["ids": [id.uuidString]])
+    }
+
+    // MARK: AI
+
+    private let call = AICall(today: Day("2026-10-30")!, language: "ro")
+    private func body(_ rest: [String: Any]) -> NSDictionary {
+        NSDictionary(dictionary: rest.merging(["request_id": call.id.uuidString, "today": "2026-10-30", "locale": "ro"]) { $1 })
+    }
+
+    func testWritingARecipe() async throws {
+        answer(#"{"saved":true,"recipe":\#(recipeJSON()),"draft":null,"eaters":["\#(me)"],"checks":[\#(checkJSON)]}"#)
+        let made = try await recipes.generate(RecipeRequest(text: " plăcintă ", servings: 6, usePantry: false, eaters: [me]), call)
+        XCTAssertEqual(last.line, "POST /v1/ai/recipes")
+        XCTAssertEqual(last.json, body(["request": "plăcintă", "servings": 6, "use_pantry": false, "eaters": [me.uuidString]]))
+        XCTAssertGreaterThan(last.wait, 165, "The server answers by then")
+        XCTAssertEqual(made.saved?.title, "Pie")
+        XCTAssertEqual(made.checks, [check])
+        XCTAssertEqual(made.eaters, [me])
+    }
+
+    func testARecipeAgainstAnAllergyIsADraft() async throws {
+        answer(#"{"saved":false,"recipe":null,"draft":{"title":"Tort","cover_colour":3,"content":\#(version)},"eaters":["\#(me)"],"checks":[\#(checkJSON)]}"#)
+        let made = try await recipes.generate(RecipeRequest(text: "tort"), call)
+        XCTAssertNil(made.saved)
+        XCTAssertEqual([made.title, "\(made.cover)"], ["Tort", "3"])
+        XCTAssertEqual(made.content.servings, 2)
+        XCTAssertEqual(made.checks, [check])
+    }
+
+    func testEditingARecipe() async throws {
+        let request = RecipeEditRequest(variantID: id, version: 2, text: "less salt", eaters: nil)
+        answer(#"{"saved":true,"version":\#(versionJSON(3)),"changes":{"ingredients":[0,2],"steps":[1]},"eaters":["\#(me)"],"checks":[]}"#)
+        let edited = try await recipes.edit(request, call)
+        XCTAssertEqual(last.line, "POST /v1/ai/edits")
+        XCTAssertEqual(last.json, body(["variant_id": id.uuidString, "version": 2, "change": "less salt"]))
+        XCTAssertEqual(edited.version?.number, 3)
+        XCTAssertEqual(edited.highlights, RecipeHighlights(ingredients: [0, 2], steps: [1]))
+        answer(#"{"saved":false,"version":null,"changes":null,"eaters":["\#(me)"],"checks":[\#(checkJSON)]}"#)
+        let refused = try await recipes.edit(request, call)
+        XCTAssertNil(refused.version)
+        XCTAssertEqual(refused.checks, [check])
+    }
+
+    func testMakingAVariant() async throws {
+        answer(#"{"saved":true,"variant":{"id":"\#(id)","name":"No salt","is_favourite":false,"current":\#(versionJSON(1))},"eaters":[],"checks":[]}"#)
+        let made = try await recipes.makeVariant(RecipeEditRequest(variantID: id, version: 2, text: "no salt", eaters: [me]), call)
+        XCTAssertEqual(last.line, "POST /v1/ai/variants")
+        XCTAssertEqual(last.json, body(["variant_id": id.uuidString, "version": 2, "request": "no salt", "eaters": [me.uuidString]]))
+        XCTAssertEqual(made.variant?.name, "No salt")
+    }
+
+    func testPlanningMeals() async throws {
+        let day = Day("2026-10-30")!
+        func row(_ meal: String, _ kept: String?) -> String {
+            #"""
+            {"planned_on":"2026-10-30","meal":"\#(meal)","planned":\#(kept == nil),"kept":\#(kept.map { "\"\($0)\"" } ?? "null"),"id":null,"variant_id":null,
+            "title":"Tort","checks":[\#(kept == "allergy" ? checkJSON : "")]}
+            """#
+        }
+        answer(#"{"meals":[\#(row("breakfast", nil)),\#(row("lunch", "changed")),\#(row("snack", "cooked")),\#(row("dinner", "allergy"))],"eaters":["\#(me)"]}"#)
+        let slots = [MealSlot(MealPlace(day: day, meal: .breakfast), replaces: id, eaters: [me]), MealSlot(MealPlace(day: day, meal: .dinner), eaters: [me])]
+        let result = try await plans.plan(PlanRequest(slots: slots, preferFavourites: true, wish: "Use dill"), call)
+        XCTAssertEqual(last.line, "POST /v1/ai/plan")
+        XCTAssertEqual(last.json, body([
+            "meals": [
+                ["planned_on": "2026-10-30", "meal": "breakfast", "replaces": id.uuidString] as [String: Any],
+                ["planned_on": "2026-10-30", "meal": "dinner", "replaces": NSNull()],
+            ],
+            "request": "Use dill", "prefer_favourites": true, "eaters": [me.uuidString],
+        ]))
+        XCTAssertEqual(result, PlanResult(
+            planned: [slots[0].place], kept: [MealPlace(day: day, meal: .lunch), MealPlace(day: day, meal: .snack)],
+            blocked: [BlockedMeal(place: slots[1].place, title: "Tort", checks: [check], eaters: [me])]))
+    }
+
+    func testReadingAList() async throws {
+        answer(#"""
+            {"items":[{"name":"Lapte","is_food":true,"action":"add","quantity":2,"unit":"l","level":null,"expires_on":"2026-11-06","expiry_estimated":true,
+            "product":{"id":"\#(id)","name":"Lapte 3,5%","default_unit":"ml","score":0.8}},
+            {"name":"Detergent","is_food":false,"action":"add","quantity":null,"unit":null,"level":"have","expires_on":null,"expiry_estimated":false,"product":null}]}
+            """#)
+        let items = try await pantry.read("2 l lapte, detergent", call, isShoppingList: true)
+        XCTAssertEqual(last.line, "POST /v1/ai/list")
+        XCTAssertEqual(last.json, body(["text": "2 l lapte, detergent", "shopping": true]))
+        XCTAssertEqual(items.map(\.name), ["Lapte", "Detergent"])
+        XCTAssertEqual(items[0].amount, .quantity(2, .l))
+        XCTAssertEqual(items[0].match?.id, id)
+        XCTAssertEqual(items[0].expiresOn, Day("2026-11-06"))
+        XCTAssertEqual(items.map { NeededFood($0).isFood }, [true, false], "The list has to know")
+    }
+
+    private func ask(_ pauses: [Duration] = [.zero, .zero]) async throws -> String {
+        struct Reply: Decodable { let word: String }
+        let reply: Reply = try await server.client.ask("v1/ai/list", call, ["text": "a"], pauses: pauses)
+        return reply.word
+    }
+
+    func testALostAnswerIsAskedForAgainWithTheSameBody() async throws {
+        server.replies = [.failure(.networkConnectionLost), .failure(.notConnectedToInternet), .json(200, #"{"word":"b"}"#)]
+        let word = try await ask()
+        XCTAssertEqual(word, "b")
+        XCTAssertEqual(server.requests.count, 3)
+        XCTAssertEqual(Set(server.requests.map(\.json)).count, 1)
+    }
+
+    func testWhatIsKnownAfterNoAnswer() async {
+        server.replies = [.failure(.notConnectedToInternet)]
+        var error = await thrown { _ = try await ask() }
+        XCTAssertEqual(error.map(AIFailure.init), .offline, "Nothing went out")
+        XCTAssertEqual(server.requests.count, 1)
+        server.replies = [.failure(.timedOut), .failure(.notConnectedToInternet)]
+        error = await thrown { _ = try await ask() }
+        XCTAssertEqual(error.map(AIFailure.init), .interrupted, "The first may have been saved")
+        XCTAssertEqual(server.requests.count, 4)
+    }
+
+    func testRefusalsAreNotRepeated() async {
+        let answers: [(Int, String, AIFailure)] = [
+            (400, "ai_refused", .refused), (400, "text_too_long", .refused), (409, "changed", .changed), (404, "gone", .changed),
+            (429, "ai_busy", .busy), (502, "invalid_output", .unusableAnswer), (503, "ai_unavailable", .unavailable), (504, "timeout", .interrupted),
+            (403, "no_household", .signedOut), (401, "not_signed_in", .signedOut),
+        ]
+        for (status, code, failure) in answers {
+            server.replies = [.problem(status, code)]
+            let count = server.requests.count
+            let error = await thrown { _ = try await ask() }
+            XCTAssertEqual(error.map(AIFailure.init), failure, code)
+            XCTAssertEqual(server.requests.count, count + 1, code)
+        }
+    }
+
+    func testStopping() async throws {
+        answer(#"{"stopped":false}"#)
+        let stopped = try await recipes.stop(call)
+        XCTAssertFalse(stopped)
+        XCTAssertEqual(last.line, "DELETE /v1/ai/requests/\(call.id)")
     }
 
     // MARK: Live updates

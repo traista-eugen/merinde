@@ -9,9 +9,17 @@ struct APIPantryService: PantryService {
         return reply.items.map(\.item)
     }
 
-    func read(_ text: String, today: Day, language: String, isShoppingList: Bool) async throws -> [DraftItem] {
-        throw AIFailure.unavailable // comes with the AI requests
+    func read(_ text: String, _ call: AICall, isShoppingList: Bool) async throws -> [DraftItem] {
+        struct Body: Encodable {
+            let text: String
+            let shopping: Bool
+        }
+        struct Reply: Decodable { let items: [ReadItemRow] }
+        let reply: Reply = try await client.ask("v1/ai/list", call, Body(text: text, shopping: isShoppingList))
+        return reply.items.map(\.draft)
     }
+
+    func stop(_ call: AICall) async throws -> Bool { try await client.stop(call) }
 
     func change(_ changes: [PantryChange], batch: UUID) async throws -> Int {
         let reply: PantryReply = try await client.call(
@@ -140,5 +148,25 @@ struct PantryEventRow: Decodable {
         PantryEvent(
             id: id, reason: reason, change: change, unit: unit, level: level, unitBefore: unit_before, userID: user_id,
             date: occurred_at, isFromList: from_list)
+    }
+}
+
+private struct ReadItemRow: Decodable {
+    let name: String
+    let is_food: Bool
+    let action: PantryAction
+    let quantity: Double?
+    let unit: PantryUnit?
+    let level: StockLevel?
+    let expires_on: Day?
+    let expiry_estimated: Bool
+    let product: ProductMatch?
+
+    var draft: DraftItem {
+        var draft = DraftItem(
+            action: action, name: name, amount: PantryAmount(quantity: quantity, unit: unit, level: level), expiresOn: expires_on,
+            isEstimated: expiry_estimated, match: product)
+        draft.isFood = is_food
+        return draft
     }
 }

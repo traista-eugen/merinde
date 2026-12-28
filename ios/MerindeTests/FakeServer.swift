@@ -1,4 +1,4 @@
-import Foundation
+import XCTest
 @testable import Merinde
 
 /// Answers the app's requests in place of the server, and remembers them.
@@ -124,4 +124,10 @@ func thrown(by work: () async throws -> Void) async -> Error? {
     } catch {
         return error
     }
+}
+
+@MainActor
+func until(_ condition: () -> Bool) async {
+    for _ in 0..<10_000 where !condition() { await Task.yield() }
+    XCTAssertTrue(condition())
 }

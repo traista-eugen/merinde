@@ -10,9 +10,12 @@ struct APIPlanService: PlanService {
         return reply.meals.map(\.planned)
     }
 
-    func plan(_ request: PlanRequest, today: Day, language: String) async throws -> PlanResult {
-        throw AIFailure.unavailable // comes with the AI requests
+    func plan(_ request: PlanRequest, _ call: AICall) async throws -> PlanResult {
+        let reply: PlanReply = try await client.ask("v1/ai/plan", call, PlanBody(request))
+        return reply.result
     }
+
+    func stop(_ call: AICall) async throws -> Bool { try await client.stop(call) }
 
     func set(_ choices: [MealChoice]) async throws -> [MealPlace] {
         struct Reply: Decodable { let meals: [SavedChoiceRow] }
@@ -66,7 +69,7 @@ struct MealChoiceBody: Encodable {
         planned_on = choice.slot.place.day
         meal = choice.slot.place.meal
         servings = choice.servings
-        eaters = choice.slot.eaters.map(Array.init)
+        eaters = choice.slot.eaters?.inOrder
         replaces = choice.slot.replaces
         variant_id = choice.variantID
     }
@@ -81,4 +84,63 @@ struct MealChoiceBody: Encodable {
         try container.encode(replaces, forKey: .replaces)
         try container.encode(variant_id, forKey: .variant_id)
     }
+}
+
+private struct PlanBody: Encodable {
+    struct Slot: Encodable {
+        let slot: MealSlot
+
+        enum CodingKeys: CodingKey { case planned_on, meal, replaces }
+
+        /// `replaces` is always there, also as null.
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(slot.place.day, forKey: .planned_on)
+            try container.encode(slot.place.meal, forKey: .meal)
+            try container.encode(slot.replaces, forKey: .replaces)
+        }
+    }
+
+    let meals: [Slot]
+    let request: String?
+    let prefer_favourites: Bool
+    let eaters: [UUID]?
+
+    init(_ request: PlanRequest) {
+        meals = request.slots.map(Slot.init)
+        self.request = request.wish
+        prefer_favourites = request.preferFavourites
+        eaters = request.eaters?.inOrder
+    }
+}
+
+private struct PlanReply: Decodable {
+    struct Row: Decodable {
+        let planned_on: Day
+        let meal: Meal
+        let planned: Bool
+        /// changed, cooked or allergy.
+        let kept: String?
+        let title: String?
+        let checks: [MemberCheck]
+
+        var place: MealPlace { MealPlace(day: planned_on, meal: meal) }
+    }
+
+    let meals: [Row]
+    let eaters: [UUID]
+
+    var result: PlanResult {
+        let left = meals.filter { !$0.planned }
+        return PlanResult(
+            planned: meals.filter(\.planned).map(\.place), kept: left.filter { $0.kept != "allergy" }.map(\.place),
+            blocked: left.filter { $0.kept == "allergy" }.map {
+                BlockedMeal(place: $0.place, title: $0.title ?? "", checks: $0.checks, eaters: eaters)
+            })
+    }
+}
+
+extension Set<UUID> {
+    /// Always the same, as a repeated request has to be.
+    var inOrder: [UUID] { sorted { $0.uuidString < $1.uuidString } }
 }
