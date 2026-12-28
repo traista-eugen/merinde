@@ -111,14 +111,6 @@ alter table public.pantry_event
   -- Only when a list tick refilled an item, so unticking can put the estimate back.
   add column stocked_at_before timestamptz;
 
--- Edits one pantry item by hand. `changes` is a JSON object; a key that is present is set:
---   quantity   number >= 0; the item is tracked by amount (with `unit`, else its current or the
---              product's default unit)
---   unit       g, kg, ml, l or pc
---   level      have, low or out: the item is tracked roughly, with no amount; not together with
---              quantity or unit
---   expires_on a date, which is then a stated date and not an estimate; null clears it, and the
---              category's estimate comes back if the product has one
 -- Whether an item that is out ran out a while ago. When it is there again, it was bought; before that, someone more
 -- likely puts a mistaken "Used up" right, and the food is as old as it was.
 create function private.ran_out_long_ago(p_item_id uuid) returns boolean
@@ -134,6 +126,14 @@ $$;
 revoke all on function private.ran_out_long_ago(uuid) from public, anon;
 grant execute on function private.ran_out_long_ago(uuid) to authenticated, service_role;
 
+-- Edits one pantry item by hand. `changes` is a JSON object; a key that is present is set:
+--   quantity   number >= 0; the item is tracked by amount (with `unit`, else its current or the
+--              product's default unit)
+--   unit       g, kg, ml, l or pc
+--   level      have, low or out: the item is tracked roughly, with no amount; not together with
+--              quantity or unit
+--   expires_on a date, which is then a stated date and not an estimate; null clears it, and the
+--              category's estimate comes back if the product has one
 -- Food that ran out hours ago and is there again counts as bought today, so an estimated date starts again.
 -- A change of amount or level adds a 'corrected' event. A change of expiry alone adds none (the
 -- history is of stock). Runs as the caller, so row-level security keeps it to their household.
