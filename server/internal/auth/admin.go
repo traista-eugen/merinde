@@ -109,10 +109,7 @@ func (a *Admins) startSetup(ctx context.Context, u User, hash *string) (token st
 		if tag.RowsAffected() == 0 { // someone was faster
 			return ErrNoCode
 		}
-		if _, err := tx.Exec(ctx, `delete from auth.admin_sessions where user_id = $1`, u.ID); err != nil {
-			return err
-		}
-		token, err = startAdminSession(ctx, tx, u.ID, hash, false)
+		token, err = startOnlyAdminSession(ctx, tx, u.ID, hash, false)
 		return err
 	})
 	if err != nil {
@@ -131,12 +128,14 @@ func (a *Admins) Confirm(ctx context.Context, token, code string) (string, error
 	err := pgx.BeginFunc(ctx, a.accounts.db, func(tx pgx.Tx) error {
 		var user pgtype.UUID
 		var sealed []byte
+		// A new password ends the session, so while the session is there, this is the password it was started with.
+		var checkedHash *string
 		err := tx.QueryRow(ctx, `
-			select c.user_id, c.secret_encrypted
-			from auth.admin_sessions s join auth.admin_codes c on c.user_id = s.user_id
+			select c.user_id, c.secret_encrypted, u.password_hash
+			from auth.admin_sessions s join auth.admin_codes c on c.user_id = s.user_id join auth.users u on u.id = s.user_id
 			where s.token_hash = $1 and s.second_factor_at is null and s.expires_at > now()
 				and c.confirmed_at is null and c.secret_encrypted is not null
-			for update of c`, hash).Scan(&user, &sealed)
+			for update of c`, hash).Scan(&user, &sealed, &checkedHash)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotSignedIn
 		}
@@ -147,10 +146,10 @@ func (a *Admins) Confirm(ctx context.Context, token, code string) (string, error
 			return err
 		}
 		// A new token: the old one was made before the code.
-		if _, err := tx.Exec(ctx, `delete from auth.admin_sessions where user_id = $1`, user); err != nil {
-			return err
+		full, err = startOnlyAdminSession(ctx, tx, user, checkedHash, true)
+		if errors.Is(err, ErrCredentials) { // a new password, just now
+			return ErrNotSignedIn
 		}
-		full, err = startAdminSession(ctx, tx, user, nil, true)
 		return err
 	})
 	return full, err
@@ -193,9 +192,6 @@ func (a *Admins) useCode(ctx context.Context, tx pgx.Tx, user pgtype.UUID, seale
 
 // startAdminSession makes a session, only while checkedHash is still the account's password and it is an admin's.
 func startAdminSession(ctx context.Context, tx pgx.Tx, user pgtype.UUID, checkedHash *string, full bool) (string, error) {
-	if _, err := tx.Exec(ctx, `delete from auth.admin_sessions where expires_at <= now()`); err != nil {
-		return "", err
-	}
 	token, hash := newToken()
 	time := adminSetup
 	if full {
@@ -205,7 +201,7 @@ func startAdminSession(ctx context.Context, tx pgx.Tx, user pgtype.UUID, checked
 		insert into auth.admin_sessions (user_id, token_hash, expires_at, second_factor_at)
 		select u.id, $2, now() + $3::interval, case when $5 then now() end
 		from auth.users u
-		where u.id = $1 and ($4::text is null or u.password_hash = $4)
+		where u.id = $1 and u.password_hash = $4
 		for share`, user, hash, time, checkedHash, full)
 	if err != nil {
 		return "", err
@@ -213,7 +209,20 @@ func startAdminSession(ctx context.Context, tx pgx.Tx, user pgtype.UUID, checked
 	if tag.RowsAffected() == 0 {
 		return "", ErrCredentials
 	}
-	return token, nil
+	// The account first and sessions after it, as SetPassword does, so the two can't wait for each other.
+	_, err = tx.Exec(ctx, `delete from auth.admin_sessions where expires_at <= now()`)
+	return token, err
+}
+
+// startOnlyAdminSession also ends the admin's other sessions.
+func startOnlyAdminSession(ctx context.Context, tx pgx.Tx, user pgtype.UUID, checkedHash *string, full bool) (string, error) {
+	token, err := startAdminSession(ctx, tx, user, checkedHash, full)
+	if err != nil {
+		return "", err
+	}
+	hash, _ := tokenHash(token)
+	_, err = tx.Exec(ctx, `delete from auth.admin_sessions where user_id = $1 and token_hash <> $2`, user, hash)
+	return token, err
 }
 
 // Session finds the admin of a token and keeps the session alive. One without the second step doesn't count.

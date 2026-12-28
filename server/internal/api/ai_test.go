@@ -370,24 +370,32 @@ func TestAFailedRequestCanBeTriedAgain(t *testing.T) {
 func TestStoppingARequest(t *testing.T) {
 	t.Parallel()
 	started := make(chan struct{}, 1)
-	c := newCooks(t, slowly(started, nil, nil))
-	before := c.everythingBut("ai_request")
-	id := c.id()
-	body := c.body(`"request_id": "` + id + `", "request": "x"`)
+	may := make(chan struct{})
+	c := newCooks(t, slowly(started, may, answers(pie)), slowly(started, nil, nil))
 	stop := func(token, id string) any {
 		t.Helper()
 		return at(c.want("DELETE", "/v1/ai/requests/"+id, token, "", 200), "stopped")
 	}
+
+	// Ioana can't stop Ana's: with her token the same id is another request.
+	id := c.id()
+	body := c.body(`"request_id": "` + id + `", "request": "x"`)
+	anas := make(chan map[string]any)
+	go func() { anas <- c.want("POST", "/v1/ai/recipes", c.ana, body, 200) }()
+	<-started
+	c.is("only her own", stop(c.ioana, id), `true`)
+	close(may)
+	c.is("Ana's goes on", at(<-anas, "saved"), `true`)
+	before := c.everythingBut("ai_request")
+
+	id = c.id()
+	body = c.body(`"request_id": "` + id + `", "request": "x"`)
 	waiting := make(chan http.Header)
 	go func() { waiting <- c.refused("POST", "/v1/ai/recipes", c.ana, body, 409, "stopped") }()
 	<-started
-	c.is("someone else's id is only their own", stop(c.ioana, id), `true`)
-	if n := len(c.fake.Rows()); n != 0 {
-		t.Error("Ioana stopped Ana's request")
-	}
 	c.is("stopped", stop(c.ana, id), `true`)
 	<-waiting
-	if rows := c.fake.Rows(); len(rows) != 1 || rows[0].OK {
+	if rows := c.fake.Rows(); len(rows) != 2 || !rows[0].OK || rows[1].OK {
 		t.Errorf("usage: %+v, want the call that was cut off", rows)
 	}
 	c.refused("POST", "/v1/ai/recipes", c.ana, body, 409, "stopped") // the phone's own second try
@@ -397,8 +405,8 @@ func TestStoppingARequest(t *testing.T) {
 	id = c.id()
 	c.is("before it came", stop(c.ana, id), `true`)
 	c.refused("POST", "/v1/ai/recipes", c.ana, c.body(`"request_id": "`+id+`", "request": "x"`), 409, "stopped")
-	if n := len(c.fake.Requests()); n != 1 {
-		t.Errorf("%d requests to the AI, want 1", n)
+	if n := len(c.fake.Requests()); n != 2 {
+		t.Errorf("%d requests to the AI, want 2", n)
 	}
 	if c.everythingBut("ai_request") != before {
 		t.Error("something was saved")
@@ -566,6 +574,26 @@ func TestAIProblems(t *testing.T) {
 	}
 	if n := c.sql(`select count(*)::text from public.recipe where household_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'`); n != "1" {
 		t.Error("something was saved")
+	}
+}
+
+// The schema lets these through and the database doesn't. The request was fine, so it is worth another try.
+func TestAnAnswerTheDatabaseRefuses(t *testing.T) {
+	t.Parallel()
+	c := newCooks(t)
+	for name, d := range map[string]map[string]any{
+		"a title of spaces": dish(map[string]any{"title": "  ", "cover": 2}, ingredient("Hidden")),
+		"a zero character":  dish(map[string]any{"title": "Hidden", "cover": 2, "steps": []string{"Hidden\x00"}}, spinach),
+	} {
+		c.fake.Add(answers(d))
+		body := `"request_id": "` + c.id() + `", "request": "x"`
+		c.is(name, at(c.ask("recipes", body, 502), "error", "code"), `"invalid_output"`)
+		c.fake.Add(answers(pie))
+		c.is("again", at(c.ask("recipes", body, 200), "saved"), `true`)
+	}
+	log := c.log.String()
+	if strings.Count(log, "the database refused an AI answer") != 2 || strings.Count(log, "postgres error 2") < 2 || strings.Contains(log, "Hidden") {
+		t.Errorf("log: %s", log)
 	}
 }
 

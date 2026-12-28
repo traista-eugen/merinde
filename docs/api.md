@@ -93,7 +93,7 @@ Characters are Unicode code points (`unicodeScalars` in Swift), counted without 
 
 ## Recipes
 
-`Recipe` = `id`, `title`, `cover_colour`, `variants`: [`id`, `name`, `is_favourite`, `current`: `Version`]. `Version` = `id`, `number`, `content`, `change_note`, `created_by`, `created_at`, `check`: `Check`.
+`Recipe` = `id`, `title`, `cover_colour`, `variants`: [`id`, `name`, `is_favourite`, `current`: `Version`]. `Version` = `id`, `number`, `content`, `change_note`, `created_by`, `created_at`, `checks`: [`Check`] ([Allergies](#allergies)).
 
 | Address | Sends | Gets | Codes |
 |---------|-------|------|-------|
@@ -110,9 +110,9 @@ Characters are Unicode code points (`unicodeScalars` in Swift), counted without 
 
 ### Allergies
 
-The rules are only on the server ([architecture.md](architecture.md#allergy-check)). Every `Version` has `checks`: one per member of the household who has allergies, against today's allergies, never stored. Read the recipes again after someone changes an allergy.
+The rules are only on the server ([architecture.md](architecture.md#allergy-check)). Every `Version` has `checks`: one `Check` per member of the household who has allergies, against today's allergies, never stored. Read the recipes again after someone changes an allergy.
 
-| `checks` | |
+| `Check` | |
 |----------|-|
 | `user_id` | The member |
 | `conflicts` | `allergy` (as they wrote it), `allergen` (one of the [14](architecture.md#allergy-check), null for a word of their own), `ingredient` or `step` (its place in `content`, from 0; the other is null), `text` (the ingredient's name, or the step) |

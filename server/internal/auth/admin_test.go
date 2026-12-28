@@ -268,6 +268,49 @@ func TestTheAppsSessionsAreNoAdmins(t *testing.T) {
 	want(t, "a wrong password", err, ErrCredentials)
 }
 
+// The password changes between the first look at the set-up session and the start of the full one.
+func TestANewPasswordWhileTheCodeIsConfirmed(t *testing.T) {
+	a := newTestAdmins(t)
+	if err := a.owner(AddAdmin, "eva@example.test"); err != nil {
+		t.Fatal(err)
+	}
+	first, setup, err := a.SignIn("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// What SetPassword does, but not finished yet.
+	change, err := a.d.Owner.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer change.Rollback(context.Background())
+	if _, err := change.Exec(t.Context(), `update auth.users set password_hash = (select password_hash from auth.users where email = 'ana@example.test') where email = 'eva@example.test'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := change.Exec(t.Context(), `delete from auth.admin_sessions`); err != nil {
+		t.Fatal(err)
+	}
+	confirmed := make(chan error, 1)
+	go func() {
+		_, err := a.Confirm(t.Context(), first, a.code(setup.Secret, 0))
+		confirmed <- err
+	}()
+	for waiting := false; !waiting; time.Sleep(5 * time.Millisecond) {
+		if err := change.QueryRow(t.Context(), `select exists (select from pg_locks where not granted
+			and transactionid = pg_current_xact_id_if_assigned()::xid)`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := change.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	want(t, "confirm", <-confirmed, ErrNotSignedIn)
+	var left int
+	if err := a.d.Owner.QueryRow(t.Context(), `select count(*) from auth.admin_sessions`).Scan(&left); err != nil || left != 0 {
+		t.Errorf("%d sessions are left, %v", left, err)
+	}
+}
+
 func TestWhatEndsAnAdmin(t *testing.T) {
 	a := newTestAdmins(t)
 	secret, token := a.setUp()

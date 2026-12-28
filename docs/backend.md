@@ -168,7 +168,7 @@ Decision: [0011](decisions/0011-admin-sign-in-and-keys.md). What it does: [archi
 |-------|--------|
 | Address | `MERINDE_ADMIN_HOST`. Only that name shows the website, and it has no `/v1` |
 | Sign-in | Password (the same limits as the app's), then six digits (TOTP, RFC 6238), every time |
-| First time | After `merinde admin add`, for one hour: the first right password gets the QR code. Whoever has the password in that hour sets up the code, so do it at once |
+| First time | After `merinde admin add`, for one hour: every right password gets a new QR code, and the one before stops working, until a first code is accepted. Only then is it set up, so do both at once. If a set-up suddenly stops working, someone else has the password: change it and run `merinde admin reset-code` |
 | Codes | One step early or late is fine; each works once; 5 wrong, then one every 10 minutes per admin. The secret is encrypted with the master key |
 | Session | Ends after 30 minutes without use, after 8 hours, with a new password, `reset-code` or `remove`. Only its hash is stored, apart from the app's (`auth.admin_sessions`) |
 | Cookie | `__Host-`, HttpOnly, Secure, SameSite=Strict |
@@ -191,6 +191,7 @@ Providers, order and prompts: [ai-models.md](ai-models.md#gateway). Addresses: [
 | While waiting | No database connection is held. What was read is checked again before saving: the version, who is in the household, the meals |
 | Stopping the program | Waits up to 25 s. What isn't done by then is cut off and may be asked, and paid, again |
 
+- **Which provider** gets a request is the admin's choice alone. The AI keys in the server's settings count for a provider without a key of its own, and choose one only while no order was ever saved. No chosen provider can be used (such as with a wrong master key), or the choice can't be read since the start or the last change: `ai_unavailable`, with the reason in the log and lost keys marked on the website.
 - **Keys** are encrypted with AES-256-GCM under `MERINDE_MASTER_KEY`, each with a fresh nonce and bound to its provider. The program refuses to start when keys are stored and that key is missing.
 - **Measured** (2026-12-28, in Docker, made-up provider): the program 7 MB when idle, 10 MB with 6 requests waiting. A password check adds 32 MB for a moment.
 

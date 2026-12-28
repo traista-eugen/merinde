@@ -79,36 +79,47 @@ func TestAChangeIsPickedUpWithinAMinute(t *testing.T) {
 	f.expect(t, "x", Anthropic, OpenAI, Meta)
 }
 
-func TestUnreadableSettingsFallBack(t *testing.T) {
-	down := errors.New("down")
-	f := newSettings(map[Provider]string{OpenAI: "env-o"}, saved, down)
+func TestAFailedReadKeepsTheLastSettings(t *testing.T) {
+	f := newSettings(map[Provider]string{OpenAI: "env-o"}, saved, errors.New("down"))
 	f.expect(t, "x", Anthropic, OpenAI, Meta)
 	f.now = f.now.Add(10 * time.Minute)
 	f.expect(t, "x", Anthropic, OpenAI, Meta)
-
-	f = newSettings(map[Provider]string{Meta: "env-m", OpenAI: "env-o"}, down)
-	want := []Target{{OpenAI, "gpt-6-luna", "env-o"}, {Meta, "muse-spark-1.3", "env-m"}}
-	if got := f.router.Targets(t.Context(), "x"); !reflect.DeepEqual(got, want) {
-		t.Errorf("got %d targets", len(got))
+	f.expect(t, "x", Anthropic, OpenAI, Meta)
+	if f.reads != 2 {
+		t.Errorf("%d reads", f.reads)
 	}
 }
 
-func TestAFailedFirstReadIsTriedAgainSoon(t *testing.T) {
+// Not as before, when the server's own keys were used: the admin may have turned that provider off.
+func TestNoProviderUntilTheSettingsAreKnown(t *testing.T) {
 	down := errors.New("down")
-	// The keys are only on the admin website: nothing else to go on.
-	f := newSettings(nil, down, saved)
+	only := Settings{Chosen: true, Providers: saved.Providers[1:2]}
+	f := newSettings(map[Provider]string{Meta: "env-m"}, down, down, saved, down, only)
+	f.expect(t, "x")
 	f.expect(t, "x")
 	f.expect(t, "x", Anthropic, OpenAI, Meta)
-
-	f = newSettings(map[Provider]string{OpenAI: "env-o"}, down, saved)
+	// A change that couldn't be read back: it may have turned any of them off.
+	f.router.Forget()
+	f.expect(t, "x")
 	f.expect(t, "x", OpenAI)
-	f.now = f.now.Add(settingsRetry - 1)
-	f.expect(t, "x", OpenAI)
-	if f.reads != 1 {
-		t.Errorf("%d reads", f.reads)
+	if log := f.log.String(); strings.Count(log, "no provider is used until") != 3 {
+		t.Errorf("logged %q", log)
 	}
-	f.now = f.now.Add(1)
-	f.expect(t, "x", Anthropic, OpenAI, Meta)
+}
+
+func TestAChoiceThatCantBeUsedIsStillAChoice(t *testing.T) {
+	keys := map[Provider]string{Anthropic: "env-a", Meta: "env-m"}
+	for name, settings := range map[string]Settings{
+		"no key can be read":  {Chosen: true},
+		"no key anywhere":     {Chosen: true, Providers: []Target{{Provider: OpenAI}}},
+		"a model not allowed": {Providers: []Target{{Meta, "muse-spark-1.3-contributor", "m"}}},
+	} {
+		f := newSettings(keys, settings)
+		f.expect(t, "x")
+		if !strings.Contains(f.log.String(), "none of the providers chosen") {
+			t.Errorf("%s: logged %q", name, f.log.String())
+		}
+	}
 }
 
 func TestNothingSetUsesTheServersKeysAndNeverGemini(t *testing.T) {

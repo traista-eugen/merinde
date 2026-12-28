@@ -285,6 +285,12 @@ func (s *api) saveAnswer(ctx context.Context, user pgtype.UUID, m member, id, at
 		return nil
 	})
 	if err != nil {
+		if problemFor(err).Code == "invalid_request" {
+			// The phone's request was fine, or it wouldn't have got this far. It is the AI's answer that can't be
+			// stored, such as a title of spaces only.
+			s.log.ErrorContext(ctx, "the database refused an AI answer", "id", requestID(ctx), "error", db.SafeError(err))
+			err = aiInvalidOutput
+		}
 		return nil, err
 	}
 	return answer, nil

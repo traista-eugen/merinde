@@ -586,6 +586,25 @@ func TestKeysAreNeverShown(t *testing.T) {
 	}
 }
 
+// Started with another master key: the page says which keys are lost, instead of "Works".
+func TestAKeyThatCantBeRead(t *testing.T) {
+	w := newWebsite(t, map[ai.Provider]string{ai.Meta: "test-env-key-meta"})
+	w.signedIn()
+	w.withTwo()
+	w.exec(`update public.ai_provider set key_encrypted = (select key_encrypted from public.ai_provider where provider = 'openai') where provider = 'anthropic'`)
+	state := w.works(object{"action": "state"})
+	for p, want := range map[string]any{"anthropic": true, "openai": nil, "meta": nil} {
+		if got := w.provider(state, p)["key"].(object)["unreadable"]; got != want {
+			t.Errorf("%s: unreadable %v, want %v", p, got, want)
+		}
+	}
+	w.ai.Add(aitest.Message(`{"ok": true}`))
+	state = w.works(object{"action": "save_key", "provider": "anthropic", "key": newKey})
+	if got := w.provider(state, "anthropic")["key"].(object)["unreadable"]; got != nil {
+		t.Errorf("saved again: unreadable %v", got)
+	}
+}
+
 func TestSetOrder(t *testing.T) {
 	w := newWebsite(t, nil)
 	w.signedIn()

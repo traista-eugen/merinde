@@ -148,3 +148,11 @@ export function usageRows(usage, providers) {
     }),
   ];
 }
+
+// noneUsable: providers are chosen, but every AI request fails.
+export function noneUsable({ order, providers }) {
+  return order.length > 0 && order.every((id) => {
+    const { key } = providers.find((p) => p.id === id);
+    return !key || key.unreadable === true;
+  });
+}

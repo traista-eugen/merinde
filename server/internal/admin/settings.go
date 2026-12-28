@@ -72,6 +72,8 @@ type stored struct {
 		CompletionTokens int64       `json:"completion_tokens"`
 	} `json:"usage"`
 	History json.RawMessage `json:"history"`
+	// unreadable are the providers whose saved key this server can't decrypt.
+	unreadable []ai.Provider
 }
 
 func (s stored) model(p ai.Provider) string {
@@ -117,7 +119,20 @@ func (s *site) state(ctx context.Context, admin pgtype.UUID) (state stored, err 
 	if err != nil {
 		return state, err
 	}
-	return state, json.Unmarshal(raw, &state)
+	if err := json.Unmarshal(raw, &state); err != nil {
+		return state, err
+	}
+	for p, row := range state.Providers {
+		if row.KeyLast4 == nil {
+			continue
+		}
+		if _, err := s.Store.Key(ctx, admin, p); errors.Is(err, vault.ErrUnreadable) {
+			state.unreadable = append(state.unreadable, p)
+		} else if err != nil {
+			return state, err
+		}
+	}
+	return state, nil
 }
 
 func databaseRefusal(err error) error {
@@ -313,6 +328,8 @@ type shownKey struct {
 	Last4   string     `json:"last4,omitempty"`
 	SavedAt *time.Time `json:"saved_at,omitempty"`
 	SavedBy *string    `json:"saved_by,omitempty"`
+	// Unreadable: not with this master key. The provider isn't used until the key is saved again.
+	Unreadable bool `json:"unreadable,omitempty"`
 }
 
 type shownUsage struct {
@@ -333,7 +350,7 @@ func (s *site) describe(state stored) any {
 		one := shownProvider{ID: p, Label: ai.Catalogue[p].Label, Model: state.model(p), Models: ai.Catalogue[p].Models,
 			KeyTest: row.KeyTest, SampleTest: row.SampleTest}
 		if row.KeyLast4 != nil {
-			one.Key = &shownKey{"saved", *row.KeyLast4, row.KeySavedAt, row.KeySavedBy}
+			one.Key = &shownKey{"saved", *row.KeyLast4, row.KeySavedAt, row.KeySavedBy, slices.Contains(state.unreadable, p)}
 		} else if s.Keys[p] != "" {
 			one.Key = &shownKey{Source: "secret"}
 		}
