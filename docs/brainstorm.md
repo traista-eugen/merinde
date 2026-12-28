@@ -119,7 +119,7 @@ flowchart LR
 - Households from day one, and open to other users.
 - Mobile only, native. iOS first for the hackathon, Android after ([0002](decisions/0002-native-mobile-apps.md)).
 - Meta Muse models first, swappable later ([0003](decisions/0003-meta-muse-models.md)).
-- Supabase backend, hosted in the EU ([0004](decisions/0004-backend.md)).
+- Our own Go backend with Postgres, in the EU ([0010](decisions/0010-own-go-backend.md)).
 - Romania first (RON), then Europe (EUR).
 - Prices pooled anonymously across all households ([0005](decisions/0005-pooled-price-data.md)).
 - Meal planning covers the next n days, chosen by the user.

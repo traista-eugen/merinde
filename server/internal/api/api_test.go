@@ -194,7 +194,7 @@ func TestTooManyAttempts(t *testing.T) {
 		s.refused("POST", "/v1/auth/sign-in", "", wrong, 401, "wrong_credentials")
 	}
 	header := s.refused("POST", "/v1/auth/sign-in", "", wrong, 429, "too_many_attempts")
-	if wait := header.Get("Retry-After"); wait != "180" {
+	if wait := header.Get("Retry-After"); wait != "360" {
 		t.Errorf("Retry-After: %q", wait)
 	}
 	// What the client says about its address counts for nothing.

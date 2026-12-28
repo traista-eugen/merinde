@@ -23,7 +23,7 @@ _Updated 2026-10-28. Items marked (proposed) need confirming._
 
 - **Primary:** households that cook at home and plan meals a few days ahead: several people sharing one pantry, one shopping list and one budget.
 - **First users:** our own family.
-- Anyone can sign up and create or join a household.
+- Anyone can sign up (closed until confirmation emails work, [#52](https://github.com/traista-eugen/merinde/issues/52)) and create or join a household.
 
 ## Value proposition
 
