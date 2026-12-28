@@ -32,6 +32,7 @@ Each step is useful once the ones it needs are in. Steps 1 to 3 store no body da
 | Anything with cooked rice (pilaf, sarmale, ciorbă de perișoare) | 2, capped in code by keyword; the FSA says 24 hours for rice ([source][fsa-rice]) |
 | Salads, fried food, omelettes, fish (our own cautious choice) | 1 |
 
+- **Counted meal to meal:** the last meal is at most the same meal `keeps_days` − 1 days after cooking. So rice cooked Monday lunch can be planned until Tuesday lunch, not Tuesday dinner.
 - **Recipes without `keeps_days`** (saved earlier) count as 1 until the cook says otherwise.
 - **The app shows on a pot:** "Into the fridge within 1–2 hours. Reheat only what you'll eat, once, until steaming hot."
 
@@ -40,7 +41,7 @@ Each step is useful once the ones it needs are in. Steps 1 to 3 store no body da
 | Where | Change |
 |-------|--------|
 | Plan setup | Toggle "Cook once, eat 2–3 days" (remembered) |
-| Plan, cooking day | "Ciorbă de legume · cook for 3 days · 10 servings" |
+| Plan, cooking day | "Ciorbă de legume · cook for 3 days · 9 servings" |
 | Plan, next days | Same cover tile, "From Monday's pot · day 2 of 3"; no ingredients to buy |
 | Meal row | "Eat again on…" picks the next days by hand; "Plan this meal again" takes one day out of the pot |
 | New recipe, Add to plan | "For 1 / 2 / 3 days", which sets the servings |
@@ -48,8 +49,8 @@ Each step is useful once the ones it needs are in. Steps 1 to 3 store no body da
 
 ### Data
 
-- **New table `cooking`:** one time you cook a recipe, for one meal or several. `id`, `household_id`, `recipe_variant_id`, `cook_on`, `cook_meal`, `servings` (everything cooked, 1–20), `cooked_at`. Same access rules and composite foreign keys as the other household tables. Section 2 adds the adapted amounts here.
-- **`meal_plan_entry`:** add `cooking_id`; meals from the same pot share it. `recipe_variant_id` moves to `cooking`, so the two can't disagree. `servings` changes from `smallint` to `numeric(4,2)`, because step 3 brings quarter portions.
+- **New table `cooking`:** one time you cook a recipe, for one meal or several. `id`, `household_id`, `recipe_variant_id`, `cook_on`, `cook_meal`, `servings` (everything cooked, 1–20), `cooked_at`. `cooked_at` and `recipe_variant_id` move here from `meal_plan_entry`; `plan_meals`, "Cooked it" and its Undo change with them ([#98](https://github.com/traista-eugen/merinde/pull/98)). Same access rules and composite foreign keys as the other household tables. Section 2 adds the adapted amounts here.
+- **`meal_plan_entry`:** add `cooking_id`; meals from the same pot share it, and what moved to `cooking` is gone here, so the two can't disagree. `servings` changes from `smallint` to `numeric(4,2)`, because step 3 brings quarter portions.
 - **`recipe_version.content`:** add `keeps_days`. It's JSON, so no migration.
 
 ### Changes to `meal-plan`
@@ -58,8 +59,8 @@ Today the prompt says "Don't plan the same dish twice" and every meal must carry
 
 - **Input:** `batchCooking: boolean`, plus the portions per meal.
 - **Output:** a third kind of meal, `{ meal, uses_pantry, same_as: { date, meal } }`, pointing to an earlier meal in the plan. The "same dish twice" rule then applies only to separately cooked dishes.
-- **Servings:** the prompt gives the exact pot size for each number of meals (at 3.25 portions per meal: 4, 7 or 10 servings for 1, 2 or 3 meals), so quantities and the missing list cover the whole pot.
-- **Checked in code, not only in the prompt:** `same_as` points to a meal that is really cooked earlier, within `keeps_days` and the 2-day limit; servings match the table. Otherwise `invalid_output`, as today.
+- **Servings:** the prompt gives the exact pot size for each number of meals (for 3 people 3, 6 or 9 servings for 1, 2 or 3 meals; with portion sizes from step 3, 3.25 portions per meal give 4, 7 or 10), so quantities and the missing list cover the whole pot.
+- **Checked in code, not only in the prompt:** `same_as` points to a meal that is really cooked earlier, within `keeps_days`, counted meal to meal, and the 2-day limit; servings match the table. Otherwise `invalid_output`, as today.
 - **Allergies:** a pot is checked against everyone who eats from it on any day.
 
 ### Edge cases
@@ -105,7 +106,7 @@ Example: ciorbă de pui, 10 servings, with 1 kg chicken, 400 g carrots and 800 g
 | Before cooking | Open the recipe from the plan and tap any amount |
 | Cooked it | Edit the amounts really used before subtracting |
 
-When a bought amount differs, the planned meal shows a card: "You bought 1.3 kg chicken, this uses 1 kg", with the choices. If two planned meals use the same product, the app asks which one to adapt.
+When a bought amount differs by more than 10%, the planned meal shows a card: "You bought 1.3 kg chicken, this uses 1 kg", with the choices. If two planned meals use the same product, the app asks which one to adapt.
 
 ### On the recipe
 
@@ -166,7 +167,7 @@ When a bought amount differs, the planned meal shows a card: "You bought 1.3 kg 
 
 ### Example
 
-Moderate activity, ciorbă for dinner on 3 days:
+Invented people, moderate activity, ciorbă for dinner on 3 days:
 
 | Who | kcal/day | Portion | From 1.5 l per dinner |
 |-----|----------|---------|------------------------|
@@ -189,8 +190,8 @@ Pot: 3.25 × 3 = 9.75 → **10 servings**.
 
 ### Where it runs
 
-- In **Postgres**, as a function the app and edge functions call for a list of people. It returns only `person → portion`.
-- **Nothing about the body goes to Meta.** AI prompts get only a number of servings.
+- In **Postgres**, as a function the backend calls for a list of people. It returns only `person → portion`.
+- **Nothing about the body goes to any AI provider.** AI prompts get only a number of servings.
 
 ## Privacy
 
@@ -211,12 +212,12 @@ Treat weight, together with age, sex and activity, as **health data** (GDPR Art.
 |-----|------|
 | The person, or the `managed_by` adult for a dependent | Everything; can edit and delete |
 | Others in the household, including the owner | Only the portion (1, 1.25…) |
-| Edge functions, Meta, logs, analytics | Never the profile |
+| The rest of the backend, AI providers, logs, analytics | Never the profile |
 
 - **What a portion reveals:** little. For a man of 30–59 at moderate activity, one step covers about 22 kg. The consent screen still says the household sees the portion.
 - **Consent:** its own screen, only when someone turns suggestions on; never part of sign-up. Everything works without it.
-- **Children:** the age of digital consent in Romania is 16 ([source][ro-age]), so under 16 a parent fills in the profile.
-- **Withdrawal:** "Delete my body data" removes the row at once and the portion goes back to 1 or the manual size.
+- **Children:** the age of digital consent in Romania is 16 ([source][ro-age]), so under 16 only a dependent can have a profile, filled in by the `managed_by` adult. A member under 16 with their own account gets no suggestion; their portion is set by hand.
+- **Withdrawal:** "Delete my body data" removes the row at once and the portion goes back to 1 or the manual size. Older backups still hold it until they are deleted, after a fixed number of days that the privacy notice names. After a restore, deletions made since that backup are applied again.
 - **Leaving the household or deleting the account** deletes the profile. If the managing adult leaves, the child's profile is deleted and the household owner takes over the dependent.
 - **Demo household:** invented people only.
 - **Apple Health:** not used.
