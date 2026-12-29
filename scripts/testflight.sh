@@ -28,7 +28,7 @@ options=(-project ios/Merinde.xcodeproj -scheme Merinde -configuration Release -
 
 run() {
   if ! "$@" >>"$log" 2>&1; then
-    grep -E "error:|error " "$log" | sort -u | tail -n 15 >&2
+    { grep -E "error:|error " "$log" || true; } | sort -u | tail -n 15 >&2
     echo "It didn't work. Everything it said: $log" >&2
     exit 1
   fi
@@ -42,13 +42,16 @@ if $check; then
   exit 0
 fi
 
-setting() { xcodebuild "${options[@]}" -showBuildSettings 2>/dev/null | sed -n "s/^ *$1 = //p" | head -n 1; }
+settings=$(xcodebuild "${options[@]}" -showBuildSettings 2>>"$log") || stop "Xcode can't read the project. Open Xcode once; everything it said: $log"
+setting() { sed -n "s/^ *$1 = //p" <<<"$settings" | sed -n 1p; }
 team=$(setting DEVELOPMENT_TEAM)
 server=$(setting MERINDE_SERVER)
 [[ $team =~ ^[A-Z0-9]{10}$ ]] || stop "Set DEVELOPMENT_TEAM in ios/Config/Local.xcconfig (docs/testflight.md, step 2)"
 [[ $server == https://* ]] || stop "Set MERINDE_SERVER in ios/Config/Local.xcconfig to your server's https address: a phone can't reach '${server:-nothing}'"
 curl -fsS --max-time 15 -o /dev/null "$server/v1/health" || stop "$server doesn't answer. Is the server running?"
 [ -z "$(git status --porcelain)" ] || stop "There are changes that aren't committed. Commit them first, so it's known what is on the phones"
+git fetch -q origin main || stop "GitHub doesn't answer, so it can't be checked that this is the newest version"
+[ "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)" ] || stop "This isn't the newest version. Run: git switch main && git pull"
 
 echo "Merinde $(setting MARKETING_VERSION) ($build), commit $(git rev-parse --short HEAD), team $team, server $server"
 echo "Building, a few minutes…"
