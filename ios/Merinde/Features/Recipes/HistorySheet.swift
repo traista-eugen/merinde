@@ -281,7 +281,7 @@ private struct VersionView: View {
                             .foregroundStyle(Color.ink)
                     }
                     Label {
-                        Text([Amount.minutes(version.content.totalMinutes), String(localized: "serves \(version.content.servings)")]
+                        Text([Amount.minutes(version.totalMinutes), String(localized: "serves \(version.content.servings)")]
                             .joined(separator: " · "))
                     } icon: {
                         Image(systemName: "clock")
@@ -294,7 +294,7 @@ private struct VersionView: View {
                 let check = version.check(in: household.household)
                 if !check.conflicts.isEmpty { AllergyCard(check: check, isSaved: true) }
                 if let unsure = check.unsure { UncheckedAllergyCard(text: unsure) }
-                RecipeBody(content: version.content, check: check)
+                RecipeBody(content: version.content, times: version.times, check: check)
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)

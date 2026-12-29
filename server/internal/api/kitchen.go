@@ -177,6 +177,12 @@ func (s saved) checks(content json.RawMessage) []memberCheck {
 	return newChecks(s.eaters, none)
 }
 
+// complete adds what isn't stored: the checks, and what follows from the step times.
+func (s saved) complete(v *recipeVersion) {
+	v.Checks = s.checks(v.Content)
+	v.Times = newTimes(v.StepTimes)
+}
+
 // withChecks adds the results to a version that was just read or saved.
 func withChecks(ctx context.Context, tx db.Tx, m member, v *recipeVersion, err error) (*recipeVersion, error) {
 	if err != nil {
@@ -186,7 +192,7 @@ func withChecks(ctx context.Context, tx db.Tx, m member, v *recipeVersion, err e
 	if err != nil {
 		return nil, err
 	}
-	v.Checks = s.checks(v.Content)
+	s.complete(v)
 	return v, nil
 }
 
@@ -260,7 +266,7 @@ func pantryFor(ctx context.Context, tx db.Tx, m member, today day) ([]tasks.Pant
 // variantNow is a variant at its newest version.
 type variantNow struct {
 	tasks.Source
-	recipe pgtype.UUID
+	recipe, version pgtype.UUID
 }
 
 // findVariant reads the variant the cook is on. With a newer version than the one on the screen it is "changed".
@@ -271,15 +277,15 @@ func findVariant(ctx context.Context, tx db.Tx, m member, from source, lock bool
 		}
 	}
 	var version int
-	var content json.RawMessage
+	var content, times json.RawMessage
 	err = tx.QueryRow(ctx, `
-		select r.id, r.title, v.name, n.version, n.content
+		select r.id, r.title, v.name, n.id, n.version, n.content, n.step_times
 		from public.recipe_variant v
 		join public.recipe r on r.id = v.recipe_id
 		join public.recipe_version n on n.recipe_variant_id = v.id
 		where v.id = $1 and v.household_id = $2
 		order by n.version desc limit 1`, from.VariantID, m.household).
-		Scan(&v.recipe, &v.Title, &v.VariantName, &version, &content)
+		Scan(&v.recipe, &v.Title, &v.VariantName, &v.version, &version, &content, &times)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return v, gone
 	}
@@ -291,6 +297,9 @@ func findVariant(ctx context.Context, tx db.Tx, m member, from source, lock bool
 	}
 	if err := json.Unmarshal(content, &v.Content); err != nil {
 		return v, fmt.Errorf("version %d of a variant isn't a recipe this program can read", version)
+	}
+	if t := newTimes(times); t != nil {
+		v.Times = t.Steps
 	}
 	return v, nil
 }

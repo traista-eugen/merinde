@@ -350,6 +350,7 @@ type draft struct {
 	Title       string        `json:"title"`
 	CoverColour int           `json:"cover_colour"`
 	Content     tasks.Content `json:"content"`
+	Times       *recipeTimes  `json:"times"`
 }
 
 // makeRecipe writes a recipe from the cook's words and saves it as version 1 of the variant "Original".
@@ -385,17 +386,17 @@ func (s *api) makeRecipe(w http.ResponseWriter, r *http.Request, session auth.Se
 				return nil, err
 			}
 			if check.blocked() {
-				return madeRecipe{Draft: &draft{made.Recipe.Title, made.Recipe.Cover, made.Recipe.Content}, checked: check}, nil
+				return madeRecipe{Draft: &draft{made.Recipe.Title, made.Recipe.Cover, made.Recipe.Content, timesFrom(made.Recipe.Times)}, checked: check}, nil
 			}
-			content, err := json.Marshal(made.Recipe.Content)
+			content, times, err := forStoring(made.Recipe.Content, made.Recipe.Times)
 			if err != nil {
 				return nil, err
 			}
 			saved := recipe{Title: made.Recipe.Title, CoverColour: made.Recipe.Cover}
 			variant := recipeVariant{Name: "Original"}
 			var version pgtype.UUID
-			err = tx.QueryRow(ctx, `select recipe_id, variant_id, version_id from public.create_recipe($1, $2, $3, $4, $5)`,
-				m.household, saved.Title, saved.CoverColour, content, noteFor(body.Request)).Scan(&saved.ID, &variant.ID, &version)
+			err = tx.QueryRow(ctx, `select recipe_id, variant_id, version_id from public.create_recipe($1, $2, $3, $4, $5, $6)`,
+				m.household, saved.Title, saved.CoverColour, content, noteFor(body.Request), times).Scan(&saved.ID, &variant.ID, &version)
 			if err != nil {
 				return nil, err
 			}
@@ -406,6 +407,14 @@ func (s *api) makeRecipe(w http.ResponseWriter, r *http.Request, session auth.Se
 			return madeRecipe{Saved: true, Recipe: &saved, checked: check}, nil
 		}, nil
 	})
+}
+
+// forStoring are the two halves of what the model wrote, as recipe_version keeps them.
+func forStoring(content tasks.Content, steps []tasks.StepTime) (raw, times json.RawMessage, err error) {
+	if raw, err = json.Marshal(content); err == nil {
+		times, err = json.Marshal(steps)
+	}
+	return raw, times, err
 }
 
 // noteFor is the history line of version 1. It is cut by character, so an emoji is never split.
@@ -468,15 +477,15 @@ func (s *api) editRecipe(w http.ResponseWriter, r *http.Request, session auth.Se
 			if _, err := findVariant(ctx, tx, m, body.source, true); err != nil {
 				return nil, err
 			}
-			content, err := json.Marshal(edited.Content)
+			content, times, err := forStoring(edited.Content, edited.Times)
 			if err != nil {
 				return nil, err
 			}
 			var id pgtype.UUID
 			err = tx.QueryRow(ctx, `
-				insert into public.recipe_version (household_id, recipe_variant_id, version, content, change_note)
-				values ($1, $2, $3, $4, $5) returning id`,
-				m.household, body.VariantID, body.Version+1, content, edited.ChangeNote).Scan(&id)
+				insert into public.recipe_version (household_id, recipe_variant_id, version, content, change_note, step_times)
+				values ($1, $2, $3, $4, $5, $6) returning id`,
+				m.household, body.VariantID, body.Version+1, content, edited.ChangeNote, times).Scan(&id)
 			if err != nil {
 				return nil, err
 			}
@@ -563,15 +572,15 @@ func (s *api) makeVariant(w http.ResponseWriter, r *http.Request, session auth.S
 			if check.blocked() {
 				return madeVariant{checked: check}, nil
 			}
-			content, err := json.Marshal(made.Content)
+			content, times, err := forStoring(made.Content, made.Times)
 			if err != nil {
 				return nil, err
 			}
 			var variant recipeVariant
 			var version pgtype.UUID
 			// It gets a number when the recipe has a variant with this name already.
-			err = tx.QueryRow(ctx, `select variant_id, variant_name, version_id from public.create_recipe_variant($1, $2, $3, $4, $5)`,
-				m.household, from.recipe, made.Name, content, made.ChangeNote).Scan(&variant.ID, &variant.Name, &version)
+			err = tx.QueryRow(ctx, `select variant_id, variant_name, version_id from public.create_recipe_variant($1, $2, $3, $4, $5, $6)`,
+				m.household, from.recipe, made.Name, content, made.ChangeNote, times).Scan(&variant.ID, &variant.Name, &version)
 			if err != nil {
 				return nil, err
 			}
@@ -579,6 +588,52 @@ func (s *api) makeVariant(w http.ResponseWriter, r *http.Request, session auth.S
 				return nil, err
 			}
 			return madeVariant{Saved: true, Variant: &variant, checked: check}, nil
+		}, nil
+	})
+}
+
+// addStepTimes asks once for the times of a recipe saved before there were any. They go into the version that is
+// there: the recipe doesn't change, so it gets no new one.
+func (s *api) addStepTimes(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	var body struct {
+		aiOptions
+		source
+	}
+	if err := readJSON(w, r, dataBody, &body); err != nil {
+		return err
+	}
+	if err := errors.Join(body.aiOptions.check(), body.source.check()); err != nil {
+		return err
+	}
+	return s.askAI(w, r, session, body.ID, body, func(ctx context.Context, m member) (save, error) {
+		var from variantNow
+		err := s.db.AsUser(ctx, m.user, func(tx db.Tx) (err error) {
+			from, err = findVariant(ctx, tx, m, body.source, false)
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+		steps := from.Times
+		if steps == nil { // else someone was faster, and there is nothing to pay for
+			if steps, err = (tasks.Time{Locale: body.locale(), Household: m.household.String(), Recipe: from.Source}).Run(ctx, s.gateway); err != nil {
+				return nil, err
+			}
+		}
+		return func(ctx context.Context, tx db.Tx, m member) (any, error) {
+			times, err := json.Marshal(steps)
+			if err != nil {
+				return nil, err
+			}
+			// When two people ask at once, the first answer stays and both get it.
+			_, err = tx.Exec(ctx, `
+				update public.recipe_version set step_times = $3
+				where id = $1 and household_id = $2 and step_times is null`, from.version, m.household, times)
+			if err != nil {
+				return nil, err
+			}
+			version, err := readVersion(ctx, tx, m, from.version)
+			return map[string]*recipeVersion{"version": version}, err
 		}, nil
 	})
 }

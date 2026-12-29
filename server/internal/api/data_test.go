@@ -210,6 +210,7 @@ var endpoints = []struct{ route, path, body, bogdan string }{
 	{"POST /v1/ai/recipes", "", `{"request_id": "` + nowhere + `", "today": "2026-10-28", "request": "x"}`, "ai_unavailable"},
 	{"POST /v1/ai/edits", "", `{"request_id": "` + nowhere + `", "today": "2026-10-28", "change": "x", "variant_id": "` + original + `", "version": 2}`, "gone"},
 	{"POST /v1/ai/variants", "", `{"request_id": "` + nowhere + `", "today": "2026-10-28", "request": "x", "variant_id": "` + original + `", "version": 2}`, "gone"},
+	{"POST /v1/ai/step-times", "", `{"request_id": "` + nowhere + `", "today": "2026-10-28", "variant_id": "` + original + `", "version": 2}`, "gone"},
 	{"POST /v1/ai/plan", "", `{"request_id": "` + nowhere + `", "today": "2026-10-28", "meals": [{"planned_on": "2026-10-30", "meal": "lunch", "replaces": "` + anasLunch + `"}]}`, ""},
 	{"POST /v1/ai/list", "", `{"request_id": "` + original + `", "today": "2026-10-28", "text": "x"}`, "ai_unavailable"},
 	{"DELETE /v1/ai/requests/{id}", anasSoup, "", ""},

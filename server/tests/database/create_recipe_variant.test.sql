@@ -71,7 +71,7 @@ select is((select count(*)::int from public.recipe_version), 2, 'Deleting a vari
 
 ---------------------------------------------------------------------------------------------------
 reset role;
-select ok(not has_function_privilege('anon', 'public.create_recipe_variant(uuid, uuid, text, jsonb, text)', 'execute'), 'Anon can''t execute it');
+select ok(not has_function_privilege('anon', 'public.create_recipe_variant(uuid, uuid, text, jsonb, text, jsonb)', 'execute'), 'Anon can''t execute it');
 set local role authenticated;
 set local merinde.user_id to '';
 select throws_ok(

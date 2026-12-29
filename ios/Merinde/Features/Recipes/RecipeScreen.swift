@@ -148,7 +148,7 @@ struct RecipeScreen: View {
 
     private func conflicting(_ job: RecipeJob, _ result: GeneratedRecipe) -> some View {
         RecipePage(
-            title: result.title, cover: result.cover, content: result.content,
+            title: result.title, cover: result.cover, content: result.content, times: result.times,
             check: AllergyCheck(result.checks, eaters: Set(result.eaters), in: household.household)
         ) { check, _, _ in
             OutdatedAllergiesCard(isDraftOutdated: recipes.isOutdated(job))
@@ -193,6 +193,7 @@ struct RecipePage<Cards: View, Bar: View>: View {
     /// Nil for a recipe that isn't saved.
     private let recipe: Recipe?
     private let unsaved: RecipeContent?
+    private let unsavedTimes: RecipeTimes?
     /// The server's check, for a recipe that isn't saved.
     private let unsavedCheck: AllergyCheck?
     private let actions: RecipePageActions?
@@ -214,6 +215,7 @@ struct RecipePage<Cards: View, Bar: View>: View {
         cover = recipe.cover
         self.recipe = recipe
         unsaved = nil
+        unsavedTimes = nil
         unsavedCheck = nil
         self.actions = actions
         self.highlights = highlights
@@ -222,13 +224,14 @@ struct RecipePage<Cards: View, Bar: View>: View {
     }
 
     init(
-        title: String, cover: Int, content: RecipeContent, check: AllergyCheck,
+        title: String, cover: Int, content: RecipeContent, times: RecipeTimes?, check: AllergyCheck,
         @ViewBuilder cards: @escaping (AllergyCheck, RecipeContent, RecipeStock?) -> Cards
     ) where Bar == EmptyView {
         self.title = title
         self.cover = cover
         recipe = nil
         unsaved = content
+        unsavedTimes = times
         unsavedCheck = check
         actions = nil
         highlights = { _ in RecipeHighlights() }
@@ -262,9 +265,8 @@ struct RecipePage<Cards: View, Bar: View>: View {
                         cards(check, shown, stock)
                         if let variant { servings(variant) }
                         RecipeBody(
-                            content: shown, stock: stock, check: check,
-                            stepsAreFor: shown.servings == content.servings ? nil : content.servings,
-                            highlights: variant.map(highlights) ?? RecipeHighlights())
+                            content: shown, times: variant?.current.times ?? unsavedTimes, untimed: variant, stock: stock, check: check,
+                            written: content.servings, highlights: variant.map(highlights) ?? RecipeHighlights())
                         if let variant, let actions {
                             Button { actions.cooked(variant) } label: { Text("Cooked it").frame(maxWidth: .infinity) }
                                 .buttonStyle(.bordered)
@@ -353,7 +355,7 @@ struct RecipePage<Cards: View, Bar: View>: View {
         let today = Day()
         let expiring = stock?.ingredients.filter { $0.expiresOn.map { (0...2).contains($0.days(since: today)) } ?? false }.count ?? 0
         let parts = [
-            Amount.minutes(content.totalMinutes),
+            Amount.minutes(variant?.current.totalMinutes ?? content.totalMinutes),
             String(localized: "serves \(content.servings)"),
             expiring > 0 ? String(localized: "uses \(expiring) expiring") : nil,
         ]
@@ -409,10 +411,15 @@ struct RecipePage<Cards: View, Bar: View>: View {
 /// Ingredients and steps, for the recipe itself and for its older versions.
 struct RecipeBody: View {
     let content: RecipeContent
+    /// How long the steps take, if anybody knows.
+    let times: RecipeTimes?
+    /// Without times, the variant they can be added to.
+    var untimed: RecipeVariant?
     var stock: RecipeStock?
     var check = AllergyCheck()
-    /// Set when the ingredients are scaled: steps can mention amounts too, and those stay as written.
-    var stepsAreFor: Int?
+    /// The recipe's own servings: steps can mention amounts too, and those stay as written when the ingredients are
+    /// scaled.
+    var written: Int?
     /// What the last change touched.
     var highlights = RecipeHighlights()
 
@@ -439,12 +446,26 @@ struct RecipeBody: View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
                 heading("Steps")
-                if let stepsAreFor {
-                    Text("Amounts and times in the steps are for \(stepsAreFor) servings.")
-                        .font(.footnote)
-                        .foregroundStyle(Color.inkSecondary)
+                if let times {
+                    Text(StepTimesText.total(times))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.ink)
+                        .accessibilityLabel(StepTimesText.total(times, Amount.spokenMinutes))
+                }
+                if let written, written != content.servings {
+                    Group {
+                        if times == nil {
+                            Text("Amounts and times in the steps are for \(written) servings.")
+                        } else {
+                            if let note = StepTimesText.servings(written: written, shown: content.servings) { Text(note) }
+                            Text("Amounts in the steps are for \(written) servings.")
+                        }
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(Color.inkSecondary)
                 }
             }
+            if times == nil, let untimed, !content.steps.isEmpty { StepTimesCard(variant: untimed) }
             ForEach(Array(content.steps.enumerated()), id: \.offset) { index, step in
                 HStack(alignment: .firstTextBaseline, spacing: 14) {
                     Text(index + 1, format: .number)
@@ -456,6 +477,12 @@ struct RecipeBody: View {
                         Text(step)
                             .foregroundStyle(Color.ink)
                             .textSelection(.enabled)
+                        if let time = times?.steps[index] {
+                            Label(StepTimesText.step(time), systemImage: time.handsOff ? "flame" : "clock")
+                                .font(.footnote)
+                                .foregroundStyle(Color.inkSecondary)
+                                .accessibilityLabel(StepTimesText.step(time, Amount.spokenMinutes))
+                        }
                         AllergyNotes(notes: check.notes(step: index))
                     }
                     Spacer(minLength: 0)

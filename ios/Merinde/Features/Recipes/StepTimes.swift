@@ -1,0 +1,124 @@
+import SwiftUI
+
+/// How long a version of a recipe takes ([step times](../../../../docs/cooking-times.md#1-step-times)). The totals are
+/// the server's: it works them out from the steps.
+struct RecipeTimes: Decodable, Equatable, Sendable {
+    struct Step: Decodable, Equatable, Sendable {
+        let minutes: Int
+        /// It runs on its own: in the oven, or while it rests.
+        let handsOff: Bool
+        /// The number of the step it is done alongside, from 1.
+        let during: Int?
+
+        enum CodingKeys: String, CodingKey {
+            case minutes, during
+            case handsOff = "hands_off"
+        }
+    }
+
+    let totalMinutes: Int
+    let handsOnMinutes: Int
+    /// One for each step of the content.
+    let steps: [Step]
+
+    enum CodingKeys: String, CodingKey {
+        case steps
+        case totalMinutes = "total_minutes"
+        case handsOnMinutes = "hands_on_minutes"
+    }
+}
+
+/// "Add step times" on a version without any, from the tap until they are there.
+struct StepTimesRequest: Equatable {
+    let version: RecipeVersion.ID
+    /// Stays the same for "Try again", so times whose answer got lost aren't paid for twice.
+    let call: AICall
+    /// Nil while it runs.
+    var failure: AIFailure?
+}
+
+enum StepTimesText {
+    /// "1 h 40 min in total · 25 min of work"
+    static func total(_ times: RecipeTimes, _ duration: (Int) -> String = Amount.minutes) -> String {
+        String(localized: "\(duration(times.totalMinutes)) in total · \(duration(times.handsOnMinutes)) of work")
+    }
+
+    /// "15 min · during step 2"
+    static func step(_ step: RecipeTimes.Step, _ duration: (Int) -> String = Amount.minutes) -> String {
+        [
+            duration(step.minutes),
+            step.handsOff ? String(localized: "runs on its own") : nil,
+            step.during.map { String(localized: "during step \($0)") },
+        ].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// For another number of servings than the times are for. Nil when that is the same.
+    static func servings(written: Int, shown: Int) -> String? {
+        guard written != shown else { return nil }
+        let times = String(localized: "The times are for \(written) servings.")
+        return shown < written ? times : times + " " + String(localized: "\(shown) may take longer.")
+    }
+}
+
+extension AIFailure {
+    /// After "Add step times".
+    var explanationOfTimes: String {
+        switch self {
+        case .offline: String(localized: "Needs internet. Check your connection and try again.")
+        case .interrupted: String(localized: "The connection dropped. Try again: nothing is done twice.")
+        case .unavailable: String(localized: "Merinde can't add times right now. Try again in a moment.")
+        case .busy: Self.busyExplanation
+        case .unusableAnswer: String(localized: "Merinde couldn't read the times it got back.")
+        case .refused: String(localized: "Merinde can't add times to this recipe.")
+        case .signedOut: String(localized: "Your sign-in or household has changed. Sign out and in again.")
+        case .changed: String(localized: "Someone changed this recipe meanwhile. Look at it, then try again.")
+        }
+    }
+}
+
+/// On a recipe that was saved before steps had times.
+struct StepTimesCard: View {
+    @Environment(RecipesModel.self) private var recipes
+    @Environment(Connectivity.self) private var connectivity
+
+    let variant: RecipeVariant
+
+    var body: some View {
+        let request = recipes.stepTimesRequest(of: variant)
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("This recipe only has a total time. It may leave out marinating or resting.")
+                    .foregroundStyle(Color.ink)
+                if let failure = request?.failure {
+                    Label(failure.explanationOfTimes, systemImage: "exclamationmark.circle").foregroundStyle(Color.beet)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            if let request, request.failure == nil {
+                HStack(spacing: 8) {
+                    ProgressView().accessibilityHidden(true)
+                    Text("Adding times…").foregroundStyle(Color.inkSecondary)
+                }
+                .frame(minHeight: 34)
+            } else if request?.failure != .refused, request?.failure != .signedOut {
+                Button(request == nil ? "Add step times" : "Try again", action: add)
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: 17))
+                    .fontWeight(.semibold)
+                    .disabled(!connectivity.isOnline)
+            }
+        }
+        .font(.subheadline)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    /// The card goes when the times are there, so what came of it is said from here.
+    private func add() {
+        Task {
+            guard let done = await recipes.addStepTimes(to: variant) else { return }
+            AccessibilityNotification.Announcement(done).post()
+        }
+    }
+}

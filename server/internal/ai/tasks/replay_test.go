@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -26,8 +27,9 @@ import (
 // left out: a nutrition value that isn't a number, which JSON can't hold.
 //
 // What Go added after that is taken off before comparing: the instructions
-// fullNames and sameFood, and the references to the version before
-// (withRefs, noRefs, noRefFields).
+// fullNames, sameFood and sameTimes, and the references to the version before
+// (withRefs, noRefs, noRefFields). The steps of a recipe were texts, next to a
+// total the model guessed; now each has its time (withTimes, noTimeFields).
 
 type recorded struct {
 	Test     string
@@ -218,6 +220,65 @@ func noRefFields(schema any) any {
 	return schema
 }
 
+// withTimes is an old reply with an object for every step. The times add up to the total it had.
+func withTimes(reply string) string {
+	var r any
+	if json.Unmarshal([]byte(reply), &r) != nil {
+		return reply // broken on purpose
+	}
+	var walk func(v any)
+	walk = func(v any) {
+		switch v := v.(type) {
+		case []any:
+			for _, x := range v {
+				walk(x)
+			}
+		case map[string]any:
+			total, ok := v["total_minutes"].(float64)
+			if steps, isList := v["steps"].([]any); ok && isList {
+				delete(v, "total_minutes")
+				for i, text := range steps {
+					minutes := 1.0
+					if i == 0 {
+						minutes = total - float64(len(steps)-1)
+					}
+					steps[i] = map[string]any{"text": text, "name": "Pas", "minutes": minutes, "hands_off": false, "during": nil, "uses": []int{}, "cook_through": false}
+				}
+			}
+			for _, x := range v {
+				walk(x)
+			}
+		}
+	}
+	walk(r)
+	return compact(r)
+}
+
+// noTimeFields is a schema with texts for steps, and the total.
+func noTimeFields(schema any) any {
+	switch s := schema.(type) {
+	case []any:
+		for _, x := range s {
+			noTimeFields(x)
+		}
+	case map[string]any:
+		properties, _ := s["properties"].(map[string]any)
+		if steps, ok := properties["steps"].(map[string]any); ok {
+			steps["items"] = steps["items"].(map[string]any)["properties"].(map[string]any)["text"]
+			properties["total_minutes"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 1440}
+			required := s["required"].([]any)
+			s["required"] = slices.Insert(required, slices.Index(required, any("servings"))+1, any("total_minutes"))
+		}
+		for _, x := range s {
+			noTimeFields(x)
+		}
+	}
+	return schema
+}
+
+// raised are the limits that went up, as an answer with step times is longer.
+var raised = map[string]int{"recipe-generate": 10_000, "recipe-edit": 8_000, "recipe-variant": 8_000, "meal-plan": 32_000}
+
 func (in oldInput) source() Source {
 	return Source{Title: in.Recipe.Title, VariantName: in.Recipe.VariantName, Content: in.Recipe.Content}
 }
@@ -372,7 +433,7 @@ func TestOldRuns(t *testing.T) {
 				if name == "recipe-edit" || name == "recipe-variant" {
 					reply = withRefs(reply)
 				}
-				fake.Add(aitest.Chat(reply))
+				fake.Add(aitest.Chat(withTimes(reply)))
 			}
 			got, err := r.run(t, fake.Gateway(aitest.Spark))
 			if r.Error != nil {
@@ -400,7 +461,7 @@ func TestOldRuns(t *testing.T) {
 			}
 			for i, want := range r.Requests {
 				same(t, "request", noRefs(requests[i].Body), map[string]any{
-					"model": want.Model, "reasoning_effort": want.Effort, "max_tokens": want.MaxTokens,
+					"model": want.Model, "reasoning_effort": want.Effort, "max_tokens": cmp.Or(raised[name], want.MaxTokens),
 					"messages": []any{
 						map[string]any{"role": "system", "content": task.System + "\n\n" + want.Language},
 						map[string]any{"role": "user", "content": want.User},
@@ -543,17 +604,21 @@ func TestOldTasks(t *testing.T) {
 		MaxTokens       int
 		Schema          json.RawMessage
 	}](t, raw)
-	if len(old) != len(allTasks) {
-		t.Fatalf("%d tasks, want %d", len(allTasks), len(old))
+	if len(old) != len(allTasks)-1 || allTasks[len(old)].Name != "recipe-times" { // the only one that is new
+		t.Fatalf("%d tasks, want %d and recipe-times", len(allTasks), len(old))
 	}
 	for i, want := range old {
 		got := allTasks[i]
-		system := strings.NewReplacer(fullNames, "", sameFood, "").Replace(got.System)
-		if got.Name != want.Name || system != want.System || string(got.Effort) != want.ReasoningEffort || got.MaxTokens != want.MaxTokens {
+		system := strings.NewReplacer(fullNames, "", sameFood, "", sameTimes, "", timeRules, "- total_minutes: preparation plus cooking time.").Replace(got.System)
+		if got.Name != want.Name || system != want.System || string(got.Effort) != want.ReasoningEffort || got.MaxTokens != cmp.Or(raised[want.Name], want.MaxTokens) {
 			t.Errorf("%s: the name, instructions, effort or limit differ", want.Name)
 		}
-		same(t, want.Name+" schema", noRefFields(plain(t, got.Schema)), want.Schema)
+		same(t, want.Name+" schema", noTimeFields(noRefFields(plain(t, got.Schema))), want.Schema)
 		order := slices.DeleteFunc(fieldOrder(t, compact(got.Schema)), func(name string) bool { return name == "from_ref" || name == "removed" })
+		if at := slices.Index(order, "text"); at > 0 { // the fields of a step
+			order = slices.Delete(order, at, at+1+len(timeFields()))
+			order = slices.Insert(order, slices.Index(order, "servings")+1, "total_minutes")
+		}
 		if got, want := order, fieldOrder(t, string(want.Schema)); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s fields:\n got %v\nwant %v", old[i].Name, got, want)
 		}

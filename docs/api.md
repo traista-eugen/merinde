@@ -93,7 +93,7 @@ Characters are Unicode code points (`unicodeScalars` in Swift), counted without 
 
 ## Recipes
 
-`Recipe` = `id`, `title`, `cover_colour`, `variants`: [`id`, `name`, `is_favourite`, `current`: `Version`]. `Version` = `id`, `number`, `content`, `change_note`, `created_by`, `created_at`, `checks`: [`Check`] ([Allergies](#allergies)).
+`Recipe` = `id`, `title`, `cover_colour`, `variants`: [`id`, `name`, `is_favourite`, `current`: `Version`]. `Version` = `id`, `number`, `content`, `change_note`, `created_by`, `created_at`, `checks`: [`Check`] ([Allergies](#allergies)), `times`: `Times` or null.
 
 | Address | Sends | Gets | Codes |
 |---------|-------|------|-------|
@@ -105,6 +105,10 @@ Characters are Unicode code points (`unicodeScalars` in Swift), counted without 
 | `POST /v1/variants/{id}/versions` | `restore`: a version's id; `current`: the id of the newest one the phone shows | the new `Version` | `gone`, `changed` |
 
 - **`content`** goes out as it is stored, with fields the app may not know, such as `unsure_allergens`. The database copies it for a restore, so nothing gets lost.
+- **`Times`** = `total_minutes`, `hands_on_minutes`, `steps`: one per step of `content`, in its order: `name`, `minutes`, `hands_off`, `during`, `uses`, `cook_through` ([what they mean](cooking-times.md#1-step-times)).
+  - **Numbers count from 1,** unlike the places in `checks` and `changes`: `during` is a step, or null; `uses` are ingredients of `content`.
+  - **Show its totals,** worked out from the steps. `content.total_minutes` is for older apps, and for a version with `times: null`, saved before there were any: [add them](#ai).
+  - They are for the servings of `content`, and don't change with them.
 - **A restore** is a new version with the note `Restored version N`, which the app translates. The server picks the number. If there is a newer version than `current`, nothing is saved: `changed`.
 - New recipes, variants and edits: [AI](#ai).
 
@@ -170,9 +174,10 @@ Every address answers within 165 seconds, so let the phone wait a little longer.
 
 | Address | Sends, besides `request_id`, `today`, `locale?` | Gets | Codes |
 |---------|-------|------|-------|
-| `POST /v1/ai/recipes` | `request`, `servings?` (4), `eaters?`, `use_pantry?` | `saved`, `recipe`: `Recipe`, `draft`: `title`, `cover_colour`, `content`; `eaters`, `checks` | |
+| `POST /v1/ai/recipes` | `request`, `servings?` (4), `eaters?`, `use_pantry?` | `saved`, `recipe`: `Recipe`, `draft`: `title`, `cover_colour`, `content`, `times`; `eaters`, `checks` | |
 | `POST /v1/ai/edits` | `variant_id`, `version`, `change`, `eaters?`, `use_pantry?` | `saved`, `version`: `Version`, `changes`: places of new or different `ingredients` and `steps`; `eaters`, `checks` | `gone`, `changed` |
 | `POST /v1/ai/variants` | `variant_id`, `version`, `request`, `eaters?`, `use_pantry?` | `saved`, `variant` with its `current`; `eaters`, `checks` | `gone`, `changed` |
+| `POST /v1/ai/step-times` | `variant_id`, `version` | `version`: the same `Version`, now with `times` | `gone`, `changed` |
 | `POST /v1/ai/plan` | `meals`: 1 to 28 of `planned_on`, `meal`, `replaces`, on at most 7 days; `request?`, `prefer_favourites?`, `eaters?`, `use_pantry?` | `meals`, `eaters` | |
 | `POST /v1/ai/list` | `text`, `shopping?` | `items` | |
 | `DELETE /v1/ai/requests/{request_id}` | | `stopped` | |
@@ -186,6 +191,7 @@ All `POST`s also `text_too_long`, `ai_refused`, `stopped`, `ai_busy`, `invalid_o
 - **In an answer,** `eaters` are the ids it was made for, and `checks` are only [theirs](#allergies). A saved `Version` has everyone's.
 - **`saved: false`**: it goes against an eater's allergy, so nothing was saved, and what would have been is null. `checks` says why, with the `text`, as the content isn't there to look a place up in. Only a new recipe's is, in `draft`.
 - **`version`** is the number on the phone's screen. When there is a newer one: `changed`, and nothing is paid.
+- **Step times** are for a version with `times: null`, and make no new one. If it has them by now, those are the answer and nothing is paid. When two people ask at once, both get what was saved first.
 - **`change_note`** of a new recipe is `Written from "…"`, which the app translates.
 
 **`meals` of a plan**, in the order they were asked for: `planned_on`, `meal`, `planned`, `kept`, `id`, `variant_id`, `title`, `checks` (empty for a meal that stayed as it was).

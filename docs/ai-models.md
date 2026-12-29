@@ -41,10 +41,11 @@ All calls go through our backend, with each provider's JSON schema mode and the 
 
 | Function | Model, effort | Tokens in / out | Cost | Notes |
 |----------|---------------|-----------------|------|-------|
-| `recipe-generate` | Spark 1.3, medium | 3,000 / 2,500 | $0.015 | Prompt carries pantry, household diets and allergies |
-| `recipe-edit`, `recipe-variant` | Spark 1.3, low | 3,000 / 2,000 | $0.012 | Send the current version only, never the chat history |
+| `recipe-generate` | Spark 1.3, medium | 3,500 / 3,000 | $0.017 | Prompt carries pantry, household diets and allergies |
+| `recipe-edit`, `recipe-variant` | Spark 1.3, low | 3,500 / 2,500 | $0.015 | Send the current version only, never the chat history |
+| `recipe-times` | Spark 1.3, low | 1,000 / 800 | $0.005 | Once per recipe saved before step times |
 | `pantry-parse` | Spark 1.3, low | 2,500 / 800 | $0.007 | Same function for typed and transcribed text |
-| `meal-plan`, 1 day / 7 days | Spark 1.3, medium | 5,000 / 4,000; 7,000 / 10,000 | $0.023 / $0.05 | Pantry sorted by expiry; returns meals and missing items |
+| `meal-plan`, 1 day / 7 days | Spark 1.3, medium | 5,500 / 5,500; 7,500 / 17,000 | $0.03 / $0.08 | Pantry sorted by expiry; returns meals and missing items. A week with step times isn't timed against the 120 s yet |
 | `receipt-parse` | Spark 1.3 + photo, low–medium | 6,000 / 3,000 | $0.02 | Shop, date, lines, discounts and loyalty-card prices; schema has no field for card or loyalty numbers |
 | `label-read` | Spark 1.3 + photo, low | 2,000 / 400 | $0.004 | Could try Apple Vision OCR first and call AI only when that fails |
 | Stock scan (optional) | Spark 1.3 + 1–5 photos, low | 7,000 / 3,000 | $0.02 | See [Stock scan](#stock-scan-photos-not-video-for-now) |

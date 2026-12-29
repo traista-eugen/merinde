@@ -297,15 +297,16 @@ func savePlan(ctx context.Context, tx db.Tx, m member, chosen *[]pgtype.UUID, as
 		return nil, err
 	}
 	type planning struct {
-		PlannedOn string         `json:"planned_on"`
-		Meal      string         `json:"meal"`
-		Servings  int            `json:"servings"`
-		Eaters    []string       `json:"eaters"`
-		Replaces  *pgtype.UUID   `json:"replaces"`
-		VariantID string         `json:"variant_id,omitempty"`
-		Title     string         `json:"title,omitempty"`
-		Cover     int            `json:"cover_colour,omitempty"`
-		Content   *tasks.Content `json:"content,omitempty"`
+		PlannedOn string           `json:"planned_on"`
+		Meal      string           `json:"meal"`
+		Servings  int              `json:"servings"`
+		Eaters    []string         `json:"eaters"`
+		Replaces  *pgtype.UUID     `json:"replaces"`
+		VariantID string           `json:"variant_id,omitempty"`
+		Title     string           `json:"title,omitempty"`
+		Cover     int              `json:"cover_colour,omitempty"`
+		Content   *tasks.Content   `json:"content,omitempty"`
+		StepTimes []tasks.StepTime `json:"step_times,omitempty"`
 	}
 	var list []planning
 	for _, meal := range meals {
@@ -321,7 +322,7 @@ func savePlan(ctx context.Context, tx db.Tx, m member, chosen *[]pgtype.UUID, as
 			}
 			one.VariantID, dish, title = meal.Saved.VariantID, now, meal.Saved.Title
 		} else {
-			one.Title, one.Cover, one.Content = meal.New.Title, meal.New.Cover, &meal.New.Content
+			one.Title, one.Cover, one.Content, one.StepTimes = meal.New.Title, meal.New.Cover, &meal.New.Content, meal.New.Times
 			dish, title = meal.New.Content.Dish(), meal.New.Title
 		}
 		result := checker.Check(dish)

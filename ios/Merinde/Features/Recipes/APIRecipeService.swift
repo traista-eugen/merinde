@@ -22,6 +22,7 @@ struct APIRecipeService: RecipeService {
                 let title: String
                 let cover_colour: Int
                 let content: RecipeContent
+                let times: RecipeTimes?
             }
 
             let recipe: RecipeRow?
@@ -33,11 +34,13 @@ struct APIRecipeService: RecipeService {
             request: request.trimmedText, servings: request.servings, use_pantry: request.usePantry, eaters: request.eaters?.inOrder))
         if let recipe = reply.recipe?.recipe, let content = recipe.original?.current.content {
             return GeneratedRecipe(
-                title: recipe.title, cover: recipe.cover, content: content, saved: recipe, eaters: reply.eaters, checks: reply.checks)
+                title: recipe.title, cover: recipe.cover, content: content, times: recipe.original?.current.times, saved: recipe,
+                eaters: reply.eaters, checks: reply.checks)
         }
         guard let draft = reply.draft else { throw AIFailure.unusableAnswer }
         return GeneratedRecipe(
-            title: draft.title, cover: draft.cover_colour, content: draft.content, saved: nil, eaters: reply.eaters, checks: reply.checks)
+            title: draft.title, cover: draft.cover_colour, content: draft.content, times: draft.times, saved: nil,
+            eaters: reply.eaters, checks: reply.checks)
     }
 
     func edit(_ request: RecipeEditRequest, _ call: AICall) async throws -> RecipeEditResult {
@@ -79,6 +82,17 @@ struct APIRecipeService: RecipeService {
         let variant = reply.variant?.variant
         if reply.saved, variant == nil { throw AIFailure.unusableAnswer }
         return NewVariantResult(variant: variant, eaters: reply.eaters, checks: reply.checks)
+    }
+
+    func addStepTimes(to variant: RecipeVariant.ID, version: Int, _ call: AICall) async throws -> RecipeVersion {
+        struct Body: Encodable {
+            let variant_id: UUID
+            let version: Int
+        }
+        struct Reply: Decodable { let version: RecipeVersionRow }
+        let reply: Reply = try await client.ask("v1/ai/step-times", call, Body(variant_id: variant, version: version))
+        guard let version = reply.version.readable, version.times != nil else { throw AIFailure.unusableAnswer }
+        return version
     }
 
     func stop(_ call: AICall) async throws -> Bool { try await client.stop(call) }
@@ -125,8 +139,10 @@ struct RecipeVersionRow: Decodable {
     let created_by: UUID?
     let created_at: Date
     let checks: [MemberCheck]
+    /// Nil too when they can't be read: then the recipe is like one without.
+    let times: RecipeTimes?
 
-    private enum CodingKeys: CodingKey { case id, number, content, change_note, created_by, created_at, checks }
+    private enum CodingKeys: CodingKey { case id, number, content, change_note, created_by, created_at, checks, times }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -137,11 +153,13 @@ struct RecipeVersionRow: Decodable {
         created_by = try container.decodeIfPresent(UUID.self, forKey: .created_by)
         created_at = try container.decode(Date.self, forKey: .created_at)
         checks = try container.decode([MemberCheck].self, forKey: .checks)
+        let times = try? container.decode(RecipeTimes.self, forKey: .times)
+        self.times = times?.steps.count == content?.steps.count ? times : nil
     }
 
     var readable: RecipeVersion? {
         content.map {
-            RecipeVersion(id: id, number: number, content: $0, createdBy: created_by, createdAt: created_at, changeNote: change_note, checks: checks)
+            RecipeVersion(id: id, number: number, content: $0, createdBy: created_by, createdAt: created_at, changeNote: change_note, checks: checks, times: times)
         }
     }
 }

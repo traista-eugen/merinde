@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -91,8 +92,18 @@ func ingredient(name string, allergens ...string) map[string]any {
 	return map[string]any{"name": name, "quantity": 100, "unit": "g", "pantry_ref": nil, "allergens": allergens}
 }
 
+// timed are steps as the model gives them: 10 minutes of work for the first, and the others 20 minutes on their own.
+func timed(texts ...string) []map[string]any {
+	steps := make([]map[string]any, len(texts))
+	for i, text := range texts {
+		steps[i] = map[string]any{"text": text, "name": "Pas " + strconv.Itoa(i+1), "minutes": 20, "hands_off": true, "during": nil, "uses": []int{1}, "cook_through": false}
+	}
+	steps[0]["minutes"], steps[0]["hands_off"] = 10, false
+	return steps
+}
+
 func dish(extra map[string]any, ingredients ...map[string]any) map[string]any {
-	d := map[string]any{"servings": 4, "total_minutes": 30, "ingredients": ingredients, "steps": []string{"Amestecă.", "Coace."}}
+	d := map[string]any{"servings": 4, "ingredients": ingredients, "steps": timed("Amestecă.", "Coace.")}
 	if _, next := extra["change_note"]; next { // of an edit or a variant
 		d["removed"] = []string{}
 		list := make([]map[string]any, len(ingredients))
@@ -593,7 +604,7 @@ func TestAnAnswerTheDatabaseRefuses(t *testing.T) {
 	c := newCooks(t)
 	for name, d := range map[string]map[string]any{
 		"a title of spaces": dish(map[string]any{"title": "  ", "cover": 2}, ingredient("Hidden")),
-		"a zero character":  dish(map[string]any{"title": "Hidden", "cover": 2, "steps": []string{"Hidden\x00"}}, spinach),
+		"a zero character":  dish(map[string]any{"title": "Hidden", "cover": 2, "steps": timed("Hidden\x00")}, spinach),
 	} {
 		c.fake.Add(answers(d))
 		body := `"request_id": "` + c.id() + `", "request": "x"`
@@ -758,7 +769,7 @@ func TestEditRecipe(t *testing.T) {
 	c.exec(`update public.member set allergies = '{nuts}' where user_id = '` + c.ioanaID + `'`)
 	c.exec(`insert into public.recipe_version (household_id, recipe_variant_id, version, content) values
 		('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '` + original + `', 3, '` + soup + `')`)
-	less := dish(map[string]any{"change_note": "Fără cremă", "steps": []string{"Adaugă smântână.", "Sărează."}},
+	less := dish(map[string]any{"change_note": "Fără cremă", "steps": timed("Adaugă smântână.", "Sărează.")},
 		ingredient("Pătrunjel"), map[string]any{"name": "morcovi", "quantity": 500, "unit": "g", "pantry_ref": nil, "allergens": []string{}})
 	c.fake.Add(answers(less))
 	from := `"variant_id": "` + original + `", "version": 3, "change": "fără cremă"`

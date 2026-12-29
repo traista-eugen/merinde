@@ -39,7 +39,7 @@ Top to bottom, in one `ScrollView` on `Paper`:
 3. **Variant chips:** one per variant, then "+ Variant". One tap switches. "+ Variant" puts the cursor in the change bar, where Return then makes a variant. Long press, or More: Rename, Delete (asks first; not for the last one, also when someone else has just deleted the others). The page stays on its variant when another becomes a favourite. Off: `.bordered` tinted `Ink`; on: `.borderedProminent`. Favourite variants show a small heart.
 4. **Allergy card** (only when the recipe conflicts with someone eating, [#28](https://github.com/traista-eugen/merinde/issues/28)): Beet-tinted with a Beet outline and `exclamationmark.triangle`: "Contains almonds", "Mihai is allergic to nuts.", buttons "Variant without almonds" and "Mihai isn't eating". The check runs in code against the allergy list, not only in the prompt. The ingredient row is tinted and says "Nuts · Mihai is allergic".
 5. **Pantry card** (only if something is missing or not enough): "1 missing, 1 not enough", the names, buttons "Variant without them" and "Add to list" (what is lacking for the servings on screen; "On the list" once all of it is there; a food listed twice is added up). Saffron when nothing is missing outright. Not for a recipe that wasn't saved ([#7](https://github.com/traista-eugen/merinde/issues/7)).
-6. **Servings** ([#30](https://github.com/traista-eugen/merinde/issues/30)): stepper; all quantities rescale with sensible rounding (whole eggs and pieces, or halves if the recipe has halves; 1 g steps under 10 g, 5 g under 100 g, 25 g above, 50 g from 1 kg; spoons in halves, and in ¼, ⅓, ½, ⅔, ¾ below one; cups in those parts at any size); "Scaled from 4" when changed. Steps aren't rescaled, so a line above them then says "Amounts and times in the steps are for 4 servings." Never saved: the number is kept per variant while the app runs, or until a change gives the recipe another number of servings.
+6. **Servings** ([#30](https://github.com/traista-eugen/merinde/issues/30)): stepper; all quantities rescale with sensible rounding (whole eggs and pieces, or halves if the recipe has halves; 1 g steps under 10 g, 5 g under 100 g, 25 g above, 50 g from 1 kg; spoons in halves, and in ¼, ⅓, ½, ⅔, ¾ below one; cups in those parts at any size); "Scaled from 4" when changed. Steps aren't rescaled, so a line above them then says "Amounts and times in the steps are for 4 servings." ([with step times](#step-times) two lines). Never saved: the number is kept per variant while the app runs, or until a change gives the recipe another number of servings.
 7. **Nutrition strip** ([#37](https://github.com/traista-eugen/merinde/issues/37)): kcal, protein, carbs, fat per serving; `~` when any ingredient is estimated. Tap → Nutrition section under the steps (per serving, source per ingredient: Open Food Facts or estimate).
 8. **Ingredients:** status symbol, quantity (Figures, semibold), name, note under the name ("You have 100 ml", "Missing", "Running low" for a staple, "Only enough with expired food"), expiry pill on the right for what goes bad within a week. Water, and "to taste" of something the pantry doesn't list, get no symbol. Use a `Grid` so the quantity column fits the widest entry ("1 legătură" in Romanian).
 9. **Steps:** numbered, serif numbers in accent, Body text; with [times](#step-times) and [photos](#photos).
@@ -55,14 +55,14 @@ Top to bottom, in one `ScrollView` on `Paper`:
 
 ### Step times
 
-_Approved 2026-12-29 ([#110](https://github.com/traista-eugen/merinde/issues/110), [#111](https://github.com/traista-eugen/merinde/issues/111)). Not built yet._
+_Approved 2026-12-29 ([#110](https://github.com/traista-eugen/merinde/issues/110), [#111](https://github.com/traista-eugen/merinde/issues/111)). Built, without Start cooking and "Ready by…"._
 
 | | |
 |-|-|
 | Above the steps | "1 h 40 min in total · 25 min of work". With [#112](https://github.com/traista-eugen/merinde/issues/112): **Start cooking** (`.borderedProminent`, full width, [cooking mode](cooking.md)). With [#111](https://github.com/traista-eugen/merinde/issues/111): "Ready by…" as a text button ([sheet](pantry-plan-list.md#ready-by-sheet-large), with day and meal) |
-| Under each step | Hands-on: `clock` "10 min". Runs on its own: `flame` "1 h 20 min · runs on its own". Done alongside: "15 min · during step 2" |
-| Recipe saved earlier | Its total only, and a card: "This recipe only has a total time. It may leave out marinating or resting." Add step times; "Adding times…" while it works; when it fails, the reason and Try again. No new version |
-| Servings changed | "The times are for 4 servings. 8 may take longer." The line above the steps then only says "Amounts in the steps are for 4 servings." |
+| Under each step | Hands-on: `clock` "10 min". Runs on its own: `flame` "1 h 20 min · runs on its own". Done alongside: "15 min · during step 2". VoiceOver says "1 hour, 20 minutes" |
+| Recipe saved earlier | Its total only, and a card: "This recipe only has a total time. It may leave out marinating or resting." Add step times; "Adding times…" while it works; when it fails, the reason and Try again. No new version. In the history, only the total |
+| Servings changed | "The times are for 4 servings. 8 may take longer."; for fewer, only the first sentence. The line above the steps then only says "Amounts in the steps are for 4 servings." |
 
 ### Photos
 

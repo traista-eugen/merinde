@@ -75,4 +75,9 @@ enum Amount {
         if minutes == 0 { return String(localized: "\(hours) h") }
         return String(localized: "\(hours) h \(minutes) min")
     }
+
+    /// For VoiceOver: "1 hour, 20 minutes".
+    static func spokenMinutes(_ total: Int) -> String {
+        Duration.seconds(total * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide))
+    }
 }

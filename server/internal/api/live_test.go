@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/traista-eugen/merinde/server/internal/ai/aitest"
 	"github.com/traista-eugen/merinde/server/internal/testdb"
 )
 
@@ -174,6 +175,23 @@ func TestLiveTellsTheHouseholdWhatChanged(t *testing.T) {
 	ana.close()
 	ioana.close()
 	h.until("the hub forgets who left", func() bool { return h.hub.Open() == 1 })
+}
+
+// Step times go into a version that is there already, and the other phones hear of that too.
+func TestLiveTellsOfStepTimes(t *testing.T) {
+	t.Parallel()
+	c := &cooks{fake: aitest.New(onlyTimes("Tăiere"))}
+	c.homes = newLiveHomes(t, func(a *api, _ *http.Server) { a.gateway = c.fake.Gateway(aitest.Spark) })
+	ioana, bogdan := c.follow(c.ioana), c.follow(c.bogdan)
+	c.addSoup()
+	ioana.next(changedEvent("recipe"))
+	ioana.quiet()
+	c.ask("step-times", soupNow, 200)
+	ioana.next(changedEvent("recipe"))
+	ioana.quiet()
+	c.ask("step-times", soupNow, 200) // they are there: nothing changes
+	ioana.quiet()
+	bogdan.quiet()
 }
 
 // With HTTP/2, which phones use as soon as there is HTTPS, a deadline ends a stream even while nothing is sent.

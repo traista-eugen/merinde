@@ -72,6 +72,9 @@ final class RecipesModel {
     /// The last change asked for on each recipe: running, done or not. Gone once its screen is left.
     private(set) var changes: [Recipe.ID: RecipeChange] = [:]
 
+    /// The last "Add step times" on each variant, until they are there.
+    private var stepTimes: [RecipeVariant.ID: StepTimesRequest] = [:]
+
     /// The variant picked on each recipe, for as long as the app runs.
     private(set) var selectedVariants: [Recipe.ID: RecipeVariant.ID] = [:]
     /// The variant on the page that is showing, so nothing that arrives meanwhile switches it to another.
@@ -486,6 +489,57 @@ final class RecipesModel {
         recipes = Self.sorted(recipes)
     }
 
+    // MARK: Step times
+
+    /// Nil when nobody asked for the times of the version that is there now.
+    func stepTimesRequest(of variant: RecipeVariant) -> StepTimesRequest? {
+        stepTimes[variant.id].flatMap { $0.version == variant.current.id ? $0 : nil }
+    }
+
+    /// Has times added to the version on screen. What came of it, in words; nil when there is nothing to say.
+    @discardableResult
+    func addStepTimes(to variant: RecipeVariant) async -> String? {
+        let old = stepTimesRequest(of: variant)
+        guard variant.current.times == nil, old == nil || old?.failure != nil else { return nil }
+        let request = StepTimesRequest(version: variant.current.id, call: old?.call ?? AICall())
+        stepTimes[variant.id] = request
+        let generation = resetCount
+        var failure: AIFailure?
+        do {
+            let timed = try await service.addStepTimes(to: variant.id, version: variant.current.number, request.call)
+            guard generation == resetCount else { return nil }
+            // Someone may have changed the recipe meanwhile, and then the answer is the version from before.
+            await load()
+            guard generation == resetCount else { return nil }
+            show(timesOf: timed, in: variant.id)
+        } catch {
+            guard generation == resetCount else { return nil }
+            failure = AIFailure(error)
+            if failure == .changed || failure?.mayHaveSaved == true { await load() }
+            guard generation == resetCount else { return nil }
+        }
+        // Only while it is still about the last tap.
+        guard stepTimes[variant.id]?.call == request.call else { return nil }
+        let now = recipe(ofVariant: variant.id)?.variants.first { $0.id == variant.id }?.current
+        guard now?.id == variant.current.id, now?.times == nil, let failure else {
+            stepTimes[variant.id] = nil
+            return now?.times == nil ? failure?.explanationOfTimes : String(localized: "The steps have times now")
+        }
+        stepTimes[variant.id]?.failure = failure
+        return failure.explanationOfTimes
+    }
+
+    /// Only the times: the checks here may be newer than those of an answer that is given again.
+    private func show(timesOf version: RecipeVersion, in variant: RecipeVariant.ID) {
+        changeCount += 1
+        for index in recipes.indices {
+            guard let place = recipes[index].variants.firstIndex(where: { $0.id == variant }),
+                recipes[index].variants[place].current.number == version.number
+            else { continue }
+            recipes[index].variants[place].current.times = version.times
+        }
+    }
+
     // MARK: Variants
 
     /// The variant that shows when the recipe is opened: the one picked last, else a favourite, else the first.
@@ -618,6 +672,7 @@ final class RecipesModel {
         away = [:]
         gone = []
         changes = [:]
+        stepTimes = [:]
         selectedVariants = [:]
         shownVariants = [:]
         hearts = [:]

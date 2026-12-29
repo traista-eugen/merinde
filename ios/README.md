@@ -33,6 +33,8 @@ xcrun simctl launch --terminate-running-process booted app.merinde.ios -sample s
 
 In the change bar of a saved recipe, `nuts` or `nuci` breaks Mihai's allergy, `someone` was changed by someone else meanwhile, `fail` fails, and anything else makes a new version. New variants start their conflict with `with nuts` or `cu nuci`.
 
+The bean stew and the trout have no step times yet. "Add step times" works on the stew; on the trout it fails the first time.
+
 In the pantry's Update pantry (`PreviewPantryService`), a list is split at its commas:
 
 | List contains | You get |
