@@ -206,6 +206,20 @@ func TestAChangeStartsFromTheTimes(t *testing.T) {
 	}
 }
 
+// uses are places in the answer's own ingredients. The refs of the version before look much like them.
+func TestTheModelIsToldWhatUsesCounts(t *testing.T) {
+	for _, task := range allTasks {
+		if strings.Contains(compact(task.Schema), `"uses"`) && !strings.Contains(task.System, "Places, not refs.") {
+			t.Errorf("%s doesn't say that uses are places", task.Name)
+		}
+	}
+	for _, task := range []ai.Task{editTask, variantTask} {
+		if !strings.Contains(task.System, "uses counts places in the list of ingredients you return") {
+			t.Errorf("%s doesn't say whose ingredients uses counts", task.Name)
+		}
+	}
+}
+
 func TestTimesForASavedRecipe(t *testing.T) {
 	one := `{"name":"Tăiere","minutes":10,"hands_off":false,"during":null,"uses":[2,3],"cook_through":false}`
 	two := `{"name":"Fierbere","minutes":45,"hands_off":true,"during":null,"uses":[1,2],"cook_through":false}`
