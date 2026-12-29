@@ -288,9 +288,12 @@ func (m *PlannedMeal) shareTags() {
 		}
 		for j, places := range own.Changed.made.kept {
 			for _, i := range places {
-				for _, a := range own.Changed.Content.Ingredients[i].Allergens {
-					// Not the milk of the cream that takes its place to "lapte de cocos".
-					if !slices.Contains(shared[j].Allergens, a) && !allergy.IsWithout(shared[j].Name, a) {
+				made := own.Changed.Content.Ingredients[i]
+				for _, a := range made.Allergens {
+					// Not the milk of the cream that takes its place to "lapte de cocos". But a tag that the other name doesn't
+					// explain, such as one from a label, may be true of both.
+					excused := allergy.IsWithout(shared[j].Name, a) && slices.Contains(allergy.InName(made.Name), a)
+					if !excused && !slices.Contains(shared[j].Allergens, a) {
 						shared[j].Allergens = append(shared[j].Allergens, a)
 					}
 				}

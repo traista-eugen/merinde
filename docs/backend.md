@@ -79,6 +79,7 @@ The app decides and translates by `code`, which never changes its meaning. `mess
 | 404 | `invalid_invite` | |
 | 405 | `method_not_allowed` | |
 | 409 | `changed`, `already_in_household`, `owner_only`, `last_variant` | See [api.md](api.md) |
+| 409 | `update_app` | Someone has their own dish at a meal, which this older app can't show. See [api.md](api.md#meal-plan) |
 | 409 | `stopped` | The phone stopped this AI request |
 | 413 | `too_large` | |
 | 429 | `too_many_attempts` | `Retry-After` says how many seconds |

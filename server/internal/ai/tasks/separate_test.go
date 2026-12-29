@@ -199,7 +199,6 @@ func TestTheSecondRequest(t *testing.T) {
 	}
 }
 
-// A meal is planned whole or not at all, and costs none of the others.
 // The soup has celery, which only a meal without Mihai can have. With an own dish the meal says why it isn't planned.
 func TestASavedRecipeThatIsntForThem(t *testing.T) {
 	in := dinnerFor()
@@ -211,6 +210,7 @@ func TestASavedRecipeThatIsntForThem(t *testing.T) {
 	}
 }
 
+// A meal is planned whole or not at all, and costs none of the others.
 func TestAMealThatLacksADish(t *testing.T) {
 	in := dinnerFor()
 	in.Days[0].Meals = []string{"lunch", "dinner"}
@@ -400,6 +400,22 @@ func TestDishesOfOneMealShareTheirTags(t *testing.T) {
 	if meal := made.Meals[0]; meal.Own[0].Changed == nil || slices.Contains(meal.New.Content.Ingredients[0].Allergens, "milk") ||
 		!slices.Contains(meal.Own[0].Changed.Content.Ingredients[0].Allergens, "milk") {
 		t.Errorf("%+v", meal)
+	}
+	// But a tag that the other name doesn't explain may be true of both: from a label, or from the model.
+	noMilk := allergy.Eater{ID: "dan", Allergies: []string{"milk"}}
+	fromLabel := strings.Replace(food("i1", "lapte de cocos"), `"pantry_ref":null`, `"pantry_ref":"p1"`, 1)
+	for name, changed := range map[string]string{
+		"a label": fromLabel, "the model": food("i1", "lapte de cocos", "milk"), "another name": food("i1", "amestec", "milk"),
+	} {
+		in = dinnerFor(OwnDish{Eaters: []allergy.Eater{ana}})
+		in.Eaters = []allergy.Eater{noMilk, ana}
+		in.Pantry = []PantryItem{{ProductID: "coconut", Name: "lapte de cocos praf", Level: "have", Allergens: []string{"en:milk"}}}
+		made, _ := run(t, in, dayWith(dishFor("g1", newDish(food("-", "lapte de cocos"), food("-", "orez"))),
+			dishFor("g2", `"shared_changed":`+variantOf(`"i2"`, changed))))
+		meal := made.Meals[0]
+		if meal.New == nil || !slices.Contains(meal.New.Content.Ingredients[0].Allergens, "milk") || len(meal.Conflicts) != 1 || !meal.breaksAnAllergy() {
+			t.Errorf("tagged by %s: %+v", name, meal)
+		}
 	}
 	// The other one dropped it without a word, so nobody can be sure there either.
 	in = dinnerFor(OwnDish{Eaters: []allergy.Eater{mihai}}, OwnDish{Eaters: []allergy.Eater{ana}})

@@ -37,8 +37,8 @@ struct APIClient: Sendable {
     }
 
     /// Sends a request whose answer is empty.
-    func run(_ method: Method, _ path: String, body: (any Encodable)? = nil) async throws {
-        let (_, response) = try await answer(to: request(method, path, body: body, wait: Self.wait))
+    func run(_ method: Method, _ path: String, query: [URLQueryItem] = [], body: (any Encodable)? = nil) async throws {
+        let (_, response) = try await answer(to: request(method, path, query: query, body: body, wait: Self.wait))
         // Anything else that looks like a success didn't come from our server.
         guard response.statusCode == 204 else { throw APIError.unreadable }
     }

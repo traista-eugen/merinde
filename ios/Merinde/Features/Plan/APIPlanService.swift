@@ -4,13 +4,13 @@ import Foundation
 struct APIPlanService: PlanService {
     let client: APIClient
 
+    /// This app shows every dish of a meal. An older one, which doesn't, gets no plan that has several and can't change such
+    /// a meal.
+    private let showsDishes = [URLQueryItem(name: "dishes", value: "all")]
+
     func meals(from day: Day) async throws -> [PlannedMeal] {
         struct Reply: Decodable { let meals: [PlannedMealRow] }
-        let reply: Reply = try await client.call(.get, "v1/plan", query: [
-            URLQueryItem(name: "from", value: day.iso),
-            // This app shows every dish of a meal. An older one, which doesn't, gets no plan that has several.
-            URLQueryItem(name: "dishes", value: "all"),
-        ])
+        let reply: Reply = try await client.call(.get, "v1/plan", query: [URLQueryItem(name: "from", value: day.iso)] + showsDishes)
         return reply.meals.map(\.planned)
     }
 
@@ -35,15 +35,16 @@ struct APIPlanService: PlanService {
     }
 
     func remove(_ ids: [PlannedMeal.ID]) async throws {
-        try await client.run(.post, "v1/plan/remove", body: ["ids": ids])
+        try await client.run(.post, "v1/plan/remove", query: showsDishes, body: ["ids": ids])
     }
 
     func setTiming(_ change: TimingChange, _ id: PlannedMeal.ID) async throws {
-        let _: PlannedMealRow = try await client.call(.patch, "v1/plan/\(id)", body: TimingBody(ready: change.ready, cook: change.cook, sendsCook: change.cook != nil))
+        let _: PlannedMealRow = try await client.call(
+            .patch, "v1/plan/\(id)", query: showsDishes, body: TimingBody(ready: change.ready, cook: change.cook, sendsCook: change.cook != nil))
     }
 
     func setCooked(_ isCooked: Bool, _ id: PlannedMeal.ID) async throws {
-        let _: PlannedMealRow = try await client.call(.patch, "v1/plan/\(id)", body: ["cooked": isCooked])
+        let _: PlannedMealRow = try await client.call(.patch, "v1/plan/\(id)", query: showsDishes, body: ["cooked": isCooked])
     }
 }
 

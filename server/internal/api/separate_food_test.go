@@ -62,11 +62,20 @@ func TestSeparateFood(t *testing.T) {
 		"left_out": [], "for_people": ["`+h.ioanaID+`"], "eaters": ["`+h.ioanaID+`"], "cooked_at": null, "ready_at": "19:00", "no_ready_time": false, "cook_id": "`+h.ioanaID+`"}`)
 	// An app from before separate food would show the soup as Ioana's too, and hide what is in her dish.
 	h.refused("GET", "/v1/plan?from=2026-11-01", h.ana, "", 409, "update_app")
+	// It may still have the plan open from before her dish was there. Whatever it does would leave her dish in place unseen.
+	for _, id := range []string{soupID, ownID} {
+		for _, body := range []string{`{"cooked": true}`, `{"ready_at": "20:00"}`, `{"cook_id": null}`} {
+			h.refused("PATCH", "/v1/plan/"+id, h.ana, body, 409, "update_app")
+		}
+		h.refused("POST", "/v1/plan/remove", h.ana, `{"ids": ["`+nowhere+`", "`+id+`"]}`, 409, "update_app")
+	}
+	h.refused("PATCH", "/v1/plan/"+soupID, h.bogdan, `{"cooked": true}`, 404, "gone")
+	h.is("nothing changed", h.dinner(h.ana), mustJSON(dishes))
 	h.is("days without separate food", h.want("GET", "/v1/plan?from=2026-11-02", h.ana, "", 200), `{"meals": []}`)
 	h.is("sent again after a lost answer", plan(nil, soup+`, "ready_at": "19:00", `+forIoana), mustJSON(made))
 
 	// One time for the meal; the rest is per dish.
-	path := "/v1/plan/" + ownID
+	path := "/v1/plan/" + ownID + "?dishes=all"
 	h.is("the time", at(h.want("PATCH", path, h.dan, `{"ready_at": "18:15"}`, 200), "ready_at"), `"18:15"`)
 	h.want("PATCH", path, h.dan, `{"cook_id": null}`, 200)
 	h.is("cooked", at(h.want("PATCH", path, h.dan, `{"cooked": true, "ready_at": "18:15", "cook_id": null}`, 200), "for_people"), `["`+h.ioanaID+`"]`)
@@ -75,7 +84,7 @@ func TestSeparateFood(t *testing.T) {
 	h.is("not the other dish's cook", at(now[0], "cook_id"), `"`+h.anaID+`"`)
 	h.is("nor is that cooked", at(now[0], "cooked_at"), "null")
 	h.is("her dish has none", at(now[1], "cook_id"), "null")
-	h.want("PATCH", "/v1/plan/"+soupID, h.dan, `{"no_ready_time": true}`, 200)
+	h.want("PATCH", "/v1/plan/"+soupID+"?dishes=all", h.dan, `{"no_ready_time": true}`, 200)
 	now = h.dinner(h.ana)
 	h.is("no time for either", at(now[1], "no_ready_time"), "true")
 	h.is("which makes nobody the cook of the other", at(now[1], "cook_id"), "null")
@@ -96,11 +105,11 @@ func TestSeparateFood(t *testing.T) {
 	h.is("Ioana isn't", at(now[1], "for_people"), `["`+h.ioanaID+`"]`)
 
 	// Only the shared dish goes, and then all.
-	h.want("POST", "/v1/plan/remove", h.ana, `{"ids": ["`+at(now[0], "id").(string)+`"]}`, 204)
+	h.want("POST", "/v1/plan/remove?dishes=all", h.ana, `{"ids": ["`+at(now[0], "id").(string)+`"]}`, 204)
 	now = h.dinner(h.ana)
 	h.is("hers is the shared one", at(now, 0, "dish"), "0")
 	h.is("for her", at(now, 0, "eaters"), `["`+h.ioanaID+`"]`)
-	h.want("POST", "/v1/plan/remove", h.ana, `{"ids": `+mustJSON(idsIn(now))+`}`, 204)
+	h.want("POST", "/v1/plan/remove?dishes=all", h.ana, `{"ids": `+mustJSON(idsIn(now))+`}`, 204)
 	h.is("nothing left", h.dinner(h.ana), "[]")
 
 	own := func(dishes string) string { return soup + `, "own_dishes": ` + dishes }
@@ -131,21 +140,21 @@ func TestNotCookedAfterAll(t *testing.T) {
 	leave := func(person string) { t.Helper(); h.exec(`delete from public.member where user_id = '` + person + `'`) }
 
 	soup, own := plan()
-	h.want("PATCH", "/v1/plan/"+own, h.ana, `{"cooked": true}`, 200)
-	h.is("someone eats both", h.want("PATCH", "/v1/plan/"+own, h.ana, `{"cooked": false}`, 200), mustJSON(h.dinner(h.ana)[1]))
-	h.want("PATCH", "/v1/plan/"+own, h.ana, `{"cooked": true}`, 200)
+	h.want("PATCH", "/v1/plan/"+own+"?dishes=all", h.ana, `{"cooked": true}`, 200)
+	h.is("someone eats both", h.want("PATCH", "/v1/plan/"+own+"?dishes=all", h.ana, `{"cooked": false}`, 200), mustJSON(h.dinner(h.ana)[1]))
+	h.want("PATCH", "/v1/plan/"+own+"?dishes=all", h.ana, `{"cooked": true}`, 200)
 	leave(h.ioanaID)
 	h.is("her dish stays while it is cooked", at(h.dinner(h.ana), 1, "eaters"), "[]")
-	h.is("then the answer is the shared one", at(h.want("PATCH", "/v1/plan/"+own, h.ana, `{"cooked": false}`, 200), "id"), `"`+soup+`"`)
+	h.is("then the answer is the shared one", at(h.want("PATCH", "/v1/plan/"+own+"?dishes=all", h.ana, `{"cooked": false}`, 200), "id"), `"`+soup+`"`)
 	h.is("which is all there is", mustJSON(idsIn(h.dinner(h.ana))) == mustJSON([]string{soup}), "true")
-	h.refused("PATCH", "/v1/plan/"+own, h.ana, `{"cooked": false}`, 404, "gone")
+	h.refused("PATCH", "/v1/plan/"+own+"?dishes=all", h.ana, `{"cooked": false}`, 404, "gone")
 
 	h.exec(`insert into public.member (household_id, user_id) values ('` + acasa + `', '` + h.ioanaID + `')`)
 	soup, own = plan()
-	h.want("PATCH", "/v1/plan/"+soup, h.ana, `{"cooked": true}`, 200)
+	h.want("PATCH", "/v1/plan/"+soup+"?dishes=all", h.ana, `{"cooked": true}`, 200)
 	leave(h.anaID)
 	h.is("the soup stays while it is cooked", at(h.dinner(h.ioana), 0, "eaters"), "[]")
-	meal := h.want("PATCH", "/v1/plan/"+soup, h.ioana, `{"cooked": false}`, 200)
+	meal := h.want("PATCH", "/v1/plan/"+soup+"?dishes=all", h.ioana, `{"cooked": false}`, 200)
 	h.is("then hers takes its place", at(meal, "id"), `"`+own+`"`)
 	h.is("as the shared one", at(meal, "dish"), "0")
 	h.is("and is the meal", mustJSON(h.dinner(h.ioana)) == mustJSON([]any{meal}), "true")
@@ -291,7 +300,7 @@ func TestNobodyIsOnTwoDishesOrOnNone(t *testing.T) {
 		case "remove":
 			ids := slices.DeleteFunc(idsIn(was), func(string) bool { return random.IntN(2) == 0 })
 			log = append(log, "remove "+mustJSON(ids))
-			h.want("POST", "/v1/plan/remove", token(), `{"ids": `+mustJSON(ids)+`}`, 204)
+			h.want("POST", "/v1/plan/remove?dishes=all", token(), `{"ids": `+mustJSON(ids)+`}`, 204)
 			if len(was) > 0 && (slices.Contains(ids, at(was[0], "id").(string)) || at(was[0], "cooked_at") != nil) {
 				mayBeOut = members
 			}
@@ -302,7 +311,7 @@ func TestNobodyIsOnTwoDishesOrOnNone(t *testing.T) {
 			dish := was[random.IntN(len(was))]
 			id := at(dish, "id").(string)
 			log = append(log, fmt.Sprintf("cook %s: %t", id, at(dish, "cooked_at") == nil))
-			h.want("PATCH", "/v1/plan/"+id, token(), fmt.Sprintf(`{"cooked": %t}`, at(dish, "cooked_at") == nil), 200)
+			h.want("PATCH", "/v1/plan/"+id+"?dishes=all", token(), fmt.Sprintf(`{"cooked": %t}`, at(dish, "cooked_at") == nil), 200)
 			cookedFor[id] = slices.Clone(members)
 		case "leave":
 			if len(members) == 1 {
@@ -381,7 +390,7 @@ func TestTwoPeopleChangeTheSameMeal(t *testing.T) {
 	t.Parallel()
 	h := newHomes(t)
 	for i := range 15 {
-		h.want("POST", "/v1/plan/remove", h.ana, `{"ids": `+mustJSON(idsIn(h.dinner(h.ana)))+`}`, 204)
+		h.want("POST", "/v1/plan/remove?dishes=all", h.ana, `{"ids": `+mustJSON(idsIn(h.dinner(h.ana)))+`}`, 204)
 		request := func(replaces any, variant, own string, servings int) string {
 			return fmt.Sprintf(`{"meals": [{"planned_on": "2026-11-01", "meal": "dinner", "replaces": %s, "variant_id": "%s", "servings": %d, "left_out": [],
 				"own_dishes": [{"variant_id": "%s", "servings": 1, "for_people": ["%s"]}]}]}`, mustJSON(replaces), variant, servings, own, h.ioanaID)
