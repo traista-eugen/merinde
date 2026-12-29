@@ -6,10 +6,6 @@
 	objectVersion = 77;
 	objects = {
 
-/* Begin PBXBuildFile section */
-		AA0000000000000000000001 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000002 /* Supabase */; };
-/* End PBXBuildFile section */
-
 /* Begin PBXContainerItemProxy section */
 		AA0000000000000000000003 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -46,7 +42,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				AA0000000000000000000001 /* Supabase in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -109,7 +104,6 @@
 			);
 			name = Merinde;
 			packageProductDependencies = (
-				AA0000000000000000000002 /* Supabase */,
 			);
 			productName = Merinde;
 			productReference = AA0000000000000000000006 /* Merinde.app */;
@@ -167,9 +161,6 @@
 			);
 			mainGroup = AA000000000000000000000F;
 			minimizedProjectReferenceProxies = 1;
-			packageReferences = (
-				AA000000000000000000001B /* XCRemoteSwiftPackageReference "supabase-swift" */,
-			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = AA0000000000000000000011 /* Products */;
 			projectDirPath = "";
@@ -394,25 +385,6 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
-
-/* Begin XCRemoteSwiftPackageReference section */
-		AA000000000000000000001B /* XCRemoteSwiftPackageReference "supabase-swift" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/supabase/supabase-swift";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 2.55.8;
-			};
-		};
-/* End XCRemoteSwiftPackageReference section */
-
-/* Begin XCSwiftPackageProductDependency section */
-		AA0000000000000000000002 /* Supabase */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = AA000000000000000000001B /* XCRemoteSwiftPackageReference "supabase-swift" */;
-			productName = Supabase;
-		};
-/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = AA0000000000000000000004 /* Project object */;
 }

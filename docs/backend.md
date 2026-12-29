@@ -1,6 +1,6 @@
 # Backend
 
-_Plan, 2026-12-28 ([0010](decisions/0010-own-go-backend.md), [#92](https://github.com/traista-eugen/merinde/issues/92)). Parts 1 to 3 are built; the app still uses the Supabase version in [architecture.md](architecture.md) until part 4. Run it: [server/README.md](../server/README.md)._
+_Plan, 2026-12-28 ([0010](decisions/0010-own-go-backend.md), [#92](https://github.com/traista-eugen/merinde/issues/92)). Parts 1 to 4 are built: the app runs on it. Run it: [server/README.md](../server/README.md)._
 
 ## Shape
 

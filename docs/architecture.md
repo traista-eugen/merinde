@@ -8,14 +8,14 @@ _Draft, 2026-10-28._
 |-------|--------|--------|
 | iOS app | Swift, SwiftUI; ships first | decided ([0002](decisions/0002-native-mobile-apps.md)) |
 | Android app | Kotlin, Jetpack Compose; after the hackathon | decided ([0002](decisions/0002-native-mobile-apps.md)) |
-| Backend | Our own: one Go program with Postgres, on a small EU server; plan in [backend.md](backend.md) | decided ([0010](decisions/0010-own-go-backend.md)); parts 1 to 3 of 5 built |
+| Backend | Our own: one Go program with Postgres, on a small EU server; plan in [backend.md](backend.md) | decided ([0010](decisions/0010-own-go-backend.md)); parts 1 to 4 of 5 built |
 | AI | Anthropic, OpenAI, Gemini or Meta, chosen on the admin website, called only from the backend; details in [ai-models.md](ai-models.md#gateway) | decided ([0008](decisions/0008-ai-providers.md)) |
 | Barcode scanning | On device: Apple VisionKit, Google ML Kit | proposed |
 | Product and nutrition data | Open Food Facts API | decided ([#24](https://github.com/traista-eugen/merinde/issues/24)) |
 | Voice input | On-device speech-to-text, then the same text parser as typed input | proposed |
 | Reminders | Local notifications, scheduled on the phone ([below](#ios-app)); push from a scheduled job in the backend can come once there is a paid Apple account ([#25](https://github.com/traista-eugen/merinde/issues/25)) | built |
 
-> **Being replaced:** the app still runs on Supabase, and the rest of this page describes that. Each part of [backend.md](backend.md) updates its section here when it lands; the pantry, plan, list, data model, AI, allergy and admin sections already describe `server/`, with what the app sends in [api.md](api.md). Don't add new Supabase features.
+> The app runs on `server/`: how it works is in [backend.md](backend.md), what the app sends in [api.md](api.md). `supabase/` is no longer used and goes in part 5; don't add to it.
 
 ## Repo layout
 
@@ -23,7 +23,7 @@ _Draft, 2026-10-28._
 ios/         SwiftUI app
 android/     Kotlin / Compose app
 server/      our Go backend with the admin website: program, migrations, access rule tests
-supabase/    migrations (schema, RLS) and edge functions; replaced by server/, deleted in part 5
+supabase/    the old backend; not used any more, deleted in part 5
 docs/        product and technical docs
 ```
 
@@ -32,14 +32,15 @@ docs/        product and technical docs
 Details and run instructions: [ios/README.md](../ios/README.md).
 
 - SwiftUI, iOS 17 or newer, iPhone only. Folder-synced Xcode project, so parallel branches don't collide on `project.pbxproj`.
-- Backend access through the Supabase Swift SDK (`supabase-swift`, Swift Package Manager). The app holds only the project URL and the publishable (anon) key, from the git-ignored `ios/Config/Local.xcconfig`.
-- Sign in with Apple or email and password (Supabase Auth). The UI talks to an `AuthService` protocol, so logic is unit-tested without the network.
+- Talks JSON with our server through `APIClient` in `ios/Merinde/API/`, without any package. The app holds only the server's address, from the git-ignored `ios/Config/Local.xcconfig`, and never a key.
+- Sign in with Apple or email and password ([Auth](#auth)). The UI talks to an `AuthService` protocol, so logic is unit-tested without the network.
+- **Nothing is lost or done twice:** changes carry an id made on the phone, so the same request can be sent again after a lost answer. Only a refusal with one of the server's codes is final.
 - Five tabs in the order of [decision 0007](decisions/0007-navigation.md); each tab root lives in `ios/Merinde/Features/<Tab>/`.
-- Households ([#2](https://github.com/traista-eugen/merinde/issues/2)), in `ios/Merinde/Household/`: after sign-in the app reads the user's household. With none, the setup screen offers Create (name it) or Join (code); with one, the tabs open. The Household sheet (button at the top left of every tab) lists members and, for the owner, shows the invite code with a share button. The UI talks to a `HouseholdService` protocol; the real one reads `household` and `member` through Row Level Security and calls `create_household`, `join_household` and `create_invite`. Database refusals map to `HouseholdError` by SQLSTATE (see Access rules).
-- Recipes ([#3](https://github.com/traista-eugen/merinde/issues/3)), in `ios/Merinde/Features/Recipes/`: `recipe-generate` writes and saves; the list is read straight from `recipe`, `recipe_variant` and `recipe_version` (each variant's newest version) through Row Level Security. A request runs in `RecipesModel`, not in a screen, so leaving the recipe keeps it going and a toast offers it when it's done. It doesn't survive closing the app, but a recipe the backend saved is in the list on the next load. Stop only stops waiting: the backend may still save the recipe.
-- Recipe history ([#6](https://github.com/traista-eugen/merinde/issues/6)): restoring reads the old version's `content` as raw JSON and inserts it with the next number, so fields this app doesn't know survive. If someone else took the number (unique per variant), it tries once more. Notes written by the app or the backend are stored in English (`Restored version 2`, `Written from "…"`) and shown in the reader's language (`ChangeNote`).
-- Pantry ([#8](https://github.com/traista-eugen/merinde/issues/8)), in `ios/Merinde/Features/Pantry/`: read straight from `pantry_item`; sections are worked out on the phone.
-- Live updates ([#13](https://github.com/traista-eugen/merinde/issues/13)), in `ios/Merinde/Shared/LiveUpdates.swift`: while the app is open, one Realtime channel listens to the household's `shopping_list_item`, `pantry_item` and `meal_plan_entry` rows. An event only says which table changed; the app then reads that table again, once per 250 ms. On every (re)connection it reads all three, so nothing missed offline or in the background matters.
+- Households ([#2](https://github.com/traista-eugen/merinde/issues/2)), in `ios/Merinde/Household/`: after sign-in the app reads the user's household. With none, the setup screen offers Create (name it) or Join (code); with one, the tabs open. The Household sheet (button at the top left of every tab) lists members and, for the owner, shows the invite code with a share button. The UI talks to a `HouseholdService` protocol; the server's refusals map to `HouseholdError` by code.
+- Recipes ([#3](https://github.com/traista-eugen/merinde/issues/3)), in `ios/Merinde/Features/Recipes/`: `POST /v1/ai/recipes` writes and saves; `GET /v1/recipes` gives each variant's newest version with its allergy checks. A request runs in `RecipesModel`, not in a screen, so leaving the recipe keeps it going and a toast offers it when it's done. It doesn't survive closing the app, but a recipe the backend saved is in the list on the next load. Stop reaches the server; if the recipe was saved just before, the app reloads and shows it.
+- Recipe history ([#6](https://github.com/traista-eugen/merinde/issues/6)): the server copies the old version's content under the next number, so fields this app doesn't know survive. The app names the version it shows as current; if someone was faster, it says so. Notes written by the app or the backend are stored in English (`Restored version 2`, `Written from "…"`) and shown in the reader's language (`ChangeNote`).
+- Pantry ([#8](https://github.com/traista-eugen/merinde/issues/8)), in `ios/Merinde/Features/Pantry/`: read with `GET /v1/pantry`; sections are worked out on the phone.
+- Live updates ([#13](https://github.com/traista-eugen/merinde/issues/13)), in `ios/Merinde/Shared/LiveUpdates.swift`: while the app is open, it listens to `GET /v1/live` for the household's list, pantry, plan, recipes and members. An event only says which of them changed; the app then reads it again, once per 250 ms. On every (re)connection it reads all of them, so nothing missed offline or in the background matters.
 - Expiry reminders ([#39](https://github.com/traista-eugen/merinde/issues/39)), in `ios/Merinde/Features/Reminders/`: `ReminderPlan` turns the pantry and the member's settings into at most two notifications a day for 14 days; `RemindersModel` replaces the pending ones when the pantry loads or changes, and removes them on sign-out. Settings are kept per member on the phone (`UserDefaults`). Known limit: if someone else uses the spinach, this phone still reminds until the app is opened there; the Use soon screen reloads the pantry, so it is right by then.
 - Dictation, in `ios/Merinde/Shared/Dictation/`: on the phone only, never through Apple's servers. iOS 26 and newer use `DictationTranscriber`, which knows Romanian (iOS downloads the language the first time). iOS 17 and 18 use `SFSpeechRecognizer` in on-device mode, which has no Romanian; there the app points to the keyboard's own microphone.
 - **Invite link:** `merinde://join?code=ABCDEFGH` (custom URL scheme `merinde`). It opens the setup screen with the code filled in; the person still taps Join. The share text carries the link and the code, since some apps don't make custom-scheme links tappable. A web link that also works without the app needs a domain and universal links; add it once there is a domain (the scheme keeps working).
@@ -48,18 +49,14 @@ Details and run instructions: [ios/README.md](../ios/README.md).
 
 ```mermaid
 flowchart LR
-    iOS[iOS app] --> Supabase
-    Android[Android app] --> Supabase
-    Admin[Admin website] --> Go[merinde, our Go program]
-    Go -->|"text"| AI
-    subgraph Supabase
-        Auth[Auth]
-        DB[(Postgres + RLS)]
-        RT[Realtime]
-        Store[Storage: photos]
-        Fn[Edge functions]
+    iOS[iOS app] --> Go
+    Android[Android app] --> Go
+    Admin[Admin website] --> Go
+    subgraph Server[One small server]
+        Go[merinde, our Go program] --> DB[(Postgres + RLS)]
+        Go --> Files[Photos]
     end
-    Fn -->|"text and images"| AI["Anthropic, OpenAI, Gemini, Meta"]
+    Go -->|"text and images"| AI["Anthropic, OpenAI, Gemini, Meta"]
     iOS -->|"barcode lookup"| OFF[Open Food Facts]
     Android -->|"barcode lookup"| OFF
 ```
@@ -67,42 +64,28 @@ flowchart LR
 - **Thin apps:** AI calls, ingredient matching and price maths live on the backend, so each is built once and both platforms behave the same.
 - **Household privacy:** household data (pantry, plans, lists, recipes, receipts) is only visible to that household's members, enforced by Row Level Security.
 - **Shared catalogue:** products, shops, aliases and anonymous price observations are shared by everyone ([0005](decisions/0005-pooled-price-data.md)).
-- **Live sharing:** Realtime tells every member's phone which list changed. Our server does the same with one long HTTP answer ([backend.md](backend.md#live-updates)).
+- **Live sharing:** one long HTTP answer tells every member's phone what changed ([backend.md](backend.md#live-updates)).
 
 ## Auth
 
-**Moving to our own server.** Accounts, sessions and Sign in with Apple are built in `server/internal/auth/` ([backend.md](backend.md#accounts)), with the addresses, limits and error codes the app will use. The app switches in part 4 ([#96](https://github.com/traista-eugen/merinde/issues/96)); until then it signs in as described here.
+On our server: rules, addresses and limits are in [backend.md](backend.md#accounts), the code in `server/internal/auth/` and `ios/Merinde/Auth/`.
 
-| | Supabase (the app today) | Our server |
-|-|--------------------------|------------|
-| Session | Access and refresh token | One token, kept in the Keychain |
-| New accounts | Open, with a confirmation email | Closed; `merinde user add <email>` |
-| Apple without an account | Makes one | Refused (`sign_up_closed`) |
-| Same nonce and at least 8 characters | yes | yes |
+| Topic | How it works |
+|-------|--------------|
+| Email and password | At least 8 characters (the app and the server agree) |
+| Sign in with Apple | Native only: the app sends a SHA-256 nonce to Apple, then Apple's token and the raw nonce to the server. No web flow, so no Apple client secret or redirect URL |
+| Session | One token, in the iPhone's Keychain. When the server ends it, unsent ticks stay for the same person |
+| New accounts | Closed: `merinde user add <email>`. The app hides sign-up, and Apple without an account is refused (`sign_up_closed`). Opening it needs confirmation emails ([#52](https://github.com/traista-eugen/merinde/issues/52)) |
 
-Today: Supabase Auth ([0004](decisions/0004-backend.md)); the app side is `ios/Merinde/Auth/` (iOS PR [#49](https://github.com/traista-eugen/merinde/pull/49)). Config for local development is in `supabase/config.toml`; a hosted project has to be set to match (checklist below).
+- **Accounts don't need an email.** Apple may return a "Hide My Email" relay address or none. The name is kept per household (`member.display_name`) and is null until the person enters one.
 
-| Method | How it works |
-|--------|--------------|
-| Email and password | Sign up and sign in through the SDK; passwords are at least 8 characters (the app and `minimum_password_length` agree) |
-| Sign in with Apple | Native only: the app sends a SHA-256 nonce to Apple, then `signInWithIdToken(provider: apple, idToken, nonce)`. No web flow, so no Apple client secret or redirect URL is needed |
-| Session | The SDK keeps the access and refresh tokens in the iOS Keychain and refreshes them (refresh-token rotation is on); it survives restarts. Sign out removes them on the device and revokes them on the server |
-
-- **Accounts don't need an email or a name.** Apple may return a "Hide My Email" relay address or none, and sends the name only to the app (not in the ID token), so the app has to save it. It doesn't yet, so `member.display_name` is usually null until the app asks for one. `email_optional = true`. `supabase/tests/database/auth.test.sql` inserts such users straight into `auth.users` and shows the schema works without an email or a name (create a household, join with an invite). It does not exercise the Auth config.
-- **Email confirmation is on** (`enable_confirmations = true`). Supabase links one person's Apple and email sign-ins into one account when the email matches, which is only safe if the password account's email was confirmed; otherwise someone could sign up with another person's address and later share the account when the owner uses Apple. The app already shows "check your email"; the link is opened in the browser, then the user signs in in the app, so no deep link is needed yet. Supabase's built-in email sender only reaches the project team and is limited to a few emails an hour, so **set up custom SMTP before anyone outside the team signs up** ([#52](https://github.com/traista-eugen/merinde/issues/52); until then, test with team addresses). Locally, mail goes to the Supabase Studio's mail catcher (Mailpit, port 54324), the `email_sent = 2` limit isn't enforced without SMTP (three sign-ups in a row worked), and the confirmation link lands on `127.0.0.1:3000`, where nothing runs; the address is still confirmed.
-- **Changing auth settings locally:** `npx supabase db reset` (and so `scripts/check-backend.sh`) doesn't reload `config.toml` on a stack that is already running. Run `npx supabase stop` and `npx supabase start` (while no check is running; checks share one stack) before trying a new setting.
-
-### Hosted project checklist
+### Before Sign in with Apple works
 
 Needs the paid Apple Developer Program ([#25](https://github.com/traista-eugen/merinde/issues/25)); until then email sign-in works and the Apple button fails with a message.
 
-1. Supabase dashboard → Authentication → Providers → **Email**: enabled, **Confirm email on**, minimum password length 8. Under Authentication → URL configuration, set the **Site URL** to a static page we control ("Email confirmed, go back to the app"), with no third-party scripts or analytics: the confirmation link redirects there with the new session's `access_token` and `refresh_token` in the URL fragment (seen on the local stack; not yet tried on a hosted project, so check what the hosted link appends).
-2. Providers → **Apple**: enabled; **Client IDs** = the app's bundle ID (placeholder `app.merinde.ios`; use the real one once the Team exists). Leave the secret empty. Keep "Skip nonce checks" off, and allow users without an email.
-3. In Apple's developer portal, the App ID needs the Sign in with Apple capability (the app's entitlement is already in `ios/` once PR #49 is merged).
-4. Put the project URL and **publishable (anon)** key in `ios/Config/Local.xcconfig` (never the secret key).
-5. Try it on a real iPhone: Apple sign-in, email sign-up (confirm the email, then sign in), force-quit and reopen (still signed in), sign out.
-
-Set the hosted project in the dashboard rather than with `npx supabase config push`: that pushes the whole local `config.toml` (local `site_url`, the placeholder bundle ID, and possibly the literal `env(...)` text as the Apple secret if the variable is unset; not tried). If you do use it, read the diff it prints first.
+1. In Apple's developer portal, the App ID needs the Sign in with Apple capability (the app's entitlement is in `ios/`).
+2. The server must know the app's bundle ID (placeholder `app.merinde.ios`; [settings](../server/README.md#settings)).
+3. Try it on a real iPhone: Apple sign-in, email sign-in, force-quit and reopen (still signed in), sign out.
 
 ## Web admin
 
@@ -157,7 +140,7 @@ Code checks ingredients and steps against the allergies of everyone eating, befo
 - **When unsure, it warns:** an unknown "pastă de …" counts as pasta, bare "alune" as peanuts and tree nuts, a composite food as everything it usually contains (clătite: gluten, eggs, milk).
 - **Result:** `checks` with `conflicts` and `unchecked` per member ([api.md](api.md#allergies)). A dish is safe to show without a warning only when both are empty.
 - **Fails safe:** an allergy, or any part of one, that no EU allergen accounts for (the text under "Other", e.g. "kiwi") is still matched by its own words, but always comes back in `unchecked`, and the app must tell the cook to check it themselves.
-- **Saved recipes** are checked for the whole household each time they are read, because an allergy may have been added since. The app's own copy of the rules (`AllergyCheck.swift`) goes in part 4.
+- **Saved recipes** are checked for the whole household each time they are read, because an allergy may have been added since. The app has no rules of its own.
 
 ### Quick-add pantry by text or voice
 
@@ -271,7 +254,7 @@ Story [#14](https://github.com/traista-eugen/merinde/issues/14); migration `2026
 
 ## Data model
 
-Migrations live in `server/migrations/`; the tests that prove the access rules are in `server/tests/database/`. The app still runs on the older copy in `supabase/`; change only `server/`.
+Migrations live in `server/migrations/`; the tests that prove the access rules are in `server/tests/database/`.
 
 **Shared by everyone:**
 
@@ -298,7 +281,7 @@ Migrations live in `server/migrations/`; the tests that prove the access rules a
 
 - **Units:** `g`, `kg`, `ml`, `l`, `pc`. Money columns sit next to a currency code.
 - **Receipt photos:** private Storage bucket `receipts`, one folder per household (`<household_id>/<file>`).
-- **Live updates:** changes to `pantry_item`, `shopping_list_item`, `meal_plan_entry`, `member` and `recipe` (with its variants and versions), deletes included, send a `NOTIFY` with the table and the household ([backend.md](backend.md#live-updates)). The app's Supabase copy uses Realtime.
+- **Live updates:** changes to `pantry_item`, `shopping_list_item`, `meal_plan_entry`, `member` and `recipe` (with its variants and versions), deletes included, send a `NOTIFY` with the table and the household ([backend.md](backend.md#live-updates)).
 
 **Price comparison** is a query over `price_observation`: the latest unit price per product per shop, in the same currency, summed over the current shopping list. Money is always stored with its currency (RON first, EUR later).
 

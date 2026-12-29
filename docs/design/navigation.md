@@ -87,6 +87,7 @@ Solid arrows push; dotted arrows open a sheet; cameras open full screen.
 ## First run
 
 1. **Welcome:** a cooking video across the top half, fading into `Paper`; horizontal logo lockup ([brand.md](brand.md)) and the "food packed for the road" line; three one-line features; Sign in with Apple (`SignInWithAppleButton`, black in light mode, white in dark), Continue with email, and **Try the demo household** ([#42](https://github.com/traista-eugen/merinde/issues/42)). Video spec below.
+   While accounts are closed ([backend.md](../backend.md#accounts)), there is only sign-in, no sign-up. When the server has ended the session, a line under the form says so.
 2. **Household:** Create one (name it) or Join with a code. An invite link opens this step with the code filled in; a "Your name" field (optional) says how you show in the member list.
 3. **Plan tab**, with the setup card and empty states pointing to Update pantry and New recipe.
 
