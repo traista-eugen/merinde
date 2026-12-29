@@ -517,7 +517,7 @@ func TestRecipes(t *testing.T) {
 func TestPlan(t *testing.T) {
 	t.Parallel()
 	h := newHomes(t)
-	lunch := `{"id": "` + anasLunch + `", "planned_on": "2026-10-30", "meal": "lunch", "variant_id": "` + original + `", "servings": 2, "eaters": null, "cooked_at": null}`
+	lunch := `{"id": "` + anasLunch + `", "planned_on": "2026-10-30", "meal": "lunch", "variant_id": "` + original + `", "servings": 2, "left_out": [], "eaters": null, "cooked_at": null}`
 	h.is("plan", h.want("GET", "/v1/plan?from=2026-10-30", h.ioana, "", 200), `{"meals": [`+lunch+`]}`)
 	h.is("later", h.want("GET", "/v1/plan?from=2026-10-31", h.ioana, "", 200), `{"meals": []}`)
 	for _, from := range []string{"", "?from=", "?from=today", "?from=2026-13-01", "?from=2026-10-30T00:00:00Z"} {
@@ -539,7 +539,7 @@ func TestPlan(t *testing.T) {
 	h.is("but not with other servings", at(again, "meals", 0, "kept"), `"changed"`)
 	meals := h.want("GET", "/v1/plan?from=2026-10-30", h.ana, "", 200)
 	h.is("in the order of the day", at(meals, "meals", 0),
-		`{"id": "`+breakfast+`", "planned_on": "2026-10-30", "meal": "breakfast", "variant_id": "`+noEggs+`", "servings": 1, "eaters": ["`+h.anaID+`"], "cooked_at": null}`)
+		`{"id": "`+breakfast+`", "planned_on": "2026-10-30", "meal": "breakfast", "variant_id": "`+noEggs+`", "servings": 1, "left_out": ["`+h.ioanaID+`"], "eaters": ["`+h.anaID+`"], "cooked_at": null}`)
 
 	cooked := h.want("PATCH", "/v1/plan/"+anasLunch, h.ana, `{"cooked": true}`, 200)
 	h.is("cooked twice is the same", h.want("PATCH", "/v1/plan/"+anasLunch, h.ioana, `{"cooked": true}`, 200), h.json(cooked))
@@ -549,6 +549,8 @@ func TestPlan(t *testing.T) {
 	for _, body := range []string{`{}`, `{"meals": []}`, `{"meals": [{"planned_on": "2026-10-30", "meal": "dinner", "variant_id": "` + noEggs + `"}]}`,
 		`{"meals": [` + meal("brunch", "null", "") + `]}`, `{"meals": [` + meal("dinner", `"x"`, "") + `]}`, `{"meals": [` + meal("dinner", "null", `, "servings": 0`) + `]}`,
 		`{"meals": [` + meal("dinner", "null", `, "eaters": []`) + `]}`, `{"meals": [` + meal("dinner", "null", `, "eaters": ["`+h.bogdanID+`"]`) + `]}`,
+		`{"meals": [` + meal("dinner", "null", `, "eaters": ["`+h.anaID+`"], "left_out": []`) + `]}`,
+		`{"meals": [` + meal("dinner", "null", `, "left_out": [null]`) + `]}`, `{"meals": [` + meal("dinner", "null", `, "left_out": "all"`) + `]}`,
 		`{"meals": [` + strings.Repeat(meal("dinner", "null", "")+",", 28) + meal("dinner", "null", "") + `]}`} {
 		h.refused("POST", "/v1/plan", h.ana, body, 400, "invalid_request")
 	}
@@ -559,6 +561,62 @@ func TestPlan(t *testing.T) {
 	h.is("removed", h.want("GET", "/v1/plan?from=2026-10-01", h.ana, "", 200), `{"meals": []}`)
 	h.refused("PATCH", "/v1/plan/"+anasLunch, h.ana, `{"cooked": true}`, 404, "gone")
 	h.refused("POST", "/v1/plan/remove", h.ana, `{}`, 400, "invalid_request")
+}
+
+// Whoever joins after a meal was planned eats it too, unless it is cooked by then (#128).
+func TestWhoEatsAPlannedMeal(t *testing.T) {
+	t.Parallel()
+	h := newHomes(t)
+	const acasa = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := h.d.Owner.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ids := func(list ...string) string { return mustJSON(append([]string{}, list...)) }
+	plan := func(meal, who string) any {
+		t.Helper()
+		answer := h.want("POST", "/v1/plan", h.ana, `{"meals": [{"planned_on": "2026-10-31", "meal": "`+meal+`", "variant_id": "`+noEggs+`", "servings": 1, "replaces": null, `+who+`}]}`, 200)
+		return at(answer, "meals", 0)
+	}
+	who := func(name, meal, leftOut, eaters string) {
+		t.Helper()
+		for _, one := range h.want("GET", "/v1/plan?from=2026-10-31", h.ana, "", 200)["meals"].([]any) {
+			if at(one, "meal") == meal {
+				h.is(name+": left out", at(one, "left_out"), leftOut)
+				h.is(name+": eaters", at(one, "eaters"), eaters)
+				return
+			}
+		}
+		t.Errorf("%s: no %s", name, meal)
+	}
+	first := plan("lunch", `"left_out": ["`+h.ioanaID+`", "`+nowhere+`", "`+h.bogdanID+`"]`)
+	older := plan("dinner", `"eaters": ["`+h.anaID+`"]`)
+	plan("breakfast", `"left_out": []`)
+	plan("snack", `"left_out": ["`+h.anaID+`", "`+h.ioanaID+`"]`)
+	who("by name", "lunch", ids(h.ioanaID), ids(h.anaID))
+	who("as an older app says it", "dinner", ids(h.ioanaID), ids(h.anaID))
+	who("nobody", "breakfast", ids(), "null")
+	who("all of them is nobody", "snack", ids(), "null")
+	h.want("PATCH", "/v1/plan/"+at(older, "id").(string), h.ana, `{"cooked": true}`, 200)
+
+	exec(`insert into public.member (household_id, user_id, role) values ('` + acasa + `', '` + h.danID + `', 'member')`)
+	who("Dan joined", "lunch", ids(h.ioanaID), ids(h.anaID, h.danID))
+	who("Dan joined", "breakfast", ids(), "null")
+	who("cooked before", "dinner", ids(h.ioanaID), ids(h.anaID))
+	h.is("sent again after a lost answer", plan("lunch", `"left_out": ["`+h.ioanaID+`"]`), mustJSON(first))
+	h.is("also by an older app", plan("lunch", `"eaters": ["`+h.anaID+`"]`), mustJSON(first))
+	h.is("for other people", at(plan("lunch", `"left_out": []`), "kept"), `"changed"`)
+
+	exec(`delete from public.member where user_id = '` + h.ioanaID + `'`)
+	who("Ioana left", "lunch", ids(), "null")
+	exec(`insert into public.member (household_id, user_id, role) values ('` + acasa + `', '` + h.ioanaID + `', 'member')`)
+	who("and came back", "lunch", ids(), "null")
+
+	exec(`update public.member set joined_at = '2026-01-01' where user_id = '` + h.ioanaID + `'`)
+	exec(`delete from public.member where user_id in ('` + h.anaID + `', '` + h.danID + `')`)
+	h.is("the only eater left", at(h.want("GET", "/v1/plan?from=2026-10-31", h.ioana, "", 200), "meals", 1, "left_out"), ids())
 }
 
 func TestShoppingList(t *testing.T) {

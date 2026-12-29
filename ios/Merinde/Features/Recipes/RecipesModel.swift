@@ -291,30 +291,29 @@ final class RecipesModel {
 
     func membersLeft(_ people: Set<UUID>) { gone.formUnion(people) }
 
-    private func leftOut(of recipe: Recipe.ID, _ today: Day) -> Set<UUID> {
+    func leftOut(of recipe: Recipe.ID, today: Day = Day()) -> Set<UUID> {
         away[recipe].flatMap { $0.day == today ? $0.people : nil } ?? []
     }
 
     /// "Mihai isn't eating". Whoever was left out before stays out.
     func leaveOut(_ person: UUID, of recipe: Recipe.ID, today: Day = Day()) {
-        away[recipe] = Away(people: leftOut(of: recipe, today).union([person]), day: today)
+        away[recipe] = Away(people: leftOut(of: recipe, today: today).union([person]), day: today)
     }
 
-    /// They eat it, whoever was left out before; nil for everyone. Leaves nobody out: a planned meal names those who
-    /// eat it, and whoever it doesn't name may only have joined since.
-    func countIn(_ people: Set<UUID>?, of recipe: Recipe.ID, today: Day = Day()) {
-        away[recipe] = people.map { Away(people: leftOut(of: recipe, today).subtracting($0), day: today) }
+    /// Just these, whoever was left out before: a planned meal says who, and nobody after Undo.
+    func leaveOut(only people: Set<UUID>, of recipe: Recipe.ID, today: Day = Day()) {
+        away[recipe] = Away(people: people, day: today)
     }
 
     /// Nil for everyone.
-    func eaters(of recipe: Recipe.ID, today: Day = Day()) -> Set<UUID>? { knownPeople.without(leftOut(of: recipe, today)) }
+    func eaters(of recipe: Recipe.ID, today: Day = Day()) -> Set<UUID>? { knownPeople.without(leftOut(of: recipe, today: today)) }
 
     /// The variant as it is now, for those who eat it.
     func check(_ variant: RecipeVariant?, of recipe: Recipe.ID, in household: HouseholdInfo?) -> AllergyCheck {
         let checks = variant?.current.checks ?? [], known = knownPeople
         // The variant may be one that isn't among the recipes.
         let everyone = known.isEmpty ? known : known.union(checks.map(\.userID))
-        return AllergyCheck(checks, eaters: everyone.without(leftOut(of: recipe, Day())), in: household)
+        return AllergyCheck(checks, eaters: everyone.without(leftOut(of: recipe)), in: household)
     }
 
     func versions(of variant: RecipeVariant.ID) async throws -> [RecipeVersion] {

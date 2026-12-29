@@ -130,6 +130,29 @@ func pick(members []allergy.Eater, chosen *[]pgtype.UUID) []allergy.Eater {
 	return list
 }
 
+// without is everyone but those left out. When that is nobody it is everyone, as in the database's private.left_out.
+func without(members []allergy.Eater, leftOut []pgtype.UUID) []allergy.Eater {
+	list := slices.DeleteFunc(slices.Clone(members), func(e allergy.Eater) bool {
+		return slices.ContainsFunc(leftOut, func(id pgtype.UUID) bool { return e.ID == id.String() })
+	})
+	if len(list) == 0 {
+		return members
+	}
+	return list
+}
+
+// othersThan are the members who aren't among the eaters.
+func othersThan(ctx context.Context, tx db.Tx, m member, eaters []pgtype.UUID) ([]pgtype.UUID, error) {
+	type other struct{ UserID pgtype.UUID }
+	found, err := rows[other](ctx, tx, `
+		select user_id from public.member where household_id = $1 and user_id <> all($2)`, m.household, eaters)
+	list := make([]pgtype.UUID, len(found))
+	for i, one := range found {
+		list[i] = one.UserID
+	}
+	return list, err
+}
+
 // checked is part of every answer with a recipe the AI wrote.
 type checked struct {
 	// Eaters are who it was written and checked for.
@@ -210,7 +233,9 @@ func (s *api) kitchen(ctx context.Context, m member, o kitchenOptions, also func
 		if err != nil {
 			return err
 		}
-		if k.Eaters, err = choose(members, o.Eaters); err != nil {
+		if o.leftOut != nil {
+			k.Eaters = without(members, *o.leftOut)
+		} else if k.Eaters, err = choose(members, o.Eaters); err != nil {
 			return err
 		}
 		if o.UsePantry == nil || *o.UsePantry {

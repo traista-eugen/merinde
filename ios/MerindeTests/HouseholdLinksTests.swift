@@ -43,15 +43,26 @@ final class HouseholdLinksTests: XCTestCase {
         XCTAssertEqual(plan.gone(), [mihai])
     }
 
-    func testAPlanForChosenPeopleReadsTheHousehold() async {
+    /// Ioana joined, and this phone doesn't know yet.
+    func testAddingARecipeByHandAsksWhenWhoJoinedCantHaveIt() async {
+        var pie = FakeRecipeService.recipe("Pie")
+        pie.variants[0].current.checks = [FakeRecipeService.nuts(mihai)]
+        fakeRecipes.saved = [pie]
+        await recipes.load()
+        recipes.leaveOut(mihai, of: pie.id)
         live(ana, mihai, ioana)
-        plan.plan([MealSlot(MealPlace(day: Day(), meal: .dinner), eaters: [ana])])
-        await until { !plan.isPlanning }
-        XCTAssertEqual(fakePlan.requests.map(\.eaters), [[ana, ioana]])
+        let question = { [recipes, household] in recipes.check(pie.original, of: pie.id, in: household.household).planQuestion }
+        let choice = MealChoice(slot: MealSlot(MealPlace(day: Day(), meal: .dinner), leftOut: recipes.leftOut(of: pie.id)), variantID: pie.variants[0].id, servings: 1)
+        let seen = question()
+        let saved = await plan.set(choice, seen: seen, question: question)
+        XCTAssertEqual(saved, .asks)
+        XCTAssertTrue(question()?.contains("nuts") == true)
+        XCTAssertTrue(fakePlan.choices.isEmpty)
+        let anyway = await plan.set(choice, seen: question(), question: question)
+        XCTAssertEqual(anyway, .all)
+        XCTAssertEqual(fakePlan.choices.first?.map(\.slot.leftOut), [[mihai]])
         fake.currentError = URLError(.notConnectedToInternet)
-        plan.plan([MealSlot(MealPlace(day: Day(), meal: .lunch), eaters: [ana])])
-        await until { !plan.isPlanning }
-        XCTAssertEqual(plan.job?.status, .failed(.offline))
-        XCTAssertEqual(fakePlan.requests.count, 1)
+        let offline = await plan.set(choice, seen: question(), question: question)
+        XCTAssertEqual(offline, .failed)
     }
 }

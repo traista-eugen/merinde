@@ -38,8 +38,10 @@ struct PlannedMeal: Identifiable, Equatable, Sendable {
     /// Nil when its recipe was deleted.
     let variantID: RecipeVariant.ID?
     let servings: Int?
-    /// Nil for everyone.
-    let eaters: Set<UUID>?
+    /// Those who were left out by name. Everyone else eats it, also who joins after it was planned.
+    var leftOut: Set<UUID> = []
+    /// Who the others are, when the server was asked. Nil for everyone. Who ate a cooked meal doesn't change any more.
+    var eaters: Set<UUID>?
     var isCooked = false
 }
 
@@ -47,22 +49,14 @@ struct PlannedMeal: Identifiable, Equatable, Sendable {
 struct MealSlot: Equatable, Sendable {
     let place: MealPlace
     let replaces: PlannedMeal.ID?
-    let eaters: Set<UUID>?
+    let leftOut: Set<UUID>
 
-    init(_ place: MealPlace, replaces: PlannedMeal.ID? = nil, eaters: Set<UUID>? = nil) {
-        (self.place, self.replaces, self.eaters) = (place, replaces, eaters)
+    init(_ place: MealPlace, replaces: PlannedMeal.ID? = nil, leftOut: Set<UUID> = []) {
+        (self.place, self.replaces, self.leftOut) = (place, replaces, leftOut)
     }
 }
 
 extension Set<UUID> {
-    /// Of the people who eat, those still in the household: the server refuses anyone else. Nil, for everyone, when
-    /// nobody is left. All of them as long as the household isn't known.
-    func still(in members: Set<UUID>) -> Set<UUID>? {
-        guard !members.isEmpty else { return self }
-        let here = intersection(members)
-        return here.isEmpty ? nil : here
-    }
-
     /// Everyone here who wasn't left out. Nil, for everyone, when that is all of them, when nobody would be left, and
     /// as long as the household isn't known.
     func without(_ away: Set<UUID>) -> Set<UUID>? {
@@ -71,17 +65,13 @@ extension Set<UUID> {
     }
 }
 
-/// What the AI gets. All its meals are for the same people.
+/// What the AI gets. The same people are left out of all its meals.
 struct PlanRequest: Equatable, Sendable {
     let slots: [MealSlot]
-    var eaters: Set<UUID>? { slots.first?.eaters }
+    var leftOut: Set<UUID> { slots.first?.leftOut ?? [] }
     let preferFavourites: Bool
     /// A wish in words, such as the food to use.
     let wish: String?
-
-    func with(eaters: Set<UUID>?) -> PlanRequest {
-        PlanRequest(slots: slots.map { MealSlot($0.place, replaces: $0.replaces, eaters: eaters) }, preferFavourites: preferFavourites, wish: wish)
-    }
 }
 
 /// What became of the meals asked for.

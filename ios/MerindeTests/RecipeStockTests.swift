@@ -268,7 +268,7 @@ final class CookedModelTests: XCTestCase {
     }
 
     private func planDinner() async {
-        planned.saved = [PlannedMeal(id: UUID(), place: MealPlace(day: Day(), meal: .dinner), variantID: variant, servings: 2, eaters: nil)]
+        planned.saved = [PlannedMeal(id: UUID(), place: MealPlace(day: Day(), meal: .dinner), variantID: variant, servings: 2)]
         await plan.load()
     }
 
@@ -288,7 +288,7 @@ final class CookedModelTests: XCTestCase {
     /// The answer got lost, and the app read the plan again before the next try: the next meal isn't cooked.
     func testTryingAgainMarksTheSameMeal() async {
         await planDinner()
-        let next = PlannedMeal(id: UUID(), place: MealPlace(day: Day().adding(days: 1), meal: .dinner), variantID: variant, servings: 2, eaters: nil)
+        let next = PlannedMeal(id: UUID(), place: MealPlace(day: Day().adding(days: 1), meal: .dinner), variantID: variant, servings: 2)
         planned.saved.append(next)
         planned.cookedError = URLError(.timedOut)
         _ = await save()
@@ -365,7 +365,7 @@ final class CookedModelTests: XCTestCase {
     }
 
     func testAPlannedMealIsCookedAlsoWithoutAnythingToSubtract() async {
-        planned.saved = [PlannedMeal(id: UUID(), place: MealPlace(day: Day(), meal: .dinner), variantID: variant, servings: 2, eaters: nil)]
+        planned.saved = [PlannedMeal(id: UUID(), place: MealPlace(day: Day(), meal: .dinner), variantID: variant, servings: 2)]
         await plan.load()
         let saved = await save()
         XCTAssertEqual(saved, CookedModel.Outcome(planned: planned.saved[0].id))

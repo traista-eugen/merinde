@@ -89,12 +89,16 @@ struct AddToPlanSheet: View {
     }
 
     private func save(replacing replaced: PlannedMeal?) {
-        let slot = MealSlot(place, replaces: replaced?.id, eaters: recipes.eaters(of: recipe.id))
+        let slot = MealSlot(place, replaces: replaced?.id, leftOut: recipes.leftOut(of: recipe.id))
+        let question = { recipes.check(current, of: recipe.id, in: household.household).planQuestion }
+        let seen = question()
         (isSaving, didFail) = (true, false)
         Task {
             let choice = MealChoice(slot: slot, variantID: variant.id, servings: recipes.servings(of: current))
-            switch await plan.set([choice]) {
+            switch await plan.set(choice, seen: seen, question: question) {
             case .failed: didFail = true
+            // The sheet shows it now, above the button.
+            case .asks: break
             case .notAll: dismiss()
             case .all:
                 dismiss()

@@ -165,9 +165,11 @@ func recipesFor(ctx context.Context, tx db.Tx, m member, eaters []allergy.Eater,
 func (s *api) planWithAI(w http.ResponseWriter, r *http.Request, session auth.Session) error {
 	var body struct {
 		kitchenOptions
-		Meals            []slot `json:"meals"`
-		Request          string `json:"request"`
-		PreferFavourites bool   `json:"prefer_favourites"`
+		// LeftOut are who doesn't eat; an older app sends the eaters.
+		LeftOut          *[]pgtype.UUID `json:"left_out"`
+		Meals            []slot         `json:"meals"`
+		Request          string         `json:"request"`
+		PreferFavourites bool           `json:"prefer_favourites"`
 	}
 	if err := readJSON(w, r, dataBody, &body); err != nil {
 		return err
@@ -175,14 +177,28 @@ func (s *api) planWithAI(w http.ResponseWriter, r *http.Request, session auth.Se
 	if err := body.check(); err != nil {
 		return err
 	}
+	if err := checkLeftOut(body.LeftOut, body.Eaters); err != nil {
+		return err
+	}
 	if err := checkSlots(body.Meals); err != nil {
 		return err
 	}
+	body.leftOut = body.LeftOut
 	return s.askAI(w, r, session, body.ID, body, func(ctx context.Context, m member) (save, error) {
 		in := tasks.Plan{Request: body.Request, PreferFavourites: body.PreferFavourites}
 		kept := map[mealKey]string{}
+		leftOut := []pgtype.UUID{}
 		var err error
 		in.Kitchen, err = s.kitchen(ctx, m, body.kitchenOptions, func(tx db.Tx, eaters []allergy.Eater) error {
+			if body.LeftOut != nil {
+				leftOut = *body.LeftOut
+			} else if body.Eaters != nil {
+				// Who is a member by now. Whoever joins while the model works isn't left out.
+				var err error
+				if leftOut, err = othersThan(ctx, tx, m, *body.Eaters); err != nil {
+					return err
+				}
+			}
 			plan, err := planAround(ctx, tx, m, body.Meals, body.Today.Time)
 			if err != nil {
 				return err
@@ -242,7 +258,7 @@ func (s *api) planWithAI(w http.ResponseWriter, r *http.Request, session auth.Se
 			}
 		}
 		return func(ctx context.Context, tx db.Tx, m member) (any, error) {
-			return savePlan(ctx, tx, m, body.Eaters, body.Meals, made.Meals, kept)
+			return savePlan(ctx, tx, m, leftOut, body.Meals, made.Meals, kept)
 		}, nil
 	})
 }
@@ -269,16 +285,12 @@ func daysOf(asked map[mealKey]bool) []tasks.PlanDay {
 
 // savePlan saves the meals that nobody's allergy speaks against, with the allergies and saved recipes as they are
 // now.
-func savePlan(ctx context.Context, tx db.Tx, m member, chosen *[]pgtype.UUID, asked []slot, meals []tasks.PlannedMeal, kept map[mealKey]string) (any, error) {
+func savePlan(ctx context.Context, tx db.Tx, m member, leftOut []pgtype.UUID, asked []slot, meals []tasks.PlannedMeal, kept map[mealKey]string) (any, error) {
 	members, err := everyone(ctx, tx, m)
 	if err != nil {
 		return nil, err
 	}
-	eaters := stillHere(members, chosen)
-	var ids []string // null: everyone
-	if chosen != nil {
-		ids = idsOf(eaters)
-	}
+	eaters := without(members, leftOut)
 	checker := allergy.NewChecker(eaters)
 	answer := aiPlan{Eaters: idsOf(eaters), Meals: make([]aiMeal, len(asked))}
 	place := map[mealKey]*aiMeal{}
@@ -300,7 +312,7 @@ func savePlan(ctx context.Context, tx db.Tx, m member, chosen *[]pgtype.UUID, as
 		PlannedOn string           `json:"planned_on"`
 		Meal      string           `json:"meal"`
 		Servings  int              `json:"servings"`
-		Eaters    []string         `json:"eaters"`
+		LeftOut   []pgtype.UUID    `json:"left_out"`
 		Replaces  *pgtype.UUID     `json:"replaces"`
 		VariantID string           `json:"variant_id,omitempty"`
 		Title     string           `json:"title,omitempty"`
@@ -311,7 +323,7 @@ func savePlan(ctx context.Context, tx db.Tx, m member, chosen *[]pgtype.UUID, as
 	var list []planning
 	for _, meal := range meals {
 		key := mealKey{meal.Date, meal.Meal}
-		one := planning{PlannedOn: meal.Date, Meal: meal.Meal, Servings: min(max(len(eaters), 1), 20), Eaters: ids, Replaces: replaces[key]}
+		one := planning{PlannedOn: meal.Date, Meal: meal.Meal, Servings: min(max(len(eaters), 1), 20), LeftOut: leftOut, Replaces: replaces[key]}
 		var dish allergy.Dish
 		var title string
 		if meal.Saved != nil {
