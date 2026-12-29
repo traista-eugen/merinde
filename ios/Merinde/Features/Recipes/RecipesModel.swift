@@ -248,6 +248,13 @@ final class RecipesModel {
         servings[variant.id] = count == variant.current.content.servings ? nil : count
     }
 
+    /// The members, with those whose allergies the server checked though this phone hasn't heard of them yet.
+    /// Empty as long as the household isn't known.
+    var knownPeople: Set<UUID> {
+        let known = members()
+        return known.isEmpty ? known : known.union(recipes.flatMap(\.variants).flatMap(\.current.checks).map(\.userID))
+    }
+
     /// Nil for everyone.
     func setEaters(_ people: Set<UUID>?, of recipe: Recipe.ID, today: Day = Day()) {
         eaters[recipe] = people.map { Eaters(people: $0, members: members(), day: today) }

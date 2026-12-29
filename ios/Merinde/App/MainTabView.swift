@@ -87,7 +87,7 @@ struct MainTabView: View {
         .onAppear {
             recipes.members = { Set(household.household?.members.map(\.userID) ?? []) }
             shoppingList.onTicksSaved = { await pantry.load() }
-            plan.members = recipes.members
+            plan.members = { recipes.knownPeople }
             plan.reloadRecipes = { await recipes.load() }
             plan.knowsRecipe = { recipes.recipe(ofVariant: $0) != nil }
             plan.onFinished = { outcome in

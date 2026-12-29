@@ -30,10 +30,15 @@ final class FakeShoppingListService: ShoppingListService, @unchecked Sendable {
 
     /// Answers with one addition per food in place of `additions`.
     var addsEach = false
+    /// Runs once, while the first part is being added.
+    var whileAdding: (() async -> Void)?
 
     func add(_ foods: [NeededFood]) async throws -> [ListAddition] {
         try Self.check(foods.count)
         added.append(foods)
+        let hook = whileAdding
+        whileAdding = nil
+        await hook?()
         if let error { throw error }
         return addsEach ? foods.map { _ in ListAddition(id: UUID(), isNew: true, previousQuantity: nil) } : additions
     }
@@ -248,6 +253,15 @@ final class ShoppingListModelTests: XCTestCase {
         await list.add([salt], toasts: toasts)
         XCTAssertNil(toasts.toast)
         XCTAssertFalse(list.isAdding)
+    }
+
+    func testTheRestOfManyFoodsIsntAddedAfterSigningOut() async {
+        fake.addsEach = true
+        let foods = (0..<130).map { NeededFood(name: "food \($0)") }
+        fake.whileAdding = { @MainActor [list] in list.reset() }
+        await list.add(foods, toasts: toasts)
+        XCTAssertEqual(fake.added.map(\.count), [60], "It would go to the next person's household")
+        XCTAssertNil(toasts.toast)
     }
 
     func testAsWrittenKeepsDecimalsTogether() {

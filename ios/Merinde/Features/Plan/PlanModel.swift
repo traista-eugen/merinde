@@ -85,7 +85,8 @@ final class PlanModel {
     @ObservationIgnored var reloadRecipes: () async -> Void = {}
     @ObservationIgnored var knowsRecipe: (RecipeVariant.ID) -> Bool = { _ in true }
     @ObservationIgnored var onFinished: (PlanOutcome) -> Void = { _ in }
-    /// Who is in the household now. Empty until that is known.
+    /// Who is in the household now, also those only the server knows yet: a meal must not lose them. Empty until
+    /// that is known.
     @ObservationIgnored var members: () -> Set<UUID> = { [] }
 
     @ObservationIgnored private let service: any PlanService
