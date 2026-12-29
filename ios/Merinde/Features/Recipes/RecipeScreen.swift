@@ -55,9 +55,9 @@ struct RecipeScreen: View {
         }
         .sheet(item: $timing) { target in
             if let recipe = recipes.recipe(target.recipe) {
-                // The planned meal it is open for, or a new one.
+                // The planned meal it is open for, or another variant in its place, or a new one.
                 let planned = plan.meals.first { $0.id == meal?.id && $0.variantID == target.variant.id && !$0.isCooked }
-                ReadyBySheet(recipe: recipe, variant: target.variant, meal: planned) { meal?.count($0) }
+                ReadyBySheet(recipe: recipe, variant: target.variant, meal: planned, place: meal?.place.flatMap(plan.open)) { meal?.count($0) }
             }
         }
         .sheet(item: $editing) { job in

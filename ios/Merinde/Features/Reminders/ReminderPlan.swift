@@ -56,7 +56,8 @@ struct Reminder: Equatable, Sendable {
     var isEarly = false
 
     /// One for each meal, and of the others one of each kind a day, so scheduling it again replaces it.
-    var id: String { "\(kind.rawValue)-\(meal?.uuidString ?? day.iso)" }
+    var id: String { meal.map(Self.startID) ?? "\(kind.rawValue)-\(day.iso)" }
+    static func startID(_ meal: PlannedMeal.ID) -> String { "\(Kind.start.rawValue)-\(meal.uuidString)" }
 
     static func expiry(_ foods: [ReminderFood], on day: Day, minutes: Int) -> Reminder {
         let text = ReminderText.expiry(foods, on: day)

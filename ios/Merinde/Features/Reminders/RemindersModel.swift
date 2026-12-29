@@ -8,6 +8,8 @@ protocol NotificationScheduler: Sendable {
     func askPermission() async
     /// These, instead of those of the same kinds that are waiting.
     func replace(_ kinds: Set<Reminder.Kind>, with reminders: [Reminder], for user: UUID) async
+    /// Takes the starts that show away, but for these ids.
+    func clearStarts(except ids: Set<String>) async
     /// One more, or instead of the one with the same id.
     func add(_ reminder: Reminder, for user: UUID) async
     /// The food in the waiting reminder with this id.
@@ -58,6 +60,8 @@ final class RemindersModel {
     private static let snoozeKey = "reminders.snoozedTo"
     /// Until when starts were put off, by meal.
     private static let putOffKey = "reminders.putOff"
+    /// Which starts at night have a reminder the evening before, by meal: they get no second one.
+    private static let toldKey = "reminders.told"
     /// Whose reminders this phone shows, known before anything has loaded.
     private static let userKey = "reminders.user"
 
@@ -76,10 +80,10 @@ final class RemindersModel {
     }
 
     /// The permission may have changed in Settings, and days have passed.
-    func refresh() async {
+    func refresh(now: Date = Date()) async {
         permission = await scheduler.permission()
         await reschedule()
-        await rescheduleStarts()
+        await rescheduleStarts(now: now)
     }
 
     func pantryChanged(_ items: [PantryItem]) async {
@@ -92,9 +96,9 @@ final class RemindersModel {
         await reschedule()
     }
 
-    func startsChanged(_ meals: [MealToStart]) async {
+    func startsChanged(_ meals: [MealToStart], now: Date = Date()) async {
         self.meals = meals
-        await rescheduleStarts()
+        await rescheduleStarts(now: now)
     }
 
     func change(_ edit: (inout ReminderSettings) -> Void) async {
@@ -153,7 +157,7 @@ final class RemindersModel {
         let later = now.addingTimeInterval(Double(StartReminders.putOffBy) * 60)
         var putOff = putOff.filter { $0.value > now }
         putOff[meal] = later
-        store.set(Dictionary(uniqueKeysWithValues: putOff.map { ($0.key.uuidString, $0.value) }), forKey: Self.putOffKey)
+        keep(putOff, Self.putOffKey)
         // With the plan at hand it is worked out anew: the meal may be cooked by now.
         if meals != nil { return await rescheduleStarts(now: now) }
         let again = Reminder(
@@ -161,8 +165,14 @@ final class RemindersModel {
         await enqueue { [scheduler] in await scheduler.add(again, for: user) }
     }
 
-    private var putOff: [PlannedMeal.ID: Date] {
-        let stored = store.dictionary(forKey: Self.putOffKey) as? [String: Date] ?? [:]
+    private var putOff: [PlannedMeal.ID: Date] { times(Self.putOffKey) }
+
+    private func keep(_ times: [PlannedMeal.ID: Date], _ key: String) {
+        store.set(Dictionary(uniqueKeysWithValues: times.map { ($0.key.uuidString, $0.value) }), forKey: key)
+    }
+
+    private func times(_ key: String) -> [PlannedMeal.ID: Date] {
+        let stored = store.dictionary(forKey: key) as? [String: Date] ?? [:]
         return stored.reduce(into: [:]) { times, one in if let id = UUID(uuidString: one.key) { times[id] = one.value } }
     }
 
@@ -186,6 +196,7 @@ final class RemindersModel {
     func reset() async {
         (user, items, plannedDays, meals, opened, settings) = (nil, nil, nil, nil, nil, ReminderSettings())
         store.removeObject(forKey: Self.putOffKey)
+        store.removeObject(forKey: Self.toldKey)
         store.removeObject(forKey: Self.snoozeKey)
         store.removeObject(forKey: Self.userKey)
         await enqueue { [scheduler] in await scheduler.removeAll() }
@@ -201,8 +212,15 @@ final class RemindersModel {
 
     private func rescheduleStarts(now: Date = Date()) async {
         guard let user, let meals else { return }
-        let reminders = permission == .allowed && settings.starts ? StartReminders.make(meals, putOff: putOff, now: now) : []
-        await enqueue { [scheduler] in await scheduler.replace([.start], with: reminders, for: user) }
+        var told = times(Self.toldKey)
+        let reminders = permission == .allowed && settings.starts ? StartReminders.make(meals, putOff: putOff, told: told, now: now) : []
+        told = StartReminders.told(reminders, meals, before: told, now: now)
+        keep(told, Self.toldKey)
+        let current = StartReminders.current(meals, told: told, now: now)
+        await enqueue { [scheduler] in
+            await scheduler.replace([.start], with: reminders, for: user)
+            await scheduler.clearStarts(except: current)
+        }
     }
 
     private func enqueue(_ work: @escaping @Sendable () async -> Void) async {

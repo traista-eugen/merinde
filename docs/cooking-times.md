@@ -90,7 +90,8 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
 
 | Case | Behaviour |
 |------|-----------|
-| The start falls between 22:00 and 7:00 | Shown before saving. The notification comes at the last 20:00 before the start and says when: "Start at 6:10 tomorrow: …", or "Start at 23:00 tonight: …". It has no actions; a tap opens the recipe. If that 20:00 has passed, it comes at the start |
+| The start falls between 22:00 and 7:00 | Shown before saving. The notification comes at the last 20:00 before the start and says when: "Start at 6:10 tomorrow: …", or "Start at 23:00 tonight: …". It has no actions; a tap opens the recipe. It is the only one: nothing comes at the start itself. If the start moves after that 20:00, or was only set then, the notification comes at the start. The phone remembers which starts it told about the evening before |
+| A notification is still on the Lock Screen and the meal is cooked, moved, removed or someone else's now | It goes once the app has read the plan |
 | The recipe is changed or another variant is picked | Start time and notification move |
 | The meal is removed, or marked as cooked | The notification goes |
 | Leftovers from a pot | No start time; the meal says how to reheat |

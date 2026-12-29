@@ -12,6 +12,8 @@ struct ReadyBySheet: View {
     @Environment(\.selectedTab) private var selectedTab
     @Environment(\.dismiss) private var dismiss
 
+    private static let notes = "notes"
+
     private let recipe: Recipe
     /// As it was when the sheet opened.
     private let variant: RecipeVariant
@@ -20,76 +22,58 @@ struct ReadyBySheet: View {
     /// Those who were left out of the recipe by hand count again.
     private let onUndo: (Set<UUID>) -> Void
 
-    private enum Choice { case usual, other, never }
-
     @State private var place: MealPlace
-    /// Each nil until one is picked.
-    @State private var choice: Choice?
-    @State private var time: TimeOfDay?
-    @State private var cook: UUID?
+    @State private var draft = TimingDraft()
     @State private var isSaving = false
     @State private var didFail = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    init(recipe: Recipe, variant: RecipeVariant, meal: PlannedMeal?, onUndo: @escaping (Set<UUID>) -> Void = { _ in }) {
+    /// `place` is where to start for a recipe that isn't planned yet.
+    init(
+        recipe: Recipe, variant: RecipeVariant, meal: PlannedMeal?, place: MealPlace? = nil, onUndo: @escaping (Set<UUID>) -> Void = { _ in }
+    ) {
         (self.recipe, self.variant, self.meal, self.onUndo) = (recipe, variant, meal, onUndo)
-        _place = State(initialValue: meal?.place ?? MealPlace(day: Day(), meal: .dinner))
+        _place = State(initialValue: meal?.place ?? place ?? MealPlace(day: Day(), meal: .dinner))
     }
 
     /// With the newest checks and step times.
     private var current: RecipeVariant { recipes.recipe(recipe.id)?.variants.first { $0.id == variant.id } ?? variant }
     private var usual: TimeOfDay? { household.household?.mealTimes[place.meal] }
-    /// The meal, or the one the recipe takes the place of: its time and cook stay until others are picked.
-    private var planned: PlannedMeal? { meal ?? plan.meal(at: place).flatMap { $0.isCooked ? nil : $0 } }
-
-    private var shownChoice: Choice {
-        let known: Choice = switch planned?.timing.ready {
-        case .at: .other
-        case .never: .never
-        case .usual, nil: .usual
-        }
-        let shown = choice ?? known
-        return shown == .usual && usual == nil ? .other : shown
+    /// Of the meal, or of the one the recipe takes the place of: it stays until something else is picked.
+    private var planned: MealTiming? {
+        (meal ?? plan.meal(at: place).flatMap { $0.isCooked ? nil : $0 }).map { MealTiming(ready: $0.timing.ready, cook: plan.cook(of: $0)) }
     }
 
-    private var pickedTime: TimeOfDay {
-        if let time { return time }
-        if case .at(let time) = planned?.timing.ready { return time }
-        return usual ?? place.meal.suggestedTime
-    }
-
-    private var ready: ReadyTime {
-        switch shownChoice {
-        case .usual: .usual
-        case .other: .at(pickedTime)
-        case .never: .never
-        }
-    }
-
+    private var shownChoice: TimingDraft.Choice { draft.choice(for: planned, usual: usual) }
+    private var pickedTime: TimeOfDay { draft.time(for: planned, place.meal, usual: usual) }
+    private var ready: ReadyTime { draft.ready(for: planned, place.meal, usual: usual) }
+    private var pickedCook: UUID? { draft.cook(for: planned, in: household.household) }
     private var members: [HouseholdMember] { household.household?.members ?? [] }
-
-    /// Whoever sets the time, until someone is picked.
-    private var pickedCook: UUID? {
-        let known = cook ?? planned.flatMap(plan.cook)
-        return members.contains { $0.userID == known } ? known : household.household?.currentUserID
-    }
 
     var body: some View {
         let current = current
         let check = recipes.check(current, of: recipe.id, in: household.household)
+        // Very large, they would take the whole screen above the button, so they scroll, the allergies first.
+        let scrolls = typeSize.isAccessibilitySize
+        let replaced = meal == nil ? plan.meal(at: place) : nil, breaks = meal == nil ? check : AllergyCheck()
+        ScrollViewReader { scroll in
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 header
                 if meal == nil {
+                    if scrolls { PlanningNotes(replaced: nil, check: breaks, didFail: false).id(Self.notes) }
+                    if recipes.mayBeOutdated { OutdatedAllergiesCard() }
                     VStack(spacing: 10) { MealPlacePicker(place: $place) }.padding(.vertical, 10).padding(.horizontal, 16).cardBackground()
+                    if scrolls, let replaced { PlanningNotes(replaced: replaced, check: AllergyCheck(), didFail: false) }
                 }
-                Picker("Ready by", selection: Binding { shownChoice } set: { choice = $0 }) {
-                    if usual != nil { Text("Usual time").tag(Choice.usual) }
-                    Text("Another time").tag(Choice.other)
-                    Text("No set time").tag(Choice.never)
+                Picker("Ready by", selection: Binding { shownChoice } set: { draft.choice = $0 }) {
+                    if usual != nil { Text("Usual time").tag(TimingDraft.Choice.usual) }
+                    Text("Another time").tag(TimingDraft.Choice.other)
+                    Text("No set time").tag(TimingDraft.Choice.never)
                 }
                 .pickerStyle(.segmented)
                 if shownChoice == .other {
-                    TimePicker(time: Binding { pickedTime } set: { (time, choice) = ($0, .other) }, label: String(localized: "Ready by"), style: .wheels)
+                    TimePicker(time: Binding { pickedTime } set: { (draft.time, draft.choice) = ($0, .other) }, label: String(localized: "Ready by"), style: .wheels)
                         .frame(maxWidth: .infinity)
                 }
                 // What is too late changes while the sheet is open.
@@ -109,11 +93,14 @@ struct ReadyBySheet: View {
             .padding(20)
             .disabled(isSaving)
         }
+        // What the button asks about now must be in sight.
+        .onChange(of: check.planQuestion) { if scrolls { withAnimation { scroll.scrollTo(Self.notes, anchor: .top) } } }
+        }
         .background(Color.paper)
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .leading, spacing: 12) {
                 // Always in sight: an allergy mustn't be below the wheel.
-                PlanningNotes(replaced: meal == nil ? plan.meal(at: place) : nil, check: meal == nil ? check : AllergyCheck(), didFail: didFail)
+                PlanningNotes(replaced: scrolls ? nil : replaced, check: scrolls ? AllergyCheck() : breaks, didFail: didFail)
                 Button { save() } label: {
                     Text(meal != nil ? "Save" : check.planQuestion == nil ? "Add to plan" : "Plan it anyway").frame(maxWidth: .infinity)
                 }
@@ -189,7 +176,7 @@ struct ReadyBySheet: View {
             FlowLayout {
                 ForEach(members) { member in
                     let isOn = member.userID == pickedCook
-                    Button { cook = member.userID } label: {
+                    Button { draft.cook = member.userID } label: {
                         Text(verbatim: household.household?.shownName(of: member) ?? "").modifier(FilledChip(isOn: isOn))
                     }
                     .buttonStyle(.plain)
@@ -203,11 +190,18 @@ struct ReadyBySheet: View {
     }
 
     private func save() {
-        let timing = MealTiming(ready: ready, cook: pickedCook)
+        let timing = MealTiming(ready: ready, cook: pickedCook), place = place, servings = recipes.servings(of: current)
+        let replaced = plan.meal(at: place)?.id
+        // What the button said when it was tapped.
+        let seen = recipes.check(current, of: recipe.id, in: household.household).planQuestion
         let tellsHere = timing.ready.time(usual: usual) != nil && timing.cook == household.household?.currentUserID
         (isSaving, didFail) = (true, false)
         Task {
-            let isDone = if let meal { await change(meal, to: timing) } else { await add(timing) }
+            let isDone = if let meal {
+                await change(meal, to: timing)
+            } else {
+                await add(timing, at: place, replacing: replaced, servings: servings, seen: seen)
+            }
             if isDone {
                 dismiss()
                 if tellsHere { await reminders.timePicked() }
@@ -217,21 +211,17 @@ struct ReadyBySheet: View {
     }
 
     private func change(_ meal: PlannedMeal, to timing: MealTiming) async -> Bool {
-        let change = TimingChange(
-            ready: timing.ready == meal.timing.ready ? nil : timing.ready, cook: timing.cook == plan.cook(of: meal) ? nil : timing.cook)
-        didFail = await !plan.setTiming(change, meal.id)
+        let before = MealTiming(ready: meal.timing.ready, cook: plan.cook(of: meal))
+        didFail = await !plan.setTiming(TimingChange(from: before, to: timing), meal.id)
         return !didFail
     }
 
     /// True when the sheet has nothing more to say.
-    private func add(_ timing: MealTiming) async -> Bool {
-        let place = place
-        let seen = recipes.check(current, of: recipe.id, in: household.household).planQuestion
+    private func add(_ timing: MealTiming, at place: MealPlace, replacing: PlannedMeal.ID?, servings: Int, seen: String?) async -> Bool {
         switch await plan.add(
-            recipe.id, variant, servings: recipes.servings(of: current), at: place, replacing: plan.meal(at: place)?.id, timing: timing,
-            seen: seen, recipes, household) {
+            recipe.id, variant, servings: servings, at: place, replacing: replacing, timing: timing, seen: seen, recipes, household) {
         case .failed: didFail = true
-        // The sheet shows it now, above the button.
+        // The sheet shows it now.
         case .asks: break
         case .notAll: return true
         case .all:

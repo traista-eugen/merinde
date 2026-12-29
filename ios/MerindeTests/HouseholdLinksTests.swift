@@ -43,9 +43,9 @@ final class HouseholdLinksTests: XCTestCase {
         XCTAssertEqual(plan.gone(), [mihai])
     }
 
-    private func planByHand(_ pie: Recipe, seen: String?) async -> PlanModel.Saved {
+    private func planByHand(_ pie: Recipe, seen: String?, timing: MealTiming? = nil) async -> PlanModel.Saved {
         await plan.add(
-            pie.id, pie.variants[0], servings: 1, at: MealPlace(day: Day(), meal: .dinner), replacing: nil, seen: seen, recipes, household)
+            pie.id, pie.variants[0], servings: 1, at: MealPlace(day: Day(), meal: .dinner), replacing: nil, timing: timing, seen: seen, recipes, household)
     }
 
     private func question(_ pie: Recipe) -> String? {
@@ -78,6 +78,21 @@ final class HouseholdLinksTests: XCTestCase {
         fake.currentError = URLError(.notConnectedToInternet)
         let offline = await planByHand(pie, seen: question(pie))
         XCTAssertEqual(offline, .failed)
+    }
+
+    /// From the Ready by sheet it asks as from Add to plan.
+    func testATimeDoesntGetPastAnAllergy() async {
+        let timing = MealTiming(ready: .at(TimeOfDay(minutes: 1140)), cook: mihai)
+        var pie = await savedPie([MemberCheck(userID: ana), MemberCheck(userID: mihai)])
+        pie.variants[0].current.checks = [MemberCheck(userID: ana), FakeRecipeService.nuts(mihai)]
+        fakeRecipes.saved = [pie]
+        await recipes.load()
+        let saved = await planByHand(pie, seen: nil, timing: timing)
+        XCTAssertEqual(saved, .asks)
+        XCTAssertTrue(fakePlan.choices.isEmpty)
+        let anyway = await planByHand(pie, seen: question(pie), timing: timing)
+        XCTAssertEqual(anyway, .all)
+        XCTAssertEqual(fakePlan.choices.last?.map(\.timing), [timing])
     }
 
     /// Mihai was left out by hand. Then Ioana left, and this phone doesn't know yet.

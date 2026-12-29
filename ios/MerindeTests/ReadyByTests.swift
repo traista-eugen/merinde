@@ -225,11 +225,26 @@ final class MealTimingTests: XCTestCase {
         XCTAssertEqual(meal.timing.ready, .never)
     }
 
+    /// On a fixed day, so that no change of clocks comes between: ready at 8:00, start at 6:10.
+    private let wednesday = Day("2026-06-17")!
+    private func at(_ hour: Int, _ minute: Int, _ day: Day) -> Date { TimeOfDay(minutes: hour * 60 + minute).on(day) }
+    private func at(_ hour: Int, _ day: Day) -> Date { at(hour, 0, day) }
+
+    private func breakfastOnThursday() async {
+        fake.saved = []
+        fake.put(
+            MealSlot(MealPlace(day: wednesday.adding(days: 1), meal: .breakfast)), roast.variants[0].id,
+            MealTiming(ready: .at(TimeOfDay(minutes: 8 * 60)), cook: ana))
+        await plan.load(today: wednesday)
+    }
+
+    private func tell(_ now: Date) async { await reminders.startsChanged(plan.toStart(recipes, in: home), now: now) }
+
     func testAStartAtNight() async {
-        _ = await plan.setTiming(TimingChange(ready: .at(TimeOfDay(minutes: 8 * 60))), meal.id)
-        let noon = Day().date
+        await breakfastOnThursday()
+        let noon = at(12, wednesday)
         let early = StartReminders.make(plan.toStart(recipes, in: home), now: noon)
-        XCTAssertEqual(early.map(\.day), [Day()])
+        XCTAssertEqual(early.map(\.day), [wednesday])
         XCTAssertEqual(early.map(\.minutes), [20 * 60])
         XCTAssertEqual(early[0].title, "Start at \(TimeOfDay(minutes: 6 * 60 + 10).shown) tomorrow: Roast")
         XCTAssertTrue(early[0].isEarly)
@@ -239,9 +254,171 @@ final class MealTimingTests: XCTestCase {
         await recipes.load()
         let tonight = StartReminders.make(plan.toStart(recipes, in: home), now: noon)
         XCTAssertEqual(tonight.map(\.title), ["Start at \(TimeOfDay(minutes: 23 * 60 + 50).shown) tonight: Roast"])
-        let late = StartReminders.make(plan.toStart(recipes, in: home), now: TimeOfDay(minutes: 21 * 60).on(Day()))
+        let late = StartReminders.make(plan.toStart(recipes, in: home), now: at(21, wednesday))
         XCTAssertEqual(late.map(\.title), ["Time to start: Roast"])
         XCTAssertEqual(late.map(\.minutes), [23 * 60 + 50])
+    }
+
+    func testAStartToldTheEveningBeforeIsntToldAgain() async {
+        await breakfastOnThursday()
+        await tell(at(12, wednesday))
+        XCTAssertEqual(starts.map(\.minutes), [20 * 60])
+        // The app opens after that, also when it was closed meanwhile.
+        let again = RemindersModel(scheduler: scheduler, store: store)
+        await again.start(for: ana)
+        for model in [reminders, again] {
+            for now in [at(20, wednesday), at(23, wednesday), at(6, 9, wednesday.adding(days: 1))] {
+                await model.startsChanged(plan.toStart(recipes, in: home), now: now)
+                XCTAssertTrue(starts.isEmpty)
+                XCTAssertEqual(scheduler.kept.last, [Reminder.startID(meal.id)], "It may stay on the Lock Screen")
+            }
+        }
+        // Later now: it comes at the start, and the old one goes. Back at the old time, it was told.
+        _ = await plan.setTiming(TimingChange(ready: .at(TimeOfDay(minutes: 8 * 60 + 30))), meal.id)
+        await tell(at(21, wednesday))
+        XCTAssertEqual(starts.map(\.minutes), [6 * 60 + 40])
+        XCTAssertEqual(starts.map(\.day), [wednesday.adding(days: 1)])
+        XCTAssertEqual(scheduler.kept.last, [])
+        _ = await plan.setTiming(TimingChange(ready: .at(TimeOfDay(minutes: 8 * 60))), meal.id)
+        await tell(at(21, 5, wednesday))
+        XCTAssertTrue(starts.isEmpty)
+        // Whoever signs in next hasn't heard.
+        await reminders.reset()
+        await reminders.start(for: ana)
+        await tell(at(21, 10, wednesday))
+        XCTAssertEqual(starts.map(\.minutes), [6 * 60 + 10])
+    }
+
+    func testAStartAtNightThatWasntToldComesAtTheStart() async {
+        await breakfastOnThursday()
+        // Set only after 20:00.
+        await tell(at(20, 30, wednesday))
+        XCTAssertEqual(starts.map(\.minutes), [6 * 60 + 10])
+        await tell(at(22, wednesday))
+        XCTAssertEqual(starts.map(\.minutes), [6 * 60 + 10], "Still")
+        // Turned off when the evening's would have come.
+        await tell(at(12, wednesday))
+        XCTAssertEqual(starts.map(\.minutes), [20 * 60])
+        scheduler.current = .denied
+        await reminders.refresh(now: at(13, wednesday))
+        XCTAssertTrue(starts.isEmpty)
+        scheduler.current = .allowed
+        await reminders.refresh(now: at(21, wednesday))
+        XCTAssertEqual(starts.map(\.minutes), [6 * 60 + 10])
+        // Moved to the day before 20:00, and to the night again after it.
+        await tell(at(12, wednesday))
+        _ = await plan.setTiming(TimingChange(ready: .at(TimeOfDay(minutes: 13 * 60))), meal.id)
+        await tell(at(13, wednesday))
+        _ = await plan.setTiming(TimingChange(ready: .at(TimeOfDay(minutes: 8 * 60))), meal.id)
+        await tell(at(21, wednesday))
+        XCTAssertEqual(starts.map(\.minutes), [6 * 60 + 10])
+    }
+
+    func testAnOldReminderLeavesTheLockScreen() async throws {
+        let id = Reminder.startID(meal.id), start = at(17, 10, tomorrow)
+        await tell(start.addingTimeInterval(-120))
+        XCTAssertEqual(scheduler.kept.last, [], "Its start is still to come")
+        await tell(start.addingTimeInterval(-1))
+        XCTAssertEqual(scheduler.kept.last, [id], "It may be coming just now")
+        let after = start.addingTimeInterval(300)
+        await tell(after)
+        XCTAssertEqual(scheduler.kept.last, [id])
+        _ = await plan.setTiming(TimingChange(ready: .at(TimeOfDay(minutes: 20 * 60))), meal.id)
+        await tell(after)
+        XCTAssertEqual(scheduler.kept.last, [], "Moved")
+        _ = await plan.setTiming(TimingChange(ready: .usual, cook: mihai), meal.id)
+        await tell(after)
+        XCTAssertEqual(scheduler.kept.last, [], "Someone else's")
+        _ = await plan.setTiming(TimingChange(cook: ana), meal.id)
+        try await plan.setCooked(true, meal.id)
+        await tell(after)
+        XCTAssertEqual(scheduler.kept.last, [], "Cooked")
+        try await plan.setCooked(false, meal.id)
+        await tell(after)
+        XCTAssertEqual(scheduler.kept.last, [id])
+        _ = await plan.remove(plan.meals)
+        await tell(after)
+        XCTAssertEqual(scheduler.kept.last, [], "Removed")
+    }
+
+    /// Nothing is known about the meals yet, so nothing on the Lock Screen is wrong yet.
+    func testTheLockScreenStaysUntilThePlanIsKnown() async {
+        await reminders.refresh()
+        XCTAssertTrue(scheduler.kept.isEmpty)
+    }
+
+    func testOnlyRemindersOfTheSameKindAreReplaced() {
+        let start = Reminder.startID(UUID())
+        let ids = [start, Reminder(kind: .expiry, day: wednesday, minutes: 0, title: "", body: "").id, Reminder(kind: .nudge, day: wednesday, minutes: 0, title: "", body: "").id, "started"]
+        XCTAssertEqual(SystemNotifications.ids(ids, of: [.start]), [start])
+        XCTAssertEqual(SystemNotifications.ids(ids, of: Reminder.Kind.pantry), ["expiry-2026-06-17", "nudge-2026-06-17"])
+    }
+
+    // MARK: The sheet
+
+    func testTheSheetStartsWithWhatIsSet() {
+        let eight = TimeOfDay(minutes: 480), draft = TimingDraft()
+        XCTAssertEqual(draft.ready(for: nil, .dinner, usual: seven), .usual)
+        XCTAssertEqual(draft.choice(for: nil, usual: nil), .other, "No usual time")
+        XCTAssertEqual(draft.ready(for: nil, .dinner, usual: nil), .at(Meal.dinner.suggestedTime))
+        XCTAssertEqual(draft.ready(for: MealTiming(ready: .at(eight)), .dinner, usual: seven), .at(eight))
+        XCTAssertEqual(draft.ready(for: MealTiming(ready: .never), .dinner, usual: seven), .never)
+        XCTAssertEqual(draft.cook(for: nil, in: home), ana, "Whoever sets the time")
+        XCTAssertEqual(draft.cook(for: MealTiming(cook: mihai), in: home), mihai, "The one of the meal it replaces")
+        XCTAssertEqual(draft.cook(for: MealTiming(cook: UUID()), in: home), ana, "Left")
+    }
+
+    func testWhatIsPickedInTheSheetCounts() {
+        let eight = TimeOfDay(minutes: 480), before = MealTiming(ready: .at(eight), cook: mihai)
+        XCTAssertEqual(TimingDraft(choice: .usual).ready(for: before, .dinner, usual: seven), .usual)
+        XCTAssertEqual(TimingDraft(choice: .never).ready(for: before, .dinner, usual: seven), .never)
+        XCTAssertEqual(TimingDraft(choice: .other).ready(for: nil, .dinner, usual: seven), .at(seven), "The wheel starts at the usual one")
+        XCTAssertEqual(TimingDraft(choice: .other, time: seven).ready(for: before, .dinner, usual: nil), .at(seven))
+        XCTAssertEqual(TimingDraft(cook: ana).cook(for: before, in: home), ana)
+    }
+
+    func testTheSheetSendsOnlyWhatChanged() {
+        let before = MealTiming(ready: .usual, cook: mihai)
+        XCTAssertTrue(TimingChange(from: before, to: before).isEmpty)
+        XCTAssertEqual(TimingChange(from: before, to: MealTiming(ready: .never, cook: mihai)), TimingChange(ready: .never))
+        XCTAssertEqual(TimingChange(from: before, to: MealTiming(ready: .usual, cook: ana)), TimingChange(cook: ana))
+    }
+
+    func testAnotherVariantOfAPlannedMealStartsInItsPlace() async throws {
+        guard case .planned(_, let open) = plan.route(to: roast.id, roast.variants[0], for: meal) else { return XCTFail("Not planned") }
+        XCTAssertEqual(open.id, meal.id)
+        XCTAssertEqual(open.place.flatMap(plan.open), dinner)
+        try await plan.setCooked(true, meal.id)
+        XCTAssertNil(plan.open(dinner), "Cooked")
+        XCTAssertNil(plan.open(MealPlace(day: Day().adding(days: -1), meal: .dinner)), "Over")
+        XCTAssertNotNil(plan.open(MealPlace(day: Day(), meal: .lunch)), "Empty")
+    }
+
+    // MARK: Opening the meal of a reminder
+
+    private var toOpen: PlannedMeal.ID? { plan.dishToOpen(PlanStock(plan.meals, recipes: recipes.recipes, pantry: nil))?.id }
+
+    func testAMealOpensOnceItsRecipeIsHere() async {
+        recipes.reset()
+        plan.opensMeal = meal.id
+        XCTAssertNil(toOpen)
+        await plan.load()
+        XCTAssertEqual(plan.opensMeal, meal.id, "Still waiting")
+        XCTAssertNil(toOpen)
+        await recipes.load()
+        XCTAssertEqual(toOpen, meal.id)
+    }
+
+    func testAMealThatIsGoneDoesntOpen() async {
+        let id = meal.id
+        plan.opensMeal = id
+        fake.saved = []
+        await plan.load()
+        XCTAssertNil(plan.opensMeal)
+        // Not later either, when nobody expects it any more.
+        fake.put(MealSlot(dinner), roast.variants[0].id)
+        await plan.load()
+        XCTAssertNil(toOpen)
     }
 
     func testInTenMinutes() async {

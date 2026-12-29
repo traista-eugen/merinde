@@ -104,6 +104,54 @@ extension ReadyTime {
     }
 }
 
+extension TimingChange {
+    /// Only what is different.
+    init(from old: MealTiming, to new: MealTiming) {
+        self.init(ready: new.ready == old.ready ? nil : new.ready, cook: new.cook == old.cook ? nil : new.cook)
+    }
+}
+
+/// What is picked in the Ready by sheet. The rest is as for the meal it is about, or the one a recipe takes the place of.
+struct TimingDraft: Equatable {
+    enum Choice { case usual, other, never }
+
+    /// Each nil until one is picked.
+    var choice: Choice?
+    var time: TimeOfDay?
+    var cook: UUID?
+
+    func choice(for planned: MealTiming?, usual: TimeOfDay?) -> Choice {
+        let known: Choice = switch planned?.ready {
+        case .at: .other
+        case .never: .never
+        case .usual, nil: .usual
+        }
+        let shown = choice ?? known
+        return shown == .usual && usual == nil ? .other : shown
+    }
+
+    /// Of the time wheel.
+    func time(for planned: MealTiming?, _ meal: Meal, usual: TimeOfDay?) -> TimeOfDay {
+        if let time { return time }
+        if case .at(let time) = planned?.ready { return time }
+        return usual ?? meal.suggestedTime
+    }
+
+    func ready(for planned: MealTiming?, _ meal: Meal, usual: TimeOfDay?) -> ReadyTime {
+        switch choice(for: planned, usual: usual) {
+        case .usual: .usual
+        case .other: .at(time(for: planned, meal, usual: usual))
+        case .never: .never
+        }
+    }
+
+    /// Whoever sets the time, until someone is picked.
+    func cook(for planned: MealTiming?, in household: HouseholdInfo?) -> UUID? {
+        let known = cook ?? planned?.cook
+        return household?.members.contains { $0.userID == known } == true ? known : household?.currentUserID
+    }
+}
+
 /// When to start cooking, so that a meal is ready in time.
 struct CookingStart: Equatable, Sendable {
     /// The times of a recipe are estimates, and people cook at different speeds.
@@ -135,15 +183,21 @@ struct CookingStart: Equatable, Sendable {
     func readyIfStarted(at now: Date) -> Date { now.addingTimeInterval(ready.timeIntervalSince(start)) }
 
     /// The 20:00 before a start between 22:00 and 7:00, when nobody wants to be woken. Nil by day.
-    func eveningBefore(calendar: Calendar = .current) -> Date? {
+    func eveningBefore(calendar: Calendar = .current) -> Date? { Self.eveningBefore(start, calendar: calendar) }
+
+    static func eveningBefore(_ start: Date, calendar: Calendar = .current) -> Date? {
         let time = TimeOfDay(start, calendar: calendar), day = Day(start, calendar: calendar)
-        if time >= Self.nightBegins { return Self.evening.on(day, calendar: calendar) }
-        return time < Self.nightEnds ? Self.evening.on(day.adding(days: -1), calendar: calendar) : nil
+        if time >= nightBegins { return evening.on(day, calendar: calendar) }
+        return time < nightEnds ? evening.on(day.adding(days: -1), calendar: calendar) : nil
     }
 
-    /// When the reminder comes, and whether that is the evening before. Nil when it is too late for one.
-    func reminder(after now: Date, calendar: Calendar = .current) -> (at: Date, isEarly: Bool)? {
-        if let evening = eveningBefore(calendar: calendar), evening > now { return (evening, true) }
+    /// When the reminder comes, and whether that is the evening before. Nil when it is too late for one, or when the
+    /// evening's has come: `told` is the start it was for. A start that was moved or set since still gets its own.
+    func reminder(after now: Date, told: Date? = nil, calendar: Calendar = .current) -> (at: Date, isEarly: Bool)? {
+        if let evening = eveningBefore(calendar: calendar) {
+            if evening > now { return (evening, true) }
+            if told == start { return nil }
+        }
         return start > now ? (start, false) : nil
     }
 }

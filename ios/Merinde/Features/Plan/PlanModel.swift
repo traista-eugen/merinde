@@ -133,6 +133,8 @@ final class PlanModel {
     }
 
     func meal(at place: MealPlace) -> PlannedMeal? { meals.first { $0.place == place } }
+    /// Nil where nothing can be planned: the day is over, or the meal is cooked.
+    func open(_ place: MealPlace) -> MealPlace? { place.day < Day() || meal(at: place)?.isCooked == true ? nil : place }
     var isPlanning: Bool { job?.isRunning == true }
 
     /// Without those who have left the household since: if they come back, they count.
@@ -150,7 +152,7 @@ final class PlanModel {
     }
     /// Its variant, opened as planned.
     func route(to recipe: Recipe.ID, _ variant: RecipeVariant, for meal: PlannedMeal) -> RecipeRoute {
-        .planned(recipe, OpenMeal(leavesOut: leftOut(of: meal), servings: meal.servings, of: variant, id: meal.id))
+        .planned(recipe, OpenMeal(leavesOut: leftOut(of: meal), servings: meal.servings, of: variant, id: meal.id, place: meal.place))
     }
     func slot(replacing meal: PlannedMeal) -> MealSlot { MealSlot(meal.place, replaces: meal.id, leftOut: leftOut(of: meal)) }
     /// The same slot with who is left out now, while a sheet is open for it. Nobody when its meal isn't there any more.
@@ -178,14 +180,24 @@ final class PlanModel {
             state = .loaded
             errorMessage = nil
             if opensSetup { openSetup() }
+            forgetMealToOpen()
         } catch {
             guard !Self.isCancellation(error), generation == resetCount, !order.isOld(number) else { return }
             let message = AIFailure(error) == .offline
                 ? String(localized: "Needs internet. Check your connection and try again.")
                 : String(localized: "Couldn't load the plan. Try again.")
             if state == .loaded { errorMessage = message } else { state = .failed(message) }
+            forgetMealToOpen()
         }
     }
+
+    /// A reminder may be about a meal that isn't in the plan any more.
+    private func forgetMealToOpen() {
+        if !meals.contains(where: { $0.id == opensMeal }) { opensMeal = nil }
+    }
+
+    /// The meal of a tapped reminder, once its recipe is here too.
+    func dishToOpen(_ stock: PlanStock) -> PlannedDish? { stock.dishes.first { $0.id == opensMeal && $0.recipe != nil } }
 
     /// Everyone counts, as in the recipes: those who left if they come back, and the others because the only one who
     /// was eating may have left. The server knows who still is left out of a meal, so the plan has to be read after this.

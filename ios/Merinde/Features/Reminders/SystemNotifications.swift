@@ -26,9 +26,20 @@ struct SystemNotifications: NotificationScheduler {
 
     func replace(_ kinds: Set<Reminder.Kind>, with reminders: [Reminder], for user: UUID) async {
         // The others stay: a start that was put off doesn't go because someone bought milk.
-        let old = await center.pendingNotificationRequests().map(\.identifier).filter { id in kinds.contains { id.hasPrefix("\($0.rawValue)-") } }
-        center.removePendingNotificationRequests(withIdentifiers: old)
+        let old = await center.pendingNotificationRequests().map(\.identifier)
+        center.removePendingNotificationRequests(withIdentifiers: Self.ids(old, of: kinds))
         for reminder in reminders { await add(reminder, for: user) }
+    }
+
+    /// An old one would mislead, and its "In 10 minutes" would take the place of the right one.
+    func clearStarts(except ids: Set<String>) async {
+        let shown = await center.deliveredNotifications().map(\.request.identifier)
+        center.removeDeliveredNotifications(withIdentifiers: Self.ids(shown, of: [.start]).filter { !ids.contains($0) })
+    }
+
+    /// Those that `Reminder.id` made for these kinds.
+    static func ids(_ ids: [String], of kinds: Set<Reminder.Kind>) -> [String] {
+        ids.filter { id in kinds.contains { id.hasPrefix("\($0.rawValue)-") } }
     }
 
     func removeAll() async {

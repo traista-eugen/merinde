@@ -103,16 +103,15 @@ struct AddToPlanSheet: View {
 
 /// Which day and meal to plan a recipe for.
 struct MealPlacePicker: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Binding var place: MealPlace
 
     var body: some View {
         let today = Day()
         row("Day") {
             Picker("Day", selection: Binding { place.day } set: { place = MealPlace(day: $0, meal: place.meal) }) {
-                ForEach(0..<7, id: \.self) { offset in
-                    let day = today.adding(days: offset)
-                    Text(verbatim: day.short).tag(day)
-                }
+                // With the day it is on, which may be after them.
+                ForEach(Set((0..<7).map(today.adding(days:)) + [place.day]).sorted(), id: \.self) { Text(verbatim: $0.short).tag($0) }
             }
         }
         row("Meal") {
@@ -123,11 +122,15 @@ struct MealPlacePicker: View {
     }
 
     private func row(_ name: LocalizedStringKey, @ViewBuilder picker: () -> some View) -> some View {
-        HStack {
+        // A menu doesn't grow with a value of several lines, so very large it gets the whole width and stays on one.
+        let isLarge = typeSize.isAccessibilitySize
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout())
+        return layout {
             Text(name).foregroundStyle(Color.ink).accessibilityHidden(true)
-            Spacer(minLength: 12)
-            picker().labelsHidden()
+            if !isLarge { Spacer(minLength: 12) }
+            picker().labelsHidden().dynamicTypeSize(...DynamicTypeSize.accessibility2)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

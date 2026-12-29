@@ -108,7 +108,7 @@ _Approved 2026-12-29 ([#111](https://github.com/traista-eugen/merinde/issues/111
 
 | | |
 |-|-|
-| Opens | From a meal's menu or its start time in the plan; from a recipe, with day and meal on top; what it replaces and whose allergy it breaks stay in sight above the button. The time and the cook of the meal it replaces stay until others are picked. The servings are the recipe's (Add to plan has a stepper). Opened from a planned meal, the recipe changes that meal |
+| Opens | From a meal's menu or its start time in the plan; from a recipe, with day and meal on top; what it replaces and whose allergy it breaks stay in sight above the button; at the accessibility text sizes they scroll, the allergies first, right under the title. With "Allergy warnings may be out of date" when they may be, as in Add to plan. The time and the cook of the meal it replaces stay until others are picked. The servings are the recipe's (Add to plan has a stepper). Opened from a planned meal, the recipe changes that meal, and another variant starts at its day and meal |
 | Title | "Ready by…", the recipe and day under it, × |
 | Choice | Segmented: Usual time, Another time, No set time. Another time shows the time wheel, in steps of 5 minutes. Without a usual time for that meal, that choice is missing and Another time is selected |
 | Start | Card: "Start at 17:10", "It takes 1 h 40 min; you work for 25 min of it. Plus 10 minutes to spare." An earlier day is named: "Start Thursday at 21:00". At night: "The reminder comes at 20:00 the evening before." or "…at 20:00 that evening." |

@@ -41,8 +41,8 @@ struct PlanView: View {
                 .navigationDestination(for: RecipeRoute.self) { RecipeScreen(route: $0) }
         }
         .task { await load() }
-        .onChange(of: stock.dishes.first { $0.id == plan.opensMeal && $0.recipe != nil }?.id, initial: true) { _, id in
-            guard let dish = stock.dishes.first(where: { $0.id == id }) else { return }
+        .onChange(of: plan.dishToOpen(stock)?.id, initial: true) {
+            guard let dish = plan.dishToOpen(stock) else { return }
             plan.opensMeal = nil
             show(dish)
         }
@@ -68,8 +68,6 @@ struct PlanView: View {
         async let list: Void = shoppingList.load()
         await plan.load()
         _ = await (members, stock, known, list)
-        // A reminder's meal may not be in the plan any more.
-        if !plan.meals.contains(where: { $0.id == plan.opensMeal }) { plan.opensMeal = nil }
     }
 
     private func open(_ meals: [PlannedMeal]) -> [PlannedMeal] { meals.filter { !$0.isCooked } }

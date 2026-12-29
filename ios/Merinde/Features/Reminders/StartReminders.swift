@@ -35,18 +35,46 @@ enum StartReminders {
     /// "In 10 minutes".
     static let putOffBy = 10
 
-    /// One for each meal, the soonest first. `putOff` is until when someone put it off.
+    /// One for each meal, the soonest first. `putOff` is until when someone put it off, and `told` which starts got
+    /// their reminder the evening before (see `told`).
     static func make(
-        _ meals: [MealToStart], putOff: [PlannedMeal.ID: Date] = [:], now: Date = Date(), calendar: Calendar = .current
+        _ meals: [MealToStart], putOff: [PlannedMeal.ID: Date] = [:], told: [PlannedMeal.ID: Date] = [:], now: Date = Date(),
+        calendar: Calendar = .current
     ) -> [Reminder] {
         meals.compactMap { meal -> (at: Date, reminder: Reminder)? in
             // Only a start that has come can be put off. When the meal was moved since, the new start counts.
             if let later = putOff[meal.meal], later > now, meal.start.start <= now {
                 return (later, reminder(meal, at: later, isEarly: false, calendar))
             }
-            return meal.start.reminder(after: now, calendar: calendar).map { ($0.at, reminder(meal, at: $0.at, isEarly: $0.isEarly, calendar)) }
+            return meal.start.reminder(after: now, told: told[meal.meal], calendar: calendar).map { ($0.at, reminder(meal, at: $0.at, isEarly: $0.isEarly, calendar)) }
         }
         .sorted { ($0.at, $0.reminder.id) < ($1.at, $1.reminder.id) }.prefix(limit).map(\.reminder)
+    }
+
+    /// The starts that these reminders tell about the evening before, and those of `before` whose evening has passed:
+    /// they were told. One that was unscheduled before it came is in neither.
+    static func told(
+        _ reminders: [Reminder], _ meals: [MealToStart], before: [PlannedMeal.ID: Date], now: Date = Date(), calendar: Calendar = .current
+    ) -> [PlannedMeal.ID: Date] {
+        let early = Set(reminders.filter(\.isEarly).compactMap(\.meal))
+        let came = before.filter { _, start in
+            start > now && CookingStart.eveningBefore(start, calendar: calendar).map { $0 <= now } ?? false
+        }
+        return meals.filter { early.contains($0.meal) }.reduce(into: came) { $0[$1.meal] = $1.start.start }
+    }
+
+    /// The ids of the reminders that may stay on the Lock Screen: of meals whose time to start has come, or that were
+    /// told about the evening before. Not of one that is gone, cooked, someone else's or later now.
+    static func current(
+        _ meals: [MealToStart], told: [PlannedMeal.ID: Date], now: Date = Date(), calendar: Calendar = .current
+    ) -> Set<String> {
+        // One may be coming just now.
+        let soon = now.addingTimeInterval(60)
+        return Set(meals.filter { meal in
+            let start = meal.start.start
+            guard start > soon else { return true }
+            return told[meal.meal] == start && meal.start.eveningBefore(calendar: calendar).map { $0 <= soon } ?? false
+        }.map { Reminder.startID($0.meal) })
     }
 
     private static func reminder(_ meal: MealToStart, at date: Date, isEarly: Bool, _ calendar: Calendar) -> Reminder {
