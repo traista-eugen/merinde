@@ -19,6 +19,8 @@ struct AddToPlanSheet: View {
 
     @State private var day = Day()
     @State private var meal = Meal.dinner
+    /// For this meal only. Nil until it is changed: as many as the recipe shows.
+    @State private var servings: Int?
     @State private var isSaving = false
     @State private var didFail = false
 
@@ -52,7 +54,7 @@ struct AddToPlanSheet: View {
                     }
                     ServingsStepper(
                         written: current.current.content.servings,
-                        count: Binding { recipes.servings(of: current) } set: { recipes.setServings($0, of: current) })
+                        count: Binding { servings ?? recipes.servings(of: current) } set: { servings = $0 })
                 } footer: {
                     VStack(alignment: .leading, spacing: 8) {
                         if let replaced {
@@ -104,7 +106,7 @@ struct AddToPlanSheet: View {
     }
 
     private func save(replacing replaced: PlannedMeal?) {
-        let place = place, servings = recipes.servings(of: current)
+        let place = place, servings = servings ?? recipes.servings(of: current)
         let seen = recipes.check(current, of: recipe.id, in: household.household).planQuestion
         (isSaving, didFail) = (true, false)
         Task {
