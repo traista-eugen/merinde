@@ -8,6 +8,9 @@ struct HouseholdSheet: View {
     @Environment(RemindersModel.self) private var reminders
     @Environment(\.dismiss) private var dismiss
 
+    @State private var isRenaming = false
+    @State private var newName = ""
+
     var body: some View {
         NavigationStack {
             List {
@@ -40,6 +43,13 @@ struct HouseholdSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .alert("Your name", isPresented: $isRenaming) {
+            TextField("Your name", text: $newName).textContentType(.name)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") { Task { await household.setName(newName) } }
+        } message: {
+            Text("Shown to the people in your household.")
+        }
         .onAppear {
             auth.clearMessages()
             household.clearError()
@@ -144,8 +154,20 @@ struct HouseholdSheet: View {
 
     private var youSection: some View {
         Section("You") {
+            if let me = household.household?.me {
+                let name = me.displayName ?? ""
+                Button {
+                    newName = name
+                    isRenaming = true
+                } label: {
+                    LabeledContent("Your name", value: name.isEmpty ? String(localized: "Not set") : name)
+                }
+                .foregroundStyle(Color.ink)
+                .disabled(household.isWorking)
+                .listRowBackground(Color.card)
+            }
             NavigationLink { ReminderSettingsView() } label: {
-                LabeledContent("Expiry reminders", value: reminders.settings.summary)
+                LabeledContent("Expiry reminders", value: reminders.summary)
             }
             .listRowBackground(Color.card)
         }
@@ -159,18 +181,10 @@ struct HouseholdSheet: View {
                     .listRowBackground(Color.card)
             }
             Button("Sign out", role: .destructive) {
-                Task {
-                    await auth.signOut()
-                    if auth.errorMessage == nil { dismiss() }
-                }
+                auth.signOut()
+                dismiss()
             }
-            .disabled(auth.isWorking)
             .listRowBackground(Color.card)
-        } footer: {
-            if let message = auth.errorMessage {
-                Label(message, systemImage: "exclamationmark.circle")
-                    .foregroundStyle(Color.beet)
-            }
         }
     }
 }

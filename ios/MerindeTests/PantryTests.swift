@@ -5,17 +5,28 @@ import XCTest
 final class PantryModelTests: XCTestCase {
     private let fake = FakePantryService()
     private lazy var pantry = PantryModel(service: fake, editDelay: .milliseconds(20))
-    private let household = UUID()
     private let eggs = DraftItem(name: "Eggs", amount: .quantity(6, .pc))
 
     func testAddedItemsShowAtOnceAndCanBeUndone() async throws {
         await pantry.load()
         let batch = UUID()
-        try await pantry.apply([.add(eggs), .add(DraftItem(name: "Rice", amount: .level(.low)))], batch: batch, household: household)
+        try await pantry.apply([.add(eggs), .add(DraftItem(name: "Rice", amount: .level(.low)))], batch: batch)
         XCTAssertEqual(pantry.items.map(\.name), ["Eggs", "Rice"])
-        fake.saved = []
         await pantry.undo(batch)
         XCTAssertEqual(fake.undone, [batch])
+        XCTAssertTrue(pantry.items.isEmpty)
+    }
+
+    func testAnOlderAnswerDoesntReplaceANewerOne() async {
+        let pantry = pantry, fake = fake
+        fake.saved = [PantryItem(id: UUID(), name: "Lapte", amount: .level(.have), expiresOn: nil, isEstimated: false)]
+        fake.whileWaiting = {
+            fake.whileWaiting = nil
+            fake.saved = []
+            await pantry.load()
+        }
+        let isLoaded = await pantry.load()
+        XCTAssertTrue(isLoaded)
         XCTAssertTrue(pantry.items.isEmpty)
     }
 
@@ -27,14 +38,14 @@ final class PantryModelTests: XCTestCase {
             let amount = await pantry.item(id)?.amount
             XCTAssertEqual(amount, .quantity(0, .pc))
         }
-        let batch = await pantry.take(id, .thrownAway, household: household)
-        XCTAssertNotNil(batch)
+        let taken = await pantry.take(id, .thrownAway, batch: UUID())
+        XCTAssertEqual(taken, .done)
         XCTAssertEqual(fake.changes, [[.take(id, .thrownAway, nil)]])
 
         _ = await stocked()
         fake.changeError = URLError(.timedOut)
-        let failed = await pantry.take(pantry.items[0].id, .used, household: household)
-        XCTAssertNil(failed)
+        let failed = await pantry.take(pantry.items[0].id, .used, batch: UUID())
+        XCTAssertEqual(failed, .failed)
         XCTAssertEqual(pantry.items[0].amount, .quantity(6, .pc))
     }
 
@@ -48,10 +59,10 @@ final class PantryModelTests: XCTestCase {
     }
 
     func testALoadThatStartedBeforeAnAddDoesNotHideTheNewItem() async throws {
-        let pantry = pantry, eggs = eggs, household = household, fake = fake
+        let pantry = pantry, eggs = eggs, fake = fake
         fake.whileWaiting = {
             fake.whileWaiting = nil
-            try await pantry.apply([.add(eggs)], batch: UUID(), household: household)
+            try await pantry.apply([.add(eggs)], batch: UUID())
         }
         await pantry.load()
         XCTAssertEqual(pantry.items.map(\.name), ["Eggs"])
@@ -115,6 +126,63 @@ final class PantryModelTests: XCTestCase {
         XCTAssertEqual(fake.saved[0].amount, .quantity(1, .pc))
     }
 
+    func testAFailedEditShowsWhatIsReallyThere() async {
+        let id = await stocked()
+        // Saved, and only the answer got lost.
+        (fake.editError, fake.losesAnswers) = (URLError(.networkConnectionLost), true)
+        pantry.edit(id, PantryEdit(amount: .quantity(2, .pc)))
+        await pantry.waitForEdits()
+        XCTAssertEqual(pantry.item(id)?.amount, .quantity(2, .pc))
+        XCTAssertNil(pantry.errorMessage)
+        // Not saved, and someone else changed it meanwhile.
+        fake.losesAnswers = false
+        fake.saved[0].stock.amount = .quantity(9, .pc)
+        pantry.edit(id, PantryEdit(amount: .quantity(1, .pc)))
+        await pantry.waitForEdits()
+        XCTAssertEqual(pantry.item(id)?.amount, .quantity(9, .pc))
+        XCTAssertNotNil(pantry.errorMessage)
+        // Someone deleted it.
+        fake.saved = []
+        fake.editError = nil
+        pantry.edit(id, PantryEdit(amount: .quantity(1, .pc)))
+        await pantry.waitForEdits()
+        XCTAssertNil(pantry.item(id))
+        XCTAssertEqual(pantry.errorMessage, String(localized: "This item is gone"))
+    }
+
+    func testTryingASwipeAgainCanStillBeUndone() async {
+        let id = await stocked(), toasts = ToastCenter()
+        (fake.changeError, fake.losesAnswers) = (URLError(.networkConnectionLost), true)
+        await pantry.take(pantry.items[0], .used, toasts: toasts)
+        fake.changeError = nil
+        toasts.toast?.action()
+        await until { self.fake.batches.count == 2 && toasts.toast?.actionTitle == String(localized: "Undo") }
+        XCTAssertEqual(fake.batches[0], fake.batches[1])
+        toasts.toast?.action()
+        await until { self.pantry.item(id)?.amount == .quantity(6, .pc) }
+        XCTAssertEqual(fake.undone, [fake.batches[0]])
+    }
+
+    func testAnUndoThatFindsNothingSaysSo() async {
+        _ = await stocked()
+        await pantry.undo(UUID())
+        XCTAssertNotNil(pantry.errorMessage)
+    }
+
+    func testNothingIsSaidAfterSigningOut() async {
+        _ = await stocked()
+        let toasts = ToastCenter(), pantry = pantry
+        for error in [nil, URLError(.timedOut)] as [Error?] {
+            fake.changeError = error
+            let item = fake.saved[0]
+            fake.whileWaiting = nil
+            await pantry.load()
+            fake.whileWaiting = { await pantry.reset() }
+            await pantry.take(item, .used, toasts: toasts)
+            XCTAssertNil(toasts.toast)
+        }
+    }
+
     func testARefreshKeepsAnEditThatIsNotSavedYet() async {
         let id = await stocked()
         pantry.edit(id, PantryEdit(amount: .quantity(2, .pc)))
@@ -141,12 +209,12 @@ final class PantryModelTests: XCTestCase {
         let add = QuickAddModel()
         fake.answer = .success([eggs])
         add.text = "  6 eggs \n"
-        add.read(with: fake, items: pantry.items, household: household)
+        add.read(with: fake, items: pantry.items)
         XCTAssertEqual(add.phase, .reading)
         await add.wait()
         XCTAssertEqual(fake.texts, ["6 eggs"])
         XCTAssertEqual(add.phase, .checking)
-        let batch = await add.save(to: pantry, household: household)
+        let batch = await add.save(to: pantry)
         XCTAssertEqual(fake.batches, [batch])
         XCTAssertEqual(fake.changes, [[.add(eggs)]])
     }
@@ -155,12 +223,12 @@ final class PantryModelTests: XCTestCase {
         let add = QuickAddModel()
         fake.answer = .failure(AIFailure.interrupted)
         add.text = "6 eggs"
-        add.read(with: fake, items: pantry.items, household: household)
+        add.read(with: fake, items: pantry.items)
         await add.wait()
         XCTAssertEqual(add.phase, .failed(.interrupted))
         XCTAssertEqual(add.text, "6 eggs")
         fake.answer = .success([eggs])
-        add.read(with: fake, items: pantry.items, household: household)
+        add.read(with: fake, items: pantry.items)
         await add.wait()
         XCTAssertEqual(add.drafts, [eggs])
     }
@@ -170,18 +238,37 @@ final class PantryModelTests: XCTestCase {
         fake.answer = .success([eggs])
         fake.whileWaiting = { await add.backToText() }
         add.text = "6 eggs"
-        add.read(with: fake, items: pantry.items, household: household)
+        add.read(with: fake, items: pantry.items)
         await add.wait()
         XCTAssertEqual(add.phase, .typing)
         XCTAssertTrue(add.drafts.isEmpty)
         XCTAssertEqual(add.text, "6 eggs")
     }
 
+    func testTheSameTextIsTheSameCallUntilItIsReadOrGivenUp() async {
+        let add = QuickAddModel()
+        add.text = "lapte"
+        fake.answer = .failure(AIFailure.interrupted)
+        for text in ["lapte", "lapte", "lapte, ouă"] {
+            add.text = text
+            add.read(with: fake, items: [])
+            await add.wait()
+        }
+        XCTAssertEqual(fake.calls[0], fake.calls[1])
+        XCTAssertNotEqual(fake.calls[1], fake.calls[2])
+        add.backToText()
+        await until { self.fake.stopped.count == 2 }
+        XCTAssertEqual(fake.stopped, [fake.calls[0], fake.calls[2]])
+        add.read(with: fake, items: [])
+        await add.wait()
+        XCTAssertNotEqual(fake.calls[2], fake.calls[3], "A stopped one stays stopped")
+    }
+
     func testAFailedSaveKeepsTheItems() async {
         let add = QuickAddModel()
         add.drafts = [eggs]
         fake.changeError = URLError(.notConnectedToInternet)
-        let batch = await add.save(to: pantry, household: household)
+        let batch = await add.save(to: pantry)
         XCTAssertNil(batch)
         XCTAssertNotNil(add.saveError)
         XCTAssertEqual(add.drafts, [eggs])
@@ -215,7 +302,7 @@ final class PantryModelTests: XCTestCase {
         ])
         let add = QuickAddModel()
         add.text = "…"
-        add.read(with: fake, items: pantry.items, household: household)
+        add.read(with: fake, items: pantry.items)
         await add.wait()
         XCTAssertTrue(add.drafts[1].needsChoice)
         XCTAssertNil(add.drafts[2].change, "no coffee to use up")
@@ -235,11 +322,119 @@ final class PantryModelTests: XCTestCase {
         let add = QuickAddModel()
         add.drafts = [eggs]
         fake.changeError = URLError(.networkConnectionLost)
-        _ = await add.save(to: pantry, household: household)
+        _ = await add.save(to: pantry)
         fake.changeError = nil
-        let batch = await add.save(to: pantry, household: household)
-        let first = await add.save(to: pantry, household: household)
-        XCTAssertEqual(first, batch)
+        let batch = await add.save(to: pantry)
+        XCTAssertEqual(fake.batches, [batch, batch])
+        XCTAssertTrue(fake.undone.isEmpty)
+    }
+
+    func testAnEditAfterALostAnswerIsSavedInstead() async {
+        let add = QuickAddModel()
+        add.drafts = [eggs]
+        (fake.changeError, fake.losesAnswers) = (URLError(.networkConnectionLost), true)
+        _ = await add.save(to: pantry)
+        XCTAssertEqual(fake.saved.map(\.amount), [.quantity(6, .pc)], "It arrived")
+        fake.changeError = nil
+        add.drafts[0].amount = .quantity(10, .pc)
+        let batch = await add.save(to: pantry)
+        XCTAssertNotNil(batch)
+        XCTAssertEqual(fake.undone, [fake.batches[0]])
+        XCTAssertNotEqual(fake.batches[0], fake.batches[1])
+        XCTAssertEqual(fake.saved.map(\.amount), [.quantity(10, .pc)])
+        XCTAssertNil(add.abandon(), "Known to be saved")
+    }
+
+    func testLeavingAfterALostAnswerTakesItBack() async throws {
+        let add = QuickAddModel()
+        add.drafts = [eggs]
+        (fake.changeError, fake.losesAnswers) = (URLError(.networkConnectionLost), true)
+        _ = await add.save(to: pantry)
+        let batch = try XCTUnwrap(add.abandon())
+        await pantry.undo(batch, isKnown: false)
+        XCTAssertTrue(fake.saved.isEmpty)
+        XCTAssertNil(pantry.errorMessage)
+
+        fake.losesAnswers = false
+        fake.changeError = URLError(.notConnectedToInternet)
+        _ = await add.save(to: pantry)
+        XCTAssertNil(add.abandon(), "Never sent")
+    }
+
+    func testGoingBackKeepsTheCorrections() async {
+        let add = QuickAddModel()
+        fake.answer = .success([eggs])
+        add.text = "6 eggs"
+        add.read(with: fake, items: [])
+        await add.wait()
+        add.drafts[0].amount = .quantity(12, .pc)
+        add.backToText()
+        add.read(with: fake, items: [])
+        XCTAssertEqual(add.phase, .checking)
+        XCTAssertEqual(add.drafts.map(\.amount), [.quantity(12, .pc)])
+        XCTAssertEqual(fake.texts.count, 1)
+        add.backToText()
+        add.text = "6 eggs, milk"
+        add.read(with: fake, items: [])
+        await add.wait()
+        XCTAssertEqual(fake.texts.count, 2)
+        XCTAssertEqual(add.drafts, [eggs])
+    }
+
+    func testOneFoodThatSomeoneDeletedDoesntBlockTheList() async {
+        let milk = item("Lapte", .quantity(1, .l)), rice = item("Orez", .quantity(1, .kg)), other = item("Lapte", .quantity(2, .l))
+        fake.saved = [milk, rice]
+        await pantry.load()
+        fake.answer = .success([
+            DraftItem(action: .used, name: "lapte", amount: .level(.out)), DraftItem(action: .used, name: "orez", amount: .quantity(200, .g)),
+        ])
+        let add = QuickAddModel()
+        add.text = "…"
+        add.read(with: fake, items: pantry.items)
+        await add.wait()
+        var rough = rice
+        rough.stock.amount = .level(.low)
+        fake.saved = [rough, other]
+        let failed = await add.save(to: pantry)
+        XCTAssertNil(failed)
+        XCTAssertNotNil(add.saveError)
+        XCTAssertEqual(add.changes, [.take(other.id, .used, nil), .set(rice.id, .level(.low))])
+        let batch = await add.save(to: pantry)
+        XCTAssertNotNil(batch)
+    }
+
+    // MARK: Corrections about the right food
+
+    private func item(_ name: String, _ amount: PantryAmount) -> PantryItem {
+        PantryItem(id: UUID(), productID: UUID(), name: name, amount: amount, expiresOn: nil, isEstimated: false)
+    }
+
+    func testAnotherNameAsks() {
+        func draft(_ name: String, about item: PantryItem, score: Double? = nil) -> DraftItem {
+            var draft = DraftItem(
+                action: .used, name: name, amount: .level(.out), match: score.map { ProductMatch(id: item.productID!, name: item.name, score: $0) })
+            draft.look(in: [item])
+            return draft
+        }
+        XCTAssertTrue(draft("unt de arahide", about: item("Unt", .quantity(1, .pc))).needsChoice)
+        XCTAssertTrue(draft("lapte", about: item("Lapte de cocos", .quantity(1, .pc))).needsChoice)
+        XCTAssertTrue(draft("smântână", about: item("Iaurt", .quantity(1, .pc)), score: 0.5).needsChoice)
+        XCTAssertFalse(draft("OUA", about: item("Ouă", .quantity(6, .pc))).needsChoice)
+        XCTAssertFalse(draft("zuzu", about: item("Lapte Zuzu", .quantity(1, .l)), score: 1).needsChoice)
+        var butter = draft("unt de arahide", about: item("Unt", .quantity(1, .pc)))
+        butter.target = nil
+        XCTAssertNil(butter.change, "Not in the pantry")
+        XCTAssertTrue(butter.needsChoice, "And it can be picked again")
+    }
+
+    func testPartOfFoodWithoutAnAmountAsksWhatIsLeft() {
+        let milk = item("Lapte", .level(.have))
+        var draft = DraftItem(action: .used, name: "lapte", amount: .quantity(200, .ml))
+        draft.look(in: [milk])
+        XCTAssertTrue(draft.isValid)
+        XCTAssertEqual(draft.change, .set(milk.id, .level(.have)))
+        draft.setAction(.used)
+        XCTAssertEqual(draft.change, .take(milk.id, .used, nil))
     }
 
     func testTheTextLimitIsTheBackends() {
@@ -266,6 +461,35 @@ final class PantryItemTests: XCTestCase {
         ], today: today)
         XCTAssertEqual(sections.map(\.section), [.useSoon, .thisWeek, .later, .staples, .out])
         XCTAssertEqual(sections.map { $0.items.map(\.name) }, [["Yogurt", "Dill"], ["Milk"], ["Eggs", "Rice"], ["Oil", "Salt"], ["Butter", "Cream"]])
+    }
+
+    func testRoughFoodThatRunsOutIsOfferedWhereverItShows() {
+        let product = UUID()
+        func oil(_ level: StockLevel) -> PantryItem {
+            PantryItem(id: UUID(), productID: product, name: "Oil", amount: .level(level), expiresOn: nil, isEstimated: false)
+        }
+        let items = [
+            item("Milk", .level(.low), 5), item("Flour", .level(.out), -3), item("Bread", .level(.have), 2), item("Salt", .level(.low), nil),
+            item("Butter", .quantity(0, .g), 1), item("SALT", .level(.out), nil),
+        ]
+        XCTAssertEqual(PantrySection.runningOut(items).map(\.name), ["Milk", "Flour", "Salt"])
+        XCTAssertEqual(PantrySection.runningOut([oil(.low)]).count, 1)
+        XCTAssertEqual(PantrySection.runningOut([oil(.low), oil(.have)]), [], "Just bought")
+    }
+
+    func testAnExactAmountStartsWhereItWas() {
+        func start(_ last: PantryAmount?, _ units: [PantryUnit?], _ category: String?) -> PantryAmount {
+            .exactStart(last: last, history: units.map {
+                PantryEvent(id: UUID(), reason: .corrected, change: nil, unit: nil, level: .have, unitBefore: $0, userID: nil, date: .now)
+            }, category: category)
+        }
+        XCTAssertEqual(start(.quantity(350, .g), [], nil), .quantity(350, .g))
+        XCTAssertEqual(start(nil, [nil, .kg], "drinks"), .unreadable(.kg))
+        XCTAssertEqual(start(nil, [], "dry_goods"), .unreadable(.g))
+        XCTAssertEqual(start(nil, [], nil), .unreadable(.pc))
+        XCTAssertFalse(start(nil, [], nil).canBeSet)
+        XCTAssertEqual(PantryAmount.unreadable(.g).text, String(localized: "No amount"), "Not -1 g")
+        XCTAssertEqual(PantryAmount.unreadable(.g).spoken, String(localized: "No amount"))
     }
 
     func testFoodThatRanOutHidesOnceThereIsMore() {
@@ -334,21 +558,6 @@ final class PantryItemTests: XCTestCase {
         XCTAssertFalse(draft.isEstimated)
     }
 
-    func testTheBackendsAnswerBecomesDrafts() throws {
-        let id = UUID()
-        let json = """
-            {"items":[{"name":"ouă","action":"add","quantity":6,"unit":"pc","level":null,"expires_on":"2026-11-27","expiry_estimated":true,
-            "product":{"id":"\(id)","name":"Ouă","default_unit":"pc","score":1}},
-            {"name":"orez","action":"set","quantity":null,"unit":null,"level":"low","expires_on":null,"expiry_estimated":false,"product":null}],
-            "usage":{"input_tokens":1}}
-            """
-        let drafts = try JSONDecoder().decode(PantryParseReply.self, from: Data(json.utf8)).items.map(\.draft)
-        XCTAssertEqual(drafts.map(\.title), ["Ouă", "orez"])
-        XCTAssertEqual(drafts.map(\.amount), [.quantity(6, .pc), .level(.low)])
-        XCTAssertFalse(drafts[0].needsChoice)
-        XCTAssertTrue(drafts[0].isEstimated)
-    }
-
     func testWhatIsSentToSave() throws {
         let match = ProductMatch(id: UUID(), name: "Smântână 20%", score: 0.7)
         var draft = DraftItem(name: "smântână", amount: .quantity(200, .g), expiresOn: today, isEstimated: true, match: match)
@@ -390,17 +599,6 @@ final class PantryItemTests: XCTestCase {
         XCTAssertEqual(try sent(PantryEdit(amount: .quantity(2, .kg))), ["quantity": 2, "unit": "kg"])
         XCTAssertEqual(try sent(PantryEdit(amount: .level(.low), expiry: .on(today))), ["level": "low", "expires_on": "2026-10-30"])
         XCTAssertEqual(try sent(PantryEdit(expiry: .unknown)), ["expires_on": NSNull()])
-    }
-
-    func testAPantryRow() throws {
-        let json = """
-            {"id":"\(UUID())","quantity":500,"unit":"g","level":null,"expires_on":"2026-11-02","expiry_estimated":true,
-            "product_id":"\(UUID())","product":{"canonical_name":"Spanac","category":"vegetables_fresh"}}
-            """
-        let item = try JSONDecoder().decode(PantryItemRow.self, from: Data(json.utf8)).item
-        XCTAssertEqual(item.name, "Spanac")
-        XCTAssertEqual(item.stock, PantryStock(amount: .quantity(500, .g), expiresOn: Day("2026-11-02"), isEstimated: true))
-        XCTAssertNotNil(item.category.flatMap(FoodCategory.title))
     }
 
     func testTypedAmounts() {

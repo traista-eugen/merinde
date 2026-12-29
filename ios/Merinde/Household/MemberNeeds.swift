@@ -4,7 +4,9 @@ import Foundation
 /// member's own words ([codes](../../../docs/architecture.md#allergy-codes)). Values the app doesn't
 /// know are kept and shown as they are, never dropped.
 struct MemberNeeds: Equatable, Codable, Sendable {
-    static let maxOtherLength = 60
+    /// The server's limits, in Unicode scalars and entries.
+    static let maxAllergyLength = 200
+    static let maxAllergies = 50
 
     var diets: [String] = []
     var allergies: [String] = []
@@ -35,15 +37,31 @@ struct MemberNeeds: Equatable, Codable, Sendable {
     }
 
     /// Adds what was typed under "Other". A name the app knows ("nuts", "lapte") is stored as its code,
-    /// which the check covers fully.
-    mutating func addAllergy(_ text: String) {
-        let text = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxOtherLength))
-        guard !text.isEmpty else { return }
-        let new = Allergen.named(text).map(\.rawValue)
-        for value in new.isEmpty ? [text] : new
-        where !allergies.contains(where: { $0.foldedForMatching == value.foldedForMatching }) {
-            allergies.append(value)
+    /// which the check covers fully; the parts of a list are stored one by one. False, and nothing changed,
+    /// when it doesn't fit: an allergy is never cut.
+    mutating func addAllergy(_ text: String) -> Bool {
+        var added = allergies
+        for part in Self.parts(of: text) {
+            let new = Allergen.named(part).map(\.rawValue)
+            for value in new.isEmpty ? [part] : new where !added.contains(where: { $0.isSameAllergy(as: value) }) {
+                guard value.unicodeScalars.count <= Self.maxAllergyLength else { return false }
+                added.append(value)
+            }
         }
+        guard added.count <= Self.maxAllergies else { return false }
+        allergies = added
+        return true
+    }
+
+    /// "kiwi, nuts (all kinds, also oil)" is two. Words such as "and" stay: the server looks at the parts itself.
+    private static func parts(of text: String) -> [String] {
+        var parts = [""], depth = 0
+        for character in text {
+            if character == "(" { depth += 1 }
+            if character == ")" { depth = max(0, depth - 1) }
+            if character.isNewline || ",;".contains(character), depth == 0 { parts.append("") } else { parts[parts.count - 1].append(character) }
+        }
+        return parts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     }
 
     /// "Vegetarian, no pork", or nil.
@@ -130,6 +148,12 @@ extension Allergen {
 }
 
 extension String {
+    /// What has no letters at all, such as an emoji, is compared as it is.
+    func isSameAllergy(as other: String) -> Bool {
+        let folded = foldedForMatching
+        return folded.isEmpty ? self == other : folded == other.foldedForMatching
+    }
+
     /// Lower case, without diacritics or punctuation, words one space apart.
     var foldedForMatching: String {
         folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en"))

@@ -10,6 +10,8 @@ struct ListItem: Identifiable, Equatable, Codable, Sendable {
     var unit: PantryUnit?
     /// The backend's kind of food, such as "dairy_fresh".
     var category: String? = nil
+    /// Nil when nobody said whether it is.
+    var saidToBeFood: Bool? = nil
     var isTicked = false
     var tickedBy: UUID? = nil
     var tickedAt: Date? = nil
@@ -17,7 +19,7 @@ struct ListItem: Identifiable, Equatable, Codable, Sendable {
 
     var aisle: Aisle { Aisle(category: category) }
     /// What isn't food is ticked too, but doesn't go to the pantry.
-    var isFood: Bool { category != "non_food" }
+    var isFood: Bool { saidToBeFood ?? (category != "non_food") }
     var amountText: String? { Amount.text(quantity, unit?.rawValue) }
 
     /// As it shows until the backend has the tick.
@@ -83,11 +85,15 @@ struct ListEntry: Identifiable, Equatable {
 
     let id = UUID()
     let text: String
+    /// The same for "Try again", so it is read only once.
+    var call = AICall()
     var status = Status.adding
 
-    /// Each line or part between commas as it is, for when it can't be read.
+    /// Each line or part between commas as it is, for when it can't be read. "1,5 kg" is one amount.
     var asWritten: [NeededFood] {
-        text.split(whereSeparator: { ",;".contains($0) || $0.isNewline })
+        text.replacing(/([0-9]),([0-9])/) { "\($0.1)\u{0}\($0.2)" }
+            .split(whereSeparator: { ",;".contains($0) || $0.isNewline })
+            .map { $0.replacing("\u{0}", with: ",") }
             .map { String($0.trimmingCharacters(in: .whitespaces).prefix(DraftItem.maxNameLength)) }
             .filter { !$0.isEmpty }
             .map { NeededFood(name: $0) }
@@ -100,13 +106,15 @@ struct NeededFood: Equatable, Sendable {
     var productID: UUID?
     var quantity: Double?
     var unit: PantryUnit?
+    /// Nil when nobody said. What isn't food never goes to the pantry.
+    var isFood: Bool?
 }
 
 extension NeededFood {
     /// What the pantry's parser read. "Out of milk" and "only 2 eggs left" mean to buy some.
     init(_ draft: DraftItem) {
         // A name that is only close stays as it was written.
-        self.init(name: draft.name, productID: draft.match.flatMap { $0.score == 1 ? $0.id : nil })
+        self.init(name: draft.name, productID: draft.match.flatMap { $0.score == 1 ? $0.id : nil }, isFood: draft.isFood)
         if draft.action == .add, case .quantity(let value, let unit) = draft.amount, value > 0 { (quantity, self.unit) = (value, unit) }
     }
 }
@@ -116,5 +124,7 @@ struct ListAddition: Equatable, Sendable {
     let id: ListItem.ID
     /// False when the food was there already and only its amount went up.
     let isNew: Bool
+    /// What it was set to.
+    var quantity: Double? = nil
     let previousQuantity: Double?
 }

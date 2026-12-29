@@ -1,6 +1,6 @@
 # Backend
 
-_Plan, 2026-12-28 ([0010](decisions/0010-own-go-backend.md), [#92](https://github.com/traista-eugen/merinde/issues/92)). Parts 1 to 3 and 5 are built; the app moves over in part 4. Run it: [server/README.md](../server/README.md). Put it on a server: [server.md](server.md)._
+_Plan, 2026-12-28 ([0010](decisions/0010-own-go-backend.md), [#92](https://github.com/traista-eugen/merinde/issues/92)). All five parts are built: the app runs on it. Run it: [server/README.md](../server/README.md). Put it on a server: [server.md](server.md)._
 
 ## Shape
 

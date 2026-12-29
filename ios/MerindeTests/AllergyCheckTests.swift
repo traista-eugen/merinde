@@ -31,72 +31,138 @@ final class MemberNeedsTests: XCTestCase {
 
     func testOther() {
         var needs = MemberNeeds()
-        needs.addAllergy("  ")
+        XCTAssertTrue(needs.addAllergy("  "))
         XCTAssertTrue(needs.isEmpty)
-        needs.addAllergy(" Kiwi ")
-        needs.addAllergy("kiwi")
+        XCTAssertTrue(needs.addAllergy(" Kiwi "))
+        XCTAssertTrue(needs.addAllergy("kiwi"))
         XCTAssertEqual(needs.allergies, ["Kiwi"])
-        needs.addAllergy(AllergyChip.lactose.title.uppercased())
-        needs.addAllergy("lupin")
-        needs.addAllergy(AllergyChip.shellfish.title)
+        XCTAssertTrue(needs.addAllergy(AllergyChip.lactose.title.uppercased()))
+        XCTAssertTrue(needs.addAllergy("lupin"))
+        XCTAssertTrue(needs.addAllergy(AllergyChip.shellfish.title))
         XCTAssertEqual(needs.allergies, ["Kiwi", "milk", "lupin", "crustaceans", "molluscs"], "Names the app knows become codes")
-        needs.addAllergy(String(repeating: "x", count: 200))
-        XCTAssertEqual(needs.allergies.last?.count, MemberNeeds.maxOtherLength)
+    }
+
+    func testAListIsKeptWhole() {
+        var needs = MemberNeeds()
+        let nuts = AllergyChip.nuts.title, sesame = AllergyChip.sesame.title
+        XCTAssertTrue(needs.addAllergy("kiwi, căpșuni, roșii; ananas, mango,\npapaya, banane, avocado (crud, copt), \(nuts), \(sesame), "))
+        XCTAssertEqual(needs.allergies, [
+            "kiwi", "căpșuni", "roșii", "ananas", "mango", "papaya", "banane", "avocado (crud, copt)", "nuts", "sesame",
+        ])
+    }
+
+    func testWhatDoesntFitIsRefusedAndNeverCut() {
+        var needs = MemberNeeds(allergies: ["kiwi"])
+        XCTAssertFalse(needs.addAllergy("mango, " + String(repeating: "x", count: 201)))
+        XCTAssertFalse(needs.addAllergy((1...50).map { "food \($0)" }.joined(separator: ",")))
+        XCTAssertEqual(needs.allergies, ["kiwi"])
+        XCTAssertTrue(needs.addAllergy(String(repeating: "x", count: 200)))
+        XCTAssertEqual(needs.allergies.count, 2)
     }
 }
 
+/// The server does the checking; this is what the app makes of it.
 final class AllergyCheckTests: XCTestCase {
-    private func check(_ allergies: [String], _ ingredients: [(String, [String])], steps: [String] = []) -> AllergyCheck {
-        AllergyCheck(
-            RecipeContent(
-                servings: 2, totalMinutes: 10,
-                ingredients: ingredients.map { Ingredient(name: $0.0, quantity: 1, unit: "pc", allergens: $0.1, productID: nil) },
-                steps: steps),
-            for: [AllergyCheck.Person(id: UUID(), name: "Mihai", allergies: allergies)])
+    private let ana = UUID(), mihai = UUID()
+
+    private func household(_ allergies: [String] = ["nuts"], anasName: String? = "Ana", me: UUID? = nil) -> HouseholdInfo {
+        HouseholdInfo(id: UUID(), name: "P", members: [
+            HouseholdMember(userID: ana, displayName: anasName, role: .owner),
+            HouseholdMember(userID: mihai, displayName: "Mihai", role: .member, needs: MemberNeeds(allergies: allergies)),
+        ], currentUserID: me ?? ana)
     }
 
-    func testTagsFindTheIngredient() {
-        let result = check(["nuts", "eggs"], [("migdale", ["nuts"]), ("lapte", ["milk"])])
-        XCTAssertEqual(result.conflicts.map(\.ingredient), ["migdale"])
-        XCTAssertEqual(result.conflicts.first?.allergen, "nuts")
-        XCTAssertEqual(result.unchecked, [])
+    private func conflict(_ allergy: String, _ allergen: String? = nil, ingredient: Int? = nil, step: Int? = nil, _ text: String) -> AllergyConflict {
+        AllergyConflict(allergy: allergy, allergen: allergen, ingredient: ingredient, step: step, text: text)
     }
 
-    func testOwnWordsAreMatchedAndAlwaysReported() {
-        let result = check(["Căpșuni"], [("căpşună coaptă", []), ("CAPSUNILE mici", []), ("lapte", [])])
-        XCTAssertEqual(result.conflicts.map(\.ingredient), ["căpşună coaptă", "CAPSUNILE mici"])
-        XCTAssertEqual(result.unchecked.map(\.allergy), ["Căpșuni"], "A match doesn't mean that everything was found")
-        XCTAssertEqual(check(["kiwi"], [("salată de fructe", [])]).unchecked.map(\.allergy), ["kiwi"])
+    func testConflictsHaveNamesAndPlaces() {
+        let check = AllergyCheck([MemberCheck(userID: mihai, conflicts: [
+            conflict("nuts", "nuts", ingredient: 1, "migdale"), conflict("nuts", "nuts", ingredient: 2, "nuci"), conflict("lactate", "milk", step: 0, "Adaugă lapte."),
+        ], unchecked: ["kiwi"])], in: household())
+        XCTAssertEqual(check.ingredients, ["migdale", "nuci"])
+        XCTAssertEqual(check.warnings.map(\.person.name), ["Mihai"])
+        XCTAssertEqual(check.summaries, ["Mihai: \(["nuts", "milk"].map(Allergen.shown).formatted(.list(type: .and)))"])
+        XCTAssertEqual(check.notes(ingredient: 0), [])
+        XCTAssertEqual(check.notes(ingredient: 1).count, 1)
+        XCTAssertEqual(check.notes(step: 0).count, 1, "Older versions and saved recipes show it on the step too")
+        XCTAssertEqual(check.unchecked.map(\.allergy), ["kiwi"])
     }
 
-    func testStepsCountOnlyWhenNoIngredientHasIt() {
-        XCTAssertEqual(check(["kiwi"], [("kiwi", [])], steps: ["Taie kiwi."]).conflicts.map(\.isInStep), [false])
-        XCTAssertEqual(check(["kiwi"], [("lapte", [])], steps: ["Servește cu kiwi."]).conflicts.map(\.isInStep), [true])
+    /// An edit can leave an allergen unsure, and the server then names the allergy as it is stored: by its code.
+    func testWhatAnEditLeftUnsureHasAName() {
+        let allergies = ["crustaceans", "kiwi"]
+        let check = AllergyCheck([MemberCheck(userID: mihai, unchecked: allergies)], in: household(allergies), name: { "name of \($0)" })
+        XCTAssertEqual(check.unchecked.map(\.allergy), ["name of crustaceans", "name of kiwi"])
+        XCTAssertTrue(check.warnings.isEmpty)
     }
 
-    func testSeveralAllergiesInOneText() {
-        let result = check(["kiwi și lupin, ananas"], [("făină", ["lupin"])])
-        XCTAssertEqual(result.conflicts.map(\.allergy), ["lupin"])
-        XCTAssertEqual(result.unchecked.map(\.allergy), ["kiwi", "ananas"])
+    func testOnlyThoseWhoEatCount() {
+        let checks = [FakeRecipeService.nuts(mihai)]
+        XCTAssertTrue(AllergyCheck(checks, eaters: [ana], in: household()).findings.isEmpty)
+        let both = AllergyCheck(checks, eaters: [ana, mihai], in: household())
+        XCTAssertEqual(both.canStayAway.map(\.id), [mihai])
+        XCTAssertEqual(both.eaters(without: both.warnings[0].person), [ana])
+        XCTAssertTrue(AllergyCheck(checks, eaters: [mihai], in: household()).canStayAway.isEmpty, "Someone has to eat")
     }
 
-    func testNothingTypedIsEverLost() {
-        for text in ["???", "de la", "🥝", "alergie"] {
-            XCTAssertEqual(check([text], [("lapte", [])]).unchecked.count, 1, text)
+    func testSomeoneThePhoneDoesntKnowYetIsNotDropped() {
+        for eaters in [nil, [ana, UUID()]] as [Set<UUID>?] {
+            let stranger = eaters?.first { $0 != ana } ?? UUID()
+            let check = AllergyCheck([FakeRecipeService.nuts(stranger)], eaters: eaters, in: household())
+            XCTAssertEqual(check.warnings.map(\.person), [.init(id: stranger, name: String(localized: "Member"))])
         }
     }
 
-    func testShortWordsDontMatchInsideOthers() {
-        XCTAssertEqual(check(["ton"], [("tonic", []), ("roșii", [])]).conflicts, [])
-        XCTAssertEqual(check(["ton"], [("ton în ulei", [])]).conflicts.count, 1)
+    func testAMemberWithoutACheckHasNothingChecked() {
+        let check = AllergyCheck([], in: household(["nuts", "kiwi"]), name: { "name of \($0)" })
+        XCTAssertEqual(check.unchecked.map(\.allergy), ["name of nuts", "name of kiwi"])
+        XCTAssertTrue(check.warnings.isEmpty)
+        XCTAssertTrue(AllergyCheck([], in: household([])).findings.isEmpty)
+    }
+
+    func testThePlanSaysWhichRecipesItCantBeSureAbout() {
+        let kiwi = MemberCheck(userID: mihai, unchecked: ["kiwi", "kiwi"])
+        let both = MemberCheck(userID: mihai, unchecked: ["kiwi", "mango"])
+        let lines = AllergyCheck.unsureLines([
+            ("Soup", AllergyCheck([kiwi], in: household())), ("Cake", AllergyCheck([both], in: household())),
+            ("Pie", AllergyCheck([kiwi, FakeRecipeService.nuts(ana)], in: household())),
+            ("Salad", AllergyCheck([kiwi], eaters: [ana], in: household())), ("Soup", AllergyCheck([kiwi], in: household())),
+        ])
+        func list(_ names: String...) -> String { names.formatted(.list(type: .and)) }
+        XCTAssertEqual(
+            lines, ["\(list("Soup", "Pie")): kiwi (Mihai)", "Cake: \(list("kiwi (Mihai)", "mango (Mihai)"))"], "Mihai doesn't eat the salad")
+    }
+
+    func testPlanningByHandAsksUnlessItIsSafeForEveryoneWhoEats() {
+        let kiwi = MemberCheck(userID: mihai, unchecked: ["kiwi"]), fine = MemberCheck(userID: mihai)
+        XCTAssertNil(AllergyCheck([fine], in: household()).planQuestion)
+        XCTAssertNil(AllergyCheck([kiwi], eaters: [ana], in: household()).planQuestion)
+        let unsure = AllergyCheck([kiwi], in: household())
+        XCTAssertEqual(unsure.planQuestion, unsure.unsure)
+        XCTAssertEqual(unsure.planQuestion?.contains("kiwi (Mihai)"), true)
+        let both = AllergyCheck([kiwi, FakeRecipeService.nuts(ana)], in: household())
+        XCTAssertEqual(both.planQuestion?.split(separator: "\n").count, 2, "The conflict comes first")
+        XCTAssertEqual(both.planQuestion?.hasSuffix(both.unsure!), true)
+    }
+
+    func testTwoPeopleWithOneNameStayApart() {
+        let other = UUID()
+        var info = household()
+        info = HouseholdInfo(id: info.id, name: "P", members: info.members + [HouseholdMember(userID: other, displayName: "Mihai", role: .member)], currentUserID: ana)
+        XCTAssertEqual(AllergyCheck([FakeRecipeService.nuts(other)], in: household([])).warnings.count, 1)
+        XCTAssertEqual(AllergyCheck([FakeRecipeService.nuts(mihai)], in: info).canStayAway.map(\.id), [mihai])
+    }
+
+    func testOnesOwnWarningWithoutAName() {
+        let check = AllergyCheck([FakeRecipeService.nuts(ana)], in: household(anasName: nil))
+        XCTAssertEqual(check.warnings.map(\.sentence), [String(localized: "You are allergic to \(Allergen.nuts.name).")])
+        XCTAssertEqual(check.canStayAway.map(\.notEating), [String(localized: "I'm not eating")])
     }
 
     func testPeopleWithoutANameAreNumbered() {
-        let household = HouseholdInfo(id: UUID(), name: "P", members: [
-            HouseholdMember(userID: UUID(), displayName: "Ana", role: .owner),
-            HouseholdMember(userID: UUID(), displayName: " ", role: .member, needs: MemberNeeds(allergies: ["nuts"])),
-        ], currentUserID: UUID())
-        XCTAssertEqual(household.people.map(\.name), ["Ana", String(localized: "Member \(2)")])
-        XCTAssertEqual(household.people.last?.allergies, ["nuts"])
+        let info = household(anasName: " ", me: mihai)
+        XCTAssertEqual(info.people.map(\.name), [String(localized: "Member \(1)"), "Mihai"])
+        XCTAssertEqual(info.people.last?.allergies, ["nuts"])
     }
 }

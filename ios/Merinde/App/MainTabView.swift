@@ -38,18 +38,32 @@ struct MainTabView: View {
             guard scenePhase == .active else { return }
             async let meals: Void = plan.load()
             async let list: Void = shoppingList.load()
+            // Someone may have added an allergy meanwhile.
+            async let members: Void = household.load()
+            async let checks: Void = recipes.load()
             await pantry.load()
-            _ = await (meals, list)
+            _ = await (meals, list, members, checks)
             await reminders.refresh()
         }
         // What others change shows at once, while the app is open.
-        .task(id: scenePhase == .active ? household.household?.id : nil) {
-            guard scenePhase == .active, let live, let id = household.household?.id else { return }
-            await live.follow(household: id) { tables in
+        .task(id: LiveID(isActive: scenePhase == .active, isOnline: connectivity.isOnline, household: household.household?.id)) {
+            guard scenePhase == .active, connectivity.isOnline, let live, household.household != nil else { return }
+            await live.follow { tables in
+                if tables.contains(.household) { await household.load() }
+                if tables.contains(.recipes) { await recipes.load() }
                 if tables.contains(.list) { await shoppingList.load() }
                 if tables.contains(.pantry) { await pantry.load() }
                 if tables.contains(.plan) { await plan.load() }
             }
+        }
+        .onChange(of: household.storedAllergies) { _, stored in
+            recipes.allergiesChanged()
+            if stored != nil { Task { await recipes.load() } }
+        }
+        .onChange(of: household.ignoredInvite, initial: true) { _, isIgnored in
+            guard isIgnored else { return }
+            toasts.show(String(localized: "You already belong to a household."), actionTitle: String(localized: "OK")) {}
+            household.saidInviteIsIgnored()
         }
         .task(id: PantrySnapshot(isLoaded: pantry.state == .loaded, items: pantry.items)) {
             if pantry.state == .loaded { await reminders.pantryChanged(pantry.items) }
@@ -71,8 +85,10 @@ struct MainTabView: View {
             reminders.opened = nil
         }
         .onAppear {
+            recipes.members = { Set(household.household?.members.map(\.userID) ?? []) }
             shoppingList.onTicksSaved = { await pantry.load() }
             plan.reloadRecipes = { await recipes.load() }
+            plan.knowsRecipe = { recipes.recipe(ofVariant: $0) != nil }
             plan.onFinished = { outcome in
                 if outcome.failure != nil {
                     if selection != .plan { offerPlan(String(localized: "Couldn't plan your meals")) }
@@ -88,6 +104,7 @@ struct MainTabView: View {
                     recipes.path = [.job(job.id)]
                 }
             }
+            recipes.onFinishedHere = { AccessibilityNotification.Announcement(message(for: $0)).post() }
             recipes.onChangeFinishedAway = { recipe, change in
                 toasts.show(message(for: change, of: recipe), actionTitle: String(localized: "Open")) {
                     selection = .recipes
@@ -124,6 +141,13 @@ struct MainTabView: View {
 
     private func label(_ tab: AppTab) -> some View {
         Label(tab.title, systemImage: tab.systemImage)
+    }
+
+    /// Listens again at once when the phone is back online.
+    private struct LiveID: Equatable {
+        let isActive: Bool
+        let isOnline: Bool
+        let household: UUID?
     }
 
     private struct PlannedDays: Equatable {

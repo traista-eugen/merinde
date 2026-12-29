@@ -1,6 +1,3 @@
-// Copy to Local.xcconfig (git-ignored) and fill in the values from the Supabase dashboard
-// (Project settings > API). Use the publishable / anon key, never the secret or service-role key.
-// "//" starts a comment in xcconfig, so write the URL with the $() trick.
-SUPABASE_URL = https:/$()/YOUR-PROJECT-REF.supabase.co
-SUPABASE_KEY = YOUR-PUBLISHABLE-KEY
-
+// Copy to Local.xcconfig (git-ignored) and fill in the server's address: https, or http only for this Mac.
+// "//" starts a comment in xcconfig, so write it with the $() trick. This one is for server/ on this Mac.
+MERINDE_SERVER = http:/$()/localhost:8080

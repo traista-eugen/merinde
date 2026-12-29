@@ -10,16 +10,33 @@ final class FakePlanService: PlanService, @unchecked Sendable {
     var answers: [Result<PlanResult, Error>] = []
     /// Runs while a call is "waiting on the network", before it answers.
     var whileWaiting: (@Sendable () async throws -> Void)?
+    /// The same, once, for reading the plan.
+    var whileLoading: (@Sendable () async -> Void)?
     private(set) var requests: [PlanRequest] = []
     private(set) var choices: [[MealChoice]] = []
 
-    func meals(from day: Day) async throws -> [PlannedMeal] {
-        if let loadError { throw loadError }
-        return saved.filter { $0.place.day >= day }
+    private(set) var calls: [AICall] = []
+    /// Calls given up, and whether they were still running.
+    private(set) var stopped: [AICall] = []
+    var stopWorks = true
+
+    func stop(_ call: AICall) async throws -> Bool {
+        stopped.append(call)
+        return stopWorks
     }
 
-    func plan(_ request: PlanRequest, today: Day, language: String) async throws -> PlanResult {
+    func meals(from day: Day) async throws -> [PlannedMeal] {
+        let answer = saved.filter { $0.place.day >= day }
+        let hook = whileLoading
+        whileLoading = nil
+        await hook?()
+        if let loadError { throw loadError }
+        return answer
+    }
+
+    func plan(_ request: PlanRequest, _ call: AICall) async throws -> PlanResult {
         requests.append(request)
+        calls.append(call)
         try await whileWaiting?()
         if !answers.isEmpty { return try answers.removeFirst().get() }
         for slot in request.slots { put(slot, UUID()) }
@@ -31,12 +48,12 @@ final class FakePlanService: PlanService, @unchecked Sendable {
         saved.append(PlannedMeal(id: UUID(), place: slot.place, variantID: variant, servings: 2, eaters: slot.eaters))
     }
 
-    func set(_ choices: [MealChoice], household: UUID) async throws -> [MealPlace] {
+    func set(_ choices: [MealChoice]) async throws -> [MealPlace: PlannedMeal.ID] {
         if let saveError { throw saveError }
         self.choices.append(choices)
         let open = choices.filter { choice in saved.first { $0.place == choice.slot.place }?.id == choice.slot.replaces }
         for choice in open { put(choice.slot, choice.variantID) }
-        return open.map(\.slot.place)
+        return open.reduce(into: [:]) { done, choice in done[choice.slot.place] = saved.first { $0.place == choice.slot.place }?.id }
     }
 
     func remove(_ ids: [PlannedMeal.ID]) async throws {
@@ -44,7 +61,10 @@ final class FakePlanService: PlanService, @unchecked Sendable {
         saved.removeAll { ids.contains($0.id) }
     }
 
+    var cookedError: Error?
+
     func setCooked(_ isCooked: Bool, _ id: PlannedMeal.ID) async throws {
+        if let cookedError { throw cookedError }
         if let index = saved.firstIndex(where: { $0.id == id }) { saved[index].isCooked = isCooked }
     }
 }
@@ -63,6 +83,16 @@ final class PlanModelTests: XCTestCase {
 
     private func place(_ offset: Int, _ meal: Meal) -> MealPlace { MealPlace(day: today.adding(days: offset), meal: meal) }
 
+    func testAnOlderAnswerDoesntReplaceANewerOne() async {
+        fake.put(MealSlot(place(0, .dinner)), UUID())
+        fake.whileLoading = { @MainActor [fake, model] in
+            fake.saved = []
+            await model.load()
+        }
+        await model.load()
+        XCTAssertTrue(model.meals.isEmpty)
+    }
+
     func testPlansTheMealsAndLoadsTheirRecipesFirst() async {
         var recipesLoadedWith: [Int] = []
         model.reloadRecipes = { [model] in recipesLoadedWith.append(model.meals.count) }
@@ -75,6 +105,29 @@ final class PlanModelTests: XCTestCase {
         XCTAssertEqual(recipesLoadedWith, [0])
         XCTAssertTrue(fake.requests[0].wish!.contains("Spanac"))
         XCTAssertEqual(outcomes.count, 1)
+    }
+
+    func testAMealWithARecipeThisPhoneDoesntKnowLoadsTheRecipes() async {
+        let soup = UUID(), pie = UUID()
+        var known: Set = [soup]
+        var reloads = 0
+        model.knowsRecipe = { known.contains($0) }
+        model.reloadRecipes = { [model] in
+            reloads += 1
+            known.insert(pie)
+            XCTAssertFalse(model.meals.contains { $0.variantID == pie }, "It never shows without its name")
+        }
+        fake.put(MealSlot(place(0, .lunch)), soup)
+        await model.load()
+        XCTAssertEqual(reloads, 0)
+        fake.put(MealSlot(place(0, .dinner)), pie)
+        await model.load()
+        XCTAssertEqual(reloads, 1)
+        XCTAssertEqual(model.meals.count, 2)
+        // A deleted one has no variant, and isn't looked for.
+        fake.saved[0] = PlannedMeal(id: UUID(), place: place(0, .lunch), variantID: nil, servings: nil, eaters: nil)
+        await model.load()
+        XCTAssertEqual(reloads, 1)
     }
 
     func testPlanningAMealAgainKeepsTheOthersAndWhoEatsThem() async {
@@ -110,40 +163,65 @@ final class PlanModelTests: XCTestCase {
         XCTAssertNotEqual(model.meals[0].id, before[0].id)
     }
 
-    func testALostAnswerIsNotAFailureWhenThePlanWasSaved() async {
-        let slot = MealSlot(place(0, .dinner))
-        fake.answers = [.failure(URLError(.networkConnectionLost))]
-        fake.whileWaiting = { [fake] in fake.put(slot, UUID()) }
-        model.plan([slot])
+    /// The server gives its answer again for the same call, so nothing is planned twice.
+    func testALostAnswerIsAskedForAgainWithTheSameCall() async {
+        let slot = MealSlot(place(0, .dinner)), other = MealSlot(place(0, .lunch), eaters: [UUID()])
+        fake.answers = [.success(PlanResult(planned: [slot.place])), .failure(AIFailure.interrupted)]
+        fake.whileWaiting = { [fake] in fake.put(other, UUID()) }
+        model.plan([slot, other], foods: ["Spanac"])
+        await model.wait()
+        XCTAssertEqual(model.job?.status, .failed(.interrupted))
+        XCTAssertEqual(model.job?.slots, [other], "Only what has no answer")
+        XCTAssertEqual(model.meals.count, 1, "What was saved shows all the same")
+        fake.answers = [.success(PlanResult(planned: [other.place]))]
+        model.retry()
         await model.wait()
         XCTAssertNil(model.job)
-        XCTAssertEqual(model.meals.count, 1)
+        XCTAssertEqual(fake.calls.count, 3)
+        XCTAssertEqual(fake.calls[1], fake.calls[2])
+        XCTAssertEqual(fake.requests[1], fake.requests[2])
+        XCTAssertNotEqual(fake.calls[0], fake.calls[1])
+        XCTAssertTrue(fake.stopped.isEmpty)
+    }
+
+    func testALongListOfFoodsStaysWithinTheLimit() async {
+        model.plan([MealSlot(place(0, .dinner))], foods: (1...30).map { "Mâncare cu un nume destul de lung \($0)" })
+        await model.wait()
+        let wish = fake.requests[0].wish ?? ""
+        XCTAssertTrue(wish.contains("lung 1"))
+        XCTAssertLessThanOrEqual(wish.unicodeScalars.count, 500)
     }
 
     func testAnAllergyIsShownAndNotPlanned() async {
-        let eaters = [Eater(userID: UUID(), name: "Ana"), Eater(userID: UUID(), name: "Mihai")]
+        let ana = UUID(), mihai = UUID()
         let blocked = BlockedMeal(
-            place: place(0, .dinner), title: "Tort", conflicts: [
-                AllergyConflict(person: "Mihai", allergy: "nuts", allergen: "nuts", ingredient: "nuci", foundBy: ["tag"]),
-            ], eaters: eaters)
+            place: place(0, .dinner), title: "Tort", checks: [MemberCheck(userID: mihai, conflicts: [
+                AllergyConflict(allergy: "nuts", allergen: "nuts", ingredient: 0, step: nil, text: "nuci"),
+            ])], eaters: [ana, mihai])
         fake.answers = [.success(PlanResult(blocked: [blocked]))]
         model.plan([MealSlot(blocked.place)])
         await model.wait()
         XCTAssertTrue(model.meals.isEmpty)
         XCTAssertEqual(model.blocked, [blocked])
-        model.planAgain(blocked, eaters: [eaters[0].userID])
+        model.planAgain(blocked, eaters: [ana])
         await model.wait()
         XCTAssertTrue(model.blocked.isEmpty)
-        XCTAssertEqual(model.meals[0].eaters, [eaters[0].userID])
+        XCTAssertEqual(model.meals[0].eaters, [ana])
     }
 
     func testStoppingLeavesThePlanAlone() async {
         fake.whileWaiting = { try await Task.sleep(for: .seconds(5)) }
         model.plan([MealSlot(place(0, .dinner))])
-        await Task.yield()
+        await until { !self.fake.calls.isEmpty }
+        // It was done already.
+        fake.stopWorks = false
+        fake.put(MealSlot(place(0, .dinner)), UUID())
         model.stop()
         XCTAssertFalse(model.isPlanning)
         XCTAssertTrue(outcomes.isEmpty)
+        await until { !self.model.meals.isEmpty }
+        XCTAssertEqual(fake.stopped, fake.calls)
+        XCTAssertEqual(model.meals.count, 1, "What was saved shows")
     }
 
     func testPickingARecipeKeepsWhatSomeoneElseChanged() async {
@@ -152,7 +230,7 @@ final class PlanModelTests: XCTestCase {
         let seen = model.meals[0]
         fake.put(MealSlot(place(0, .dinner)), UUID())
         let theirs = fake.saved[0]
-        let saved = await model.set([MealChoice(slot: MealSlot(replacing: seen), variantID: UUID(), servings: 2)], household: UUID())
+        let saved = await model.set([MealChoice(slot: MealSlot(replacing: seen), variantID: UUID(), servings: 2)])
         XCTAssertEqual(saved, .notAll)
         XCTAssertEqual(model.meals, [theirs])
         XCTAssertEqual(outcomes.last?.result.kept, [seen.place])
@@ -170,6 +248,93 @@ final class PlanModelTests: XCTestCase {
         let worked = await model.remove([meal])
         XCTAssertTrue(worked)
         XCTAssertTrue(model.meals.isEmpty)
+    }
+
+    func testUndoBringsCookedMealsBackAsCooked() async {
+        fake.put(MealSlot(place(0, .lunch)), UUID())
+        fake.put(MealSlot(place(0, .dinner)), UUID())
+        fake.saved[0].isCooked = true
+        await model.load()
+        let before = model.meals
+        _ = await model.remove(before)
+        XCTAssertTrue(fake.saved.isEmpty)
+        let worked = await model.putBack(before)
+        XCTAssertTrue(worked)
+        XCTAssertEqual(model.meals.map(\.variantID), before.map(\.variantID))
+        XCTAssertEqual(model.meals.map(\.isCooked), [true, false])
+        XCTAssertEqual(fake.saved.map(\.isCooked), [true, false])
+    }
+
+    func testUndoTriedAgainOnlyDoesWhatIsLeft() async {
+        fake.put(MealSlot(place(0, .lunch)), UUID())
+        fake.saved[0].isCooked = true
+        await model.load()
+        let before = model.meals
+        _ = await model.remove(before)
+        fake.cookedError = URLError(.timedOut)
+        let failed = await model.putBack(before)
+        XCTAssertFalse(failed)
+        fake.cookedError = nil
+        let worked = await model.putBack(before)
+        XCTAssertTrue(worked)
+        XCTAssertEqual(fake.choices.count, 1, "The meal was back already")
+        XCTAssertEqual(model.meals.map(\.isCooked), [true])
+        XCTAssertTrue(outcomes.isEmpty, "Nobody else changed it")
+    }
+
+    func testUndoKeepsWhatSomeoneElsePlannedMeanwhile() async {
+        fake.put(MealSlot(place(0, .lunch)), UUID())
+        await model.load()
+        let before = model.meals
+        _ = await model.remove(before)
+        fake.put(MealSlot(place(0, .lunch)), UUID())
+        let theirs = fake.saved
+        _ = await model.putBack(before)
+        XCTAssertEqual(model.meals, theirs)
+        XCTAssertEqual(outcomes.last?.result.kept, [place(0, .lunch)])
+    }
+
+    /// The reminder's button can open the app, before the plan is there.
+    func testTheSetupAskedForByAReminderOpensOnceThePlanHasLoaded() async {
+        fake.put(MealSlot(place(0, .dinner)), UUID())
+        model.start(with: ["Spanac"])
+        XCTAssertFalse(model.isChangingDays)
+        await model.load()
+        XCTAssertTrue(model.isChangingDays)
+        XCTAssertEqual(model.foods, ["Spanac"])
+        model.isChangingDays = false
+        await model.load()
+        XCTAssertFalse(model.isChangingDays, "Once")
+        model.start(with: ["Unt"])
+        XCTAssertTrue(model.isChangingDays, "At once when the plan is there")
+    }
+
+    func testAnEmptyPlanNeedsNoSheetForTheSetup() async {
+        model.start(with: ["Spanac"])
+        await model.load()
+        XCTAssertFalse(model.isChangingDays)
+        fake.put(MealSlot(place(0, .dinner)), UUID())
+        await model.load()
+        XCTAssertFalse(model.isChangingDays)
+    }
+
+    func testAFailureKnowsWhetherSomethingWasSaved() async {
+        fake.answers = [.failure(AIFailure.unusableAnswer)]
+        model.plan([MealSlot(place(0, .lunch))])
+        await model.wait()
+        XCTAssertEqual(model.job?.mayHaveSaved, false)
+        // Two requests, as different people eat them.
+        fake.answers = [.success(PlanResult(planned: [place(0, .lunch)])), .failure(AIFailure.unusableAnswer), .failure(AIFailure.unusableAnswer)]
+        model.plan([MealSlot(place(0, .lunch)), MealSlot(place(0, .dinner), eaters: [UUID()])])
+        await model.wait()
+        XCTAssertEqual(model.job?.mayHaveSaved, true)
+        model.retry()
+        await model.wait()
+        XCTAssertEqual(model.job?.mayHaveSaved, true, "Still, after another try")
+        fake.answers = [.failure(AIFailure.interrupted)]
+        model.plan([MealSlot(place(1, .lunch))])
+        await model.wait()
+        XCTAssertEqual(model.job?.mayHaveSaved, true, "Nobody knows")
     }
 
     func testCookingMarksTheNextMealWithThatRecipe() async {
@@ -203,8 +368,11 @@ final class PlanModelTests: XCTestCase {
 final class PlanStockTests: XCTestCase {
     private let today = Day("2026-10-30")!
 
-    private func food(_ name: String, _ amount: PantryAmount, _ day: Int?) -> PantryItem {
-        PantryItem(id: UUID(), name: name, amount: amount, expiresOn: day.map { today.adding(days: $0) }, isEstimated: false)
+    /// Noon.
+    private var now: Date { today.date }
+
+    private func food(_ name: String, _ amount: PantryAmount, _ day: Int?, isEstimated: Bool = false) -> PantryItem {
+        PantryItem(id: UUID(), name: name, amount: amount, expiresOn: day.map { today.adding(days: $0) }, isEstimated: isEstimated)
     }
 
     private func recipe(_ title: String, _ ingredients: [(String, Double)]) -> Recipe {
@@ -216,16 +384,16 @@ final class PlanStockTests: XCTestCase {
         ])
     }
 
-    private func meal(_ recipe: Recipe?, _ day: Int, cooked: Bool = false) -> PlannedMeal {
+    private func meal(_ recipe: Recipe?, _ day: Int, _ meal: Meal = .dinner, cooked: Bool = false) -> PlannedMeal {
         PlannedMeal(
-            id: UUID(), place: MealPlace(day: today.adding(days: day), meal: .dinner), variantID: recipe?.variants[0].id ?? UUID(), servings: 2,
+            id: UUID(), place: MealPlace(day: today.adding(days: day), meal: meal), variantID: recipe?.variants[0].id ?? UUID(), servings: 2,
             eaters: nil, isCooked: cooked)
     }
 
     func testEachMealCountsOnWhatTheOnesBeforeItLeave() {
         let pie = recipe("Pie", [("spanac", 300)])
         let pantry = [food("Spanac", .quantity(500, .g), 5), food("Unt", .quantity(200, .g), 6), food("Orez", .quantity(1, .kg), 90)]
-        let stock = PlanStock([meal(pie, 0), meal(pie, 1)], recipes: [pie], pantry: pantry, today: today)
+        let stock = PlanStock([meal(pie, 0), meal(pie, 1)], recipes: [pie], pantry: pantry, now: now)
         XCTAssertEqual(stock.dishes.map { $0.stock?.ingredients[0].state }, [.have, .notEnough])
         XCTAssertEqual(stock.dishes[0].expiring, ["spanac"])
         XCTAssertEqual([stock.expiring, stock.used], [2, 1])
@@ -234,11 +402,43 @@ final class PlanStockTests: XCTestCase {
     func testFoodThatIsOffByThenDoesNotCountNorDoesACookedMeal() {
         let pie = recipe("Pie", [("spanac", 300)])
         let pantry = [food("Spanac", .quantity(500, .g), 1)]
-        let late = PlanStock([meal(pie, 2)], recipes: [pie], pantry: pantry, today: today)
+        let late = PlanStock([meal(pie, 2)], recipes: [pie], pantry: pantry, now: now)
         XCTAssertEqual(late.dishes[0].stock?.ingredients[0].state, .missing)
-        let cooked = PlanStock([meal(pie, 0, cooked: true), meal(pie, 1)], recipes: [pie], pantry: pantry, today: today)
+        let cooked = PlanStock([meal(pie, 0, cooked: true), meal(pie, 1)], recipes: [pie], pantry: pantry, now: now)
         XCTAssertNil(cooked.dishes[0].stock)
         XCTAssertEqual(cooked.dishes[1].stock?.ingredients[0].state, .have)
+    }
+
+    /// Bought today for Friday: it must not be missing again at once.
+    func testFoodThatOnlyMayBeOffByThenIsNotBoughtAgain() {
+        let pie = recipe("Pie", [("pui", 300), ("unt", 50)])
+        let butter = food("Unt", .quantity(200, .g), 30)
+        func stock(_ chicken: PantryItem, now: Date? = nil) -> PlanStock {
+            PlanStock([meal(pie, 4)], recipes: [pie], pantry: [chicken, butter], now: now ?? self.now)
+        }
+        let estimated = stock(food("Pui", .quantity(500, .g), 3, isEstimated: true))
+        XCTAssertTrue(estimated.needs.isEmpty)
+        XCTAssertEqual(estimated.dishes[0].mayGoOff, ["pui"])
+        XCTAssertEqual(estimated.dishes[0].expiring, [], "It isn't saved from going bad")
+        XCTAssertEqual([estimated.expiring, estimated.used], [1, 0])
+        let stated = stock(food("Pui", .quantity(500, .g), 3))
+        XCTAssertEqual(stated.needs.map(\.name), ["pui"])
+        XCTAssertEqual(stated.dishes[0].mayGoOff, [])
+        let expired = stock(food("Pui", .quantity(500, .g), -1, isEstimated: true))
+        XCTAssertEqual(expired.needs.map(\.name), ["pui"], "It is off already")
+    }
+
+    func testAMealThatIsOverNeedsNothingAndTakesNothing() {
+        let pie = recipe("Pie", [("spanac", 300)])
+        let meals = [meal(pie, 0, .lunch), meal(pie, 0, .dinner)], pantry = [food("Spanac", .quantity(300, .g), 5)]
+        let noon = PlanStock(meals, recipes: [pie], pantry: pantry, now: now)
+        XCTAssertEqual(noon.needs, [NeededFood(name: "spanac", quantity: 300, unit: .g)])
+        let evening = PlanStock(
+            meals, recipes: [pie], pantry: pantry, now: Calendar.current.date(bySettingHour: 20, minute: 0, second: 0, of: now)!)
+        XCTAssertTrue(evening.needs.isEmpty)
+        XCTAssertNil(evening.dishes[0].stock)
+        XCTAssertEqual(evening.dishes[1].stock?.ingredients[0].state, .have)
+        XCTAssertEqual(evening.daysToCook, 1)
     }
 
     private func needs(_ meals: [[(String, Double?, String?)]], _ pantry: [PantryItem] = []) -> [NeededFood] {
@@ -250,7 +450,7 @@ final class PlanStockTests: XCTestCase {
             recipe.variants[0].current = RecipeVersion(id: UUID(), number: 1, content: content, createdBy: nil, createdAt: Date())
             return recipe
         }
-        return PlanStock(recipes.enumerated().map { meal($1, $0) }, recipes: recipes, pantry: pantry, today: today).needs
+        return PlanStock(recipes.enumerated().map { meal($1, $0) }, recipes: recipes, pantry: pantry, now: now).needs
     }
 
     func testNeedsAreAddedUpOverThePlanAndRoundedAfter() {
@@ -276,42 +476,7 @@ final class PlanStockTests: XCTestCase {
 
     func testADeletedRecipeAndAnUnknownPantry() {
         let pie = recipe("Pie", [("spanac", 300)])
-        XCTAssertNil(PlanStock([meal(nil, 0)], recipes: [pie], pantry: [], today: today).dishes[0].recipe)
-        XCTAssertNil(PlanStock([meal(pie, 0)], recipes: [pie], pantry: nil, today: today).dishes[0].stock)
-    }
-}
-
-final class PlanCodingTests: XCTestCase {
-    func testTheRequestSaysWhatItReplacesAndInLowerCase() throws {
-        let (id, eater) = (UUID(), UUID())
-        let day = Day("2026-10-30")!
-        let request = PlanRequest(
-            slots: [MealSlot(MealPlace(day: day, meal: .lunch), replaces: id, eaters: [eater]), MealSlot(MealPlace(day: day, meal: .dinner), eaters: [eater])],
-            preferFavourites: true, wish: nil)
-        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(PlanBody(request, today: day, language: "ro"))) as! [String: Any]
-        let meals = json["meals"] as! [[String: Any]]
-        XCTAssertEqual(meals[0]["replaces"] as? String, id.uuidString.lowercased())
-        XCTAssertTrue(meals[1]["replaces"] is NSNull)
-        XCTAssertEqual(meals[1]["date"] as? String, "2026-10-30")
-        XCTAssertEqual(json["eaters"] as? [String], [eater.uuidString.lowercased()])
-        XCTAssertEqual(json["preferFavourites"] as? Bool, true)
-        XCTAssertNil(json["request"])
-    }
-
-    func testReadsTheAnswerAndTheRows() throws {
-        let reply = try JSONDecoder().decode(PlanReply.self, from: Data("""
-            {"planned": [{"date": "2026-10-30", "meal": "lunch", "entryId": "x", "variantId": "y"}], "kept": [],
-             "blocked": [{"date": "2026-10-30", "meal": "dinner", "title": "Tort", "allergyConflicts":
-               [{"person": "Mihai", "allergy": "nuts", "allergen": "nuts", "ingredient": "nuci", "where": "2026-10-30 dinner", "foundBy": ["tag"]}]}],
-             "eaters": [{"userId": "11111111-1111-1111-1111-111111111111", "name": "Mihai"}], "uncheckedAllergies": []}
-            """.utf8)).result
-        XCTAssertEqual(reply.planned.count, 1)
-        XCTAssertEqual(reply.blocked[0].conflicts[0].ingredient, "nuci")
-        let row = try JSONDecoder().decode(PlannedMealRow.self, from: Data("""
-            {"id": "11111111-1111-1111-1111-111111111111", "planned_on": "2026-10-30", "meal": "lunch", "recipe_variant_id": null,
-             "servings": 2, "eaters": null, "cooked_at": "2026-10-30T10:00:00+00:00"}
-            """.utf8)).planned
-        XCTAssertTrue(row.isCooked)
-        XCTAssertNil(row.eaters)
+        XCTAssertNil(PlanStock([meal(nil, 0)], recipes: [pie], pantry: [], now: now).dishes[0].recipe)
+        XCTAssertNil(PlanStock([meal(pie, 0)], recipes: [pie], pantry: nil, now: now).dishes[0].stock)
     }
 }

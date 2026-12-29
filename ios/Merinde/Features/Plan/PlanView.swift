@@ -48,7 +48,7 @@ struct PlanView: View {
 
     private func load() async {
         async let members: Void = household.load()
-        async let stock: Void = pantry.load()
+        async let stock = pantry.load()
         async let known: Void = recipes.load()
         async let list: Void = shoppingList.load()
         await plan.load()
@@ -86,6 +86,7 @@ struct PlanView: View {
             if let job = plan.job, case .failed(let failure) = job.status { failed(job, failure) }
             ForEach(plan.blocked) { blocked($0) }
             if !plan.isPlanning, !stock.needs.isEmpty { missing(stock) }
+            allergyNotes(stock)
             if isPlanned {
                 days(stock)
             } else if plan.state == .loaded {
@@ -189,14 +190,13 @@ struct PlanView: View {
 
     /// What to buy for the whole plan, in one tap.
     private func missing(_ stock: PlanStock) -> some View {
-        let days = Set(open(plan.meals).map(\.place.day)).count
         let count = stock.needs.count, shown = count > 5 ? 4 : count
         let names = stock.needs.prefix(shown).map(\.name) + (count > shown ? [String(localized: "\(count - shown) more")] : [])
         let toBuy = stock.needs.filter { !shoppingList.covers($0) }
         return Section {
             PlanCard(
                 color: .accentColor, symbol: "cart",
-                title: "\(String(localized: "\(count) missing")) \(String(localized: "for \(days) days"))"
+                title: "\(String(localized: "\(count) missing")) \(String(localized: "for \(stock.daysToCook) days"))"
             ) {
                 Text(names.formatted(.list(type: .and)))
             } actions: {
@@ -204,11 +204,10 @@ struct PlanView: View {
                     Label("On the list", systemImage: "checkmark").foregroundStyle(Color.herb).padding(.vertical, 7)
                 } else {
                     Button("Add to list") {
-                        guard let household = household.household else { return }
-                        Task { await shoppingList.add(toBuy, household: household.id, toasts: toasts) }
+                        Task { await shoppingList.add(toBuy, toasts: toasts) }
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!connectivity.isOnline)
+                    .disabled(!connectivity.isOnline || shoppingList.isAdding)
                 }
             }
         }
@@ -218,7 +217,7 @@ struct PlanView: View {
         Section {
             PlanCard(color: .beet, symbol: "exclamationmark.circle", title: String(localized: "Couldn't plan \(job.slots.count) meals")) {
                 Text(failure.planExplanation)
-                Text("Nothing in the plan changed.")
+                if !job.mayHaveSaved { Text("Nothing in the plan changed.") }
             } actions: {
                 if failure != .refused {
                     Button("Try again") { plan.retry() }.buttonStyle(.borderedProminent).disabled(!connectivity.isOnline)
@@ -229,24 +228,17 @@ struct PlanView: View {
     }
 
     private func blocked(_ meal: BlockedMeal) -> some View {
-        let ingredients = meal.conflicts.map(\.ingredient).uniqued().formatted(.list(type: .and))
-        let everyone = household.household?.members.count ?? 0
-        let eating = Set(meal.eaters.map(\.userID))
+        let check = AllergyCheck(meal.checks, eaters: Set(meal.eaters), in: household.household)
+        let everyone = Set(household.household?.members.map(\.userID) ?? [])
         return Section {
             PlanCard(color: .beet, symbol: "exclamationmark.triangle", title: String(localized: "Not planned: \(meal.place.title)")) {
-                Text("“\(meal.title)” contains \(ingredients).")
-                ForEach(meal.conflicts.map(\.person).uniqued(), id: \.self) { person in
-                    let allergies = meal.conflicts.filter { $0.person == person }.map(\.allergyName).uniqued()
-                    Text("\(person) is allergic to \(allergies.formatted(.list(type: .and))).")
-                }
+                Text("“\(meal.title)” contains \(check.avoid.formatted(.list(type: .and))).")
+                ForEach(check.warnings) { Text($0.sentence) }
             } actions: {
-                Button("Plan another") { plan.planAgain(meal, eaters: eating.count == everyone ? nil : eating) }
+                Button("Plan another") { plan.planAgain(meal, eaters: Set(meal.eaters) == everyone ? nil : Set(meal.eaters)) }
                     .buttonStyle(.borderedProminent)
-                if eating.count > 1 {
-                    ForEach(meal.eaters.filter { eater in meal.conflicts.contains { $0.person == eater.name } }) { person in
-                        Button("\(person.name) isn't eating") { plan.planAgain(meal, eaters: eating.subtracting([person.userID])) }
-                            .buttonStyle(.bordered)
-                    }
+                ForEach(check.canStayAway) { person in
+                    Button(person.notEating) { plan.planAgain(meal, eaters: check.eaters(without: person)) }.buttonStyle(.bordered)
                 }
                 Button("Dismiss") { plan.dismissBlocked(meal.place) }.buttonStyle(.bordered)
             }
@@ -254,7 +246,33 @@ struct PlanView: View {
         }
     }
 
+    /// What the warnings on the meals below can't say.
+    @ViewBuilder
+    private func allergyNotes(_ stock: PlanStock) -> some View {
+        let unsure = AllergyCheck.unsureLines(stock.dishes.filter { !$0.meal.isCooked }.compactMap { dish in
+            dish.recipe.map { ($0.title, check(dish)) }
+        })
+        if !plan.meals.isEmpty, recipes.mayBeOutdated || !unsure.isEmpty {
+            Section {
+                OutdatedAllergiesCard()
+                if !unsure.isEmpty {
+                    UncheckedAllergyCard(
+                        text: String(localized: "Merinde can't be sure about these. Read the ingredients and the labels."), lines: unsure)
+                }
+            }
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+        }
+    }
+
     // MARK: Days
+
+    /// Nothing for a meal whose recipe isn't here.
+    private func check(_ dish: PlannedDish) -> AllergyCheck {
+        guard let variant = dish.variant else { return AllergyCheck() }
+        return AllergyCheck(variant.current.checks, eaters: dish.meal.eaters, in: household.household)
+    }
 
     private func days(_ stock: PlanStock) -> some View {
         let planning = plan.isPlanning ? plan.job!.places : []
@@ -295,11 +313,9 @@ struct PlanView: View {
     }
 
     private func row(_ dish: PlannedDish) -> some View {
-        let people = household.household?.people ?? []
-        let eating = dish.meal.eaters.map { eaters in people.filter { eaters.contains($0.id) } } ?? people
         let canPlan = !plan.isPlanning && connectivity.isOnline && !dish.meal.isCooked
         return Button { show(dish) } label: {
-            MealRow(dish: dish, warnings: dish.content.map { AllergyCheck($0, for: eating).summaries } ?? [])
+            MealRow(dish: dish, warnings: check(dish).summaries)
         }
         .buttonStyle(.plain)
         .disabled(dish.recipe == nil)
@@ -335,19 +351,14 @@ struct PlanView: View {
             guard await plan.remove(meals) else {
                 return toasts.show(String(localized: "Couldn't save the change"), actionTitle: String(localized: "Try again")) { remove(meals) }
             }
-            // One without a recipe has nothing to put back.
-            let choices = meals.compactMap { meal in
-                meal.variantID.map { MealChoice(slot: MealSlot(meal.place, eaters: meal.eaters), variantID: $0, servings: meal.servings ?? 1) }
-            }
-            toasts.show(String(localized: "Removed \(meals.count) meals"), actionTitle: String(localized: "Undo")) { putBack(choices) }
+            toasts.show(String(localized: "Removed \(meals.count) meals"), actionTitle: String(localized: "Undo")) { putBack(meals) }
         }
     }
 
-    private func putBack(_ choices: [MealChoice]) {
-        guard let household = household.household, !choices.isEmpty else { return }
+    private func putBack(_ meals: [PlannedMeal]) {
         Task {
-            if await plan.set(choices, household: household.id) == .failed {
-                toasts.show(String(localized: "Couldn't undo"), actionTitle: String(localized: "Try again")) { putBack(choices) }
+            if await !plan.putBack(meals) {
+                toasts.show(String(localized: "Couldn't undo"), actionTitle: String(localized: "Try again")) { putBack(meals) }
             }
         }
     }
@@ -392,7 +403,7 @@ private struct MealRow: View {
             if let recipe = dish.recipe { CoverTile(title: recipe.title, cover: recipe.cover) }
             VStack(alignment: .leading, spacing: 2) {
                 MealLabel(meal: dish.meal.place.meal)
-                Text(dish.recipe?.title ?? String(localized: "This recipe was deleted"))
+                Text(dish.recipe?.title ?? (dish.meal.variantID == nil ? String(localized: "This recipe was deleted") : String(localized: "This recipe couldn't be loaded")))
                     .font(.headline)
                     .fontDesign(.serif)
                     .foregroundStyle(dish.recipe == nil ? Color.inkSecondary : .ink)
@@ -403,6 +414,13 @@ private struct MealRow: View {
                     Text("uses \(dish.expiring.joined(separator: ", "))")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(Color.saffron)
+                }
+                if !dish.mayGoOff.isEmpty {
+                    // As in a sentence: "joi", not "Joi".
+                    let day = dish.meal.place.day.date.formatted(.dateTime.weekday(.wide))
+                    Text("May go off before \(day): \(dish.mayGoOff.joined(separator: ", "))")
+                        .font(.footnote)
+                        .foregroundStyle(Color.inkSecondary)
                 }
                 if !warnings.isEmpty { AllergyPills(warnings: warnings) }
             }

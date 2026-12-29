@@ -17,7 +17,7 @@ struct AmountSection: View {
         self.allowsLevels = allowsLevels
         switch amount.wrappedValue {
         case .quantity(let value, let unit):
-            _quantity = State(initialValue: Amount.editable(value))
+            _quantity = State(initialValue: value < 0 ? "" : Amount.editable(value))
             _unit = State(initialValue: unit)
             _level = State(initialValue: .have)
             _isRough = State(initialValue: false)
@@ -56,8 +56,8 @@ struct AmountSection: View {
         }
         .listRowBackground(Color.card)
         .onChange(of: [quantity, unit.rawValue, level.rawValue, "\(isRough)"]) {
-            // Nothing readable in the field is no amount at all, not zero: -1 is never valid.
-            amount = isRough ? .level(level) : .quantity(Amount.parse(quantity) ?? -1, unit)
+            // Nothing readable in the field is no amount at all, not zero.
+            amount = isRough ? .level(level) : Amount.parse(quantity).map { .quantity($0, unit) } ?? .unreadable(unit)
         }
     }
 }
@@ -81,11 +81,11 @@ struct AmountSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var amount: PantryAmount
 
-    /// `startsExact` asks for a number, for food that is tracked roughly now.
-    init(item: PantryItem, startsExact: Bool = false, onSave: @escaping (PantryAmount) -> Void) {
+    /// `start` asks for a number, for food that is tracked roughly now.
+    init(item: PantryItem, start: PantryAmount? = nil, onSave: @escaping (PantryAmount) -> Void) {
         name = item.name
         self.onSave = onSave
-        _amount = State(initialValue: startsExact ? .quantity(1, .pc) : item.amount)
+        _amount = State(initialValue: start ?? item.amount)
     }
 
     var body: some View {

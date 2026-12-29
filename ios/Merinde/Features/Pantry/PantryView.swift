@@ -5,7 +5,6 @@ import SwiftUI
 struct PantryView: View {
     @Environment(PantryModel.self) private var pantry
     @Environment(ToastCenter.self) private var toasts
-    @Environment(HouseholdModel.self) private var household
     @Environment(ShoppingListModel.self) private var shoppingList
     @Environment(RemindersModel.self) private var reminders
 
@@ -46,7 +45,12 @@ struct PantryView: View {
                     .foregroundStyle(Color.beet)
                     .listRowBackground(Color.card)
             }
-            ForEach(pantry.sections(matching: search), id: \.section) { section, items in
+            let sections = pantry.sections(matching: search), missing = missing
+            // In the header of the staples, when there are any.
+            if !missing.isEmpty, !sections.contains(where: { $0.section == .staples }), search.isEmpty {
+                addButton(missing).listRowBackground(Color.card)
+            }
+            ForEach(sections, id: \.section) { section, items in
                 Section {
                     if section != .out || isOutOpen {
                         ForEach(items) { row($0, in: section) }
@@ -84,8 +88,7 @@ struct PantryView: View {
     }
 
     private func take(_ item: PantryItem, _ action: PantryAction) {
-        guard let household = household.household else { return }
-        Task { await pantry.take(item, action, household: household.id, toasts: toasts) }
+        Task { await pantry.take(item, action, toasts: toasts) }
     }
 
     @ViewBuilder
@@ -111,30 +114,31 @@ struct PantryView: View {
             .accessibilityAddTraits(.isHeader)
             .accessibilityValue(isOutOpen ? Text("Expanded") : Text("Collapsed"))
         } else if section == .staples {
-            let missing = missing(from: items)
+            let missing = missing
             FlowLayout(isSpread: true) {
                 Text(section.title).accessibilityAddTraits(.isHeader)
-                if !missing.isEmpty {
-                    Button("Add \(missing.count) to list") { addToList(missing) }
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Color.accentColor)
-                        .buttonStyle(.borderless)
-                }
+                if !missing.isEmpty { addButton(missing).font(.footnote.weight(.semibold)) }
             }
         } else {
             Text(section.title)
         }
     }
 
-    /// Low and out, and not on the shopping list yet.
-    private func missing(from staples: [PantryItem]) -> [PantryItem] {
-        staples.filter { $0.amount != .level(.have) && !shoppingList.contains($0.name, productID: $0.productID) }
+    /// Low and out, wherever they show, and not on the shopping list yet.
+    private var missing: [PantryItem] {
+        PantrySection.runningOut(pantry.items).filter { !shoppingList.contains($0.name, productID: $0.productID) }
+    }
+
+    private func addButton(_ missing: [PantryItem]) -> some View {
+        Button("Add \(missing.count) to list") { addToList(missing) }
+            .foregroundStyle(Color.accentColor)
+            .buttonStyle(.borderless)
+            .disabled(shoppingList.isAdding)
     }
 
     private func addToList(_ items: [PantryItem]) {
-        guard let household = household.household else { return }
         let foods = items.map { NeededFood(name: $0.name, productID: $0.productID) }
-        Task { await shoppingList.add(foods, household: household.id, toasts: toasts) }
+        Task { await shoppingList.add(foods, toasts: toasts) }
     }
 
     @ViewBuilder
@@ -170,21 +174,26 @@ struct PantryView: View {
         let message = changes.allSatisfy(\.isAdd)
             ? String(localized: "Added \(changes.count) items") : String(localized: "\(changes.count) changes")
         toasts.show(message, actionTitle: String(localized: "Undo")) { Task { await pantry.undo(batch) } }
-        Task { await reminders.foodAdded() }
+        Task { await reminders.foodAdded(pantry.items) }
     }
 }
 
 extension PantryModel {
     /// Uses up or throws away all of an item, and offers Undo, or to try again when it couldn't be saved.
-    func take(_ item: PantryItem, _ action: PantryAction, household: UUID, toasts: ToastCenter) async {
-        if let batch = await take(item.id, action, household: household) {
+    /// Trying again sends the same batch: it may have been saved already, and Undo has to find it.
+    func take(_ item: PantryItem, _ action: PantryAction, batch: UUID = UUID(), toasts: ToastCenter) async {
+        switch await take(item.id, action, batch: batch) {
+        case .done:
             toasts.show("\(item.name) · \(action.title.localizedLowercase)", actionTitle: String(localized: "Undo")) {
                 Task { await self.undo(batch) }
             }
-        } else {
+        case .failed:
             toasts.show(String(localized: "Couldn't save the change"), actionTitle: String(localized: "Try again")) {
-                Task { await self.take(item, action, household: household, toasts: toasts) }
+                Task { await self.take(item, action, batch: batch, toasts: toasts) }
             }
+        case .gone:
+            toasts.show(String(localized: "This item is gone"), actionTitle: String(localized: "OK")) {}
+        case .signedOut: break
         }
     }
 }
@@ -198,7 +207,9 @@ struct PantryRow: View {
 
     var body: some View {
         // At accessibility sizes the pill goes under the name; the wider level control does so earlier.
-        let isStacked = typeSize.isAccessibilitySize || (section == .staples && typeSize >= .xxLarge)
+        // Outside the staples the control shares its row with a date, so it is always under the name.
+        let isRough = item.amount.isLevel
+        let isStacked = typeSize.isAccessibilitySize || (isRough && (section != .staples || typeSize >= .xxLarge))
         let layout = isStacked
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
@@ -206,7 +217,7 @@ struct PantryRow: View {
                 Text(item.name)
                     .font(.headline)
                     .foregroundStyle(Color.ink)
-                if section != .staples, section != .out {
+                if !isRough, section != .out {
                     Text(item.amount.text)
                         .font(.subheadline)
                         .monospacedDigit()
@@ -215,28 +226,38 @@ struct PantryRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if section == .staples, case .level(let level) = item.amount {
-                LevelControl(level: level, set: setLevel)
+            if case .level(let level) = item.amount {
+                FlowLayout(isSpread: true) {
+                    LevelControl(level: level, set: setLevel)
+                    if section == .useSoon || section == .thisWeek, let day = item.expiresOn {
+                        ExpiryPill(day: day, isEstimated: item.isEstimated)
+                    }
+                }
+                .fixedSize(horizontal: !isStacked, vertical: false)
             } else if section != .out, let day = item.expiresOn {
                 ExpiryPill(day: day, isEstimated: item.isEstimated)
             }
         }
         .frame(minHeight: 40)
-        .modifier(RowAccessibility(item: section == .staples ? item : nil, setLevel: setLevel))
+        .modifier(RowAccessibility(item: isRough ? item : nil, showsDate: section != .staples, setLevel: setLevel))
     }
 }
 
-/// A link can't hold buttons for VoiceOver, so a staple's levels are its actions.
+/// A link can't hold buttons for VoiceOver, so the levels of rough food are actions.
 private struct RowAccessibility: ViewModifier {
-    /// Set for staples.
+    /// Set for food that is tracked roughly.
     let item: PantryItem?
+    let showsDate: Bool
     let setLevel: (StockLevel) -> Void
 
     func body(content: Content) -> some View {
         if let item {
             content
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(verbatim: "\(item.name), \(item.amount.spoken)"))
+                .accessibilityLabel(Text(verbatim: [
+                    item.name, item.amount.spoken,
+                    showsDate && !item.amount.isOut ? item.expiresOn.map { Expiry.spoken($0, isEstimated: item.isEstimated) } : nil,
+                ].compactMap(\.self).joined(separator: ", ")))
                 .accessibilityActions {
                     ForEach(StockLevel.allCases, id: \.self) { level in
                         if item.amount != .level(level) { Button(level.title) { setLevel(level) } }

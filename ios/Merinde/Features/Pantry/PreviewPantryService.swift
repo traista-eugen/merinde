@@ -15,7 +15,7 @@ actor PreviewPantryService: PantryService {
 
     func items() async throws -> [PantryItem] { saved }
 
-    func read(_ text: String, household: UUID, today: Day, language: String, isShoppingList: Bool) async throws -> [DraftItem] {
+    func read(_ text: String, _ call: AICall, isShoppingList: Bool) async throws -> [DraftItem] {
         try await Task.sleep(for: delay)
         if text.lowercased().contains("fail") { throw AIFailure.interrupted }
         if text.lowercased().contains("nothing") { return [] }
@@ -41,12 +41,14 @@ actor PreviewPantryService: PantryService {
             let isSourCream = ["smântână", "smantana", "sour cream"].contains(name.lowercased())
             return DraftItem(
                 action: action, name: name.prefix(1).uppercased() + name.dropFirst(), amount: amount,
-                expiresOn: action == .add ? today.adding(days: [21, 400, 4, 9][index % 4]) : nil, isEstimated: action == .add,
+                expiresOn: action == .add ? call.today.adding(days: [21, 400, 4, 9][index % 4]) : nil, isEstimated: action == .add,
                 match: isSourCream ? ProductMatch(id: UUID(), name: "\(name.capitalized) 20%", score: 0.7) : nil)
         }
     }
 
-    func change(_ changes: [PantryChange], batch: UUID, household: UUID) async throws -> Int {
+    func stop(_ call: AICall) async throws -> Bool { true }
+
+    func change(_ changes: [PantryChange], batch: UUID) async throws -> Int {
         try await Task.sleep(for: .milliseconds(500))
         undo[batch] = saved
         for change in changes {
@@ -79,7 +81,11 @@ actor PreviewPantryService: PantryService {
         }
     }
 
-    func undo(batch: UUID) async throws { saved = undo.removeValue(forKey: batch) ?? saved }
+    func undo(batch: UUID) async throws -> Int {
+        guard let before = undo.removeValue(forKey: batch) else { return 0 }
+        saved = before
+        return 1
+    }
 
     func history(of id: PantryItem.ID) async throws -> [PantryEvent] {
         guard let item = saved.first(where: { $0.id == id }), case .quantity(let value, let unit) = item.amount else { return [] }

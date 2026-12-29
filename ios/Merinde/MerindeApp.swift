@@ -34,15 +34,17 @@ struct MerindeApp: App {
         }
         #endif
         if let config = AppConfig.current {
-            // One client, so auth and household requests share the signed-in session.
-            let client = SupabaseBackend.makeClient(config: config)
-            _auth = State(initialValue: AuthModel(service: SupabaseAuthService(client: client)))
-            _household = State(initialValue: HouseholdModel(service: SupabaseHouseholdService(client: client), store: PhoneStore()))
-            _recipes = State(initialValue: RecipesModel(service: SupabaseRecipeService(client: client)))
-            _pantry = State(initialValue: PantryModel(service: SupabasePantryService(client: client)))
-            _plan = State(initialValue: PlanModel(service: SupabasePlanService(client: client)))
-            _list = State(initialValue: ShoppingListModel(service: SupabaseShoppingListService(client: client), store: PhoneStore()))
-            live = SupabaseLiveUpdates(client: client)
+            let api = APIClient(server: config.server, session: Session(store: KeychainAccountStore()))
+            _auth = State(initialValue: AuthModel(service: APIAuthService(client: api)))
+            let household = HouseholdModel(service: APIHouseholdService(client: api), store: PhoneStore())
+            // Someone took this person out of it, or they left on another phone.
+            api.session.onNoHousehold = { Task { @MainActor in await household.checkHousehold() } }
+            _household = State(initialValue: household)
+            _recipes = State(initialValue: RecipesModel(service: APIRecipeService(client: api)))
+            _pantry = State(initialValue: PantryModel(service: APIPantryService(client: api)))
+            _plan = State(initialValue: PlanModel(service: APIPlanService(client: api)))
+            _list = State(initialValue: ShoppingListModel(service: APIShoppingListService(client: api), store: PhoneStore()))
+            live = EventStream(client: api)
         }
     }
 

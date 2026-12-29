@@ -3,8 +3,8 @@ import AVFoundation
 /// Where dictation gets its sound from: the microphone, or a recording when trying it out.
 protocol AudioSource: AnyObject {
     func isAllowed() async -> Bool
-    /// `onBuffer` is called on an audio thread.
-    func start(_ onBuffer: @escaping (AVAudioPCMBuffer) -> Void) throws
+    /// `onBuffer` is called on an audio thread, `onEnd` when the sound stops by itself, such as for a call.
+    func start(_ onBuffer: @escaping (AVAudioPCMBuffer) -> Void, onEnd: @escaping @Sendable () -> Void) throws
     /// Safe to call more than once.
     func stop()
 }
@@ -12,10 +12,11 @@ protocol AudioSource: AnyObject {
 final class MicrophoneSource: AudioSource {
     private let engine = AVAudioEngine()
     private var isRunning = false
+    private var watch: AudioInterruptions?
 
     func isAllowed() async -> Bool { await AVAudioApplication.requestRecordPermission() }
 
-    func start(_ onBuffer: @escaping (AVAudioPCMBuffer) -> Void) throws {
+    func start(_ onBuffer: @escaping (AVAudioPCMBuffer) -> Void, onEnd: @escaping @Sendable () -> Void) throws {
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.record, mode: .measurement, options: .duckOthers)
         try session.setActive(true, options: .notifyOthersOnDeactivation)
@@ -32,15 +33,42 @@ final class MicrophoneSource: AudioSource {
             stop()
             throw DictationFailure.interrupted
         }
+        watch = AudioInterruptions(engine: engine, isRunning: { [engine] in engine.isRunning }, onEnd: onEnd)
     }
 
     func stop() {
         guard isRunning else { return }
         isRunning = false
+        watch = nil
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
+}
+
+/// Tells when iOS ends a recording: a call comes in, or another microphone is connected.
+final class AudioInterruptions {
+    private var observers: [NSObjectProtocol] = []
+    private let center: NotificationCenter
+
+    init(
+        center: NotificationCenter = .default, engine: AnyObject?, isRunning: @escaping @Sendable () -> Bool,
+        onEnd: @escaping @Sendable () -> Void
+    ) {
+        self.center = center
+        observers = [
+            center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: nil) { note in
+                let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+                if type == AVAudioSession.InterruptionType.began.rawValue { onEnd() }
+            },
+            // The engine stops when the format changes. Some changes, such as right after the start, leave it running.
+            center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { _ in
+                if !isRunning() { onEnd() }
+            },
+        ]
+    }
+
+    deinit { observers.forEach(center.removeObserver) }
 }
 
 enum AudioLevel {
@@ -97,7 +125,7 @@ final class FileSource: AudioSource, @unchecked Sendable {
 
     func isAllowed() async -> Bool { true }
 
-    func start(_ onBuffer: @escaping (AVAudioPCMBuffer) -> Void) throws {
+    func start(_ onBuffer: @escaping (AVAudioPCMBuffer) -> Void, onEnd: @escaping @Sendable () -> Void) throws {
         let file = try AVAudioFile(forReading: url)
         let frames: AVAudioFrameCount = 4096
         task = Task.detached {

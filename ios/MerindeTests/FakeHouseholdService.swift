@@ -17,9 +17,10 @@ final class FakeHouseholdService: HouseholdService, @unchecked Sendable {
 
     func current() async throws -> HouseholdInfo? {
         calls.append("current")
+        let answer = household
         await whileWaiting?()
         if let currentError { throw currentError }
-        return household
+        return answer
     }
 
     func create(name: String) async throws {

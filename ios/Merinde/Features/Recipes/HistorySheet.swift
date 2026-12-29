@@ -62,7 +62,7 @@ struct HistorySheet: View {
                 .navigationTitle(Text("History · \(variantName)"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.disabled(isRestoring) }
                 }
                 .navigationDestination(for: RecipeVersion.ID.self) { id in
                     if case .loaded(let versions) = phase, let version = versions.first(where: { $0.id == id }) {
@@ -74,6 +74,7 @@ struct HistorySheet: View {
                 }
         }
         .interactiveDismissDisabled(isRestoring)
+        .announces(restoreError)
         .task(id: variantID) { await load() }
     }
 
@@ -83,6 +84,7 @@ struct HistorySheet: View {
                 Picker("Variant", selection: $variantID) {
                     ForEach(variants) { Text($0.name).tag($0.id) }
                 }
+                .disabled(isRestoring)
                 .listRowBackground(Color.card)
             }
             if case .loaded(let versions) = phase {
@@ -152,36 +154,46 @@ struct HistorySheet: View {
         guard !isRestoring else { return }
         isRestoring = true
         restoreError = nil
+        let variant = variantID
         Task {
             defer { isRestoring = false }
             do {
-                try await recipes.restore(version, in: variantID)
+                let restored = try await recipes.restore(version, in: variant, over: current)
                 dismiss()
-                Self.offerUndo(of: version, backTo: current, in: variantID, recipes, toasts)
+                Self.offerUndo(of: version, over: restored, backTo: current, in: variant, recipes, toasts)
             } catch {
-                restoreError = String(localized: "Couldn't restore this version. Your recipe hasn't changed.")
+                switch AIFailure(error) {
+                case .changed:
+                    // The list shows what they did.
+                    await load()
+                    restoreError = AIFailure.changed.explanation(of: .update)
+                case .interrupted: restoreError = AIFailure.interrupted.explanation(of: .update)
+                default: restoreError = String(localized: "Couldn't restore this version. Your recipe hasn't changed.")
+                }
             }
         }
     }
 
     private static func offerUndo(
-        of version: RecipeVersion, backTo previous: RecipeVersion, in variant: RecipeVariant.ID,
+        of version: RecipeVersion, over restored: RecipeVersion, backTo previous: RecipeVersion, in variant: RecipeVariant.ID,
         _ recipes: RecipesModel, _ toasts: ToastCenter
     ) {
         toasts.show(String(localized: "Restored version \(version.number)"), actionTitle: String(localized: "Undo")) {
-            undo(to: previous, in: variant, recipes, toasts)
+            undo(to: previous, over: restored, in: variant, recipes, toasts)
         }
     }
 
     private static func undo(
-        to version: RecipeVersion, in variant: RecipeVariant.ID, _ recipes: RecipesModel, _ toasts: ToastCenter
+        to version: RecipeVersion, over restored: RecipeVersion, in variant: RecipeVariant.ID, _ recipes: RecipesModel, _ toasts: ToastCenter
     ) {
         Task {
             do {
-                try await recipes.restore(version, in: variant)
+                try await recipes.restore(version, in: variant, over: restored)
+            } catch where AIFailure(error) == .changed {
+                toasts.show(String(localized: "Someone changed this recipe meanwhile. It stays as it is."), actionTitle: String(localized: "OK")) {}
             } catch {
                 toasts.show(String(localized: "Couldn't undo."), actionTitle: String(localized: "Try again")) {
-                    undo(to: version, in: variant, recipes, toasts)
+                    undo(to: version, over: restored, in: variant, recipes, toasts)
                 }
             }
         }
@@ -265,9 +277,10 @@ private struct VersionView: View {
                     .foregroundStyle(Color.inkSecondary)
                     VersionStamp(version: version)
                 }
-                RecipeBody(
-                    content: version.content,
-                    conflicts: AllergyCheck(version.content, for: household.household?.people ?? []).conflicts)
+                let check = AllergyCheck(version.checks, in: household.household)
+                if !check.conflicts.isEmpty { AllergyCard(check: check, isSaved: true) }
+                if let unsure = check.unsure { UncheckedAllergyCard(text: unsure) }
+                RecipeBody(content: version.content, check: check)
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)

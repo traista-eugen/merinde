@@ -9,6 +9,7 @@ struct MemberNeedsView: View {
 
     @State private var isAddingOther = false
     @State private var other = ""
+    @State private var didNotFit = false
 
     private var member: HouseholdMember? { household.household?.members.first { $0.userID == memberID } }
     private var isMe: Bool { household.household?.currentUserID == memberID }
@@ -40,9 +41,18 @@ struct MemberNeedsView: View {
         .alert("Other allergy", isPresented: $isAddingOther) {
             TextField("Kiwi, for example", text: $other)
             Button("Cancel", role: .cancel) {}
-            Button("Add") { change { $0.addAllergy(other) } }
+            Button("Add") {
+                // Alerts follow each other only once the first is gone.
+                change { needs in if !needs.addAllergy(other) { Task { didNotFit = true } } }
+            }
         } message: {
             Text("Merinde can't fully check for these, so each recipe will ask you to check it yourself.")
+        }
+        .alert("Nothing was added", isPresented: $didNotFit) {
+            Button("Change it") { Task { isAddingOther = true } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("That's too long. Use a few words for each allergy, with commas between them.")
         }
     }
 

@@ -1,5 +1,14 @@
 import SwiftUI
 
+extension View {
+    /// Reads a message out to VoiceOver when it appears: it shows somewhere the person isn't.
+    func announces(_ message: String?) -> some View {
+        onChange(of: message) { _, message in
+            if let message { AccessibilityNotification.Announcement(message).post() }
+        }
+    }
+}
+
 /// A small tinted capsule: expiry, counts, status ([design system](../../../docs/design/design-system.md#components)).
 struct Pill: View {
     let text: String

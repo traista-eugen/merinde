@@ -11,8 +11,8 @@ struct UpdatePantrySheet: View {
     let onSaved: (_ batch: UUID, _ changes: [PantryChange]) -> Void
 
     @Environment(PantryModel.self) private var pantry
-    @Environment(HouseholdModel.self) private var household
     @Environment(Connectivity.self) private var connectivity
+    @Environment(ToastCenter.self) private var toasts
     @Environment(\.dismiss) private var dismiss
 
     @State private var model = QuickAddModel()
@@ -63,7 +63,10 @@ struct UpdatePantrySheet: View {
         .interactiveDismissDisabled(!path.isEmpty)
         .onAppear { isFieldFocused = true }
         .onChange(of: path) { if path.isEmpty { model.backToText() } }
-        .onDisappear { model.backToText() }
+        .onDisappear {
+            guard let batch = model.abandon() else { return }
+            Task { await pantry.takeBack(batch, isKnown: false, toasts: toasts) }
+        }
     }
 
     private var field: some View {
@@ -114,17 +117,15 @@ struct UpdatePantrySheet: View {
     }
 
     private func read() {
-        guard let household = household.household else { return }
         isFieldFocused = false
-        model.read(with: pantry.service, items: pantry.items, household: household.id)
+        model.read(with: pantry.service, items: pantry.items)
         if path.isEmpty { path = [.review] }
     }
 
     private func save() {
-        guard let household = household.household else { return }
         Task {
             let changes = model.changes
-            guard let batch = await model.save(to: pantry, household: household.id) else { return }
+            guard let batch = await model.save(to: pantry) else { return }
             dismiss()
             onSaved(batch, changes)
         }

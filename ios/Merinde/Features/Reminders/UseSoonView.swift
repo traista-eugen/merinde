@@ -4,7 +4,6 @@ import SwiftUI
 /// ([Use soon](../../../../docs/design/pantry-plan-list.md#use-soon-pushed-from-a-reminder)).
 struct UseSoonView: View {
     @Environment(PantryModel.self) private var pantry
-    @Environment(HouseholdModel.self) private var household
     @Environment(RecipesModel.self) private var recipes
     @Environment(PlanModel.self) private var plan
     @Environment(ToastCenter.self) private var toasts
@@ -125,19 +124,18 @@ struct UseSoonView: View {
     }
 
     private func write(with items: [PantryItem]) {
-        let names = items.prefix(10).map { $0.name.prefix(1).lowercased() + $0.name.dropFirst() }
+        let names = items.oncePerFood().prefix(10).map { $0.name.prefix(1).lowercased() + $0.name.dropFirst() }
         request = PrefilledRequest(request: RecipeRequest(text: String(localized: "Something with \(names.formatted(.list(type: .and)))")))
     }
 
     private func planMeal(with items: [PantryItem]) {
         plan.path = []
-        plan.start(with: items.prefix(10).map(\.name))
+        plan.start(with: items.oncePerFood().prefix(10).map(\.name))
         selectedTab.wrappedValue = .plan
     }
 
     private func throwAway(_ item: PantryItem) {
-        guard let household = household.household else { return }
-        Task { await pantry.take(item, .thrownAway, household: household.id, toasts: toasts) }
+        Task { await pantry.take(item, .thrownAway, toasts: toasts) }
     }
 }
 

@@ -18,6 +18,23 @@ enum PantryAmount: Hashable, Sendable {
         if let quantity { self = .quantity(quantity, unit ?? .pc) } else { self = .level(level ?? .have) }
     }
 
+    /// A field with nothing readable in it. Never valid, unlike zero.
+    static func unreadable(_ unit: PantryUnit) -> PantryAmount { .quantity(-1, unit) }
+    var isUnreadable: Bool { if case .quantity(let value, _) = self { value < 0 } else { false } }
+
+    /// What to start with for food that is tracked roughly now and gets an amount again: the last one, else an
+    /// empty field in the unit it had or its kind of food usually has.
+    static func exactStart(last: PantryAmount?, history: [PantryEvent], category: String?) -> PantryAmount {
+        if let last { return last }
+        let before = history.lazy.compactMap { $0.unit ?? $0.unitBefore }.first
+        let usual: PantryUnit = switch category {
+        case "dry_goods", "spices", "coffee_tea", "meat_fresh", "fish_fresh", "cheese_soft", "cheese_hard": .g
+        case "oils_condiments", "drinks": .ml
+        default: .pc
+        }
+        return .unreadable(before ?? usual)
+    }
+
     var isLevel: Bool { if case .level = self { true } else { false } }
 
     /// Something to put in the pantry. The backend keeps three decimals.
@@ -92,8 +109,10 @@ struct DraftItem: Identifiable, Equatable, Sendable {
     private(set) var match: ProductMatch?
     /// False when the person says it is something else than `match`.
     var usesMatch: Bool
+    /// False only on a shopping list, which may have more than food.
+    var isFood = true
     /// The food in the pantry this is about, unless it is added.
-    var target: PantryItem?
+    var target: PantryItem? { didSet { fitAmount() } }
     /// What in the pantry it could be about.
     private(set) var candidates: [PantryItem] = []
 
@@ -121,7 +140,15 @@ struct DraftItem: Identifiable, Equatable, Sendable {
 
     /// Close to a known product but not the same name, or about one of several foods, so the person picks.
     var needsChoice: Bool {
-        action == .add ? match.map { $0.score < 1 } ?? false : candidates.count > 1
+        action == .add ? match.map { $0.score < 1 } ?? false : candidates.count > 1 || isUnsure
+    }
+
+    /// The pantry has only food with another name: "unt de arahide" and there is butter.
+    var isUnsure: Bool {
+        action != .add && !candidates.isEmpty && !candidates.contains { item in
+            PantryMatch.key(item.name) == PantryMatch.key(name)
+                || (match?.score == 1 && item.productID != nil && item.productID == match?.id)
+        }
     }
 
     var isValid: Bool { hasValidName && hasValidAmount }
@@ -142,6 +169,26 @@ struct DraftItem: Identifiable, Equatable, Sendable {
         candidates = inStock.isEmpty && action == .set ? found : inStock
         target = candidates.first
         if action == .set, target == nil { action = .add }
+    }
+
+    /// The pantry has changed since: the same food as it is now, or else what fits the name.
+    mutating func lookAgain(in items: [PantryItem]) {
+        guard action != .add, let id = target?.id else { return }
+        if let now = items.first(where: { $0.id == id }) {
+            candidates = candidates.map { old in items.first { $0.id == old.id } ?? old }
+            target = now
+        } else {
+            let found = PantryMatch.find(name, productID: match?.id, in: items).filter { !$0.amount.isOut }
+            candidates = found
+            target = found.first
+        }
+    }
+
+    /// Nobody can take 200 ml from "Have". What can be said is how much is left.
+    private mutating func fitAmount() {
+        guard action.takesOut, case .quantity = amount, let target, target.amount.isLevel else { return }
+        action = .set
+        amount = target.amount
     }
 
     /// The person says something else happened.
@@ -207,6 +254,18 @@ enum PantrySection: CaseIterable, Identifiable {
         func food(_ item: PantryItem) -> String { item.productID?.uuidString ?? PantryMatch.key(item.name) }
         var seen = Set(items.filter { !$0.amount.isOut }.map(food))
         return items.filter { !$0.amount.isOut || seen.insert(food($0)).inserted }
+    }
+
+    /// What to buy of the food that is tracked roughly: low or out, wherever it shows, and no more of it in
+    /// another row.
+    static func runningOut(_ items: [PantryItem]) -> [PantryItem] {
+        func isSame(_ a: PantryItem, _ b: PantryItem) -> Bool {
+            (a.productID != nil && a.productID == b.productID) || PantryMatch.key(a.name) == PantryMatch.key(b.name)
+        }
+        let there = items.filter { !$0.amount.isOut && $0.amount != .level(.low) }
+        return items.filter { $0.amount == .level(.low) || $0.amount == .level(.out) }.reduce(into: []) { found, item in
+            if !(there + found).contains(where: { isSame($0, item) }) { found.append(item) }
+        }
     }
 
     static func sort(_ items: [PantryItem], today: Day) -> [(section: PantrySection, items: [PantryItem])] {

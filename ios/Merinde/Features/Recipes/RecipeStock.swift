@@ -18,6 +18,14 @@ struct IngredientStock: Equatable, Sendable {
         let amount: PantryAmount
         /// What is there after it.
         let left: PantryAmount
+
+        /// Both in small units when the large ones would round a spoon away: "−3 g → 997 g", not "−0 kg → 1 kg".
+        var shown: (amount: PantryAmount, left: PantryAmount) {
+            guard case .quantity(let value, let unit) = amount, case .quantity(let rest, _) = left, value < 0.1,
+                let small = [PantryUnit.kg: PantryUnit.g, .l: .ml][unit]
+            else { return (amount, left) }
+            return (.quantity((value * 1000).rounded(), small), .quantity((rest * 1000).rounded(), small))
+        }
     }
 
     var state: State
@@ -34,6 +42,8 @@ struct IngredientStock: Equatable, Sendable {
     var item: PantryItem.ID?
     var expiresOn: Day?
     var isEstimated = false
+    /// Only enough with food that is past its date.
+    var countsExpired = false
     var uses: [Use] = []
 
     var isShort: Bool { state == .missing || state == .notEnough }
@@ -68,10 +78,12 @@ struct RecipeStock: Equatable, Sendable {
     /// Close enough: nobody shops for the last 2%.
     private static let tolerance = 0.02
 
+    static func isWater(_ name: String) -> Bool { water.contains(FoodName.words(name)) }
+
     private static func look(
         up ingredient: Ingredient, in pantry: PantryIndex, amount: (PantryItem) -> PantryAmount
     ) -> IngredientStock {
-        if water.contains(FoodName.words(ingredient.name)) { return IngredientStock(state: .untracked) }
+        if isWater(ingredient.name) { return IngredientStock(state: .untracked) }
         let found = pantry.items(for: ingredient)
         let there = found.filter { !amount($0).isOut }
         guard let first = there.first else {
@@ -81,6 +93,8 @@ struct RecipeStock: Equatable, Sendable {
                 lackingQuantity: ingredient.quantity, lackingUnit: ingredient.unit)
         }
         var stock = IngredientStock(state: .have, item: first.id, expiresOn: first.expiresOn, isEstimated: first.isEstimated)
+        // Expired food comes last.
+        stock.countsExpired = pantry.isExpired(first)
         let rough = there.filter { amount($0).isLevel }
         stock.isRough = rough.count == there.count
 
@@ -101,9 +115,13 @@ struct RecipeStock: Equatable, Sendable {
             } else {
                 comparable = (value, unit)
             }
-            let taken = min(value, rounded(needed * open))
+            guard open > 0 else { continue }
+            if pantry.isExpired(item) { stock.countsExpired = true }
+            // Whether it is enough is decided before rounding: a spoon of sugar is next to nothing in kg.
+            let wanted = needed * open, isEnough = value >= wanted
+            let taken = isEnough ? min(value, rounded(wanted)) : value
+            open = isEnough ? 0 : open - taken / needed
             guard taken > 0 else { continue }
-            open = max(0, open - taken / needed)
             stock.uses.append(.init(item: item.id, amount: .quantity(taken, unit), left: .quantity(rounded(value - taken), unit)))
         }
         guard let comparable else {
@@ -140,13 +158,19 @@ struct RecipeStock: Equatable, Sendable {
 struct PantryIndex: Sendable {
     private var byProduct: [UUID: [PantryItem]] = [:]
     private var byName: [[String]: [PantryItem]] = [:]
+    private let today: Day
     /// Staples such as "Sunflower oil", which a recipe calls "oil".
     private var staples: [(words: Set<String>, item: PantryItem)] = []
 
-    init(_ items: [PantryItem]) {
+    init(_ items: [PantryItem], today: Day = Day()) {
+        self.today = today
         let never = Day("9999-12-31")!
-        // Soonest to go bad first, so that is used first.
-        for item in items.sorted(by: { ($0.expiresOn ?? never, $0.name) < ($1.expiresOn ?? never, $1.name) }) {
+        func order(_ item: PantryItem) -> (Int, Day, String) {
+            let day = item.expiresOn ?? never
+            return (day < today ? 1 : 0, day, item.name)
+        }
+        // Soonest to go bad first, so that is used first. What has expired already comes last.
+        for item in items.sorted(by: { order($0) < order($1) }) {
             let words = FoodName.words(item.name)
             if let product = item.productID { byProduct[product, default: []].append(item) }
             byName[words, default: []].append(item)
@@ -154,14 +178,24 @@ struct PantryIndex: Sendable {
         }
     }
 
-    /// The same product or name. A looser match only counts for food that is tracked roughly, because
-    /// nothing is ever subtracted from that: "milk" must not use up the coconut milk.
+    func isExpired(_ item: PantryItem) -> Bool { item.expiresOn.map { $0 < today } ?? false }
+
+    private static let looseFoods = Set(
+        ["oil", "ulei", "salt", "sare", "flour", "făină", "sugar", "zahăr", "vinegar", "oțet"].map(FoodName.words))
+    /// Words that make another food of them: vanilla sugar, almond flour.
+    private static let otherFoods = Set([
+        "vanilla", "vanilie", "vanilat", "almond", "migdale", "coconut", "cocos", "corn", "porumb", "rice", "orez", "sesame", "susan",
+        "chickpea", "năut", "truffle", "trufe", "chili", "garlic", "usturoi", "icing", "powdered", "pudră",
+    ].flatMap(FoodName.words))
+
+    /// The same product or name. A looser match only counts for a few staples that are tracked roughly, because
+    /// nothing is ever subtracted from those: "milk" isn't the coconut milk, also when that has no amount.
     func items(for ingredient: Ingredient) -> [PantryItem] {
         let words = FoodName.words(ingredient.name)
         let named = byName[words] ?? []
         let product = ingredient.productID.flatMap { byProduct[$0] } ?? []
         let same = product + named.filter { item in !product.contains { $0.id == item.id } }
-        if !same.isEmpty || words.isEmpty { return same }
-        return staples.filter { Set(words).isSubset(of: $0.words) }.map(\.item)
+        guard same.isEmpty, Self.looseFoods.contains(words) else { return same }
+        return staples.filter { Set(words).isSubset(of: $0.words) && $0.words.isDisjoint(with: Self.otherFoods) }.map(\.item)
     }
 }

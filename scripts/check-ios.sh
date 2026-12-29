@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the iOS app, runs its unit tests on a simulator and checks that every string has a Romanian text. Mac only (needs Xcode 16.3 or newer).
+# Builds the iOS app, runs its unit tests on a simulator and checks that every string has a Romanian text. Mac only (needs Xcode 26 or newer).
 # Usage: scripts/check-ios.sh [--post]
 #   --post   after a pass or failure, post local/ios on the checked-out (pushed) commit
 # Env: IOS_SIMULATOR  simulator name; default is an iPhone on the newest iOS runtime (17+)
@@ -48,21 +48,15 @@ fi
 echo "Simulator: $simulator"
 
 # A status describes the commit, so it must not describe uncommitted edits.
-# A changed Package.resolved only pins versions, so it doesn't block --post, but it should be committed.
-resolved=ios/Merinde.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
-if $post && [ -n "$(git status --porcelain -- . ":!$resolved")" ]; then
+if $post && [ -n "$(git status --porcelain)" ]; then
   echo "uncommitted changes: commit and push first, then re-run with --post" >&2
   exit 2
-fi
-if [ -n "$(git status --porcelain -- "$resolved")" ]; then
-  echo "note: commit $resolved/Package.resolved so package versions are pinned" >&2
 fi
 
 xcodebuild test \
   -project ios/Merinde.xcodeproj -scheme Merinde \
   -destination "$destination" \
   -derivedDataPath build/ios \
-  -disableAutomaticPackageResolution -skipPackageUpdates \
   CODE_SIGNING_ALLOWED=NO 2>&1 | tail -n 40
 status=${PIPESTATUS[0]}
 

@@ -102,16 +102,6 @@
         }
       }
     },
-    "Create account": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Creează cont"
-          }
-        }
-      }
-    },
     "Email": {
       "localizations": {
         "ro": {
@@ -138,16 +128,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "sau"
-          }
-        }
-      }
-    },
-    "Account": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cont"
           }
         }
       }
@@ -202,16 +182,6 @@
         }
       }
     },
-    "Couldn't create the account. Try a different email or a longer password.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nu am putut crea contul. Încearcă alt e-mail sau o parolă mai lungă."
-          }
-        }
-      }
-    },
     "Couldn't sign in with Apple. Try again.": {
       "localizations": {
         "ro": {
@@ -222,52 +192,12 @@
         }
       }
     },
-    "Couldn't sign out. Try again.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nu te-am putut deconecta. Încearcă din nou."
-          }
-        }
-      }
-    },
-    "Check your email to confirm your account, then sign in.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verifică-ți e-mailul pentru a confirma contul, apoi autentifică-te."
-          }
-        }
-      }
-    },
-    "Password needs at least 8 characters.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Parola trebuie să aibă cel puțin 8 caractere."
-          }
-        }
-      }
-    },
     "Backend not configured": {
       "localizations": {
         "ro": {
           "stringUnit": {
             "state": "translated",
             "value": "Serverul nu este configurat"
-          }
-        }
-      }
-    },
-    "Copy ios/Config/Local.xcconfig.example to Local.xcconfig and fill in the Supabase URL and key.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copiază ios/Config/Local.xcconfig.example în Local.xcconfig și completează adresa și cheia Supabase."
           }
         }
       }
@@ -798,16 +728,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Conține %@"
-          }
-        }
-      }
-    },
-    "Merinde can't fully check recipes for: %@. Read the ingredients and the labels.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Merinde nu poate verifica complet rețetele pentru: %@. Citește ingredientele și etichetele."
           }
         }
       }
@@ -4268,16 +4188,6 @@
         }
       }
     },
-    "Had %@": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Era: %@"
-          }
-        }
-      }
-    },
     "It isn't in the pantry. Pick it…": {
       "localizations": {
         "ro": {
@@ -4966,16 +4876,6 @@
         }
       }
     },
-    "%@ expires %@": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ expiră %2$@"
-          }
-        }
-      }
-    },
     "Use soon: %@": {
       "localizations": {
         "ro": {
@@ -4992,36 +4892,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Planifici următoarele zile?"
-          }
-        }
-      }
-    },
-    "today": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "azi"
-          }
-        }
-      }
-    },
-    "tomorrow": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "mâine"
-          }
-        }
-      }
-    },
-    "on %@": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@"
           }
         }
       }
@@ -6660,6 +6530,442 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "This Apple account isn't linked to Merinde, and new accounts are closed for now.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acest cont Apple nu este legat de Merinde, iar conturile noi sunt închise deocamdată."
+          }
+        }
+      }
+    },
+    "Too many attempts. Try again in %@.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prea multe încercări. Încearcă din nou peste %@."
+          }
+        }
+      }
+    },
+    "Your sign-in has ended. Sign in again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectarea ta a expirat. Conectează-te din nou."
+          }
+        }
+      }
+    },
+    "Copy ios/Config/Local.xcconfig.example to Local.xcconfig and fill in the server's address.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiază ios/Config/Local.xcconfig.example în Local.xcconfig și completează adresa serverului."
+          }
+        }
+      }
+    },
+    "The connection dropped. Try again: nothing is done twice.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conexiunea s-a întrerupt. Încearcă din nou: nimic nu se face de două ori."
+          }
+        }
+      }
+    },
+    "Merinde is still working on two other requests from your household. Try again in a moment.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde lucrează încă la alte două cereri din gospodăria ta. Încearcă din nou imediat."
+          }
+        }
+      }
+    },
+    "You are allergic to %@.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ai alergie la %@."
+          }
+        }
+      }
+    },
+    "You are allergic to %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ai alergie la %@"
+          }
+        }
+      }
+    },
+    "I'm not eating": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eu nu mănânc"
+          }
+        }
+      }
+    },
+    "Nothing with %@ for you.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fără %@ pentru tine."
+          }
+        }
+      }
+    },
+    "Nothing was added": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a adăugat nimic"
+          }
+        }
+      }
+    },
+    "That's too long. Use a few words for each allergy, with commas between them.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E prea lung. Scrie câteva cuvinte pentru fiecare alergie, cu virgulă între ele."
+          }
+        }
+      }
+    },
+    "Allergy warnings may be out of date": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avertismentele de alergii pot fi depășite"
+          }
+        }
+      }
+    },
+    "Your recipes couldn't be checked again. If someone just added an allergy, it may be missing here.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rețetele tale nu au putut fi verificate din nou. Dacă cineva tocmai a adăugat o alergie, poate lipsi aici."
+          }
+        }
+      }
+    },
+    "Change it": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifică"
+          }
+        }
+      }
+    },
+    "This recipe couldn't be loaded": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rețeta asta nu a putut fi încărcată"
+          }
+        }
+      }
+    },
+    "Your name wasn't saved. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Numele tău nu s-a salvat. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Not set": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu e setat"
+          }
+        }
+      }
+    },
+    "A name can have at most %lld characters.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "A name can have at most %lld character."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "A name can have at most %lld characters."
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Un nume poate avea cel mult %lld caracter."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Un nume poate avea cel mult %lld caractere."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Un nume poate avea cel mult %lld de caractere."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Someone changed this recipe meanwhile. It stays as it is.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cineva a schimbat rețeta între timp. Rămâne așa cum este."
+          }
+        }
+      }
+    },
+    "The change is undone": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modificarea a fost anulată"
+          }
+        }
+      }
+    },
+    "Not deleted: it's the only variant left": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a șters: e singura variantă rămasă"
+          }
+        }
+      }
+    },
+    "Only enough with expired food": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajunge doar cu ce a expirat"
+          }
+        }
+      }
+    },
+    "Mark as cooked": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marchează ca gătit"
+          }
+        }
+      }
+    },
+    "Marked as cooked": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcat ca gătit"
+          }
+        }
+      }
+    },
+    "To taste, so nothing is subtracted": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "După gust, deci nu se scade nimic"
+          }
+        }
+      }
+    },
+    "Too little to subtract": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prea puțin ca să se scadă"
+          }
+        }
+      }
+    },
+    "Nothing to undo: it was changed again since.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nimic de anulat: a fost schimbat din nou între timp."
+          }
+        }
+      }
+    },
+    "The pantry was changed meanwhile, so nothing is saved yet. Check the list again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cămara s-a schimbat între timp, așa că încă nu s-a salvat nimic. Verifică lista din nou."
+          }
+        }
+      }
+    },
+    "No amount": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fără cantitate"
+          }
+        }
+      }
+    },
+    "The list is ready to check": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lista e gata de verificat"
+          }
+        }
+      }
+    },
+    "You said “%@”.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ai spus „%@”."
+          }
+        }
+      }
+    },
+    "May go off before %@: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S-ar putea strica până %1$@: %2$@"
+          }
+        }
+      }
+    },
+    "Notifications are off": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notificări oprite"
+          }
+        }
+      }
+    },
+    "Not allowed yet": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nepermise încă"
+          }
+        }
+      }
+    },
+    "Merinde can't remind you yet": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu îți poate aminti încă"
+          }
+        }
+      }
+    },
+    "Allow notifications": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permite notificările"
+          }
+        }
+      }
+    },
+    "Was: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Era: %@"
+          }
+        }
+      }
+    },
+    "Merinde can't be sure about: %@. Read the ingredients and the labels.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu poate spune sigur pentru: %@. Citește ingredientele și etichetele."
+          }
+        }
+      }
+    },
+    "Merinde can't be sure about these. Read the ingredients and the labels.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu poate spune sigur pentru acestea. Citește ingredientele și etichetele."
           }
         }
       }

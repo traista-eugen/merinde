@@ -16,6 +16,13 @@ struct ReminderSettingsView: View {
                 }
                 .listRowBackground(Color.card)
             }
+            if reminders.permission == .notAsked, reminders.settings.isOn || reminders.settings.nudges {
+                Section {
+                    Label("Merinde can't remind you yet", systemImage: "bell.badge").foregroundStyle(Color.saffron)
+                    Button("Allow notifications") { Task { await reminders.askIfNeeded() } }
+                }
+                .listRowBackground(Color.card)
+            }
             Section {
                 Toggle("Remind me before food expires", isOn: setting(\.isOn))
                 if reminders.settings.isOn {

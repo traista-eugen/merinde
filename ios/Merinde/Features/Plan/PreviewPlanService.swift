@@ -16,7 +16,7 @@ actor PreviewPlanService: PlanService {
 
     func meals(from day: Day) async throws -> [PlannedMeal] { saved.filter { $0.place.day >= day } }
 
-    func plan(_ request: PlanRequest, today: Day, language: String) async throws -> PlanResult {
+    func plan(_ request: PlanRequest, _ call: AICall) async throws -> PlanResult {
         try await Task.sleep(for: delay)
         let outcome = UserDefaults.standard.string(forKey: "samplePlan")
         if outcome == "fail" { throw AIFailure.interrupted }
@@ -30,9 +30,11 @@ actor PreviewPlanService: PlanService {
             if outcome == "nuts", request.eaters == nil, index == request.slots.count - 1 {
                 result.blocked.append(
                     BlockedMeal(
-                        place: slot.place, title: language == "ro" ? "Prăjitură cu nuci" : "Walnut cake",
-                        conflicts: [AllergyConflict(person: "Mihai", allergy: "nuts", allergen: "nuts", ingredient: language == "ro" ? "nuci" : "walnuts", foundBy: ["tag"])],
-                        eaters: PreviewHouseholdService.sample.members.map { Eater(userID: $0.userID, name: $0.displayName ?? "") }))
+                        place: slot.place, title: call.language == "ro" ? "Prăjitură cu nuci" : "Walnut cake",
+                        checks: [MemberCheck(userID: PreviewRecipeService.mihai, conflicts: [
+                            AllergyConflict(allergy: "nuts", allergen: "nuts", ingredient: 0, step: nil, text: call.language == "ro" ? "nuci" : "walnuts"),
+                        ])],
+                        eaters: PreviewHouseholdService.sample.members.map(\.userID)))
                 continue
             }
             let variant = await recipes.nextForPlan()
@@ -42,15 +44,18 @@ actor PreviewPlanService: PlanService {
         return result
     }
 
+    func stop(_ call: AICall) async throws -> Bool { true }
+
     private func put(_ slot: MealSlot, _ variant: RecipeVariant.ID, _ servings: Int) {
         saved.removeAll { $0.place == slot.place }
         saved.append(PlannedMeal(id: UUID(), place: slot.place, variantID: variant, servings: servings, eaters: slot.eaters))
     }
 
-    func set(_ choices: [MealChoice], household: UUID) async throws -> [MealPlace] {
+    func set(_ choices: [MealChoice]) async throws -> [MealPlace: PlannedMeal.ID] {
         try await Task.sleep(for: .milliseconds(300))
         for choice in choices { put(choice.slot, choice.variantID, choice.servings) }
-        return choices.map(\.slot.place)
+        let places = Set(choices.map(\.slot.place))
+        return saved.filter { places.contains($0.place) }.reduce(into: [:]) { $0[$1.place] = $1.id }
     }
 
     func remove(_ ids: [PlannedMeal.ID]) async throws { saved.removeAll { ids.contains($0.id) } }

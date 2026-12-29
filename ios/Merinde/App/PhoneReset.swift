@@ -1,0 +1,32 @@
+import Foundation
+
+/// Clears what the app shows and keeps when a person or their household goes. The reminders clear themselves
+/// separately, as that takes a moment.
+@MainActor
+struct PhoneReset {
+    let auth: AuthModel
+    let household: HouseholdModel
+    let recipes: RecipesModel
+    let pantry: PantryModel
+    let plan: PlanModel
+    let shoppingList: ShoppingListModel
+    let toasts: ToastCenter
+
+    func signedOut() {
+        household.reset()
+        recipes.reset()
+        pantry.reset()
+        plan.reset()
+        // Ticks that weren't sent wait on the phone, unless the person chose to go.
+        if auth.choseSignOut { shoppingList.reset() } else { shoppingList.pause() }
+        toasts.dismiss()
+    }
+
+    /// Left or removed: what belongs to the old household goes from the phone.
+    func leftHousehold() {
+        recipes.reset()
+        pantry.reset()
+        plan.reset()
+        shoppingList.reset()
+    }
+}

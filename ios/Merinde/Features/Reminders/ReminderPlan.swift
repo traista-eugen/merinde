@@ -52,9 +52,7 @@ enum ReminderPlan {
         let today = Day(now, calendar: calendar)
         let time = calendar.dateComponents([.hour, .minute], from: now)
         let passed = time.hour! * 60 + time.minute!
-        let dated = items.filter { !$0.amount.isOut }.compactMap { item in
-            item.expiresOn.map { ReminderFood(name: item.name, expiresOn: $0) }
-        }.sorted { ($0.expiresOn, $0.name) < ($1.expiresOn, $1.name) }
+        let dated = items.filter { !$0.amount.isOut && $0.expiresOn != nil }
 
         var reminders: [Reminder] = []
         for offset in 0..<horizon {
@@ -62,13 +60,14 @@ enum ReminderPlan {
             func isAhead(_ minutes: Int) -> Bool { offset > 0 || minutes > passed }
             if settings.isOn, isAhead(settings.minutes) {
                 let last = day.adding(days: lookAhead), due = day.adding(days: settings.daysBefore)
-                let foods = dated.filter { $0.expiresOn >= day && $0.expiresOn <= last }
-                if foods.contains(where: { $0.expiresOn == due }) || (snoozedTo == day && !foods.isEmpty) {
+                let next = dated.filter { $0.expiresOn! >= day && $0.expiresOn! <= last }
+                if next.contains(where: { $0.expiresOn == due }) || (snoozedTo == day && !next.isEmpty) {
+                    let foods = next.oncePerFood().map { ReminderFood(name: $0.name, expiresOn: $0.expiresOn!) }
                     reminders.append(.expiry(foods, on: day, minutes: settings.minutes))
                 }
             }
             if settings.nudges, isAhead(settings.nudgeMinutes), let plannedDays, !plannedDays.contains(day.adding(days: 1)) {
-                let week = dated.filter { $0.expiresOn > day && $0.expiresOn <= day.adding(days: 7) }.count
+                let week = dated.filter { $0.expiresOn! > day && $0.expiresOn! <= day.adding(days: 7) }.oncePerFood().count
                 reminders.append(Reminder(
                     kind: .nudge, day: day, minutes: settings.nudgeMinutes, title: String(localized: "Nothing planned for tomorrow"),
                     body: ReminderText.nudge(expiring: week)))
@@ -78,19 +77,41 @@ enum ReminderPlan {
     }
 }
 
+extension Sequence<PantryItem> {
+    /// Each food once, soonest first: a second pack of eggs is a row of its own.
+    func oncePerFood() -> [PantryItem] {
+        let never = Day("9999-12-31")!
+        var products: Set<UUID> = [], names: Set<[String]> = []
+        return sorted { ($0.expiresOn ?? never, $0.name) < ($1.expiresOn ?? never, $1.name) }.filter { item in
+            let isNewProduct = item.productID.map { products.insert($0).inserted } ?? true
+            return names.insert(FoodName.words(item.name)).inserted && isNewProduct
+        }
+    }
+}
+
+extension [ReminderFood] {
+    /// Those of another reminder too, each name once with its earliest date.
+    func merged(with others: [ReminderFood]) -> [ReminderFood] {
+        var names: Set<[String]> = []
+        return (self + others).sorted { ($0.expiresOn, $0.name) < ($1.expiresOn, $1.name) }
+            .filter { names.insert(FoodName.words($0.name)).inserted }
+    }
+}
+
 enum ReminderText {
     private static let shownFoods = 3
 
-    /// "Use soon: spinach and dill" / "Spinach expires tomorrow, dill on Friday. Tap to plan a meal with them."
+    /// "Use soon: eggs and dill" / "Tomorrow: eggs. Friday: dill. Tap to plan a meal." Without a verb, which would have
+    /// to go with "eggs" as well as with "dill".
     static func expiry(_ foods: [ReminderFood], on day: Day) -> (title: String, body: String) {
         let shown = foods.prefix(shownFoods), more = foods.count - shown.count
         let extra = more > 0 ? [String(localized: "\(more) more")] : []
         let names = shown.map { $0.name.prefix(1).lowercased() + $0.name.dropFirst() }
-        let parts = zip(shown, names).enumerated().map { index, food in
-            let when = when(food.0.expiresOn, from: day)
-            return index == 0 ? String(localized: "\(food.0.name) expires \(when)") : "\(food.1) \(when)"
+        let parts = shown.map(\.expiresOn).uniqued().map { date in
+            let foods = zip(shown, names).filter { $0.0.expiresOn == date }.map(\.1)
+            return "\(when(date, from: day)): \(foods.joined(separator: ", "))"
         }
-        let list = (parts + extra).joined(separator: ", ")
+        let list = (parts + extra.map { $0.prefix(1).localizedUppercase + $0.dropFirst() }).joined(separator: ". ")
         return (
             String(localized: "Use soon: \((names + extra).formatted(.list(type: .and)))"), String(localized: "\(list). Tap to plan a meal.")
         )
@@ -103,9 +124,9 @@ enum ReminderText {
 
     private static func when(_ day: Day, from today: Day) -> String {
         switch day.days(since: today) {
-        case ...0: String(localized: "today")
-        case 1: String(localized: "tomorrow")
-        default: String(localized: "on \(day.date.formatted(.dateTime.weekday(.wide)))")
+        case ...0: String(localized: "Today")
+        case 1: String(localized: "Tomorrow")
+        default: day.weekdayName
         }
     }
 }

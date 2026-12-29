@@ -79,9 +79,6 @@ struct RecipeScreen: View {
     }
 
     private func saved(_ recipe: Recipe) -> some View {
-        let everyone = household.household?.people ?? []
-        let eating = recipes.eating(recipe.id, of: everyone)
-        let away = everyone.filter { !$0.allergies.isEmpty && !eating.contains($0) }
         let actions = RecipePageActions(
             history: { history = HistoryTarget(recipe: recipe.id, variant: $0.id) },
             newVariant: { variantRequests += 1 },
@@ -94,7 +91,7 @@ struct RecipeScreen: View {
             },
             rename: { renaming = VariantTarget(recipe: recipe.id, variant: $0) },
             delete: { deleting = VariantTarget(recipe: recipe.id, variant: $0) })
-        return RecipePage(recipe: recipe, eating: eating, actions: actions) { variant in
+        return RecipePage(recipe: recipe, actions: actions) { variant in
             guard case .updated(_, _, let highlights) = recipes.changes[recipe.id]?.status,
                 recipes.changes[recipe.id]?.variantID == variant.id
             else { return RecipeHighlights() }
@@ -102,31 +99,31 @@ struct RecipeScreen: View {
         } bar: { variant in
             ChangeBar(recipe: recipe, variant: variant, focusRequests: variantRequests)
         } cards: { check, content, stock in
+            OutdatedAllergiesCard()
             if !check.conflicts.isEmpty {
-                AllergyCard(
-                    conflicts: check.conflicts, eaters: eating.map { Eater(userID: $0.id, name: $0.name) }, isSaved: true
-                ) { ingredients in
+                AllergyCard(check: check, isSaved: true) { ingredients in
                     guard let variant = recipes.selectedVariant(of: recipe) else { return }
                     recipes.change(recipe.id, variant, text: without(ingredients), kind: .variant)
                 } onNotEating: { person in
-                    recipes.setEaters(Set(eating.map(\.id)).subtracting([person.userID]), of: recipe.id)
+                    recipes.setEaters(check.eaters(without: person), of: recipe.id)
                 }
                 .disabled(recipes.changes[recipe.id]?.status == .running)
             }
-            if !check.unchecked.isEmpty { UncheckedAllergyCard(unchecked: check.unchecked) }
+            if let unsure = check.unsure { UncheckedAllergyCard(text: unsure) }
+            let away = (household.household?.people ?? []).filter { !$0.allergies.isEmpty && !check.eating.contains($0) }
             if !away.isEmpty { NotEatingRow(names: away.map(\.name)) { recipes.setEaters(nil, of: recipe.id) } }
             if let stock, stock.missing + stock.notEnough > 0 {
                 PantryCard(ingredients: content.ingredients, stock: stock) { names in
                     guard let variant = recipes.selectedVariant(of: recipe) else { return }
                     recipes.change(recipe.id, variant, text: without(names), kind: .variant)
                 } onAdd: { foods in
-                    guard let household = household.household else { return }
-                    Task { await shoppingList.add(foods, household: household.id, toasts: toasts) }
+                    Task { await shoppingList.add(foods, toasts: toasts) }
                 }
-                .disabled(recipes.changes[recipe.id]?.status == .running)
+                .disabled(recipes.changes[recipe.id]?.status == .running || shoppingList.isAdding)
             }
         }
-        // Someone may have cooked or shopped since.
+        // Someone may have added an allergy, or cooked or shopped, since.
+        .task { await recipes.load() }
         .task { await pantry.load() }
         .task { await shoppingList.load() }
         .onAppear { recipes.recipeAppeared(recipe.id) }
@@ -152,16 +149,16 @@ struct RecipeScreen: View {
     private func conflicting(_ job: RecipeJob, _ result: GeneratedRecipe) -> some View {
         RecipePage(
             title: result.title, cover: result.cover, content: result.content,
-            check: AllergyCheck(conflicts: result.conflicts, unchecked: result.unchecked)
+            check: AllergyCheck(result.checks, eaters: Set(result.eaters), in: household.household)
         ) { check, _, _ in
-            AllergyCard(conflicts: check.conflicts, eaters: result.eaters, isSaved: false) { ingredients in
+            AllergyCard(check: check, isSaved: false) { ingredients in
                 recipes.retry(job.id, with: job.request.without(ingredients))
             } onNotEating: { person in
                 var request = job.request
-                request.eaters = Set(result.eaters.map(\.userID)).subtracting([person.userID])
+                request.eaters = check.eaters(without: person)
                 recipes.retry(job.id, with: request)
             }
-            if !check.unchecked.isEmpty { UncheckedAllergyCard(unchecked: check.unchecked) }
+            if let unsure = check.unsure { UncheckedAllergyCard(text: unsure) }
         }
     }
 
@@ -195,10 +192,8 @@ struct RecipePage<Cards: View, Bar: View>: View {
     /// Nil for a recipe that isn't saved.
     private let recipe: Recipe?
     private let unsaved: RecipeContent?
-    /// The backend's check, for a recipe that isn't saved.
+    /// The server's check, for a recipe that isn't saved.
     private let unsavedCheck: AllergyCheck?
-    /// Whose allergies a saved recipe is checked against.
-    private let eating: [AllergyCheck.Person]
     private let actions: RecipePageActions?
     private let highlights: (RecipeVariant) -> RecipeHighlights
     /// At the bottom, for the variant that is showing.
@@ -209,7 +204,7 @@ struct RecipePage<Cards: View, Bar: View>: View {
     @State private var isTitleHidden = false
 
     init(
-        recipe: Recipe, eating: [AllergyCheck.Person], actions: RecipePageActions,
+        recipe: Recipe, actions: RecipePageActions,
         highlights: @escaping (RecipeVariant) -> RecipeHighlights,
         @ViewBuilder bar: @escaping (RecipeVariant) -> Bar,
         @ViewBuilder cards: @escaping (AllergyCheck, RecipeContent, RecipeStock?) -> Cards
@@ -219,7 +214,6 @@ struct RecipePage<Cards: View, Bar: View>: View {
         self.recipe = recipe
         unsaved = nil
         unsavedCheck = nil
-        self.eating = eating
         self.actions = actions
         self.highlights = highlights
         self.bar = bar
@@ -235,7 +229,6 @@ struct RecipePage<Cards: View, Bar: View>: View {
         recipe = nil
         unsaved = content
         unsavedCheck = check
-        eating = []
         actions = nil
         highlights = { _ in RecipeHighlights() }
         bar = { _ in EmptyView() }
@@ -247,8 +240,7 @@ struct RecipePage<Cards: View, Bar: View>: View {
     private var content: RecipeContent? { variant?.current.content ?? unsaved }
     /// For the number of servings the person picked.
     private var shown: RecipeContent? {
-        guard let variant else { return unsaved }
-        return variant.current.content.scaled(to: recipes.servings(of: variant))
+        variant.map(recipes.content) ?? unsaved
     }
 
     /// Only for a saved recipe: one that isn't can't be cooked from.
@@ -263,13 +255,13 @@ struct RecipePage<Cards: View, Bar: View>: View {
             VStack(alignment: .leading, spacing: 24) {
                 header(stock)
                 if let content, let shown {
-                    let check = unsavedCheck ?? AllergyCheck(content, for: eating)
+                    let check = unsavedCheck ?? recipes.check(variant, of: recipe?.id ?? UUID(), in: household.household)
                     VStack(alignment: .leading, spacing: 24) {
                         if let recipe, let actions { VariantChips(recipe: recipe, actions: actions) }
                         cards(check, shown, stock)
                         if let variant { servings(variant) }
                         RecipeBody(
-                            content: shown, stock: stock, conflicts: check.conflicts,
+                            content: shown, stock: stock, check: check,
                             stepsAreFor: shown.servings == content.servings ? nil : content.servings,
                             highlights: variant.map(highlights) ?? RecipeHighlights())
                         if let variant, let actions {
@@ -277,7 +269,7 @@ struct RecipePage<Cards: View, Bar: View>: View {
                                 .buttonStyle(.bordered)
                                 .controlSize(.large)
                         }
-                        if variant != nil, eating.contains(where: { !$0.allergies.isEmpty }) {
+                        if variant != nil, check.eating.contains(where: { !$0.allergies.isEmpty }) {
                             Text("Allergies are checked by the allergens stored with each ingredient. Still read the labels.")
                                 .font(.footnote)
                                 .foregroundStyle(Color.inkSecondary)
@@ -358,7 +350,7 @@ struct RecipePage<Cards: View, Bar: View>: View {
 
     private func meta(_ content: RecipeContent, _ stock: RecipeStock?) -> String {
         let today = Day()
-        let expiring = stock?.ingredients.filter { $0.expiresOn.map { $0.days(since: today) <= 2 } ?? false }.count ?? 0
+        let expiring = stock?.ingredients.filter { $0.expiresOn.map { (0...2).contains($0.days(since: today)) } ?? false }.count ?? 0
         let parts = [
             Amount.minutes(content.totalMinutes),
             String(localized: "serves \(content.servings)"),
@@ -417,7 +409,7 @@ struct RecipePage<Cards: View, Bar: View>: View {
 struct RecipeBody: View {
     let content: RecipeContent
     var stock: RecipeStock?
-    var conflicts: [AllergyConflict] = []
+    var check = AllergyCheck()
     /// Set when the ingredients are scaled: steps can mention amounts too, and those stay as written.
     var stepsAreFor: Int?
     /// What the last change touched.
@@ -436,7 +428,7 @@ struct RecipeBody: View {
             ForEach(Array(content.ingredients.enumerated()), id: \.offset) { index, ingredient in
                 IngredientRow(
                     ingredient: ingredient, stock: stock?.ingredients[index], isChanged: highlights.ingredients.contains(index),
-                    conflicts: conflicts.filter { !$0.isInStep && $0.ingredient == ingredient.name })
+                    warnings: check.notes(ingredient: index))
                 Divider().overlay(Color.hairline)
             }
         }
@@ -459,9 +451,12 @@ struct RecipeBody: View {
                         .fontDesign(.serif)
                         .foregroundStyle(Color.accentColor)
                         .frame(minWidth: 20, alignment: .leading)
-                    Text(step)
-                        .foregroundStyle(Color.ink)
-                        .textSelection(.enabled)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(step)
+                            .foregroundStyle(Color.ink)
+                            .textSelection(.enabled)
+                        AllergyNotes(notes: check.notes(step: index))
+                    }
                     Spacer(minLength: 0)
                 }
                 .padding(.vertical, 6)
@@ -502,7 +497,8 @@ private struct IngredientRow: View {
     let ingredient: Ingredient
     let stock: IngredientStock?
     let isChanged: Bool
-    let conflicts: [AllergyConflict]
+    /// "Mihai: allergic to nuts"
+    let warnings: [String]
 
     var body: some View {
         // Side by side, or stacked when the text is very large.
@@ -532,11 +528,7 @@ private struct IngredientRow: View {
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(stock.state == .have ? Color.inkSecondary : stock.state.color)
                 }
-                ForEach(Array(conflicts.enumerated()), id: \.offset) { _, conflict in
-                    Label("\(conflict.person): allergic to \(conflict.allergyName)", systemImage: "exclamationmark.triangle")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Color.beet)
-                }
+                AllergyNotes(notes: warnings)
             }
             Spacer(minLength: 0)
             if let day = soon { ExpiryPill(day: day, isEstimated: stock?.isEstimated ?? false) }
@@ -545,7 +537,7 @@ private struct IngredientRow: View {
         .padding(.vertical, 11)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .background {
-            if !conflicts.isEmpty {
+            if !warnings.isEmpty {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(Color.beet.opacity(0.08))
                     .padding(.horizontal, -8)
@@ -563,13 +555,25 @@ private struct IngredientRow: View {
     private var spoken: String {
         let name = Amount.spoken(ingredient.quantity, ingredient.unit).map { "\($0) \(ingredient.name)" }
             ?? "\(ingredient.name), \(String(localized: "to taste"))"
-        let warnings = conflicts.map { String(localized: "\($0.person): allergic to \($0.allergyName)") }
         let changed = isChanged ? [String(localized: "Changed")] : []
         let pantry = [
             stock?.state.spoken, stock.flatMap(RecipeStockText.note),
             soon.map { Expiry.spoken($0, isEstimated: stock?.isEstimated ?? false) },
         ].compactMap { $0 }
         return ([name] + pantry + changed + warnings).joined(separator: ", ")
+    }
+}
+
+/// Under an ingredient or a step that isn't safe for someone.
+private struct AllergyNotes: View {
+    let notes: [String]
+
+    var body: some View {
+        ForEach(notes, id: \.self) { note in
+            Label(note, systemImage: "exclamationmark.triangle")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color.beet)
+        }
     }
 }
 

@@ -15,6 +15,18 @@ struct ReviewItemsView: View {
             .navigationTitle("Review changes")
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden(model.isSaving)
+            .announces(news)
+            .announces(model.saveError)
+    }
+
+    /// For VoiceOver: the list has been read, or not.
+    private var news: String? {
+        switch model.phase {
+        case .typing, .reading: nil
+        case .failed: String(localized: "Couldn't read that")
+        case .checking:
+            model.drafts.isEmpty ? String(localized: "No food found") : String(localized: "The list is ready to check")
+        }
     }
 
     @ViewBuilder
@@ -143,16 +155,24 @@ private struct DraftRow: View {
             }
             if draft.action != .add {
                 if draft.needsChoice {
+                    if draft.isUnsure {
+                        Text("You said “\(draft.name)”.")
+                            .font(.footnote)
+                            .foregroundStyle(Color.inkSecondary)
+                    }
                     FlowLayout {
                         ForEach(draft.candidates) { item in
                             choice(describe(item), isOn: item.id == draft.target?.id) { draft.target = item }
                         }
+                        if draft.isUnsure {
+                            choice(String(localized: "Not in the pantry"), isOn: draft.target == nil) { draft.target = nil }
+                        }
                     }
                 } else if let target = draft.target {
-                    Text("Had \(target.amount.text)")
+                    Text("Was: \(target.amount.text)")
                         .font(.footnote)
                         .foregroundStyle(Color.inkSecondary)
-                        .accessibilityLabel("Had \(target.amount.spoken)")
+                        .accessibilityLabel("Was: \(target.amount.spoken)")
                 }
             } else if draft.needsChoice, let match = draft.match {
                 FlowLayout {
@@ -320,7 +340,7 @@ struct DraftItemEditor: View {
             Section {
                 Toggle("All of it", isOn: takesAll)
                     .tint(Color.accentColor)
-                    .disabled(!canTakePart)
+                    .disabled(!canTakePart && takesAll.wrappedValue)
             }
             .listRowBackground(Color.card)
             if case .quantity = draft.amount { amountSection }
@@ -336,7 +356,7 @@ struct DraftItemEditor: View {
     /// Starts again with another kind of change, which counts another amount.
     private var amountSection: some View {
         AmountSection(amount: $draft.amount, isValid: draft.hasValidAmount, allowsLevels: !draft.action.takesOut)
-            .id(draft.action)
+            .id([draft.action.rawValue, draft.target?.id.uuidString])
     }
 
     /// Food without a number can only go as a whole.
@@ -394,6 +414,7 @@ extension AIFailure {
         case .offline: String(localized: "Needs internet. Check your connection and try again.")
         case .interrupted: String(localized: "The connection dropped before it was finished.")
         case .unavailable, .changed: String(localized: "Merinde isn't available right now. Try again in a moment.")
+        case .busy: Self.busyExplanation
         case .unusableAnswer: String(localized: "Merinde couldn't make sense of the answer it got back.")
         case .refused: String(localized: "Merinde couldn't use this text. Change it and try again.")
         case .signedOut: String(localized: "Your sign-in or household has changed. Sign out and in again.")

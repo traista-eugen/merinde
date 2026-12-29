@@ -8,14 +8,14 @@ _Draft, 2026-10-28._
 |-------|--------|--------|
 | iOS app | Swift, SwiftUI; ships first | decided ([0002](decisions/0002-native-mobile-apps.md)) |
 | Android app | Kotlin, Jetpack Compose; after the hackathon | decided ([0002](decisions/0002-native-mobile-apps.md)) |
-| Backend | Our own: one Go program with Postgres, on a small EU server; plan in [backend.md](backend.md) | decided ([0010](decisions/0010-own-go-backend.md)); parts 1 to 3 and 5 of 5 built |
+| Backend | Our own: one Go program with Postgres, on a small EU server; plan in [backend.md](backend.md) | decided ([0010](decisions/0010-own-go-backend.md)); built |
 | AI | Anthropic, OpenAI, Gemini or Meta, chosen on the admin website, called only from the backend; details in [ai-models.md](ai-models.md#gateway) | decided ([0008](decisions/0008-ai-providers.md)) |
 | Barcode scanning | On device: Apple VisionKit, Google ML Kit | proposed |
 | Product and nutrition data | Open Food Facts API | decided ([#24](https://github.com/traista-eugen/merinde/issues/24)) |
 | Voice input | On-device speech-to-text, then the same text parser as typed input | proposed |
 | Reminders | Local notifications, scheduled on the phone ([below](#ios-app)); push from a scheduled job in the backend can come once there is a paid Apple account ([#25](https://github.com/traista-eugen/merinde/issues/25)) | built |
 
-> **The iOS app is still moving** to the Go backend ([#96](https://github.com/traista-eugen/merinde/issues/96)); until that lands, [iOS app](#ios-app) describes the version that talks to Supabase. Everything else here describes `server/`, with what the app sends in [api.md](api.md).
+> The app runs on `server/`: how it works is in [backend.md](backend.md), what the app sends in [api.md](api.md), and how to put it on a server in [server.md](server.md).
 
 ## Repo layout
 
@@ -31,15 +31,16 @@ docs/        product and technical docs
 Details and run instructions: [ios/README.md](../ios/README.md).
 
 - SwiftUI, iOS 17 or newer, iPhone only. Folder-synced Xcode project, so parallel branches don't collide on `project.pbxproj`.
-- Backend access through the Supabase Swift SDK (`supabase-swift`, Swift Package Manager). The app holds only the project URL and the publishable (anon) key, from the git-ignored `ios/Config/Local.xcconfig`.
-- Sign in with Apple or email and password (Supabase Auth). The UI talks to an `AuthService` protocol, so logic is unit-tested without the network.
+- Talks JSON with our server through `APIClient` in `ios/Merinde/API/`, without any package. The app holds only the server's address, from the git-ignored `ios/Config/Local.xcconfig`, and never a key.
+- Sign in with Apple or email and password ([Auth](#auth)). The UI talks to an `AuthService` protocol, so logic is unit-tested without the network.
+- **Nothing is lost or done twice:** changes carry an id made on the phone, so the same request can be sent again after a lost answer. Only a refusal with one of the server's codes is final.
 - Five tabs in the order of [decision 0007](decisions/0007-navigation.md); each tab root lives in `ios/Merinde/Features/<Tab>/`.
-- Households ([#2](https://github.com/traista-eugen/merinde/issues/2)), in `ios/Merinde/Household/`: after sign-in the app reads the user's household. With none, the setup screen offers Create (name it) or Join (code); with one, the tabs open. The Household sheet (button at the top left of every tab) lists members and, for the owner, shows the invite code with a share button. The UI talks to a `HouseholdService` protocol; the real one reads `household` and `member` through Row Level Security and calls `create_household`, `join_household` and `create_invite`. Database refusals map to `HouseholdError` by SQLSTATE (see Access rules).
-- Recipes ([#3](https://github.com/traista-eugen/merinde/issues/3)), in `ios/Merinde/Features/Recipes/`: `recipe-generate` writes and saves; the list is read straight from `recipe`, `recipe_variant` and `recipe_version` (each variant's newest version) through Row Level Security. A request runs in `RecipesModel`, not in a screen, so leaving the recipe keeps it going and a toast offers it when it's done. It doesn't survive closing the app, but a recipe the backend saved is in the list on the next load. Stop only stops waiting: the backend may still save the recipe.
-- Recipe history ([#6](https://github.com/traista-eugen/merinde/issues/6)): restoring reads the old version's `content` as raw JSON and inserts it with the next number, so fields this app doesn't know survive. If someone else took the number (unique per variant), it tries once more. Notes written by the app or the backend are stored in English (`Restored version 2`, `Written from "…"`) and shown in the reader's language (`ChangeNote`).
-- Pantry ([#8](https://github.com/traista-eugen/merinde/issues/8)), in `ios/Merinde/Features/Pantry/`: read straight from `pantry_item`; sections are worked out on the phone.
-- Live updates ([#13](https://github.com/traista-eugen/merinde/issues/13)), in `ios/Merinde/Shared/LiveUpdates.swift`: while the app is open, one Realtime channel listens to the household's `shopping_list_item`, `pantry_item` and `meal_plan_entry` rows. An event only says which table changed; the app then reads that table again, once per 250 ms. On every (re)connection it reads all three, so nothing missed offline or in the background matters.
-- Expiry reminders ([#39](https://github.com/traista-eugen/merinde/issues/39)), in `ios/Merinde/Features/Reminders/`: `ReminderPlan` turns the pantry and the member's settings into at most two notifications a day for 14 days; `RemindersModel` replaces the pending ones when the pantry loads or changes, and removes them on sign-out. Settings are kept per member on the phone (`UserDefaults`). Known limit: if someone else uses the spinach, this phone still reminds until the app is opened there; the Use soon screen reloads the pantry, so it is right by then.
+- Households ([#2](https://github.com/traista-eugen/merinde/issues/2)), in `ios/Merinde/Household/`: after sign-in the app reads the user's household. With none, the setup screen offers Create (name it) or Join (code); with one, the tabs open. The Household sheet (button at the top left of every tab) lists members and, for the owner, shows the invite code with a share button. The UI talks to a `HouseholdService` protocol; the server's refusals map to `HouseholdError` by code.
+- Recipes ([#3](https://github.com/traista-eugen/merinde/issues/3)), in `ios/Merinde/Features/Recipes/`: `POST /v1/ai/recipes` writes and saves; `GET /v1/recipes` gives each variant's newest version with its allergy checks. A request runs in `RecipesModel`, not in a screen, so leaving the recipe keeps it going and a toast offers it when it's done. It doesn't survive closing the app, but a recipe the backend saved is in the list on the next load. Stop reaches the server; if the recipe was saved just before, the app reloads and shows it.
+- Recipe history ([#6](https://github.com/traista-eugen/merinde/issues/6)): the server copies the old version's content under the next number, so fields this app doesn't know survive. The app names the version it shows as current; if someone was faster, it says so. Notes written by the app or the backend are stored in English (`Restored version 2`, `Written from "…"`) and shown in the reader's language (`ChangeNote`).
+- Pantry ([#8](https://github.com/traista-eugen/merinde/issues/8)), in `ios/Merinde/Features/Pantry/`: read with `GET /v1/pantry`; sections are worked out on the phone.
+- Live updates ([#13](https://github.com/traista-eugen/merinde/issues/13)), in `ios/Merinde/Shared/LiveUpdates.swift`: while the app is open, it listens to `GET /v1/live` for the household's list, pantry, plan, recipes and members. An event only says which of them changed; the app then reads it again, once per 250 ms. On every (re)connection it reads all of them, so nothing missed offline or in the background matters.
+- Expiry reminders ([#39](https://github.com/traista-eugen/merinde/issues/39)), in `ios/Merinde/Features/Reminders/`: `ReminderPlan` turns the pantry and the member's settings into at most two notifications a day for 14 days; `RemindersModel` replaces the pending ones when the pantry loads or changes. Signing out or leaving the household removes them, also those that show already. Each carries the member's id, and a tap for anyone else does nothing. Settings are kept per member on the phone (`UserDefaults`). Known limit: if someone else uses the spinach, this phone still reminds until the app is opened there; the Use soon screen reloads the pantry, so it is right by then.
 - Dictation, in `ios/Merinde/Shared/Dictation/`: on the phone only, never through Apple's servers. iOS 26 and newer use `DictationTranscriber`, which knows Romanian (iOS downloads the language the first time). iOS 17 and 18 use `SFSpeechRecognizer` in on-device mode, which has no Romanian; there the app points to the keyboard's own microphone.
 - **Invite link:** `merinde://join?code=ABCDEFGH` (custom URL scheme `merinde`). It opens the setup screen with the code filled in; the person still taps Join. The share text carries the link and the code, since some apps don't make custom-scheme links tappable. A web link that also works without the app needs a domain and universal links; add it once there is a domain (the scheme keeps working).
 
@@ -47,10 +48,13 @@ Details and run instructions: [ios/README.md](../ios/README.md).
 
 ```mermaid
 flowchart LR
-    iOS[iOS app] --> Go[merinde, our Go program]
+    iOS[iOS app] --> Go
     Android[Android app] --> Go
     Admin[Admin website] --> Go
-    Go --> DB[(Postgres + RLS)]
+    subgraph Server[One small server]
+        Go[merinde, our Go program] --> DB[(Postgres + RLS)]
+        Go --> Files[Photos]
+    end
     Go -->|"text and images"| AI["Anthropic, OpenAI, Gemini, Meta"]
     iOS -->|"barcode lookup"| OFF[Open Food Facts]
     Android -->|"barcode lookup"| OFF
@@ -59,26 +63,29 @@ flowchart LR
 - **Thin apps:** AI calls, ingredient matching and price maths live on the backend, so each is built once and both platforms behave the same.
 - **Household privacy:** household data (pantry, plans, lists, recipes, receipts) is only visible to that household's members, enforced by Row Level Security.
 - **Shared catalogue:** products, shops, aliases and anonymous price observations are shared by everyone ([0005](decisions/0005-pooled-price-data.md)).
-- **Live sharing:** one long HTTP answer tells every member's phone which list changed ([backend.md](backend.md#live-updates)).
+- **Live sharing:** one long HTTP answer tells every member's phone what changed ([backend.md](backend.md#live-updates)).
 
 ## Auth
 
-Accounts, sessions and Sign in with Apple are in `server/internal/auth/`; addresses, limits and error codes: [backend.md](backend.md#accounts). The app's side is `ios/Merinde/Auth/`.
+On our server: rules, addresses and limits are in [backend.md](backend.md#accounts), the code in `server/internal/auth/` and `ios/Merinde/Auth/`.
 
-| Method | How it works |
-|--------|--------------|
-| Email and password | At least 8 characters. New accounts are closed: `merinde user add <email>` makes one on the server |
-| Sign in with Apple | Native only: the app sends a SHA-256 nonce to Apple, then the identity token and the raw nonce to the server. No web flow, so no Apple client secret. Without an account to link to it is refused (`sign_up_closed`) |
-| Session | One token, kept in the iOS Keychain; it survives restarts. Signing out ends it on the server too |
+| Topic | How it works |
+|-------|--------------|
+| Email and password | At least 8 characters (the app and the server agree) |
+| Sign in with Apple | Native only: the app sends a SHA-256 nonce to Apple, then Apple's token and the raw nonce to the server. No web flow, so no Apple client secret or redirect URL |
+| Session | One token, in the iPhone's Keychain. When the server ends it, unsent ticks stay for the same person |
+| New accounts | Closed: `merinde user add <email>`. The app hides sign-up, and Apple without an account is refused (`sign_up_closed`). Opening it needs confirmation emails ([#52](https://github.com/traista-eugen/merinde/issues/52)) |
 
-- **Accounts don't need an email or a name.** Apple may return a "Hide My Email" relay address or none, and sends the name only to the app (not in the ID token), so the app has to save it. It doesn't yet, so `member.display_name` is usually null until the app asks for one.
-- **An email counts only when it's confirmed.** Apple and password sign-ins with the same address become one account, which is only safe if the password account's address was confirmed. `merinde user add` counts as confirming; sign-up in the app needs confirmation emails first ([#52](https://github.com/traista-eugen/merinde/issues/52)).
+- **Accounts don't need an email.** Apple may return a "Hide My Email" relay address or none. The name is kept per household (`member.display_name`) and is null until the person enters one.
+- **An email counts only when it's confirmed.** Apple and password sign-ins with the same address become one account, which is only safe if the password account's address was confirmed. `merinde user add` counts as confirming.
 
-**Sign in with Apple needs the paid Apple Developer Program** ([#25](https://github.com/traista-eugen/merinde/issues/25)); until then the button fails with a message:
+### Before Sign in with Apple works
 
-1. In Apple's developer portal, give the App ID the Sign in with Apple capability. The app's entitlement is already in `ios/`.
-2. If the bundle ID isn't `app.merinde.ios`, set `MERINDE_APPLE_AUDIENCE` on the server.
-3. Try it on a real iPhone: Apple sign-in, force-quit and reopen (still signed in), sign out.
+Needs the paid Apple Developer Program ([#25](https://github.com/traista-eugen/merinde/issues/25)); until then email sign-in works and the Apple button fails with a message.
+
+1. In Apple's developer portal, the App ID needs the Sign in with Apple capability (the app's entitlement is in `ios/`).
+2. If the bundle ID isn't `app.merinde.ios`, set `MERINDE_APPLE_AUDIENCE` on the server ([settings](../server/README.md#settings)).
+3. Try it on a real iPhone: Apple sign-in, email sign-in, force-quit and reopen (still signed in), sign out.
 
 ## Web admin
 
@@ -120,7 +127,7 @@ Each task calls the [AI gateway](ai-models.md#gateway), gets JSON checked agains
   - A meal that breaks an allergy isn't saved; the others are.
 - **In the app until part 4** (`ios/Merinde/`), against the old functions ([contract](ios-backend-contract.md)):
   - After any failure except "offline" it loads the recipes or the plan again, because the answer may have been lost after the save.
-  - What a plan needs is worked out on the phone (`PlanStock`): meals in order, each counting on what the ones before it leave. Food that expires before the day of the meal doesn't count.
+  - What a plan needs is worked out on the phone (`PlanStock`): meals in order, each counting on what the ones before it leave. Food that expires before the day of the meal doesn't count; when that date is only an estimate and still ahead, it does, and the meal says "May go off before Friday: chicken". Meals that are cooked or over need nothing.
   - "Cooked it" sets `cooked_at` on the next planned meal with that variant. Undo clears it.
 - **Shopping units:** a plan's missing items are in `g`, `kg`, `ml`, `l` or `pc` only, to fit the shopping list. Recipes may also use `tsp`, `tbsp`, `cup`, `pinch`, `bunch`, `clove` and `slice`.
 
@@ -138,7 +145,7 @@ Code checks ingredients and steps against the allergies of everyone eating, befo
 - **When unsure, it warns:** an unknown "pastă de …" counts as pasta, bare "alune" as peanuts and tree nuts, a composite food as everything it usually contains (clătite: gluten, eggs, milk).
 - **Result:** `checks` with `conflicts` and `unchecked` per member ([api.md](api.md#allergies)). A dish is safe to show without a warning only when both are empty.
 - **Fails safe:** an allergy, or any part of one, that no EU allergen accounts for (the text under "Other", e.g. "kiwi") is still matched by its own words, but always comes back in `unchecked`, and the app must tell the cook to check it themselves.
-- **Saved recipes** are checked for the whole household each time they are read, because an allergy may have been added since. The app's own copy of the rules (`AllergyCheck.swift`) goes in part 4.
+- **Saved recipes** are checked for the whole household each time they are read, because an allergy may have been added since. The app has no rules of its own.
 
 ### Quick-add pantry by text or voice
 
@@ -148,7 +155,7 @@ Story [#8](https://github.com/traista-eugen/merinde/issues/8); flow in [design/f
 2. **`POST /v1/ai/list`** runs the `pantry-parse` task on the text, then matches each item to the catalogue. With `shopping` the text is things to buy, so household goods count too, marked `is_food: false`; otherwise what isn't food is left out. An item's `action` is `add`, `used`, `thrown_away` or `set` (what is left), see [Corrections](#pantry-corrections).
 3. **Matching** is `match_products(names text[])`: trigram similarity on names without case, diacritics or punctuation (`private.normalise_name`; Latin, Greek and Cyrillic letters are kept, so "мляко Dobrogea" and "хляб Dobrogea" differ; emoji-only names normalise to nothing and match only an identical name), best product per name if the score is at least 0.5. At most 60 names of 80 characters. It is security definer and writes the household filter itself (shared products plus the caller's own household's), because with row-level security the planner can't use the trigram index: measured as `authenticated` on 30,000 products, 60 names took about 23 s that way and about 0.3 s now. A failed lookup returns the items unmatched, not an error. It doesn't handle plurals or synonyms ("ou" and "ouă" don't match), so the catalogue's names matter; the review screen lets the user pick another product.
 4. **Review**, then **`add_pantry_items(household_id, items jsonb)`** (RPC): all or nothing, at most 60 items. Per item it uses the given `product_id`, else finds a product by exact normalised name, else creates one **private to the household** (default unit from the item's unit, even when it has no amount; `pc` if none). Only shared products and the household's own are visible to it, so one household's typed names never reach another's matches. A shared product with the same name wins over a private one. Then it adds the `pantry_item` and a `bought` `pantry_event`. Items with no quantity are stored by level, "have" unless given. The function is security definer and checks membership; names are 1 to 80 characters. Promoting a private product to the shared catalogue is a backend job, not built yet. A private product has no price pooling: `record_price_observations` doesn't check for it yet, so the receipt flow should pass only shared products.
-5. **In the app** (`ios/Merinde/Features/Pantry/`): `QuickAddModel` keeps the text and the read items, so a failure or Back loses nothing. Any match with a score under 1 asks "Which one?" with the match preselected. Saving goes through `change_pantry` (below), which calls `add_pantry_items`; after Undo a private product made on the way stays.
+5. **In the app** (`ios/Merinde/Features/Pantry/`): `QuickAddModel` keeps the text and the read items, so a failure or Back loses nothing. After a lost answer the same batch is sent again; after an edit, or on leaving, it is taken back first (also in Cooked it). Any match with a score under 1 asks "Which one?" with the match preselected. Saving goes through `change_pantry` (below), which calls `add_pantry_items`; after Undo a private product made on the way stays.
 
 ### Pantry quantities and expiry
 
@@ -180,7 +187,7 @@ Stories [#33](https://github.com/traista-eugen/merinde/issues/33) and [#7](https
 - **Nothing twice:** a food on the list already (same product or name, not ticked) stays one row. Its amount only goes up, to what is needed, and only when the units convert. A lock per household covers two people tapping at once.
 - Returns the rows it added or raised, with the amount now and before. Undo (`POST /v1/list/undo`) deletes the new ones and puts the old amounts back, unless they were ticked or changed since.
 - **A whole plan** ([#12](https://github.com/traista-eugen/merinde/issues/12)): because amounts are raised and not added, the phone first adds up what all planned meals still take (`PlanStock.needs`): per food, minus the pantry once, in one unit, rounded to what shops sell only after adding. Amounts nobody can compare, and spoons or cloves alone, become "some". So a second tap changes nothing. What someone wants for other reasons on top has to be raised by hand.
-- In the app: `ShoppingListModel` (`ios/Merinde/Features/List/`). It sends a food by the name it has on the list ("Ouă" for "ou"), so it stays one row.
+- In the app: `ShoppingListModel` (`ios/Merinde/Features/List/`). It sends a food by the name it has on the list ("Ouă" for "ou"), so it stays one row. Adding and Undo go in parts of 60, Undo from the last part; after a failure only what is left is sent again.
 
 ### Shopping list
 
@@ -195,7 +202,8 @@ Story [#13](https://github.com/traista-eugen/merinde/issues/13); migration `2026
 - **Two taps on one phone** (same session) are compared by `at` itself: the time counted back has the sending in it, which can take 4 s for the first and 0.2 s for its correction. Not when the phone's clock was set in between (more than 2 minutes off from before).
 - **Safe to send twice:** the same tick again changes nothing. If two people tick the same item, the first keeps it.
 - **Deleting** is a plain delete. Clear ticked deletes only the rows it showed that are still ticked.
-- In the app, `ShoppingListModel` keeps the ticks it hasn't sent apart from the rows it read, and draws them on top. So a refresh never takes back a tick, and there is one path for all of them.
+- In the app, `ShoppingListModel` keeps the ticks it hasn't sent apart from the rows it read, and draws them on top. So a refresh never takes back a tick, and there is one path for all of them. A change that fails takes back only itself.
+- **Two reads at once:** an answer never replaces one that was asked for later (`LoadOrder`; also household, pantry, recipes and plan).
 - **Who** ([#29](https://github.com/traista-eugen/merinde/issues/29)): the backend stamps `checked_by` and `created_by`; the phone turns them into names from the household it knows. Rows that are new after a refresh and added by someone else are marked for 5 seconds.
 - **Offline** ([#36](https://github.com/traista-eugen/merinde/issues/36)): the phone keeps the household, the list and the unsent ticks (the last one per item) in files (`PhoneStore`: encrypted until the first unlock, not backed up). So the app opens without signal and a tick survives closing it. Unsent ticks go out when the network is back, when the app opens or comes to the front, with the next tick, and every 20 seconds while a shop's weak signal makes requests fail. Signing out erases the files, unsent ticks too. Adding, amounts and removing need internet; the other tabs aren't kept.
 
@@ -313,14 +321,14 @@ The same food shows up as "2 cloves garlic" (recipe), "GARL 250G" (receipt) and 
 2. Receipt lines are looked up in `product_alias` for that shop chain first; only unknown lines go to the AI.
 3. The AI gets candidate products from the shared catalogue and must pick one or propose a new one.
 4. Units convert through a small table (g/kg, ml/l, pieces), plus per-product rules where needed (1 clove of garlic ≈ 5 g).
-   - In the app: `KitchenMeasure` (spoons and cups, and grams per piece, clove, slice or ml of common foods, by their English and Romanian names). Prepared foods (tomato paste, garlic powder) get no rule.
+   - In the app: `KitchenMeasure` (spoons and cups, and grams per piece, clove, slice or ml of common foods, by their English and Romanian names). Prepared foods (tomato paste, garlic powder) get no rule, and the weight of a piece only counts when the name is the food itself ("red onion", not "cherry tomatoes" or "red cabbage").
    - Units nobody can compare ("1 can" against 400 g) count as have, with "You have 400 g", and cooking subtracts nothing.
 5. When a user corrects a wrong match, it's saved as an alias, so every household benefits.
 
 **Have / not enough / missing** ([#7](https://github.com/traista-eugen/merinde/issues/7)) is worked out on the phone, from the pantry it already has (`RecipeStock`):
 
-- Same product, or same name without case, diacritics and plurals. A looser match ("oil" and "Sunflower oil") only counts for food tracked roughly, which cooking never subtracts from: "milk" must not use up the coconut milk.
-- Several rows of one food add up, soonest to expire first. Two ingredients that need the same food share it.
+- Same product, or same name without case, diacritics and plurals. A looser match ("oil" and "Sunflower oil") only counts for oil, salt, flour, sugar and vinegar that are tracked roughly, and not for another food ("Vanilla sugar").
+- Several rows of one food add up, soonest to expire first. Expired food comes last, and the recipe says when it counts on it. Two ingredients that need the same food share it.
 - Within 2% is enough.
 
 ## External services

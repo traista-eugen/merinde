@@ -134,7 +134,7 @@ final class HouseholdModelTests: XCTestCase {
         fake.invite = InviteInfo(code: try XCTUnwrap(InviteCode("K7M2QX9P")), expiresAt: .distantFuture, uses: 0, maxUses: 5)
         // Reset only while the invite is read, after the household itself came back.
         let calls = Counter()
-        fake.whileWaiting = { if await calls.next() == 2 { await MainActor.run { model.reset() } } }
+        fake.whileWaiting = { if calls.next() == 2 { await MainActor.run { model.reset() } } }
         await model.load()
         XCTAssertNil(model.invite)
     }
@@ -152,7 +152,7 @@ final class HouseholdModelTests: XCTestCase {
         let (model, fake) = makeModel()
         fake.household = household(role: .owner)
         await model.load()
-        fake.error = HouseholdError.notAllowed
+        fake.error = APIError.refused(.ownerOnly)
         fake.whileWaiting = { await MainActor.run { model.reset() } }
         await model.createInvite()
         XCTAssertNil(model.errorMessage)
@@ -206,6 +206,55 @@ final class HouseholdModelTests: XCTestCase {
         await model.join(code: "K7M2QX9P", yourName: "Bogdan")
         XCTAssertNotNil(model.household)
         XCTAssertNil(model.errorMessage)
+        // Kept, and saved as soon as it works.
+        fake.setNameError = nil
+        await model.load()
+        await model.load()
+        XCTAssertEqual(fake.calls.filter { $0 == "setDisplayName Bogdan" }.count, 2)
+    }
+
+    func testTheNameIsSavedWhenTheAnswerToCreateGotLost() async {
+        let (model, fake) = makeModel()
+        fake.error = APIError.refused(.alreadyInHousehold)
+        fake.household = household(role: .owner)
+        await model.create(name: "Popescu", yourName: "Ana")
+        XCTAssertNotNil(model.household)
+        XCTAssertTrue(fake.calls.contains("setDisplayName Ana"))
+    }
+
+    func testTheNameCanBeChanged() async {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .owner)
+        await model.load()
+        await model.setName("  Ana Maria ")
+        XCTAssertEqual(fake.calls.last(where: { $0.hasPrefix("setDisplayName") }), "setDisplayName Ana Maria")
+        XCTAssertNil(model.errorMessage)
+        fake.setNameError = URLError(.badServerResponse)
+        await model.setName("Ana")
+        XCTAssertEqual(model.failure, .init(action: .name, message: String(localized: "Your name wasn't saved. Try again.")))
+    }
+
+    func testANameThatIsTooLongSaysSoBeforeAsking() async {
+        let (model, fake) = makeModel()
+        let long = String(repeating: "ă", count: 81)
+        await model.create(name: long)
+        XCTAssertEqual(model.failure, .init(action: .create, message: String(localized: "A name can have at most \(80) characters.")))
+        await model.join(code: "K7M2QX9P", yourName: long)
+        XCTAssertEqual(model.failure?.action, .join)
+        XCTAssertEqual(fake.calls, [])
+        await model.create(name: String(repeating: "ă", count: 80))
+        XCTAssertNotNil(model.household)
+    }
+
+    func testAFailureKnowsWhichButtonItBelongsTo() async {
+        let (model, fake) = makeModel()
+        fake.error = URLError(.notConnectedToInternet)
+        await model.create(name: "Popescu")
+        XCTAssertEqual(model.failure?.action, .create)
+        await model.join(code: "K7M2QX9P")
+        XCTAssertEqual(model.failure?.action, .join)
+        await model.join(code: "nope")
+        XCTAssertEqual(model.failure?.action, .join)
     }
 
     func testCreateNeedsAName() async {
@@ -232,7 +281,7 @@ final class HouseholdModelTests: XCTestCase {
 
     func testRefusedCodeShowsOneLine() async {
         let (model, fake) = makeModel()
-        fake.error = HouseholdError.invalidInvite
+        fake.error = APIError.refused(.invalidInvite)
         await model.join(code: "K7M2QX9P")
         XCTAssertEqual(model.errorMessage, "That code isn't valid, was used up or has expired. Ask for a new one.")
         XCTAssertEqual(model.state, .loading, "The state is left alone; the form stays")
@@ -241,7 +290,7 @@ final class HouseholdModelTests: XCTestCase {
 
     func testAlreadyInAHouseholdShowsThatHousehold() async {
         let (model, fake) = makeModel()
-        fake.error = HouseholdError.alreadyInHousehold
+        fake.error = APIError.refused(.alreadyInHousehold)
         fake.household = household(role: .member)
         await model.join(code: "K7M2QX9P")
         XCTAssertNotNil(model.household)
@@ -282,6 +331,7 @@ final class HouseholdModelTests: XCTestCase {
         XCTAssertEqual(model.pendingInviteCode?.rawValue, "K7M2QX9P")
         await model.join(code: "K7M2QX9P")
         XCTAssertNil(model.pendingInviteCode)
+        XCTAssertFalse(model.ignoredInvite, "It was used")
     }
 
     func testOtherLinksAreIgnored() throws {
@@ -296,6 +346,19 @@ final class HouseholdModelTests: XCTestCase {
         await model.load()
         model.receive(url: try XCTUnwrap(URL(string: "merinde://join?code=K7M2QX9P")))
         XCTAssertNil(model.pendingInviteCode)
+        XCTAssertTrue(model.ignoredInvite, "And they are told")
+        model.saidInviteIsIgnored()
+        XCTAssertFalse(model.ignoredInvite)
+    }
+
+    func testAnInviteLinkThatOpensTheAppIsAnsweredForMembersToo() async throws {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .member)
+        model.receive(url: try XCTUnwrap(URL(string: "merinde://join?code=K7M2QX9P")))
+        XCTAssertFalse(model.ignoredInvite, "Not known yet")
+        await model.load()
+        XCTAssertNil(model.pendingInviteCode)
+        XCTAssertTrue(model.ignoredInvite)
     }
 
     func testSignOutResetsButKeepsALinkedCode() async throws {
@@ -309,7 +372,7 @@ final class HouseholdModelTests: XCTestCase {
 
     func testSigningOutWhileJoiningDoesNotLoadForTheNextPerson() async {
         let (model, fake) = makeModel()
-        fake.currentError = HouseholdError.notAllowed
+        fake.currentError = APIError.refused(.ownerOnly)
         fake.whileWaiting = { await MainActor.run { model.reset() } }
         await model.join(code: "K7M2QX9P", yourName: "Bogdan")
         XCTAssertEqual(fake.calls, ["join K7M2QX9P"])
@@ -322,9 +385,114 @@ final class HouseholdModelTests: XCTestCase {
         await model.load()
         // The refresh reads the invites (its second call) before the new code exists.
         let calls = Counter()
-        fake.whileWaiting = { if await calls.next() == 2 { await model.createInvite() } }
+        fake.whileWaiting = { if calls.next() == 2 { await model.createInvite() } }
         await model.load()
         XCTAssertEqual(model.invite?.code.rawValue, "ABCDEFGH")
+    }
+
+    // MARK: Two at once
+
+    func testAnOlderAnswerDoesntReplaceANewerOne() async {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .member)
+        let once = Once()
+        fake.whileWaiting = { @MainActor in
+            guard once.first() else { return }
+            fake.household = nil
+            await model.load()
+        }
+        await model.load()
+        XCTAssertEqual(model.state, HouseholdState.none, "Removed from it meanwhile")
+    }
+
+    func testAnOlderFailureDoesntReplaceANewerAnswer() async {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .member)
+        let once = Once()
+        fake.whileWaiting = { @MainActor in
+            guard once.first() else { return }
+            await model.load()
+            fake.currentError = URLError(.timedOut)
+        }
+        await model.load()
+        XCTAssertNotNil(model.household)
+        XCTAssertNil(model.errorMessage)
+    }
+
+    func testAFailedLoadIsForgottenOnceOneWorks() async {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .member)
+        await model.load()
+        fake.currentError = URLError(.timedOut)
+        await model.load()
+        XCTAssertEqual(model.failure?.action, .load)
+        fake.currentError = nil
+        await model.load()
+        XCTAssertNil(model.failure)
+    }
+
+    func testAFailedLoadDoesntHideThatAnAllergyWasntSaved() async {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .member)
+        await model.load()
+        fake.needsErrors = [URLError(.timedOut)]
+        await model.setNeeds(MemberNeeds(allergies: ["nuts"]))
+        let notSaved = model.failure
+        XCTAssertEqual(notSaved?.action, .needs)
+        fake.currentError = URLError(.timedOut)
+        await model.load()
+        XCTAssertEqual(model.failure, notSaved)
+        fake.currentError = nil
+        await model.load()
+        XCTAssertEqual(model.failure, notSaved, "Reading the household doesn't save it either")
+    }
+
+    func testTheNextPersonDoesntWaitForTheLastOnesWork() async {
+        let (model, fake) = makeModel()
+        let gates = [Gate(), Gate()], calls = Counter()
+        fake.whileWaiting = {
+            let call = calls.next()
+            if call <= gates.count { await gates[call - 1].wait() }
+        }
+        let first = Task { await model.join(code: "K7M2QX9P") }
+        await until { calls.count == 1 }
+        model.reset()
+        XCTAssertFalse(model.isWorking)
+        let second = Task { await model.join(code: "K7M2QX9P") }
+        await until { calls.count == 2 }
+        gates[0].open()
+        await first.value
+        XCTAssertTrue(model.isWorking, "Theirs is still running")
+        gates[1].open()
+        await second.value
+        XCTAssertFalse(model.isWorking)
+        XCTAssertNotNil(model.household)
+    }
+
+    // MARK: No household any more
+
+    func testLookingForTheHouseholdAgainAndAgainHasPauses() async throws {
+        let fake = FakeHouseholdService()
+        let model = HouseholdModel(service: fake, checkPause: .milliseconds(200))
+        // Each look gives another reason to look.
+        fake.whileWaiting = { Task { await model.checkHousehold() } }
+        await model.checkHousehold()
+        await model.checkHousehold()
+        let start = ContinuousClock.now
+        await model.checkHousehold()
+        XCTAssertGreaterThan(ContinuousClock.now - start, .milliseconds(150))
+        XCTAssertLessThanOrEqual(fake.calls.count, 3)
+    }
+
+    func testAServerThatSaysNoHouseholdToEverythingIsntAskedWithoutEnd() async throws {
+        let server = FakeServer(address: URL(string: "https://server.test/api")!)
+        server.replies = [.problem(403, "no_household")]
+        let model = HouseholdModel(service: APIHouseholdService(client: server.client))
+        server.session.onNoHousehold = { Task { @MainActor in await model.checkHousehold() } }
+        _ = await thrown { _ = try await APIShoppingListService(client: server.client).items() }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(server.requests.map(\.line), ["GET /api/v1/list", "GET /api/v1/household"])
+        XCTAssertEqual(model.state, HouseholdState.none)
     }
 
     // MARK: Diets and allergies
@@ -339,6 +507,17 @@ final class HouseholdModelTests: XCTestCase {
         XCTAssertEqual(fake.savedNeeds, [nuts])
         XCTAssertEqual(model.household?.me?.needs, nuts)
         XCTAssertNil(model.errorMessage)
+    }
+
+    func testRecipesWaitForAllergiesThatAreBeingSaved() async {
+        let (model, fake) = makeModel()
+        await model.create(name: "Popescu")
+        XCTAssertEqual(model.storedAllergies, [FakeHouseholdService.me: []])
+        let seen = Counter()
+        fake.whileWaiting = { if await model.storedAllergies == nil { _ = seen.next() } }
+        await model.setNeeds(MemberNeeds(allergies: ["nuts"]))
+        XCTAssertEqual(seen.count, 1, "The server checks for the old ones until they are stored")
+        XCTAssertEqual(model.storedAllergies, [FakeHouseholdService.me: ["nuts"]])
     }
 
     func testNeedsThatArentStoredAreTakenBackAndSaidSo() async {
@@ -393,11 +572,6 @@ final class HouseholdModelTests: XCTestCase {
         XCTAssertEqual(model.state, .loading)
         XCTAssertNil(model.errorMessage)
     }
-}
-
-private actor Counter {
-    private var count = 0
-    func next() -> Int { count += 1; return count }
 }
 
 @MainActor

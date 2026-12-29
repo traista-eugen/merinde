@@ -16,13 +16,8 @@ struct PantryCard: View {
         zip(ingredients, stock.ingredients).filter { $0.1.isShort }.map { ($0, $1) }
     }
 
-    private var toBuy: [NeededFood] {
-        short.filter { !shoppingList.contains($0.ingredient.name, productID: $0.ingredient.productID) }.map { ingredient, stock in
-            var food = NeededFood(name: ingredient.name, productID: ingredient.productID)
-            if case .quantity(let value, let unit) = stock.lacking { (food.quantity, food.unit) = (value, unit) }
-            return food
-        }
-    }
+    /// Not on the list yet, or not enough of it.
+    private var toBuy: [NeededFood] { stock.needs(of: ingredients).filter { !shoppingList.covers($0) } }
 
     var body: some View {
         let names = short.map(\.ingredient.name).uniqued()
@@ -91,6 +86,7 @@ enum RecipeStockText {
         switch stock.state {
         case .missing: String(localized: "Missing")
         case .low: String(localized: "Running low")
+        case .have where stock.countsExpired: String(localized: "Only enough with expired food")
         case .have, .notEnough: stock.available.map { String(localized: "You have \($0.text)") }
         case .untracked: nil
         }

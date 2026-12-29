@@ -1,8 +1,8 @@
 # What the iOS app relies on from the backend
 
 For the Go backend ([#92](https://github.com/traista-eugen/merinde/issues/92)), as of #14. The rules themselves are in [architecture.md](architecture.md);
-this lists what the app assumes and is easy to miss. The app's calls are all in
-`ios/Merinde/**/Supabase*Service.swift`, `Features/List/ShoppingListService.swift` and `Shared/LiveUpdates.swift`.
+this lists what the app assumes and is easy to miss. Written before the move, and kept for the reasons behind the API: the app's calls
+are now in `ios/Merinde/**/API*Service.swift` and `ios/Merinde/API/`.
 
 The endpoints that replace these calls: [api.md](api.md). The two limits on ticks at the end are gone there: each tick is answered by itself, and more than 200
 is `too_large` instead of a refusal.

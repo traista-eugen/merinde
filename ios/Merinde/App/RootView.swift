@@ -17,12 +17,7 @@ struct RootView: View {
         case .signedOut:
             SignInView()
                 .onAppear {
-                    household.reset()
-                    recipes.reset()
-                    pantry.reset()
-                    plan.reset()
-                    shoppingList.reset()
-                    toasts.dismiss()
+                    phone.signedOut()
                     Task { await reminders.reset() }
                 }
         case .signedIn(let user):
@@ -35,6 +30,10 @@ struct RootView: View {
         }
     }
 
+    private var phone: PhoneReset {
+        PhoneReset(auth: auth, household: household, recipes: recipes, pantry: pantry, plan: plan, shoppingList: shoppingList, toasts: toasts)
+    }
+
     @ViewBuilder
     private var signedIn: some View {
         switch household.state {
@@ -42,8 +41,10 @@ struct RootView: View {
             progress
         case .none:
             HouseholdSetupView()
-                // Left or removed: the old household's list goes from the phone.
-                .onAppear { shoppingList.reset() }
+                .onAppear {
+                    phone.leftHousehold()
+                    Task { await reminders.reset() }
+                }
         case .member:
             MainTabView()
         case .failed(let message):
@@ -53,7 +54,7 @@ struct RootView: View {
                     .multilineTextAlignment(.center)
                 Button("Try again") { Task { await household.retry() } }
                     .buttonStyle(.borderedProminent)
-                Button("Sign out", role: .destructive) { Task { await auth.signOut() } }
+                Button("Sign out", role: .destructive) { auth.signOut() }
             }
             .padding(24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

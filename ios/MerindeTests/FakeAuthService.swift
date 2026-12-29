@@ -5,14 +5,16 @@ import Foundation
 final class FakeAuthService: AuthService, @unchecked Sendable {
     var states: [AuthUser?] = []
     var error: Error?
-    var signUpOutcome: SignUpOutcome = .signedIn
     private(set) var calls: [String] = []
+    /// Goes on after `states`, as the real one does, so signing out arrives there.
+    var staysOpen = false
+    private var listener: AsyncStream<AuthUser?>.Continuation?
 
     func stateChanges() -> AsyncStream<AuthUser?> {
         let states = states
         return AsyncStream { continuation in
             states.forEach { continuation.yield($0) }
-            continuation.finish()
+            if staysOpen { listener = continuation } else { continuation.finish() }
         }
     }
 
@@ -21,19 +23,13 @@ final class FakeAuthService: AuthService, @unchecked Sendable {
         if let error { throw error }
     }
 
-    func signUp(email: String, password: String) async throws -> SignUpOutcome {
-        calls.append("signUp \(email) \(password)")
-        if let error { throw error }
-        return signUpOutcome
-    }
-
     func signInWithApple(idToken: String, nonce: String) async throws {
         calls.append("apple \(idToken) \(nonce)")
         if let error { throw error }
     }
 
-    func signOut() async throws {
+    func signOut() {
         calls.append("signOut")
-        if let error { throw error }
+        listener?.yield(nil)
     }
 }

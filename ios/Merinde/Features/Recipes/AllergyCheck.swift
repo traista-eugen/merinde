@@ -1,99 +1,159 @@
 import Foundation
 
-/// Checks a saved recipe on the phone against everyone's allergies as they are now: they may have changed
-/// since the backend checked it. It uses the allergens the backend stored with each ingredient (the model's
-/// tags and its own keywords) and the members' own words. Unlike the backend, it can't tell that a step
-/// names an allergen no ingredient has ([allergy check](../../../../docs/architecture.md#ai-features)).
+/// What the server found in a recipe for one member with allergies, against their allergies when it was asked.
+/// The rules are only there ([allergies](../../../../docs/api.md#allergies)).
+struct MemberCheck: Codable, Equatable, Sendable {
+    let userID: UUID
+    var conflicts: [AllergyConflict] = []
+    /// Allergies the cook must check, as the member wrote them: those no list of words covers, and those an edit
+    /// left unsure. They must be shown, never treated as passed.
+    var unchecked: [String] = []
+
+    enum CodingKeys: String, CodingKey {
+        case userID = "user_id"
+        case conflicts, unchecked
+    }
+}
+
+struct AllergyConflict: Codable, Equatable, Sendable {
+    /// As the member wrote it.
+    let allergy: String
+    /// The EU allergen behind it; nil for a word of the member's own.
+    let allergen: String?
+    /// Its place in the recipe's ingredients, or in the steps when only a step mentions it.
+    let ingredient: Int?
+    let step: Int?
+    /// The ingredient's name, or the step.
+    let text: String
+}
+
+/// The same for the people who eat, with their names, ready to show.
 struct AllergyCheck: Equatable {
-    struct Person: Equatable, Identifiable {
+    struct Person: Equatable, Identifiable, Sendable {
         let id: UUID
         let name: String
-        let allergies: [String]
+        /// The person holding the phone, who has no name yet: the app says "you" to them.
+        var isYou = false
+        var allergies: [String] = []
     }
 
-    var conflicts: [AllergyConflict] = []
-    var unchecked: [UncheckedAllergy] = []
+    struct Finding: Equatable, Identifiable {
+        let person: Person
+        let conflicts: [AllergyConflict]
+        let unchecked: [String]
 
-    init(conflicts: [AllergyConflict], unchecked: [UncheckedAllergy]) {
-        self.conflicts = conflicts
-        self.unchecked = unchecked
+        var id: UUID { person.id }
+        /// "nuts and milk"
+        var allergyNames: String { conflicts.map(\.allergyName).uniqued().formatted(.list(type: .and)) }
     }
 
-    init(_ content: RecipeContent, for people: [Person]) {
-        for person in people {
-            for allergy in person.allergies {
-                for part in Self.parts(allergy) {
-                    let codes = Allergen.named(part)
-                    if codes.isEmpty {
-                        matchWords(of: part, person: person.name, in: content)
-                        unchecked.append(UncheckedAllergy(person: person.name, allergy: part))
-                    } else {
-                        for code in codes { matchTag(code, person: person.name, in: content) }
-                    }
-                }
+    /// Everyone it was made for.
+    private(set) var eating: [Person] = []
+    /// Only those with something to say.
+    private(set) var findings: [Finding] = []
+
+    init() {}
+
+    /// `eaters` is nil for everyone. Nobody is left out for being unknown to this phone: they may have joined just now.
+    /// `name` is how a stored allergy reads. In English that is the code itself, so tests bring their own.
+    init(
+        _ checks: [MemberCheck], eaters: Set<UUID>? = nil, in household: HouseholdInfo?, name: (String) -> String = Allergen.shown
+    ) {
+        let known = household?.people ?? []
+        let ids = eaters ?? Set(known.map(\.id)).union(checks.map(\.userID))
+        eating = known.filter { ids.contains($0.id) }
+        let others = ids.subtracting(known.map(\.id)).sorted { $0.uuidString < $1.uuidString }
+        eating += others.map { Person(id: $0, name: String(localized: "Member")) }
+        findings = eating.compactMap { person in
+            guard let check = checks.first(where: { $0.userID == person.id }) else {
+                // Their allergies are newer than the check, so nothing of them was looked at.
+                return person.allergies.isEmpty
+                    ? nil : Finding(person: person, conflicts: [], unchecked: person.allergies.map(name))
+            }
+            guard !check.conflicts.isEmpty || !check.unchecked.isEmpty else { return nil }
+            return Finding(person: person, conflicts: check.conflicts, unchecked: check.unchecked.map(name))
+        }
+    }
+
+    /// Those it isn't safe for.
+    var warnings: [Finding] { findings.filter { !$0.conflicts.isEmpty } }
+    var conflicts: [AllergyConflict] { findings.flatMap(\.conflicts) }
+    var unchecked: [(person: Person, allergy: String)] { findings.flatMap { finding in finding.unchecked.map { (finding.person, $0) } } }
+
+    /// For "Mihai isn't eating".
+    func eaters(without person: Person) -> Set<UUID> { Set(eating.map(\.id)).subtracting([person.id]) }
+    /// Whom to offer it for. Someone has to be eating.
+    var canStayAway: [Person] { eating.count > 1 ? warnings.map(\.person) : [] }
+
+    /// The ingredients it isn't safe for someone with.
+    var ingredients: [String] { conflicts.filter { $0.step == nil }.map(\.text).uniqued() }
+    /// What to leave out: the ingredients, or the allergens when only the steps mention one.
+    var avoid: [String] { ingredients.isEmpty ? conflicts.map(\.allergyName).uniqued() : ingredients }
+
+    /// For the row of an ingredient or a step: "Mihai: allergic to nuts".
+    func notes(ingredient: Int? = nil, step: Int? = nil) -> [String] {
+        findings.flatMap { finding in
+            finding.conflicts.filter { $0.ingredient == ingredient && $0.step == step }.map(\.allergyName).uniqued().map { name in
+                finding.person.isYou
+                    ? String(localized: "You are allergic to \(name)") : String(localized: "\(finding.person.name): allergic to \(name)")
             }
         }
-        conflicts = conflicts.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
-        unchecked = unchecked.uniqued()
     }
 
-    private mutating func matchTag(_ allergen: Allergen, person: String, in content: RecipeContent) {
-        for item in content.ingredients where item.allergens.contains(allergen.rawValue) {
-            conflicts.append(
-                AllergyConflict(
-                    person: person, allergy: allergen.rawValue, allergen: allergen.rawValue, ingredient: item.name, foundBy: ["tag"]))
+    /// "Mihai: nuts and milk" for each person it isn't safe for.
+    var summaries: [String] { warnings.map { "\($0.person.name): \($0.allergyNames)" } }
+}
+
+extension AllergyCheck {
+    /// What nobody could check, each once: "kiwi (Mihai)".
+    var uncheckedAllergies: [String] { unchecked.map { "\($0.allergy) (\($0.person.name))" }.uniqued() }
+
+    /// "Merinde can't be sure about: kiwi (Mihai). …" Nil when it can.
+    var unsure: String? {
+        uncheckedAllergies.isEmpty
+            ? nil
+            : String(localized: "Merinde can't be sure about: \(uncheckedAllergies.formatted(.list(type: .and))). Read the ingredients and the labels.")
+    }
+
+    /// What to say before this is planned by hand. Nil when it is safe for everyone who eats.
+    var planQuestion: String? {
+        let conflicts = summaries.isEmpty ? nil : String(localized: "It breaks an allergy. \(summaries.joined(separator: ", "))")
+        let lines = [conflicts, unsure].compactMap(\.self)
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
+
+    /// For several recipes: "Soup and Pie: kiwi (Mihai)". Those with the same allergies share a line.
+    static func unsureLines(_ recipes: [(title: String, check: AllergyCheck)]) -> [String] {
+        let known = recipes.map { (title: $0.title, allergies: $0.check.uncheckedAllergies) }.filter { !$0.allergies.isEmpty }
+        return known.map(\.allergies).uniqued().map { allergies in
+            let titles = known.filter { $0.allergies == allergies }.map(\.title).uniqued()
+            return "\(titles.formatted(.list(type: .and))): \(allergies.formatted(.list(type: .and)))"
         }
     }
+}
 
-    /// The member's own words, looked for in ingredient names, and in the steps when no ingredient has them.
-    private mutating func matchWords(of allergy: String, person: String, in content: RecipeContent) {
-        let terms = allergy.foldedForMatching.split(separator: " ").map(String.init).filter { !Self.grammar.contains($0) }
-        func mentions(_ text: String) -> Bool {
-            let words = text.foldedForMatching.split(separator: " ")
-            return terms.contains { term in words.contains { Self.matches(word: $0, term: term) } }
-        }
-        let names = content.ingredients.map(\.name).filter(mentions)
-        let places = names.isEmpty ? content.steps.filter(mentions) : names
-        conflicts += places.map {
-            AllergyConflict(person: person, allergy: allergy, allergen: nil, ingredient: $0, foundBy: [names.isEmpty ? "step" : "keyword"])
-        }
+extension AllergyCheck.Finding {
+    /// "Mihai is allergic to nuts and milk."
+    var sentence: String {
+        person.isYou
+            ? String(localized: "You are allergic to \(allergyNames).") : String(localized: "\(person.name) is allergic to \(allergyNames).")
     }
+}
 
-    /// "căpșuni" finds "căpșunile" and "căpșună"; short words match only as they are. Rather a false warning than a miss.
-    private static func matches(word: Substring, term: String) -> Bool {
-        guard term.count >= 4 else { return word == term }
-        if word.hasPrefix(term) { return true }
-        var stem = Substring(term)
-        if let last = stem.last, "aeious".contains(last) { stem.removeLast() }
-        return stem.count >= 4 && word.hasPrefix(stem)
-    }
-
-    /// "kiwi și nuci" is two allergies.
-    private static func parts(_ allergy: String) -> [String] {
-        let words = allergy.components(separatedBy: CharacterSet(charactersIn: ",;/+&()\n.")).flatMap { piece in
-            piece.split(whereSeparator: \.isWhitespace)
-                .split { ["si", "sau", "and", "or"].contains(String($0).foldedForMatching) }
-                .map { $0.joined(separator: " ") }
-        }
-        let named = words.filter { !$0.foldedForMatching.isEmpty }
-        // Never lose an allergy: one written in signs only is still shown.
-        return named.isEmpty ? [allergy] : named
-    }
-
-    private static let grammar: Set<String> = [
-        "a", "al", "cu", "de", "din", "la", "pe", "in", "un", "o", "an", "to", "of", "for", "from", "with", "the", "on",
-        "alergie", "alergic", "alergica", "intoleranta", "allergy", "allergic", "intolerance", "intolerant",
-    ]
+extension AllergyCheck.Person {
+    /// The button that leaves them out.
+    var notEating: String { isYou ? String(localized: "I'm not eating") : String(localized: "\(name) isn't eating") }
 }
 
 extension HouseholdInfo {
-    /// Everyone, with the names the backend's check uses: someone without a name is "Member n" by their place.
+    /// Everyone. Someone without a name is "Member n" by their place, or "You".
     var people: [AllergyCheck.Person] {
         members.enumerated().map { index, member in
             let name = member.displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let isYou = name.isEmpty && member.userID == currentUserID
             return AllergyCheck.Person(
-                id: member.userID, name: name.isEmpty ? String(localized: "Member \(index + 1)") : name,
-                allergies: member.needs.allergies)
+                id: member.userID, name: !name.isEmpty ? name : isYou ? String(localized: "You") : String(localized: "Member \(index + 1)"),
+                isYou: isYou, allergies: member.needs.allergies)
         }
     }
 }

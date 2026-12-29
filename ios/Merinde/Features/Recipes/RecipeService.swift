@@ -1,18 +1,18 @@
 import Foundation
 
-/// What the app needs from the backend for recipes. `SupabaseRecipeService` is the real one;
+/// What the app needs from the server for recipes. `APIRecipeService` is the real one;
 /// tests use a fake.
-protocol RecipeService: Sendable {
+protocol RecipeService: AIService {
     /// The household's recipes, each with its variants and their current versions.
     func recipes() async throws -> [Recipe]
     /// Writes a recipe and saves it as "Original", version 1, unless it conflicts with an allergy.
-    /// Nothing is saved when it throws, so it is safe to try again.
-    func generate(_ request: RecipeRequest, today: Day, language: String) async throws -> GeneratedRecipe
+    /// Asked again with the same call it gives the same recipe, never a second one.
+    func generate(_ request: RecipeRequest, _ call: AICall) async throws -> GeneratedRecipe
     /// Applies a change and saves the result as the variant's next version, unless it breaks an allergy.
     /// Throws `AIFailure.changed` when someone saved a newer version than the one on screen.
-    func edit(_ request: RecipeEditRequest, today: Day, language: String) async throws -> RecipeEditResult
+    func edit(_ request: RecipeEditRequest, _ call: AICall) async throws -> RecipeEditResult
     /// Makes a variant of the one on screen and saves it at version 1, with the same refusals as `edit`.
-    func makeVariant(_ request: RecipeEditRequest, today: Day, language: String) async throws -> NewVariantResult
+    func makeVariant(_ request: RecipeEditRequest, _ call: AICall) async throws -> NewVariantResult
     func rename(variant id: RecipeVariant.ID, to name: String) async throws
     func setFavourite(_ isFavourite: Bool, variant id: RecipeVariant.ID) async throws
     /// Its versions go too. Meals planned with it stay in the plan, without a recipe.
@@ -21,7 +21,8 @@ protocol RecipeService: Sendable {
     /// A variant's versions, newest first.
     func versions(of variant: RecipeVariant.ID) async throws -> [RecipeVersion]
     /// Saves an older version's content again as the variant's newest version. History only grows.
-    func restore(_ version: RecipeVersion) async throws -> RecipeVersion
+    /// Refused as `changed` when `current` isn't the newest one any more.
+    func restore(_ version: RecipeVersion.ID, in variant: RecipeVariant.ID, over current: RecipeVersion.ID) async throws -> RecipeVersion
     func pantrySummary(today: Day) async throws -> PantrySummary
 }
 
@@ -37,8 +38,9 @@ extension AIFailure {
     var explanation: String {
         switch self {
         case .offline: String(localized: "Needs internet. Check your connection and try again.")
-        case .interrupted: String(localized: "The connection dropped before it was finished.")
+        case .interrupted: String(localized: "The connection dropped. Try again: nothing is done twice.")
         case .unavailable, .changed: String(localized: "Merinde can't write recipes right now. Try again in a moment.")
+        case .busy: Self.busyExplanation
         case .unusableAnswer: String(localized: "Merinde couldn't read the recipe it got back.")
         case .refused: String(localized: "Merinde couldn't use this request. Edit it and try again.")
         case .signedOut: String(localized: "Your sign-in or household has changed. Sign out and in again.")

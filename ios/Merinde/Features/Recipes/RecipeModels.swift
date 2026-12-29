@@ -37,6 +37,8 @@ struct RecipeVersion: Equatable, Sendable, Identifiable {
     let createdAt: Date
     /// What changed, as stored; `ChangeNote.text` makes it readable. Only filled in for the history.
     var changeNote: String?
+    /// For every member with allergies, whoever eats.
+    var checks: [MemberCheck] = []
 }
 
 struct RecipeVariant: Equatable, Sendable, Identifiable {
@@ -63,37 +65,6 @@ struct Recipe: Equatable, Sendable, Identifiable {
     var editedAt: Date { variants.map(\.current.createdAt).max() ?? .distantPast }
 }
 
-/// Who an allergy check was for.
-struct Eater: Codable, Equatable, Sendable, Identifiable {
-    let userID: UUID
-    let name: String
-
-    var id: UUID { userID }
-
-    enum CodingKeys: String, CodingKey {
-        case userID = "userId"
-        case name
-    }
-}
-
-struct AllergyConflict: Codable, Equatable, Sendable {
-    let person: String
-    let allergy: String
-    /// The EU allergen behind it; nil for an allergy the member typed.
-    let allergen: String?
-    /// The ingredient's name, or the step's text when only a step mentions it.
-    let ingredient: String
-    let foundBy: [String]
-
-    var isInStep: Bool { foundBy == ["step"] }
-}
-
-/// An allergy the backend's check can't cover. It must be shown, never treated as passed.
-struct UncheckedAllergy: Codable, Equatable, Hashable, Sendable {
-    let person: String
-    let allergy: String
-}
-
 /// What the cook asked for in the New recipe sheet.
 struct RecipeRequest: Equatable, Sendable {
     static let maxLength = 500
@@ -106,38 +77,49 @@ struct RecipeRequest: Equatable, Sendable {
     var eaters: Set<UUID>?
 
     var trimmedText: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
-    /// The backend counts UTF-16 units, as JavaScript does.
-    var isTooLong: Bool { trimmedText.utf16.count > Self.maxLength }
+    // Unicode scalars, as the server counts them.
+    var isTooLong: Bool { trimmedText.unicodeScalars.count > Self.maxLength }
     var canSubmit: Bool { !trimmedText.isEmpty && !isTooLong && eaters?.isEmpty != true }
 
     /// The same request, asking to leave some ingredients out. A long request is cut to make room.
     func without(_ ingredients: [String]) -> RecipeRequest {
         let list = ingredients.formatted(.list(type: .and))
         let suffix = String(localized: "without \(list)")
-        guard suffix.utf16.count + 2 < Self.maxLength else { return self }
+        guard suffix.unicodeScalars.count + 2 < Self.maxLength else { return self }
         var start = trimmedText
-        while start.utf16.count + 2 + suffix.utf16.count > Self.maxLength { start.removeLast() }
+        while start.unicodeScalars.count + 2 + suffix.unicodeScalars.count > Self.maxLength { start.removeLast() }
         var copy = self
         copy.text = "\(start), \(suffix)"
         return copy
     }
 }
 
-/// What `recipe-generate` answered.
+/// The new recipe, saved or not.
 struct GeneratedRecipe: Equatable, Sendable {
     let title: String
     let cover: Int
     let content: RecipeContent
-    /// Nil when it conflicts with an allergy: then the backend didn't save it.
+    /// Nil when it goes against an allergy: then the server didn't save it.
     let saved: Recipe?
-    let eaters: [Eater]
-    let conflicts: [AllergyConflict]
-    let unchecked: [UncheckedAllergy]
+    /// Whom it was made for, and what was found for them.
+    let eaters: [UUID]
+    let checks: [MemberCheck]
 }
 
 /// The pantry in one line, for "Using 23 pantry items · 3 expire soon".
 struct PantrySummary: Equatable, Sendable {
+    /// What the AI is offered: neither what is used up nor what is past its date.
     let itemCount: Int
     /// Names of what expires today or in the next two days, soonest first.
     let expiringSoon: [String]
+}
+
+extension PantrySummary {
+    init(of items: [PantryItem], today: Day) {
+        let usable = items.filter { item in !item.amount.isOut && item.expiresOn.map { $0 >= today } ?? true }
+        let soon = usable.compactMap { item in item.expiresOn.map { (name: item.name, day: $0) } }
+            .filter { $0.day.days(since: today) <= 2 }
+            .sorted { $0.day < $1.day }
+        self.init(itemCount: usable.count, expiringSoon: soon.map(\.name))
+    }
 }

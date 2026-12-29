@@ -11,7 +11,7 @@ final class RecipeStockTests: XCTestCase {
     }
 
     private func stock(_ ingredients: [Ingredient], _ pantry: [PantryItem]) -> [IngredientStock] {
-        RecipeStock(ingredients, in: PantryIndex(pantry)).ingredients
+        RecipeStock(ingredients, in: PantryIndex(pantry, today: Day("2026-10-28")!)).ingredients
     }
 
     func testHaveNotEnoughAndMissing() {
@@ -66,6 +66,68 @@ final class RecipeStockTests: XCTestCase {
             .init(item: new.id, amount: .quantity(0.2, .kg), left: .quantity(0.3, .kg)),
         ])
         XCTAssertEqual(result.expiresOn, old.expiresOn)
+    }
+
+    func testASpoonFromAFullBagIsEnough() {
+        for (food, quantity, unit) in [("sugar", 1, "tsp"), ("făină", 0.5, "tsp"), ("sare", 1, "pinch"), ("zahăr", 1, "pinch")] as [(String, Double, String)] {
+            XCTAssertEqual(stock([need(food, quantity, unit)], [has(food, .quantity(1, .kg))])[0].state, .have, food)
+        }
+        let oil = stock([need("ulei", 0.25, "tsp")], [has("Ulei", .quantity(1, .l))])[0]
+        XCTAssertEqual(oil.state, .have)
+        XCTAssertEqual(oil.uses.first?.shown.amount, .quantity(1, .ml))
+        XCTAssertEqual(oil.uses.first?.shown.left, .quantity(999, .ml), "Not −0 l → 1 l")
+        XCTAssertEqual(stock([need("sugar", 200, "g")], [has("Sugar", .quantity(0.1, .kg))])[0].state, .notEnough)
+    }
+
+    func testPieceWeightsAreOnlyForTheFoodItself() {
+        for food in ["roșii la conservă", "varză roșie", "linte roșie", "cherry tomatoes", "ardei iute", "canned tomatoes", "sweet potato"] {
+            XCTAssertNil(KitchenMeasure.convert(1, "pc", of: food, to: .g), food)
+        }
+        for (food, grams) in [("roșii", 120), ("large eggs", 55), ("ceapă roșie", 110), ("Ardei roșu", 150), ("green onions", 15)] as [(String, Double)] {
+            XCTAssertEqual(KitchenMeasure.convert(1, "pc", of: food, to: .g), grams, food)
+        }
+    }
+
+    func testIrregularPlurals() {
+        for (one, many) in [
+            ("ceapă", "cepe"), ("măr", "mere"), ("pară", "pere"), ("lămâie", "lămâi"), ("vânătă", "vinete"), ("dovlecel", "dovlecei"),
+            ("strawberry", "strawberries"), ("cherry", "cherries"), ("bay leaf", "bay leaves"), ("cookie", "cookies"),
+        ] { XCTAssertEqual(FoodName.words(one), FoodName.words(many), many) }
+        XCTAssertNotEqual(FoodName.words("dovleci"), FoodName.words("dovlecei"), "Pumpkins and courgettes")
+    }
+
+    func testAnotherRoughFoodIsStillAnotherFood() {
+        for (needed, there) in [("unt", "Unt de arahide"), ("milk", "Coconut milk"), ("sugar", "Vanilla sugar"), ("făină", "Făină de porumb")] {
+            XCTAssertEqual(stock([need(needed, 100, "g")], [has(there, .level(.have))])[0].state, .missing, there)
+        }
+        XCTAssertEqual(stock([need("zahăr", 100, "g")], [has("Zahăr tos", .level(.have))])[0].state, .have)
+    }
+
+    func testExpiredFoodIsUsedLastAndSaidSo() {
+        let old = has("Iaurt", .quantity(200, .g), "2026-10-22"), new = has("Iaurt", .quantity(500, .g), "2026-11-05")
+        let fresh = stock([need("iaurt", 200, "g")], [old, new])[0]
+        XCTAssertEqual(fresh.uses.map(\.item), [new.id])
+        XCTAssertFalse(fresh.countsExpired)
+        XCTAssertTrue(stock([need("iaurt", 600, "g")], [old, new])[0].countsExpired)
+        let only = stock([need("iaurt", 200, "g")], [old])[0]
+        XCTAssertEqual(only.state, .have)
+        XCTAssertTrue(only.countsExpired)
+    }
+
+    func testNotOneTooMany() {
+        for needed in 1...30 {
+            for there in 0..<needed where there > 0 {
+                let result = stock([need("ouă", Double(needed), "pc")], [has("Ouă", .quantity(Double(there), .pc))])[0]
+                XCTAssertEqual(result.lacking, .quantity(Double(needed - there), .pc), "\(needed) − \(there)")
+            }
+        }
+        XCTAssertEqual(stock([need("unt", 500, "g")], [has("Unt", .quantity(350, .g))])[0].lacking, .quantity(150, .g))
+    }
+
+    func testAFoodListedTwiceIsBoughtOnceWithBothAmounts() {
+        let ingredients = [need("ouă", 4, "pc"), need("lapte", 500, "ml"), need("ou", 3, nil)]
+        let needs = RecipeStock(ingredients, in: PantryIndex([])).needs(of: ingredients)
+        XCTAssertEqual(needs, [NeededFood(name: "ouă", quantity: 7, unit: .pc), NeededFood(name: "lapte", quantity: 500, unit: .ml)])
     }
 
     func testTwoIngredientsShareOneFood() {
@@ -134,19 +196,69 @@ final class CookedModelTests: XCTestCase {
         XCTAssertEqual(changes(), [.cook(eggs.id, .quantity(1, .pc))])
     }
 
-    func testTheSameAgainIsOneBatchAndSomethingElseTakesTheLostOneBack() async throws {
-        let household = UUID()
-        fake.changeError = URLError(.timedOut)
-        let failed = await model.save(changes(), in: pantry, household: household)
+    private let variant = UUID()
+    private let planned = FakePlanService()
+    private lazy var plan = PlanModel(service: planned)
+
+    private func save() async -> CookedModel.Outcome? { await model.save(variant, in: pantry, plan: plan) }
+
+    private func stocked() async {
+        fake.saved = [spinach, eggs, salt]
+        await pantry.load()
+    }
+
+    /// The answer got lost, and the app read the pantry again before the next try.
+    func testTryingAgainSendsTheSameAlthoughThePantryShowsItAlready() async {
+        await stocked()
+        (fake.changeError, fake.losesAnswers) = (URLError(.networkConnectionLost), true)
+        let failed = await save()
         XCTAssertNil(failed)
         XCTAssertTrue(model.didFail)
+        await pantry.load()
+        XCTAssertEqual(pantry.item(spinach.id)?.amount, .quantity(200, .g))
+        XCTAssertEqual(model.stock(in: pantry.items).ingredients[0].uses.first?.amount, .quantity(300, .g), "The sheet says the same")
         fake.changeError = nil
-        let first = await model.save(changes(), in: pantry, household: household)
-        XCTAssertEqual(first?.count, 2)
+        let saved = await save()
+        XCTAssertEqual(saved?.batch, fake.batches[0])
+        XCTAssertEqual(fake.batches[0], fake.batches[1])
+        XCTAssertEqual(fake.changes[0], fake.changes[1])
         XCTAssertTrue(fake.undone.isEmpty)
-        model.skipped = [0]
-        let second = await model.save(changes(), in: pantry, household: household)
-        XCTAssertEqual(fake.undone, [first?.batch].compactMap { $0 })
-        XCTAssertNotEqual(second?.batch, first?.batch)
+        XCTAssertEqual(pantry.item(spinach.id)?.amount, .quantity(200, .g))
+        XCTAssertNil(model.abandon())
+    }
+
+    func testSomethingElseTakesTheLostOneBackAndCountsAgain() async {
+        await stocked()
+        (fake.changeError, fake.losesAnswers) = (URLError(.networkConnectionLost), true)
+        _ = await save()
+        await pantry.load()
+        fake.changeError = nil
+        model.servings = 8
+        let saved = await save()
+        XCTAssertEqual(fake.undone, [fake.batches[0]])
+        XCTAssertNotEqual(fake.batches[0], fake.batches[1])
+        XCTAssertEqual(saved?.count, 2)
+        XCTAssertEqual(fake.changes[1], [.cook(spinach.id, .quantity(500, .g)), .cook(eggs.id, .quantity(6, .pc))])
+    }
+
+    func testCancelTakesBackOnlyWhatMayHaveBeenSaved() async {
+        await stocked()
+        fake.changeError = URLError(.notConnectedToInternet)
+        _ = await save()
+        XCTAssertNil(model.abandon(), "Never sent")
+        fake.changeError = URLError(.timedOut)
+        _ = await save()
+        XCTAssertEqual(model.abandon(), fake.batches[1])
+    }
+
+    func testAPlannedMealIsCookedAlsoWithoutAnythingToSubtract() async {
+        planned.saved = [PlannedMeal(id: UUID(), place: MealPlace(day: Day(), meal: .dinner), variantID: variant, servings: 2, eaters: nil)]
+        await plan.load()
+        let saved = await save()
+        XCTAssertEqual(saved, CookedModel.Outcome(planned: planned.saved[0].id))
+        XCTAssertTrue(planned.saved[0].isCooked)
+        XCTAssertTrue(fake.batches.isEmpty)
+        let again = await save()
+        XCTAssertEqual(again, CookedModel.Outcome())
     }
 }

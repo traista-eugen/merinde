@@ -41,8 +41,8 @@ enum PlanText {
         let foods = (job.foods.isEmpty ? expiring : job.foods).prefix(3).map { $0.prefix(1).lowercased() + $0.dropFirst() }
         let first = foods.isEmpty ? nil : String(localized: "\(foods.formatted(.list(type: .and))) first.")
         let without = people.filter { !$0.allergies.isEmpty }.prefix(2).map { person in
-            let names = person.allergies.map { Allergen(rawValue: $0)?.name ?? $0 }.formatted(.list(type: .or))
-            return String(localized: "Nothing with \(names) for \(person.name).")
+            let names = person.allergies.map(Allergen.shown).formatted(.list(type: .or))
+            return person.isYou ? String(localized: "Nothing with \(names) for you.") : String(localized: "Nothing with \(names) for \(person.name).")
         }
         return ([start, first] + without).compactMap { $0 }.joined(separator: " ")
     }
@@ -53,8 +53,9 @@ extension AIFailure {
     var planExplanation: String {
         switch self {
         case .offline: String(localized: "Needs internet. Check your connection and try again.")
-        case .interrupted: String(localized: "The connection dropped before it was finished.")
+        case .interrupted: String(localized: "The connection dropped. Try again: nothing is done twice.")
         case .unavailable, .changed: String(localized: "Merinde can't plan meals right now. Try again in a moment.")
+        case .busy: Self.busyExplanation
         case .unusableAnswer: String(localized: "Merinde couldn't read the plan it got back.")
         case .refused: String(localized: "Merinde couldn't use this request. Change the days and try again.")
         case .signedOut: String(localized: "Your sign-in or household has changed. Sign out and in again.")

@@ -52,7 +52,7 @@ actor PreviewHouseholdService: HouseholdService {
     func setNeeds(_ needs: MemberNeeds) async throws {
         try await Task.sleep(for: .milliseconds(300))
         // To see the failure: add "fail" under Other.
-        if needs.allergies.contains("fail") { throw HouseholdError.notAllowed }
+        if needs.allergies.contains("fail") { throw APIError.later(nil) }
         household = household?.with(myNeeds: needs)
     }
 

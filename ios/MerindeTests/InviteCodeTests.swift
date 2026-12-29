@@ -77,12 +77,4 @@ final class InviteCodeTests: XCTestCase {
         XCTAssertEqual(HouseholdMember(userID: id, displayName: nil, role: .member).initials, "?")
         XCTAssertEqual(HouseholdMember(userID: id, displayName: "", role: .member).initials, "?")
     }
-
-    func testSqlStatesMapToErrors() {
-        XCTAssertEqual(HouseholdError(sqlState: "23505"), .alreadyInHousehold)
-        XCTAssertEqual(HouseholdError(sqlState: "P0002"), .invalidInvite)
-        XCTAssertEqual(HouseholdError(sqlState: "42501"), .notAllowed)
-        XCTAssertNil(HouseholdError(sqlState: "23514"))
-        XCTAssertNil(HouseholdError(sqlState: nil))
-    }
 }

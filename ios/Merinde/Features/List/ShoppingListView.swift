@@ -178,8 +178,7 @@ struct ShoppingListView: View {
     @ViewBuilder
     private func actions(for item: ListItem) -> some View {
         Button("Remove", systemImage: "trash", role: .destructive) {
-            guard let id = household.household?.id else { return }
-            Task { await list.remove(item, household: id, toasts: toasts) }
+            Task { await list.remove(item, toasts: toasts) }
         }
         .tint(Color.beet)
         Button("Amount", systemImage: "pencil") { editing = item }.tint(Color.inkSecondary)
@@ -198,8 +197,7 @@ struct ShoppingListView: View {
     // MARK: Adding
 
     private func add(_ text: String) {
-        guard let id = household.household?.id else { return }
-        list.add(text, household: id, reader: pantry.service, toasts: toasts)
+        list.add(text, reader: pantry.service, toasts: toasts)
     }
 
     @ViewBuilder
@@ -219,13 +217,11 @@ struct ShoppingListView: View {
                 Text(failure.listExplanation).font(.subheadline).foregroundStyle(Color.inkSecondary)
                 FlowLayout {
                     Button("Add as written") {
-                        guard let id = household.household?.id else { return }
-                        list.addAsWritten(entry, household: id, toasts: toasts)
+                        list.addAsWritten(entry, toasts: toasts)
                     }
                     .buttonStyle(.borderedProminent)
                     Button("Try again") {
-                        guard let id = household.household?.id else { return }
-                        list.retry(entry, household: id, reader: pantry.service, toasts: toasts)
+                        list.retry(entry, reader: pantry.service, toasts: toasts)
                     }
                     .buttonStyle(.bordered)
                     Button("Dismiss") { list.dismiss(entry) }.buttonStyle(.bordered)

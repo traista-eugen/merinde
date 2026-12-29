@@ -45,11 +45,11 @@ struct RecipesView: View {
         switch recipes.state {
         case .loading where recipes.jobs.isEmpty:
             ProgressView()
-        case .failed(let message) where recipes.jobs.isEmpty:
+        case .failed where recipes.fullScreenFailure != nil:
             ContentUnavailableView {
                 Label("Couldn't load", systemImage: "exclamationmark.circle")
             } description: {
-                Text(message)
+                Text(recipes.fullScreenFailure ?? "")
             } actions: {
                 Button("Try again") { Task { await recipes.load() } }
                     .buttonStyle(.borderedProminent)
@@ -79,8 +79,7 @@ struct RecipesView: View {
 
     /// "Mihai: nuts" for each person the recipe, as it opens, isn't safe for.
     private func warnings(for recipe: Recipe) -> [String] {
-        guard let content = recipes.selectedVariant(of: recipe)?.current.content, let info = household.household else { return [] }
-        return AllergyCheck(content, for: recipes.eating(recipe.id, of: info.people)).summaries
+        recipes.check(recipes.selectedVariant(of: recipe), of: recipe.id, in: household.household).summaries
     }
 
     private var found: [Recipe] {
@@ -129,6 +128,21 @@ struct RecipesView: View {
                     .foregroundStyle(Color.beet)
                     .listRowBackground(Color.card)
             }
+            if let message = recipes.rowFailure {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(message, systemImage: "exclamationmark.circle")
+                        .font(.callout)
+                        .foregroundStyle(Color.beet)
+                    Button("Try again") { Task { await recipes.load() } }.buttonStyle(.bordered)
+                }
+                .listRowBackground(Color.card)
+            }
+            if recipes.mayBeOutdated {
+                OutdatedAllergiesCard()
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
             if !recipes.openJobs.isEmpty, search.isEmpty, !onlyFavourites {
                 Section {
                     ForEach(recipes.openJobs) { job in
@@ -144,7 +158,7 @@ struct RecipesView: View {
             let index = pantry.state == .loaded ? PantryIndex(pantry.items) : nil
             Section {
                 ForEach(found) { recipe in
-                    let content = recipes.selectedVariant(of: recipe)?.current.content
+                    let content = recipes.selectedVariant(of: recipe).map(recipes.content)
                     NavigationLink(value: RecipeRoute.recipe(recipe.id)) {
                         RecipeRowView(
                             recipe: recipe, minutes: content?.totalMinutes, warnings: warnings(for: recipe),
@@ -170,7 +184,7 @@ struct RecipesView: View {
     /// The household too: someone may have added an allergy on their phone.
     private func load() async {
         async let members: Void = household.load()
-        async let stock: Void = pantry.load()
+        async let stock = pantry.load()
         await recipes.load()
         _ = await (members, stock)
     }

@@ -5,13 +5,38 @@ import XCTest
 final class RecipesModelTests: XCTestCase {
     private let fake = FakeRecipeService()
     private lazy var model = RecipesModel(service: fake)
-    private let conflict = AllergyConflict(person: "Mihai", allergy: "nuts", allergen: "nuts", ingredient: "almonds", foundBy: ["tag"])
 
     func testLoadsNewestFirst() async {
         fake.saved = [FakeRecipeService.recipe("Old", editedAt: .distantPast), FakeRecipeService.recipe("New")]
         await model.load()
         XCTAssertEqual(model.state, .loaded)
         XCTAssertEqual(model.recipes.map(\.title), ["New", "Old"])
+    }
+
+    func testAnOlderAnswerDoesntReplaceANewerOne() async {
+        fake.saved = [FakeRecipeService.recipe("Old")]
+        fake.whileWaiting = { @MainActor [fake, model] in
+            fake.whileWaiting = nil
+            fake.saved = [FakeRecipeService.recipe("New")]
+            await model.load()
+        }
+        await model.load()
+        XCTAssertEqual(model.recipes.map(\.title), ["New"])
+    }
+
+    func testAnOlderAnswerDoesntSayThatTheWarningsAreUpToDate() async {
+        fake.saved = [FakeRecipeService.recipe("Pie")]
+        await model.load()
+        fake.whileWaiting = { @MainActor [fake, model] in
+            fake.whileWaiting = nil
+            fake.loadError = URLError(.timedOut)
+            await model.load()
+            fake.loadError = nil
+        }
+        await model.load()
+        XCTAssertTrue(model.mayBeOutdated)
+        await model.load()
+        XCTAssertFalse(model.mayBeOutdated)
     }
 
     func testFirstLoadFailureCanBeRetriedAndLaterOnesKeepTheList() async {
@@ -25,7 +50,10 @@ final class RecipesModelTests: XCTestCase {
         fake.loadError = URLError(.badServerResponse)
         await model.load()
         XCTAssertEqual(model.recipes.count, 1)
-        XCTAssertNotNil(model.errorMessage)
+        XCTAssertTrue(model.mayBeOutdated, "Nothing says that the warnings on them are still right")
+        fake.loadError = nil
+        await model.load()
+        XCTAssertFalse(model.mayBeOutdated)
     }
 
     func testWritingShowsProgressThenTheSavedRecipe() async {
@@ -54,6 +82,7 @@ final class RecipesModelTests: XCTestCase {
         model.retry(id)
         await model.waitForJobs()
         XCTAssertEqual(fake.requests, [request, request])
+        XCTAssertEqual(fake.calls[0], fake.calls[1], "So a recipe whose answer got lost isn't written twice")
         XCTAssertEqual(model.recipes.count, 1)
     }
 
@@ -62,7 +91,9 @@ final class RecipesModelTests: XCTestCase {
         fake.saved = [old, new]
         await model.load()
         let variant = try XCTUnwrap(old.original)
-        let restored = try await model.restore(variant.current, in: variant.id)
+        let current = try XCTUnwrap(model.recipe(old.id)?.original?.current)
+        let restored = try await model.restore(variant.current, in: variant.id, over: current)
+        XCTAssertEqual(fake.restored.map(\.over), [current.id])
         XCTAssertEqual(model.recipe(old.id)?.original?.current, restored)
         XCTAssertEqual(restored.number, 3)
         XCTAssertEqual(model.recipe(new.id), new, "Other recipes stay as they were")
@@ -75,9 +106,33 @@ final class RecipesModelTests: XCTestCase {
         XCTAssertEqual(model.servings(of: variant), 4)
         model.setServings(6, of: variant)
         XCTAssertEqual(model.servings(of: variant), 6)
+        XCTAssertEqual(model.content(of: variant).servings, 6, "The list's pill counts for the same number")
         XCTAssertEqual(model.servings(of: try XCTUnwrap(soup.original)), 4)
         model.reset()
         XCTAssertEqual(model.servings(of: variant), 4)
+    }
+
+    func testARestoreWhoseAnswerGotLostIsDone() async throws {
+        let pie = FakeRecipeService.recipe("Pie")
+        fake.saved = [pie]
+        await model.load()
+        let variant = try XCTUnwrap(pie.original), current = variant.current
+        let old = RecipeVersion(id: UUID(), number: 0, content: FakeRecipeService.content(servings: 2), createdBy: nil, createdAt: .distantPast)
+        let restored = RecipeVersion(id: UUID(), number: 2, content: old.content, createdBy: nil, createdAt: Date())
+        for error in [URLError(.networkConnectionLost), APIError.refused(.changed)] as [Error] {
+            // Lost now, or with the try before this one.
+            fake.restoreError = error
+            fake.history = [restored, current, old]
+            let answer = try await model.restore(old, in: variant.id, over: current)
+            XCTAssertEqual(answer, restored)
+            XCTAssertEqual(model.recipe(pie.id)?.original?.current, restored)
+        }
+        // Version 2 is someone else's change.
+        fake.history = [RecipeVersion(id: UUID(), number: 2, content: current.content, createdBy: nil, createdAt: Date()), current, old]
+        do {
+            try await model.restore(old, in: variant.id, over: current)
+            XCTFail("Expected an error")
+        } catch { XCTAssertEqual(error as? AIFailure, .changed) }
     }
 
     func testAFailedRestoreChangesNothing() async throws {
@@ -87,7 +142,7 @@ final class RecipesModelTests: XCTestCase {
         fake.restoreError = URLError(.notConnectedToInternet)
         let variant = try XCTUnwrap(pie.original)
         do {
-            try await model.restore(variant.current, in: variant.id)
+            try await model.restore(variant.current, in: variant.id, over: variant.current)
             XCTFail("Expected an error")
         } catch {}
         XCTAssertEqual(model.recipes, [pie])
@@ -107,29 +162,101 @@ final class RecipesModelTests: XCTestCase {
     }
 
     func testAnAllergyConflictIsNotListedAsARecipe() async {
-        fake.answers = [.success(FakeRecipeService.generated(nil, conflicts: [conflict]))]
+        fake.answers = [.success(FakeRecipeService.generated(nil, checks: [FakeRecipeService.nuts(UUID())]))]
         let id = model.write(RecipeRequest(text: "trout"))
         await model.waitForJobs()
         XCTAssertTrue(model.recipes.isEmpty)
         XCTAssertEqual(model.openJobs.map(\.id), [id], "It stays in the list until it is dealt with")
     }
 
+    func testChecksDontCountOnceSomeonesAllergiesChanged() async {
+        fake.saved = [FakeRecipeService.recipe("Pie")]
+        await model.load()
+        // The change arrives while an answer is on its way, which was made before it.
+        let model = model, loads = Counter()
+        fake.whileWaiting = {
+            guard loads.next() == 1 else { return }
+            await model.allergiesChanged()
+        }
+        await model.load()
+        XCTAssertEqual(loads.count, 2, "Read again")
+        XCTAssertFalse(model.mayBeOutdated)
+        fake.whileWaiting = nil
+        fake.loadError = URLError(.notConnectedToInternet)
+        model.allergiesChanged()
+        XCTAssertTrue(model.mayBeOutdated)
+        await model.load()
+        XCTAssertTrue(model.mayBeOutdated)
+    }
+
+    func testNotEatingEndsWithTheDayAndLeavesNobodyElseOut() {
+        let ana = UUID(), mihai = UUID(), ioana = UUID(), pie = UUID()
+        let today = Day("2026-10-30")!, tomorrow = Day("2026-10-31")!
+        var home: Set = [ana, mihai]
+        model.members = { home }
+        model.setEaters([ana], of: pie, today: today)
+        XCTAssertEqual(model.eaters(of: pie, today: today), [ana])
+        home.insert(ioana)
+        XCTAssertEqual(model.eaters(of: pie, today: today), [ana, ioana], "Joined since, and nobody said they aren't eating")
+        XCTAssertNil(model.eaters(of: pie, today: tomorrow), "Everyone again")
+    }
+
+    func testSomeoneWhoJustJoinedCountsBeforeThePhoneKnowsThem() {
+        let ana = UUID(), mihai = UUID(), ioana = UUID()
+        var pie = FakeRecipeService.recipe("Pie")
+        pie.variants[0].current.checks = [FakeRecipeService.nuts(mihai), FakeRecipeService.nuts(ioana)]
+        let home = HouseholdInfo(id: UUID(), name: "P", members: [
+            HouseholdMember(userID: ana, displayName: "Ana", role: .owner), HouseholdMember(userID: mihai, displayName: "Mihai", role: .member),
+        ], currentUserID: ana)
+        model.members = { [ana, mihai] }
+        model.setEaters([ana], of: pie.id)
+        XCTAssertEqual(model.check(pie.original, of: pie.id, in: home).warnings.map(\.id), [ioana])
+    }
+
     func testARecipeWrittenForSomeIsCheckedForThem() async {
-        let ana = AllergyCheck.Person(id: UUID(), name: "Ana", allergies: [])
-        let mihai = AllergyCheck.Person(id: UUID(), name: "Mihai", allergies: ["nuts"])
+        let ana = UUID(), mihai = UUID()
+        let household = HouseholdInfo(id: UUID(), name: "P", members: [
+            HouseholdMember(userID: ana, displayName: "Ana", role: .owner), HouseholdMember(userID: mihai, displayName: "Mihai", role: .member),
+        ], currentUserID: ana)
+        func eating(_ recipe: Recipe) -> [String] { model.check(recipe.original, of: recipe.id, in: household).eating.map(\.name) }
         let pie = FakeRecipeService.recipe("Pie"), soup = FakeRecipeService.recipe("Soup")
         fake.answers = [.success(FakeRecipeService.generated(pie)), .success(FakeRecipeService.generated(soup))]
-        model.write(RecipeRequest(text: "pie", eaters: [ana.id]))
+        model.write(RecipeRequest(text: "pie", eaters: [ana]))
         await model.waitForJobs()
         model.write(RecipeRequest(text: "soup"))
         await model.waitForJobs()
-        XCTAssertEqual(model.eating(pie.id, of: [ana, mihai]), [ana])
-        XCTAssertEqual(model.eating(soup.id, of: [ana, mihai]), [ana, mihai])
+        XCTAssertEqual(eating(pie), ["Ana"])
+        XCTAssertEqual(eating(soup), ["Ana", "Mihai"])
         model.setEaters(nil, of: pie.id)
-        XCTAssertEqual(model.eating(pie.id, of: [ana, mihai]), [ana, mihai])
-        model.setEaters([ana.id], of: pie.id)
+        XCTAssertEqual(eating(pie), ["Ana", "Mihai"])
+        model.setEaters([ana], of: pie.id)
         model.reset()
-        XCTAssertEqual(model.eating(pie.id, of: [ana, mihai]), [ana, mihai])
+        XCTAssertEqual(eating(pie), ["Ana", "Mihai"])
+    }
+
+    func testAnotherRequestIsAnotherCall() async {
+        fake.answers = [.failure(AIFailure.interrupted), .success(FakeRecipeService.generated(FakeRecipeService.recipe("Pie")))]
+        let id = model.write(RecipeRequest(text: "pie"))
+        await model.waitForJobs()
+        model.retry(id, with: RecipeRequest(text: "small pie"))
+        await model.waitForJobs()
+        XCTAssertNotEqual(fake.calls[0], fake.calls[1], "The server refuses other words under the same id")
+        await until { !self.fake.stopped.isEmpty }
+        XCTAssertEqual(fake.stopped, [fake.calls[0]], "The first may still be running")
+    }
+
+    func testStoppingTellsTheServerAndShowsWhatWasSavedAlready() async {
+        fake.whileWaiting = { try await Task.sleep(for: .seconds(5)) }
+        fake.answers = [.failure(AIFailure.unavailable)]
+        let id = model.write(RecipeRequest(text: "pie"))
+        await until { !self.fake.calls.isEmpty }
+        fake.whileWaiting = nil
+        fake.saved = [FakeRecipeService.recipe("Pie")]
+        fake.stopWorks = false
+        model.discard(id)
+        await until { !self.model.recipes.isEmpty }
+        XCTAssertEqual(fake.stopped, fake.calls)
+        XCTAssertEqual(model.recipes.map(\.title), ["Pie"])
     }
 
     func testStoppingForgetsTheRequestAndItsLateAnswer() async {
@@ -145,14 +272,53 @@ final class RecipesModelTests: XCTestCase {
         XCTAssertTrue(model.path.isEmpty)
     }
 
+    /// Holds the answer back until the person is gone, whatever happens to the task that waits for it.
+    private func answerLate(after leave: (RecipeJob.ID) -> Void) async {
+        fake.answers = [.success(FakeRecipeService.generated(FakeRecipeService.recipe("Pie")))]
+        let gate = Gate(), told = Counter()
+        fake.whileWaiting = { await gate.wait() }
+        model.onFinishedAway = { _ in _ = told.next() }
+        let id = model.write(RecipeRequest(text: "pie"))
+        await until { !self.fake.calls.isEmpty }
+        leave(id)
+        fake.whileWaiting = nil
+        gate.open()
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertTrue(model.jobs.isEmpty)
+        XCTAssertTrue(model.recipes.isEmpty)
+        XCTAssertEqual(told.count, 0)
+    }
+
+    func testAnAnswerAfterSigningOutIsDropped() async { await answerLate { _ in model.reset() } }
+    func testAnAnswerAfterStoppingIsDropped() async { await answerLate { model.discard($0) } }
+
+    func testAFailedListNeverCoversARecipe() async {
+        fake.loadError = URLError(.notConnectedToInternet)
+        await model.load()
+        XCTAssertNotNil(model.fullScreenFailure)
+        XCTAssertNil(model.rowFailure)
+        fake.answers = [.success(FakeRecipeService.generated(FakeRecipeService.recipe("Pie")))]
+        let id = model.write(RecipeRequest(text: "pie"))
+        XCTAssertNil(model.fullScreenFailure)
+        XCTAssertNotNil(model.rowFailure, "The others didn't disappear, they couldn't be loaded")
+        await model.waitForJobs()
+        model.jobDisappeared(id)
+        XCTAssertEqual(model.recipes.count, 1)
+        XCTAssertNil(model.fullScreenFailure)
+        XCTAssertNotNil(model.rowFailure)
+    }
+
     func testTellsOnlyWhenTheScreenIsNotShowing() async {
         fake.answers = [.success(FakeRecipeService.generated(FakeRecipeService.recipe("Pie")))]
         var told: [UUID] = []
         model.onFinishedAway = { told.append($0.id) }
+        var here: [UUID] = []
+        model.onFinishedHere = { here.append($0.id) }
         let watched = model.write(RecipeRequest(text: "pie"))
         model.jobAppeared(watched)
         await model.waitForJobs()
         XCTAssertEqual(told, [])
+        XCTAssertEqual(here, [watched], "VoiceOver says it")
         model.jobDisappeared(watched)
         let away = model.write(RecipeRequest(text: "pie"))
         await model.waitForJobs()

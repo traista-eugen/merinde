@@ -24,7 +24,7 @@ actor PreviewShoppingListService: ShoppingListService {
         if UserDefaults.standard.bool(forKey: "sampleOffline") { throw URLError(.notConnectedToInternet) }
     }
 
-    func add(_ foods: [NeededFood], household: UUID) async throws -> [ListAddition] {
+    func add(_ foods: [NeededFood]) async throws -> [ListAddition] {
         try await Task.sleep(for: .milliseconds(300))
         return foods.compactMap { food in
             guard !saved.contains(where: { !$0.isTicked && PantryMatch.key($0.name) == PantryMatch.key(food.name) }) else { return nil }
@@ -44,7 +44,8 @@ actor PreviewShoppingListService: ShoppingListService {
         saved.removeAll { item in additions.contains { $0.id == item.id } }
     }
 
-    func tick(_ ticks: [ListTick], household: UUID) async throws {
+    @discardableResult
+    func tick(_ ticks: [ListTick]) async throws -> Set<ListItem.ID> {
         try checkOnline()
         try await Task.sleep(for: .milliseconds(300))
         for tick in ticks where changes[tick.item].map({ $0 <= tick.at }) ?? true {
@@ -55,6 +56,7 @@ actor PreviewShoppingListService: ShoppingListService {
             let item = saved[index]
             if item.isTicked, item.isFood { await pantry?.stock(item) } else { await pantry?.unstock(item.id) }
         }
+        return []
     }
 
     func setAmount(_ id: ListItem.ID, quantity: Double?, unit: PantryUnit?) async throws {
@@ -64,7 +66,7 @@ actor PreviewShoppingListService: ShoppingListService {
     }
 
     func remove(_ id: ListItem.ID) async throws { saved.removeAll { $0.id == id } }
-    func restore(_ item: ListItem, household: UUID) async throws { saved.append(item) }
+    func restore(_ item: ListItem) async throws { saved.append(item) }
     func clear(_ ids: [ListItem.ID]) async throws { saved.removeAll { $0.isTicked && ids.contains($0.id) } }
 
     /// Ioana, on her own phone: adds bananas, then ticks the first item still open.
@@ -74,7 +76,7 @@ actor PreviewShoppingListService: ShoppingListService {
 
     func ioanaTicks() async throws {
         guard let item = saved.first(where: { !$0.isTicked }) else { return }
-        try await tick([ListTick(item: item.id, isTicked: true, at: Date(), by: Self.ioana)], household: UUID())
+        try await tick([ListTick(item: item.id, isTicked: true, at: Date(), by: Self.ioana)])
     }
 
     private static func category(_ name: String) -> String? {
@@ -113,7 +115,7 @@ actor PreviewShoppingListService: ShoppingListService {
 struct PreviewLiveUpdates: LiveUpdates {
     let list: PreviewShoppingListService
 
-    func events(household: UUID) -> AsyncStream<LiveEvent> {
+    func events() -> AsyncStream<LiveEvent> {
         AsyncStream { continuation in
             continuation.yield(.connected)
             guard UserDefaults.standard.bool(forKey: "sampleLive") else { return }

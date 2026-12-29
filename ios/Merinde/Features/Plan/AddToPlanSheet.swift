@@ -22,8 +22,7 @@ struct AddToPlanSheet: View {
 
     var body: some View {
         let replaced = plan.meal(at: place)
-        let eating = recipes.eating(recipe.id, of: household.household?.people ?? [])
-        let warnings = AllergyCheck(variant.current.content, for: eating).summaries
+        let check = recipes.check(variant, of: recipe.id, in: household.household)
         NavigationStack {
             List {
                 Section {
@@ -43,8 +42,11 @@ struct AddToPlanSheet: View {
                             Label(title.map { String(localized: "Replaces “\($0)”") } ?? String(localized: "Replaces what is planned"),
                                 systemImage: "arrow.triangle.2.circlepath")
                         }
-                        ForEach(warnings, id: \.self) {
+                        ForEach(check.summaries, id: \.self) {
                             Label("It breaks an allergy. \($0)", systemImage: "exclamationmark.triangle").foregroundStyle(Color.beet)
+                        }
+                        if let unsure = check.unsure {
+                            Label(unsure, systemImage: "exclamationmark.triangle").foregroundStyle(Color.saffron)
                         }
                         if didFail {
                             Label("Couldn't save the change", systemImage: "exclamationmark.circle").foregroundStyle(Color.beet)
@@ -62,7 +64,7 @@ struct AddToPlanSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .safeAreaInset(edge: .bottom) {
                 Button { save(replacing: replaced) } label: {
-                    Text(warnings.isEmpty ? "Add to plan" : "Plan it anyway").frame(maxWidth: .infinity)
+                    Text(check.planQuestion == nil ? "Add to plan" : "Plan it anyway").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
@@ -75,12 +77,11 @@ struct AddToPlanSheet: View {
     }
 
     private func save(replacing replaced: PlannedMeal?) {
-        guard let household = household.household else { return }
-        let slot = MealSlot(place, replaces: replaced?.id, eaters: recipes.eaters[recipe.id])
+        let slot = MealSlot(place, replaces: replaced?.id, eaters: recipes.eaters(of: recipe.id))
         (isSaving, didFail) = (true, false)
         Task {
             let choice = MealChoice(slot: slot, variantID: variant.id, servings: recipes.servings(of: variant))
-            switch await plan.set([choice], household: household.id) {
+            switch await plan.set([choice]) {
             case .failed: didFail = true
             case .notAll: dismiss()
             case .all:

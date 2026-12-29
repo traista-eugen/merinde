@@ -16,7 +16,7 @@ enum KitchenMeasure {
     /// The first that fits counts.
     private static let rules: [(names: [[String]], rule: Rule)] = [
         Rule(names: ["garlic", "usturoi"], piece: 50, clove: 5),
-        Rule(names: ["spring onion", "ceapă verde"], piece: 15),
+        Rule(names: ["spring onion", "green onion", "ceapă verde"], piece: 15),
         Rule(names: ["onion", "ceapă", "cepe"], piece: 110),
         Rule(names: ["potato", "potatoes", "cartof"], piece: 150),
         Rule(names: ["tomato", "tomatoes", "roșie"], piece: 120),
@@ -42,6 +42,14 @@ enum KitchenMeasure {
         Rule(names: ["milk", "lapte", "yogurt", "iaurt", "cream", "smântână", "water", "apă"], ml: 1),
     ].map { rule in (rule.names.map(FoodName.words), rule) }
 
+    /// Words that don't change what one piece weighs. With any other word nobody can tell: a can of tomatoes, a
+    /// cherry tomato, a red cabbage and a chili are no 120 g tomato.
+    private static let harmless = Set([
+        "fresh", "proaspăt", "proaspete", "large", "medium", "small", "mare", "mari", "mic", "mici", "mediu", "medii", "medie", "ripe",
+        "copt", "coapte", "red", "roșu", "roșie", "yellow", "galben", "galbenă", "white", "alb", "albă", "green", "verde", "verzi",
+        "whole", "integral", "integrală", "organic", "bio", "free", "range", "de", "of", "țară", "head", "căpățână", "clove", "cățel",
+    ].flatMap(FoodName.words))
+
     /// Prepared foods, which weigh nothing like the fresh one.
     private static let prepared = Set(
         ["paste", "pastă", "powder", "pudră", "sauce", "sos", "juice", "suc", "bulion", "dried", "uscat", "peanut", "arahide"]
@@ -56,8 +64,11 @@ enum KitchenMeasure {
         if let ml = millilitres(quantity, unit), let same = PantryUnit.ml.convert(ml, to: target) { return same }
 
         let words = FoodName.words(food)
-        let rule = prepared.isDisjoint(with: words)
+        var rule = prepared.isDisjoint(with: words)
             ? rules.first { $0.names.contains { Set($0).isSubset(of: words) } }?.rule : nil
+        rule?.piece = rules.first { $0.names.contains { name in
+            Set(name).isSubset(of: words) && Set(words).subtracting(name).isSubset(of: harmless)
+        } }?.rule.piece
         guard let grams = grams(quantity, unit, rule) else { return nil }
         switch target {
         case .g, .kg: return PantryUnit.g.convert(grams, to: target)
@@ -93,13 +104,19 @@ enum KitchenMeasure {
 
 /// Compares names of foods the way people mix them: "ouă" and "ou", "Eggs" and "egg".
 enum FoodName {
+    /// Plurals that change more than the ending.
+    private static let irregular = [
+        "cepe": "ceapa", "mere": "mar", "pere": "para", "lamai": "lamaie", "vinete": "vanata", "dovlecei": "dovlecel", "catei": "catel",
+        "verze": "varza", "foi": "foaie", "leaves": "leaf", "loaves": "loaf", "halves": "half",
+    ]
+
     /// Without case, diacritics and the usual English and Romanian plural endings.
     static func words(_ name: String) -> [String] {
         PantryMatch.key(name).split(separator: " ").map { word in
-            var word = word
+            var word = irregular[String(word)] ?? String(word)
             if word.count > 3, word.hasSuffix("s") { word.removeLast() }
-            for _ in 0..<2 where word.count > 2 && "aeiou".contains(word.last!) { word.removeLast() }
-            return String(word)
+            for _ in 0..<2 where word.count > 2 && "aeiouy".contains(word.last!) { word.removeLast() }
+            return word
         }
     }
 }
