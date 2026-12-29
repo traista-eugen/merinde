@@ -39,7 +39,7 @@ What the apps call for a household's data ([#94](https://github.com/traista-euge
 | `POST /v1/household`, `join` | `already_in_household` | Read the household |
 | `POST /v1/household/invites` | The same invite, for a minute and while nobody has used it; later a new one | |
 | `POST /v1/variants/{id}/versions` | `changed` | Read the versions |
-| `POST /v1/plan` | `planned: true` where the same dishes are there by now (recipe, servings, people), also if someone else planned them. A time or a cook sent along is saved | |
+| `POST /v1/plan` | `planned: true` where the same dishes are there by now (recipe, servings, people), also if someone else planned them, and also where an own dish took the place of a shared one nobody would eat. A time or a cook sent along is saved | `changed` can still mean it worked, when the request had an `id` of a dish that got a new one, or someone joined since: read the plan |
 | `POST /v1/list` | No `additions` for what the first try added or raised | Read the list; there is no Undo |
 
 | Limit | |
@@ -152,6 +152,7 @@ The rules are only on the server ([architecture.md](architecture.md#allergy-chec
 - **One time per meal:** `ready_at` and `no_ready_time` change all its dishes, whichever `id` they are sent to; `cooked` and `cook_id` only that dish. A new own dish has the meal's time.
 - Sending `ready_at` clears `no_ready_time`: null goes back to the usual time. `no_ready_time: false` alone keeps the time that is set. A time together with `no_ready_time: true` is `invalid_request`.
 - Marking twice keeps the first `cooked_at`.
+- **`cooked: false` can end a dish:** one whose people have all left goes, and an own dish takes the place of a shared one. The answer is then the meal's shared dish, so its `id` isn't the one in the address.
 
 ## Shopping list
 

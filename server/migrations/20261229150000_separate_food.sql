@@ -104,13 +104,16 @@ begin
 end;
 $$;
 
--- After a change to the people or dishes of a meal:
+-- After a change to the people or dishes of a meal, or when one isn't cooked after all:
+-- - An own dish for nobody goes, unless it is cooked.
 -- - Whoever lost an own dish isn't moved to a shared one that is cooked.
 -- - Someone always eats the shared dish. When nobody would, or it is gone, an own dish takes its place, and those who
 --   weren't on it are left out by name. Rather one that isn't cooked: whoever joins later can eat it.
 -- - Once a meal is for everyone because nobody was left, it stays so. Else someone who counts would be left out again
 --   by a later change, without anyone asking.
-create function private.settle_meal(p_household_id uuid, day date, the_meal text, lost uuid[] default '{}') returns void
+-- `in_order` are the own dishes as a request lists them, for which one is first; else it goes by their number.
+create function private.settle_meal(
+  p_household_id uuid, day date, the_meal text, lost uuid[] default '{}', in_order uuid[] default '{}') returns void
 language plpgsql
 set search_path = ''
 as $$
@@ -119,6 +122,9 @@ declare
   own uuid[] := array(select o.user_id from private.own_people(p_household_id, day, the_meal) o);
   next_id uuid;
 begin
+  delete from public.meal_plan_entry e
+  where e.household_id = p_household_id and e.planned_on = day and e.meal = the_meal and e.dish > 0 and e.cooked_at is null
+    and not exists (select 1 from private.own_people(p_household_id, day, the_meal) o where o.entry_id = e.id);
   select * into shared from public.meal_plan_entry e
   where e.household_id = p_household_id and e.planned_on = day and e.meal = the_meal and e.dish = 0;
   if shared.cooked_at is not null then
@@ -140,7 +146,7 @@ begin
     ) as p
     where e.household_id = p_household_id and e.planned_on = day and e.meal = the_meal and e.dish > 0
       and (p.is_eaten or shared.id is null)
-    order by p.is_eaten desc, e.cooked_at is null desc, e.dish
+    order by p.is_eaten desc, e.cooked_at is null desc, array_position(in_order, e.id), e.dish
     limit 1;
     if next_id is not null then
       delete from public.meal_plan_entry e where e.id = shared.id;
@@ -214,6 +220,8 @@ declare
   without_time boolean;
   the_cook uuid;
   i int;
+  is_there boolean;
+  first_own int;
 begin
   if p_household_id is null
      or p_household_id not in (select private.user_household_ids()) then
@@ -310,25 +318,47 @@ begin
     end loop;
 
     -- Which of them are there already. A cooked dish is never replaced, and nobody moves to it or off it.
-    for i in 1 .. cardinality(wanted) loop
-      one := wanted[i];
-      select (t.entry).id into one.keeps
-      from unnest(there) t
-      -- Without a variant, a new recipe isn't a dish whose recipe was deleted.
-      where case when one.id is null then (t.entry).recipe_variant_id = one.variant_id and (t.entry).cooked_at is null
-          else (t.entry).id = one.id end
-        and (t.entry).servings is not distinct from one.servings
-        and case
-          when i > 1 then
-            ((t.entry).dish > 0 or (t.entry).cooked_at is not null) and t.eaters @> one.people and t.eaters <@ one.people
-          when (t.entry).dish > 0 then false
-          when (t.entry).cooked_at is not null then not t.eaters && (named || own)
-          -- Sent again after a lost answer: as of when it was planned, so whoever joined since is in neither.
-          else private.left_out(p_household_id, (t.entry).left_out, (t.entry).named_at, own)
-            = private.left_out(p_household_id, named, case when is_seen then now() else (t.entry).named_at end, own) end;
-      wanted[i] := one;
+    for attempt in 1 .. 2 loop
+      if attempt = 2 then
+        -- As private.settle_meal() would leave it: an own dish is the shared one, and the others are left out.
+        select w.n into first_own
+        from unnest(wanted) with ordinality as w (spec, id, variant_id, servings, people, keeps, n)
+        where w.n > 1 and w.people <> '{}'
+        order by exists (select 1 from unnest(there) t where (t.entry).id = w.id and (t.entry).cooked_at is not null), w.n
+        limit 1;
+        named := array(select m.user_id from public.member m where m.household_id = p_household_id and m.user_id <> all (own));
+        one := wanted[first_own];
+        own := array(select u from unnest(own) u where u <> all (one.people));
+        one.people := named;
+        wanted := array[one] || wanted[2:first_own - 1] || wanted[first_own + 1:];
+      end if;
+      for i in 1 .. cardinality(wanted) loop
+        one := wanted[i];
+        select (t.entry).id into one.keeps
+        from unnest(there) t
+        -- Without a variant, a new recipe isn't a dish whose recipe was deleted.
+        where case when one.id is null then (t.entry).recipe_variant_id = one.variant_id and (t.entry).cooked_at is null
+            else (t.entry).id = one.id end
+          and (t.entry).servings is not distinct from one.servings
+          and case
+            when i > 1 then
+              ((t.entry).dish > 0 or (t.entry).cooked_at is not null and one.people <> '{}')
+                and t.eaters @> one.people and t.eaters <@ one.people
+            when (t.entry).dish > 0 then false
+            when (t.entry).cooked_at is not null then not t.eaters && (named || own)
+            -- Sent again after a lost answer: as of when it was planned, so whoever joined since is in neither.
+            else private.left_out(p_household_id, (t.entry).left_out, (t.entry).named_at, own)
+              = private.left_out(p_household_id, named, case when is_seen or attempt = 2 then now() else (t.entry).named_at end, own) end;
+        wanted[i] := one;
+      end loop;
+      is_there := cardinality(wanted) = cardinality(there) and not exists (select 1 from unnest(wanted) w where w.keeps is null);
+      -- Sent again, and nobody would eat its shared dish: then what it asked for is there in another form. Only while
+      -- that is still so: when someone joined since, the shared dish may be meant for them.
+      exit when is_seen or is_there or own = '{}'
+        or exists (select 1 from public.member m where m.household_id = p_household_id and m.user_id <> all (own || named))
+        or exists (select 1 from unnest(there) t where (t.entry).id = (wanted[1]).id and (t.entry).cooked_at is not null);
     end loop;
-    if not is_seen and (cardinality(wanted) <> cardinality(there) or exists (select 1 from unnest(wanted) w where w.keeps is null)) then
+    if not is_seen and not is_there then
       return query select day, the_meal, 0::smallint, false,
         case when exists (
           select 1 from unnest(there) t
@@ -364,11 +394,14 @@ begin
     for n in 1 .. cardinality(wanted) loop
       i := n % cardinality(wanted) + 1;
       one := wanted[i];
-      -- The dish that is there for these people
+      -- The dish it is, or was, else the one that is there for these people and isn't another of the request
       current_ := null;
       select (t.entry).* into current_
       from unnest(there) t
-      where (t.entry).id = one.keeps or one.keeps is null and case when i = 1 then (t.entry).dish = 0
+      where case
+        when coalesce(one.keeps, one.id) is not null then (t.entry).id = coalesce(one.keeps, one.id)
+        when exists (select 1 from unnest(wanted) w where (t.entry).id in (w.keeps, w.id)) then false
+        when i = 1 then (t.entry).dish = 0
         else (t.entry).dish > 0 and t.eaters && one.people end
       order by (t.entry).dish
       limit 1;
@@ -407,11 +440,13 @@ begin
         values (p_household_id, day, the_meal, slot,
           case when one.id is null then private.dish_variant(p_household_id, one.spec) else one.variant_id end, one.servings,
           case when i > 1 then '{}' else private.left_out(p_household_id, named, now(), own) end,
-          case when i > 1 then one.people end, the_time, without_time, the_cook);
+          case when i > 1 then one.people end, the_time, without_time, the_cook)
+        returning id into one.keeps;
+        wanted[i] := one;
       end if;
     end loop;
 
-    perform private.settle_meal(p_household_id, day, the_meal, had_own);
+    perform private.settle_meal(p_household_id, day, the_meal, had_own, array(select w.keeps from unnest(wanted) w));
     return query
       select e.planned_on, e.meal, e.dish, true, null::text, e.id, e.recipe_variant_id from public.meal_plan_entry e
       where e.household_id = p_household_id and e.planned_on = day and e.meal = the_meal order by e.dish;
@@ -450,6 +485,8 @@ end;
 $$;
 
 -- Someone leaves: nobody cooks an own dish for them any more. What is cooked stays as it was.
+-- It can't use private.lock_plan(), as the member who leaves is locked already. So when two of a household delete their
+-- accounts at the same moment, each can wait for the other. Postgres then stops one of them, and trying again works.
 create function private.leave_dishes() returns trigger
 language plpgsql
 security definer
@@ -459,17 +496,15 @@ declare
   place record;
 begin
   perform pg_advisory_xact_lock(hashtextextended('meal_plan ' || old.household_id::text, 0));
-  delete from public.meal_plan_entry e
-  where e.household_id = old.household_id and e.dish > 0 and e.cooked_at is null
-    and not exists (select 1 from private.own_people(e.household_id, e.planned_on, e.meal) o where o.entry_id = e.id);
-  update public.meal_plan_entry e set for_people = array_remove(e.for_people, old.user_id)
-  where e.household_id = old.household_id and e.cooked_at is null and old.user_id = any (e.for_people);
   for place in
     select distinct e.planned_on, e.meal from public.meal_plan_entry e
     where e.household_id = old.household_id and (e.dish > 0 or e.left_out <> '{}')
   loop
     perform private.settle_meal(old.household_id, place.planned_on, place.meal);
   end loop;
+  -- The dishes that are left are for someone else too.
+  update public.meal_plan_entry e set for_people = array_remove(e.for_people, old.user_id)
+  where e.household_id = old.household_id and e.cooked_at is null and old.user_id = any (e.for_people);
   return null;
 end;
 $$;
@@ -483,12 +518,12 @@ create trigger leave_dishes after delete on public.member
 revoke all on function
   private.own_people(uuid, date, text),
   private.left_out(uuid, uuid[], timestamptz, uuid[]), private.eaters(uuid, uuid[], timestamptz, uuid[]),
-  private.dish_people(public.meal_plan_entry), private.lock_plan(uuid), private.settle_meal(uuid, date, text, uuid[]),
+  private.dish_people(public.meal_plan_entry), private.lock_plan(uuid), private.settle_meal(uuid, date, text, uuid[], uuid[]),
   private.dish_variant(uuid, jsonb), private.leave_dishes(), public.plan_meals(uuid, jsonb), public.remove_meals(uuid, uuid[])
   from public, anon;
 grant execute on function
   private.own_people(uuid, date, text),
   private.left_out(uuid, uuid[], timestamptz, uuid[]), private.eaters(uuid, uuid[], timestamptz, uuid[]),
-  private.dish_people(public.meal_plan_entry), private.lock_plan(uuid), private.settle_meal(uuid, date, text, uuid[]),
+  private.dish_people(public.meal_plan_entry), private.lock_plan(uuid), private.settle_meal(uuid, date, text, uuid[], uuid[]),
   private.dish_variant(uuid, jsonb), public.plan_meals(uuid, jsonb), public.remove_meals(uuid, uuid[])
   to authenticated, service_role;

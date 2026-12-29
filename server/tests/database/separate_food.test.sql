@@ -1,7 +1,7 @@
 -- Separate food at the same meal (issue #133).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(88);
+select plan(107);
 
 insert into auth.users (id, email) select (repeat(n::text, 8) || '-0000-0000-0000-000000000000')::uuid, n || '@example.test' from generate_series(1, 5) n;
 insert into public.household (id, name) values
@@ -191,6 +191,13 @@ select is(pg_temp.plan('rice', '', '{"=pasta": "Ioana Mihai"}'), 'cooked', 'with
 select is(pg_temp.plan('rice', '', '{"=pasta": "Ioana"}'), 'planned', 'only the others can change');
 select is(pg_temp.shown(), 'rice: Ana Mihai, pasta*: Ioana', 'around it');
 
+select pg_temp.start();
+select pg_temp.plan('soup', '', '{"pasta": "Ana"}');
+select pg_temp.cook('soup');
+select pg_temp.leave('Ioana Mihai');
+select is(pg_temp.plan('rice', '', '{"=soup": "", "=pasta": "Ana"}'), 'cooked', 'a cooked shared dish for nobody can''t be an own one');
+select is(pg_temp.shown(), 'soup*: nobody, pasta: Ana', 'and stays');
+
 -- Removing
 select pg_temp.start();
 select pg_temp.plan('soup', '', '{"pasta": "Ioana", "rice": "Mihai"}');
@@ -223,6 +230,35 @@ select is(pg_temp.plan('soup', '', '{"pasta": "Ioana"}', '{"replaces": null}'), 
 select is(pg_temp.plan('soup', '', '{"pasta": "Mihai"}', '{"replaces": null}'), 'changed', 'but not for other people');
 select is(pg_temp.plan('soup', 'Mihai', '{"pasta": "Ioana"}', '{"replaces": null}'), 'changed', 'or without someone');
 select is(pg_temp.shown(), 'soup: Ana Mihai, pasta: Ioana', 'and nothing changed');
+
+-- Sent again when an own dish took the shared place
+select pg_temp.start('Ana Ioana');
+select pg_temp.plan('soup', 'Ana', '{"pasta": "Ioana"}');
+insert into was select 'settled', pg_temp.dish('pasta');
+select is(pg_temp.plan('soup', 'Ana', '{"pasta": "Ioana"}', '{"replaces": null}'), 'planned', 'sent again after an own dish took the shared place');
+select is(pg_temp.dish('pasta'), (select id from was where name = 'settled'), 'which stays the same entry');
+select is(pg_temp.plan('soup', '', '{"pasta": "Ioana"}', '{"replaces": null}'), 'changed', 'but not when Ana would eat the soup');
+select is(pg_temp.plan('soup', 'Ana', '{"rice": "Ioana"}', '{"replaces": null}'), 'changed', 'nor for another own dish');
+select is(pg_temp.plan('soup', 'Ioana', '{"pasta": "Ana"}', '{"replaces": null}'), 'changed', 'nor for someone else');
+insert into public.member (household_id, user_id) select 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', id from pg_temp.persons where name = 'Eva';
+select is(pg_temp.plan('soup', 'Ana', '{"pasta": "Ioana"}', '{"replaces": null}'), 'changed', 'nor once someone joined, who may be meant to eat the soup');
+select is(pg_temp.plan('soup', 'Ana Eva', '{"pasta": "Ioana"}', '{"replaces": null}'), 'changed', 'nor when it leaves them out, as they count in the plan');
+select pg_temp.start();
+select pg_temp.plan('soup', '', '{"pasta": "Ioana", "rice": "Ana Mihai"}');
+select is(pg_temp.plan('soup', '', '{"pasta": "Ioana", "rice": "Ana Mihai"}', '{"replaces": null}'), 'planned', 'the same with a third dish');
+select is(pg_temp.plan('pasta', 'Ana', '{"rice": "Mihai"}', '{"replaces": null}'), 'changed', 'which isn''t for others');
+select pg_temp.start('Ana Ioana');
+select pg_temp.plan('soup', '', '{"rice": "Ioana"}');
+select pg_temp.plan('soup', '', '{"pasta": "Ana", "rice": "Ioana"}');
+select is(pg_temp.shown(), 'pasta: Ana, rice: Ioana', 'the first own dish is the first of the request, also when another was there before');
+select is(pg_temp.plan('soup', '', '{"pasta": "Ana", "rice": "Ioana"}', '{"replaces": null}'), 'planned', 'so sent again it is the same');
+select pg_temp.start();
+select pg_temp.plan('rice', '', '{"pasta": "Ioana"}');
+select is(pg_temp.plan('soup', '', '{"pasta": "Ioana", "rice": "Ana Mihai"}', '{"replaces": null}'), 'changed', 'nor the other one as the shared dish');
+select is(pg_temp.shown(), 'rice: Ana Mihai, pasta: Ioana', 'and nothing changed');
+
+select pg_temp.start();
+select pg_temp.plan('soup', '', '{"pasta": "Ioana"}');
 select throws_ok($$select pg_temp.plan('soup', '', '{}', '{"id": "ffffffff-ffff-ffff-ffff-ffffffffffff", "variant_id": null}')$$, '22023', null, 'a dish that stays has to be there');
 delete from public.recipe_variant where name = 'pasta';
 select is(pg_temp.plan('soup', '', '{}', '{"title": "Pilaf", "cover_colour": 1, "content": {}, "variant_id": null}'), 'planned', 'a new recipe');
@@ -236,12 +272,26 @@ select pg_temp.start();
 select pg_temp.plan('soup', '', '{}', '{"ready_at": "18:30", "cook_id": "33333333-0000-0000-0000-000000000000"}');
 select pg_temp.plan('=soup', '', '{"cake": "Ioana"}');
 create function pg_temp.times() returns text language sql as $$
-  select string_agg(concat_ws(' ', to_char(ready_at, 'HH24:MI'), case when no_ready_time then 'never' end, coalesce(pg_temp.names(array[cook_id]), '-')), ', ' order by dish)
+  select string_agg(concat_ws(' ', case when no_ready_time then 'never' else coalesce(to_char(ready_at, 'HH24:MI'), 'usual') end, coalesce(pg_temp.names(array[cook_id]), '-')), ', ' order by dish)
   from public.meal_plan_entry
 $$;
 select is(pg_temp.times(), '18:30 Mihai, 18:30 Ana', 'a new own dish has the meal''s time, and whoever planned it as its cook');
 select pg_temp.plan('rice', '', '{"cake": "Ioana Mihai"}', '{"no_ready_time": true}');
 select is(pg_temp.times(), 'never Mihai, never Ana', 'they change together, and keep their cooks');
+
+-- A dish keeps its cook where it goes.
+select pg_temp.start();
+select pg_temp.plan('soup', '', '{"rice": "Mihai"}');
+update public.meal_plan_entry set cook_id = '33333333-0000-0000-0000-000000000000' where id = pg_temp.dish('rice');
+select pg_temp.remove('soup');
+select pg_temp.plan('soup', '', '{"=rice": "Mihai"}');
+select is(pg_temp.shown(), 'soup: Ana Ioana, rice: Mihai', 'a dish that was the shared one is Mihai''s own again');
+select is(pg_temp.times(), 'usual Ana, usual Mihai', 'and he still cooks it, and only that');
+select pg_temp.plan('=soup', '', '{"cake": "Ioana", "=rice": "Mihai"}');
+update public.meal_plan_entry set cook_id = '22222222-0000-0000-0000-000000000000' where id = pg_temp.dish('cake');
+select pg_temp.plan('=soup', '', '{"=rice": "Ioana Mihai"}');
+select is(pg_temp.shown(), 'soup: Ana, rice: Ioana Mihai', 'someone joins his dish');
+select is(pg_temp.times(), 'usual Ana, usual Mihai', 'which he still cooks, not whoever cooked theirs');
 
 -- Others
 set local role authenticated;

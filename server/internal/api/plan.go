@@ -197,7 +197,8 @@ func (s *api) planMeals(w http.ResponseWriter, r *http.Request, session auth.Ses
 }
 
 // editMeal changes what is sent: whether the dish is cooked, who cooks it, and when the whole meal should be ready.
-// Whoever sets the time of a dish nobody cooks yet is its cook.
+// Whoever sets the time of a dish nobody cooks yet is its cook. A dish that isn't cooked after all, and is for nobody,
+// goes: the answer is then the meal's shared dish.
 func (s *api) editMeal(w http.ResponseWriter, r *http.Request, session auth.Session) error {
 	id, err := pathID(r)
 	if err != nil {
@@ -224,21 +225,35 @@ func (s *api) editMeal(w http.ResponseWriter, r *http.Request, session auth.Sess
 		if err := lockPlan(ctx, tx, m); err != nil {
 			return nil, err
 		}
-		_, err := tx.Exec(ctx, `
+		type place struct {
+			PlannedOn pgtype.Date
+			Meal      string
+		}
+		at, err := row[place](ctx, tx, `
+			select planned_on, meal from public.meal_plan_entry where id = $2 and household_id = $1`, m.household, id)
+		if err != nil {
+			return nil, err
+		}
+		_, err = tx.Exec(ctx, `
 			update public.meal_plan_entry e set
 				cooked_at = case when e.id <> $2 or $3::boolean is null then e.cooked_at when $3 then coalesce(e.cooked_at, now()) end,
 				ready_at = case when $4 or $6 then $5::time else e.ready_at end,
 				no_ready_time = case when $7 then $6 else e.no_ready_time end,
 				cook_id = case when e.id <> $2 then e.cook_id when $8 then $9 when $7 then coalesce(e.cook_id, $10) else e.cook_id end
-			from public.meal_plan_entry this
-			where this.id = $2 and this.household_id = $1 and e.household_id = $1
-				and (e.id = this.id or $7 and e.planned_on = this.planned_on and e.meal = this.meal)`,
+			where e.household_id = $1 and (e.id = $2 or $7 and e.planned_on = $11 and e.meal = $12)`,
 			m.household, id, body.Cooked.Value, body.ReadyAt.Sent, (*string)(body.ReadyAt.Value), body.none(), timed,
-			body.CookID.Sent, body.CookID.Value, m.user)
+			body.CookID.Sent, body.CookID.Value, m.user, at.PlannedOn, at.Meal)
 		if err != nil {
 			return nil, sqlState(err, "23503", invalid("cook_id must be a member of the household."))
 		}
-		return row[plannedMeal](ctx, tx, mealsWhere+`e.id = $2`, m.household, id)
+		if body.Cooked.Value != nil && !*body.Cooked.Value {
+			// Its people may have left while it was cooked, and then the meal goes on without it.
+			if _, err := tx.Exec(ctx, `select private.settle_meal($1, $2, $3)`, m.household, at.PlannedOn, at.Meal); err != nil {
+				return nil, err
+			}
+		}
+		return row[plannedMeal](ctx, tx, mealsWhere+`(e.id = $2 or e.dish = 0 and e.planned_on = $3 and e.meal = $4)
+			order by e.id = $2 desc limit 1`, m.household, id, at.PlannedOn, at.Meal)
 	})
 }
 

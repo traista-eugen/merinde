@@ -113,6 +113,41 @@ func TestSeparateFood(t *testing.T) {
 	h.is("nothing was saved", h.dinner(h.ana), "[]")
 }
 
+// A cooked dish stays when its people leave. When it wasn't cooked after all, the meal goes on without it.
+func TestNotCookedAfterAll(t *testing.T) {
+	t.Parallel()
+	h := newHomes(t)
+	plan := func() (soup, own string) {
+		t.Helper()
+		h.exec(`delete from public.meal_plan_entry where planned_on = '2026-11-01'`)
+		h.want("POST", "/v1/plan", h.ana, `{"meals": [{"planned_on": "2026-11-01", "meal": "dinner", "replaces": null, "variant_id": "`+original+`", "left_out": [],
+			"own_dishes": [{"variant_id": "`+noEggs+`", "for_people": ["`+h.ioanaID+`"]}]}]}`, 200)
+		ids := idsIn(h.dinner(h.ana))
+		return ids[0], ids[1]
+	}
+	leave := func(person string) { t.Helper(); h.exec(`delete from public.member where user_id = '` + person + `'`) }
+
+	soup, own := plan()
+	h.want("PATCH", "/v1/plan/"+own, h.ana, `{"cooked": true}`, 200)
+	h.is("someone eats both", h.want("PATCH", "/v1/plan/"+own, h.ana, `{"cooked": false}`, 200), mustJSON(h.dinner(h.ana)[1]))
+	h.want("PATCH", "/v1/plan/"+own, h.ana, `{"cooked": true}`, 200)
+	leave(h.ioanaID)
+	h.is("her dish stays while it is cooked", at(h.dinner(h.ana), 1, "eaters"), "[]")
+	h.is("then the answer is the shared one", at(h.want("PATCH", "/v1/plan/"+own, h.ana, `{"cooked": false}`, 200), "id"), `"`+soup+`"`)
+	h.is("which is all there is", mustJSON(idsIn(h.dinner(h.ana))) == mustJSON([]string{soup}), "true")
+	h.refused("PATCH", "/v1/plan/"+own, h.ana, `{"cooked": false}`, 404, "gone")
+
+	h.exec(`insert into public.member (household_id, user_id) values ('` + acasa + `', '` + h.ioanaID + `')`)
+	soup, own = plan()
+	h.want("PATCH", "/v1/plan/"+soup, h.ana, `{"cooked": true}`, 200)
+	leave(h.anaID)
+	h.is("the soup stays while it is cooked", at(h.dinner(h.ioana), 0, "eaters"), "[]")
+	meal := h.want("PATCH", "/v1/plan/"+soup, h.ioana, `{"cooked": false}`, 200)
+	h.is("then hers takes its place", at(meal, "id"), `"`+own+`"`)
+	h.is("as the shared one", at(meal, "dish"), "0")
+	h.is("and is the meal", mustJSON(h.dinner(h.ioana)) == mustJSON([]any{meal}), "true")
+}
+
 // Whatever happens to a meal, everyone is on one dish of it or left out by name, and what is cooked keeps its people.
 func TestNobodyIsOnTwoDishesOrOnNone(t *testing.T) {
 	t.Parallel()
@@ -174,9 +209,15 @@ func TestNobodyIsOnTwoDishesOrOnNone(t *testing.T) {
 			for i := range specs {
 				specs[i] = map[string]any{"variant_id": variants[food[i]], "servings": 1}
 			}
-			// Often as the app does it: what is cooked stays, with its people.
+			// Often as the app does it: what is cooked stays, with its people. Sometimes a dish moves to another place.
+			usesIDs := false
 			if random.IntN(4) > 0 {
-				for i, dish := range was {
+				places := []int{0, 1, 2}
+				if random.IntN(3) == 0 {
+					places = random.Perm(3)
+				}
+				for n, dish := range was {
+					i := places[n]
 					if at(dish, "cooked_at") == nil && random.IntN(2) == 0 {
 						continue
 					}
@@ -186,6 +227,7 @@ func TestNobodyIsOnTwoDishesOrOnNone(t *testing.T) {
 					}
 					groups[i] = ate
 					specs[i] = map[string]any{"id": at(dish, "id")}
+					usesIDs = true
 				}
 			}
 			request := specs[0]
@@ -216,7 +258,14 @@ func TestNobodyIsOnTwoDishesOrOnNone(t *testing.T) {
 				}
 				return specs[i]["variant_id"].(string)
 			}
-			sharedStays := specs[0]["id"] != nil && at(was, 0, "cooked_at") != nil
+			if !usesIDs { // an answer that got lost
+				planned := h.dinner(token())
+				again := h.want("POST", "/v1/plan", token(), mustJSON(map[string]any{"meals": []any{request}}), 200)
+				if at(again, "meals", 0, "planned") != true || mustJSON(h.dinner(token())) != mustJSON(planned) {
+					fail("sent again: %s\nand before %s", mustJSON(again), mustJSON(planned))
+				}
+			}
+			sharedStays := specs[0]["id"] != nil && specs[0]["id"] == at(was, 0, "id") && at(was, 0, "cooked_at") != nil
 			for i, group := range groups {
 				for _, person := range group {
 					switch {
@@ -282,6 +331,11 @@ func TestNobodyIsOnTwoDishesOrOnNone(t *testing.T) {
 		if len(now) == 0 {
 			continue
 		}
+		for _, dish := range now {
+			if at(dish, "cooked_at") == nil && len(eaters(dish)) == 0 {
+				fail("a dish for nobody")
+			}
+		}
 		for _, person := range members {
 			found := where(now, person)
 			joinedLater := at(now[0], "cooked_at") != nil && !slices.Contains(cookedFor[at(now[0], "id").(string)], person)
@@ -298,7 +352,7 @@ func TestNobodyIsOnTwoDishesOrOnNone(t *testing.T) {
 		for _, dish := range was {
 			i := slices.IndexFunc(now, func(d any) bool { return at(d, "id") == at(dish, "id") })
 			if at(dish, "cooked_at") == nil || i < 0 || at(now[i], "cooked_at") == nil {
-				if at(dish, "cooked_at") != nil && i < 0 && what != "remove" {
+				if at(dish, "cooked_at") != nil && i < 0 && what != "remove" && !(what == "cook" && len(eaters(dish)) == 0) {
 					fail("a cooked dish is gone")
 				}
 				continue
