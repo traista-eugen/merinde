@@ -17,6 +17,7 @@
 - [Design](docs/design/README.md): navigation, screens, design system and mockups
 - [Portions](docs/portions.md): plan for cook-once meals, adapting to what you bought, and portion sizes per person
 - [Cooking times](docs/cooking-times.md): plan for step times, "ready by" with a start reminder, cooking mode, and timers in the Dynamic Island
+- [Recipe photos](docs/recipe-photos.md): plan for your own photos on recipes and their steps
 - [Roadmap](docs/roadmap.md): milestones
 - [Decisions](docs/decisions/): why we chose what we chose
 - [Workflow](docs/workflow.md): how work is tracked

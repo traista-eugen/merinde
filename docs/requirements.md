@@ -32,6 +32,8 @@ Each story becomes one GitHub issue; add the issue number once created.
 | US-43 | As a cook, I want every step of a recipe to say how long it takes and whether I have to stay with it, so that I know what to do when. | [#110](https://github.com/traista-eugen/merinde/issues/110) |
 | US-45 | As a cook, I want to be led through a recipe step by step, with timers, so that I don't lose track with my hands full. | [#112](https://github.com/traista-eugen/merinde/issues/112) |
 | US-46 | As a cook, I want the running timers on my Lock Screen and in the Dynamic Island, so that I can see how long is left without opening the app. | [#115](https://github.com/traista-eugen/merinde/issues/115) |
+| US-47 | As a cook, I want my own photo on a recipe, so that I recognise it at once and see how it turns out in our kitchen. | [#117](https://github.com/traista-eugen/merinde/issues/117) |
+| US-48 | As a cook, I want to add photos to the steps of a recipe, so that next time I can see how it should look at each stage. | [#118](https://github.com/traista-eugen/merinde/issues/118) |
 
 #### Pantry
 
