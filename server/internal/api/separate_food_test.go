@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 const acasa = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
@@ -65,7 +66,7 @@ func TestSeparateFood(t *testing.T) {
 	path := "/v1/plan/" + ownID
 	h.is("the time", at(h.want("PATCH", path, h.dan, `{"ready_at": "18:15"}`, 200), "ready_at"), `"18:15"`)
 	h.want("PATCH", path, h.dan, `{"cook_id": null}`, 200)
-	h.is("cooked", at(h.want("PATCH", path, h.dan, `{"cooked": true}`, 200), "for_people"), `["`+h.ioanaID+`"]`)
+	h.is("cooked", at(h.want("PATCH", path, h.dan, `{"cooked": true, "ready_at": "18:15", "cook_id": null}`, 200), "for_people"), `["`+h.ioanaID+`"]`)
 	now := h.dinner(h.ana)
 	h.is("the whole meal's", at(now[0], "ready_at"), `"18:15"`)
 	h.is("not the other dish's cook", at(now[0], "cook_id"), `"`+h.anaID+`"`)
@@ -374,6 +375,40 @@ func TestLeavingWhileADishIsPlanned(t *testing.T) {
 		h.is("which is for everyone", at(dishes, 0, "eaters"), "null")
 		h.exec(`insert into public.member (household_id, user_id) values ('` + acasa + `', '` + h.ioanaID + `')`)
 	}
+}
+
+// The same in the worst order: the plan starts once leaving has locked the member, and before it gets to the plan.
+func TestLeavingAndPlanningDontWaitForEachOther(t *testing.T) {
+	t.Parallel()
+	h := newHomes(t)
+	leaving, err := h.d.Owner.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer leaving.Rollback(t.Context())
+	if _, err := leaving.Exec(t.Context(), `select from public.member where user_id = '`+h.ioanaID+`' for update`); err != nil {
+		t.Fatal(err)
+	}
+	var wait sync.WaitGroup
+	wait.Go(func() {
+		h.want("POST", "/v1/plan", h.ana, `{"meals": [{"planned_on": "2026-11-01", "meal": "dinner", "replaces": null, "variant_id": "`+original+`", "cook_id": "`+h.ioanaID+`",
+			"own_dishes": [{"variant_id": "`+noEggs+`", "for_people": ["`+h.ioanaID+`"]}]}]}`, 200)
+	})
+	for i := 0; h.sql(`select count(*) from pg_locks l join pg_stat_activity a on a.pid = l.pid where a.datname = current_database() and not l.granted`) == "0"; i++ {
+		if i == 1000 {
+			t.Fatal("the plan never waited")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if _, err := leaving.Exec(t.Context(), `delete from public.member where user_id = '`+h.ioanaID+`'`); err != nil {
+		t.Error(err)
+	}
+	if err := leaving.Commit(t.Context()); err != nil {
+		t.Error(err)
+	}
+	wait.Wait()
+	dishes := h.dinner(h.ana)
+	h.is("only the shared dish", float64(len(dishes)), "1")
 }
 
 // A plan by an app that shows one dish per meal leaves a meal with several alone, and doesn't pay for it.

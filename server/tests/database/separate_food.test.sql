@@ -1,7 +1,7 @@
 -- Separate food at the same meal (issue #133).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(87);
+select plan(88);
 
 insert into auth.users (id, email) select (repeat(n::text, 8) || '-0000-0000-0000-000000000000')::uuid, n || '@example.test' from generate_series(1, 5) n;
 insert into public.household (id, name) values
@@ -146,6 +146,9 @@ select pg_temp.plan('soup', '', '{"pasta": "Ioana"}');
 select pg_temp.cook('pasta');
 select pg_temp.leave('Ioana');
 select is(pg_temp.shown(), 'soup: everyone, pasta*: nobody', 'a cooked own dish stays when its people leave, for nobody');
+select pg_temp.join_later('Ioana');
+select is(pg_temp.shown(), 'soup: everyone, pasta*: nobody', 'also when they come back: they are on the shared one');
+select pg_temp.leave('Ioana');
 select is(pg_temp.plan('rice', '', '{"=pasta": ""}'), 'planned', 'and the rest of the meal can still change');
 select is(pg_temp.shown(), 'rice: everyone, pasta*: nobody', 'around it');
 
@@ -154,6 +157,7 @@ select pg_temp.plan('soup', 'Ana');
 select pg_temp.leave('Ioana Mihai');
 select is(pg_temp.shown(), 'soup: everyone', 'nobody is left but who was left out: they count');
 select pg_temp.join_later('Ioana Eva');
+update public.member set joined_at = now() where joined_at > now();
 select is(pg_temp.plan('=soup', '', '{"pasta": "Eva"}'), 'planned', 'and then someone gets an own dish');
 select is(pg_temp.shown(), 'soup: Ana Ioana, pasta: Eva', 'they still count, as nobody asked again');
 
