@@ -103,7 +103,7 @@ struct RecipeScreen: View {
     private func planned(_ shown: RecipeVariant.ID) -> PlannedMeal? { meal.flatMap { plan.dishes(of: $0, showing: shown).first } }
 
     private func saved(_ recipe: Recipe) -> some View {
-        let shown = recipes.selectedVariant(of: recipe)?.id
+        let variant = recipes.selectedVariant(of: recipe), shown = variant?.id
         let leavesOut = meal.map { plan.leavesOut($0, showing: shown) }
         let actions = RecipePageActions(
             history: { history = HistoryTarget(recipe: recipe.id, variant: $0.id) },
@@ -162,6 +162,13 @@ struct RecipeScreen: View {
         .task { if meal != nil { await plan.load() } }
         .onChange(of: meal.map { plan.leftOut(of: $0, showing: shown) }) { old, new in
             if let old, let new { meal?.planChanged(from: old, to: new) }
+        }
+        // The dish of the variant on screen, so that "Cooked it" starts from its servings.
+        .onChange(of: shown.flatMap(planned)?.id, initial: true) {
+            if let variant, let open = meal { meal?.show(variant, planned: plan.servings(of: open, showing: variant.id)) }
+        }
+        .onChange(of: shown) {
+            if let variant, let open = meal { meal?.show(variant, planned: plan.servings(of: open, showing: variant.id)) }
         }
         .onAppear { recipes.recipeAppeared(recipe.id) }
         .onDisappear { recipes.recipeDisappeared(recipe.id) }
