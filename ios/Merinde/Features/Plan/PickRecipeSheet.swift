@@ -41,6 +41,12 @@ struct PickRecipeSheet: View {
         let index = pantry.state == .loaded ? PantryIndex(pantry.items) : nil
         NavigationStack {
             List {
+                if recipes.mayBeOutdated {
+                    OutdatedAllergiesCard()
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
                 if didFail {
                     Label("Couldn't save the change", systemImage: "exclamationmark.circle")
                         .foregroundStyle(Color.beet)
@@ -92,11 +98,9 @@ struct PickRecipeSheet: View {
                 if option.recipe.variants.count > 1 {
                     Text(verbatim: option.variant.name).font(.footnote).foregroundStyle(Color.inkSecondary)
                 }
-                if !option.check.warnings.isEmpty {
-                    AllergyPills(warnings: option.check.summaries)
-                } else if let index {
-                    StockPill(stock: RecipeStock(option.variant.current.content.scaled(to: max(eating.count, 1)).ingredients, in: index))
-                }
+                RecipePill(check: option.check, stock: index.map {
+                    RecipeStock(option.variant.current.content.scaled(to: max(eating.count, 1)).ingredients, in: $0)
+                })
             }
             Spacer(minLength: 0)
         }

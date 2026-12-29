@@ -51,11 +51,11 @@ actor PreviewPlanService: PlanService {
         saved.append(PlannedMeal(id: UUID(), place: slot.place, variantID: variant, servings: servings, eaters: slot.eaters))
     }
 
-    func set(_ choices: [MealChoice]) async throws -> [MealPlace: PlannedMeal.ID] {
+    func set(_ choices: [MealChoice]) async throws -> SavedChoices {
         try await Task.sleep(for: .milliseconds(300))
         for choice in choices { put(choice.slot, choice.variantID, choice.servings) }
         let places = Set(choices.map(\.slot.place))
-        return saved.filter { places.contains($0.place) }.reduce(into: [:]) { $0[$1.place] = $1.id }
+        return saved.filter { places.contains($0.place) }.reduce(into: SavedChoices()) { $0.ids[$1.place] = $1.id }
     }
 
     func remove(_ ids: [PlannedMeal.ID]) async throws { saved.removeAll { ids.contains($0.id) } }

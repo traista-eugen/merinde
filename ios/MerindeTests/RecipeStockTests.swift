@@ -83,7 +83,7 @@ final class RecipeStockTests: XCTestCase {
         for food in ["roșii la conservă", "varză roșie", "linte roșie", "cherry tomatoes", "ardei iute", "canned tomatoes", "sweet potato"] {
             XCTAssertNil(KitchenMeasure.convert(1, "pc", of: food, to: .g), food)
         }
-        for (food, grams) in [("roșii", 120), ("large eggs", 55), ("ceapă roșie", 110), ("Ardei roșu", 150), ("green onions", 15)] as [(String, Double)] {
+        for (food, grams) in [("roșii", 120), ("roșii mari", 120), ("tomate", 120), ("mere roșii", 180), ("măr roșu", 180), ("large eggs", 55), ("ceapă roșie", 110), ("Ardei roșu", 150), ("green onions", 15)] as [(String, Double)] {
             XCTAssertEqual(KitchenMeasure.convert(1, "pc", of: food, to: .g), grams, food)
         }
     }
@@ -94,6 +94,22 @@ final class RecipeStockTests: XCTestCase {
             ("strawberry", "strawberries"), ("cherry", "cherries"), ("bay leaf", "bay leaves"), ("cookie", "cookies"),
         ] { XCTAssertEqual(FoodName.words(one), FoodName.words(many), many) }
         XCTAssertNotEqual(FoodName.words("dovleci"), FoodName.words("dovlecei"), "Pumpkins and courgettes")
+    }
+
+    func testFoodsThatDifferOnlyInTheirEnding() {
+        for (one, other) in [
+            ("pesto", "pește"), ("orz", "orzo"), ("cocos", "cocoa"), ("cocos", "coca"), ("macaroni", "macarons"), ("paste", "păstăi"),
+            ("mare", "mere"), ("mari", "măr"), ("griș", "grâu"), ("mac", "mace"), ("ham", "hamei"),
+        ] { XCTAssertNotEqual(FoodName.words(one), FoodName.words(other), "\(one), \(other)") }
+        for (one, many) in [
+            ("tomato", "tomatoes"), ("potato", "potatoes"), ("mango", "mangoes"), ("avocado", "avocados"), ("păstaie", "păstăi"),
+            ("macaroni", "macaroane"), ("mare", "mari"), ("tomato", "tomate"),
+        ] { XCTAssertEqual(FoodName.words(one), FoodName.words(many), many) }
+        let pesto = has("Pesto", .quantity(190, .g))
+        let fish = stock([need("pește", 150, "g")], [pesto])[0]
+        XCTAssertEqual(fish.state, .missing)
+        XCTAssertTrue(fish.uses.isEmpty)
+        XCTAssertEqual(RecipeStock([need("pește", 150, "g")], in: PantryIndex([pesto])).needs(of: [need("pește", 150, "g")]).map(\.name), ["pește"])
     }
 
     func testAnotherRoughFoodIsStillAnotherFood() {
@@ -248,7 +264,88 @@ final class CookedModelTests: XCTestCase {
         XCTAssertNil(model.abandon(), "Never sent")
         fake.changeError = URLError(.timedOut)
         _ = await save()
-        XCTAssertEqual(model.abandon(), fake.batches[1])
+        XCTAssertEqual(model.abandon()?.batch, fake.batches[1])
+    }
+
+    private func planDinner() async {
+        planned.saved = [PlannedMeal(id: UUID(), place: MealPlace(day: Day(), meal: .dinner), variantID: variant, servings: 2, eaters: nil)]
+        await plan.load()
+    }
+
+    func testAMarkThatIsntSavedIsNoSuccess() async {
+        await planDinner()
+        planned.cookedError = URLError(.timedOut)
+        let failed = await save()
+        XCTAssertNil(failed, "The sheet stays")
+        XCTAssertTrue(model.didFail)
+        XCTAssertFalse(plan.meals[0].isCooked)
+        planned.cookedError = nil
+        let saved = await save()
+        XCTAssertEqual(saved, CookedModel.Outcome(planned: planned.saved[0].id))
+        XCTAssertNil(model.abandon())
+    }
+
+    /// The answer got lost, and the app read the plan again before the next try: the next meal isn't cooked.
+    func testTryingAgainMarksTheSameMeal() async {
+        await planDinner()
+        let next = PlannedMeal(id: UUID(), place: MealPlace(day: Day().adding(days: 1), meal: .dinner), variantID: variant, servings: 2, eaters: nil)
+        planned.saved.append(next)
+        planned.cookedError = URLError(.timedOut)
+        _ = await save()
+        planned.cookedError = nil
+        planned.saved[0].isCooked = true
+        await plan.load()
+        let saved = await save()
+        XCTAssertEqual(saved?.planned, planned.saved[0].id)
+        XCTAssertEqual(planned.saved.map(\.isCooked), [true, false])
+    }
+
+    func testCancelTakesBackAMarkThatMayHaveBeenSaved() async {
+        await planDinner()
+        planned.cookedError = URLError(.notConnectedToInternet)
+        _ = await save()
+        XCTAssertNil(model.abandon(), "Never sent")
+        planned.cookedError = URLError(.timedOut)
+        _ = await save()
+        XCTAssertEqual(model.abandon(), CookedModel.Outcome(planned: planned.saved[0].id))
+    }
+
+    func testAMealThatIsGoneFromThePlanIsntMarkedForEver() async {
+        await planDinner()
+        planned.cookedError = APIError.refused(.gone)
+        planned.saved = []
+        let failed = await save()
+        XCTAssertNil(failed)
+        XCTAssertNil(plan.nextToCook(variant), "The plan was read again")
+    }
+
+    func testWhatIsSubtractedStaysAlthoughTheMealIsntMarked() async {
+        await stocked()
+        await planDinner()
+        planned.cookedError = URLError(.timedOut)
+        let saved = await save()
+        XCTAssertEqual(saved?.batch, fake.batches[0])
+        XCTAssertEqual(saved?.count, 2)
+        XCTAssertEqual(saved?.isUnmarked, true)
+        XCTAssertFalse(model.didFail)
+        XCTAssertNil(model.abandon(), "Undo is in the message")
+    }
+
+    func testUndoGoesOnUntilTheMarkIsGoneToo() async {
+        await stocked()
+        await planDinner()
+        let saved = await save()
+        planned.cookedError = URLError(.timedOut)
+        let left = await saved?.undone(in: pantry, plan)
+        XCTAssertEqual(fake.undone, fake.batches)
+        XCTAssertNil(left?.batch)
+        XCTAssertEqual(left?.planned, planned.saved[0].id)
+        XCTAssertTrue(plan.meals[0].isCooked, "It still is")
+        planned.cookedError = nil
+        let nothing = await left?.undone(in: pantry, plan)
+        XCTAssertNil(nothing)
+        XCTAssertEqual(fake.undone.count, 1)
+        XCTAssertFalse(planned.saved[0].isCooked)
     }
 
     func testAPlannedMealIsCookedAlsoWithoutAnythingToSubtract() async {

@@ -259,19 +259,6 @@ final class RecipesModelTests: XCTestCase {
         XCTAssertEqual(model.recipes.map(\.title), ["Pie"])
     }
 
-    func testStoppingForgetsTheRequestAndItsLateAnswer() async {
-        fake.answers = [.success(FakeRecipeService.generated(FakeRecipeService.recipe("Pie")))]
-        fake.whileWaiting = { try await Task.sleep(for: .seconds(5)) }
-        let id = model.write(RecipeRequest(text: "pie"))
-        model.path = [.job(id)]
-        await Task.yield()
-        model.discard(id)
-        await model.waitForJobs()
-        XCTAssertTrue(model.jobs.isEmpty)
-        XCTAssertTrue(model.recipes.isEmpty)
-        XCTAssertTrue(model.path.isEmpty)
-    }
-
     /// Holds the answer back until the person is gone, whatever happens to the task that waits for it.
     private func answerLate(after leave: (RecipeJob.ID) -> Void) async {
         fake.answers = [.success(FakeRecipeService.generated(FakeRecipeService.recipe("Pie")))]
@@ -290,7 +277,74 @@ final class RecipesModelTests: XCTestCase {
     }
 
     func testAnAnswerAfterSigningOutIsDropped() async { await answerLate { _ in model.reset() } }
-    func testAnAnswerAfterStoppingIsDropped() async { await answerLate { model.discard($0) } }
+    func testAnAnswerAfterStoppingIsDropped() async {
+        await answerLate {
+            model.path = [.job($0)]
+            model.discard($0)
+        }
+        XCTAssertTrue(model.path.isEmpty)
+    }
+
+    /// The server gives its answer to the same request again for a day, with the checks from back then.
+    func testARecipeWrittenEarlierKeepsTheChecksOfNow() async {
+        let old = FakeRecipeService.recipe("Pie"), nuts = [FakeRecipeService.nuts(UUID())]
+        var now = old
+        let version = old.variants[0].current
+        now.variants[0].current = RecipeVersion(
+            id: version.id, number: version.number, content: version.content, createdBy: nil, createdAt: version.createdAt, checks: nuts)
+        fake.answers = [.failure(AIFailure.interrupted), .success(FakeRecipeService.generated(old))]
+        let id = model.write(RecipeRequest(text: "pie"))
+        await model.waitForJobs()
+        fake.saved = [now]
+        model.retry(id)
+        await model.waitForJobs()
+        XCTAssertEqual(model.recipes, [now])
+        XCTAssertFalse(model.mayBeOutdated)
+    }
+
+    func testARecipeThatCantBeCheckedAgainShowsWithCaution() async {
+        for isLoaded in [true, false] {
+            model.reset()
+            fake.loadError = nil
+            if isLoaded { await model.load() }
+            fake.loadError = URLError(.timedOut)
+            fake.answers = [.success(FakeRecipeService.generated(FakeRecipeService.recipe("Pie")))]
+            model.write(RecipeRequest(text: "pie"))
+            await model.waitForJobs()
+            XCTAssertEqual(model.recipes.count, 1)
+            XCTAssertTrue(model.mayBeOutdated, "\(isLoaded)")
+        }
+    }
+
+    /// The list never loaded, but one was written.
+    func testANewAllergyCountsForAListThatNeverLoaded() async {
+        fake.saved = [FakeRecipeService.recipe("Pie")]
+        await model.load()
+        XCTAssertFalse(model.mayBeOutdated)
+        model.reset()
+        model.allergiesChanged()
+        XCTAssertFalse(model.mayBeOutdated, "Nothing to warn about")
+        fake.loadError = URLError(.timedOut)
+        fake.answers = [.success(FakeRecipeService.generated(FakeRecipeService.recipe("Pie")))]
+        model.write(RecipeRequest(text: "pie"))
+        await model.waitForJobs()
+        XCTAssertNotEqual(model.state, .loaded)
+        model.allergiesChanged()
+        XCTAssertTrue(model.mayBeOutdated)
+    }
+
+    func testWhoLeftTheHouseholdDoesntEat() {
+        let ana = UUID(), gone = UUID(), pie = UUID()
+        model.members = { [ana, gone] }
+        model.setEaters([gone], of: pie)
+        XCTAssertEqual(model.eaters(of: pie), [gone])
+        model.members = { [ana] }
+        XCTAssertNil(model.eaters(of: pie), "Everyone")
+        model.members = { [ana, gone] }
+        model.setEaters([ana, gone], of: pie)
+        model.members = { [ana] }
+        XCTAssertEqual(model.eaters(of: pie), [ana])
+    }
 
     func testAFailedListNeverCoversARecipe() async {
         fake.loadError = URLError(.notConnectedToInternet)

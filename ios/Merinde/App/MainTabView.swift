@@ -40,7 +40,7 @@ struct MainTabView: View {
             async let list: Void = shoppingList.load()
             // Someone may have added an allergy meanwhile.
             async let members: Void = household.load()
-            async let checks: Void = recipes.load()
+            async let checks = recipes.load()
             await pantry.load()
             _ = await (meals, list, members, checks)
             await reminders.refresh()
@@ -87,13 +87,14 @@ struct MainTabView: View {
         .onAppear {
             recipes.members = { Set(household.household?.members.map(\.userID) ?? []) }
             shoppingList.onTicksSaved = { await pantry.load() }
+            plan.members = recipes.members
             plan.reloadRecipes = { await recipes.load() }
             plan.knowsRecipe = { recipes.recipe(ofVariant: $0) != nil }
             plan.onFinished = { outcome in
                 if outcome.failure != nil {
                     if selection != .plan { offerPlan(String(localized: "Couldn't plan your meals")) }
-                } else if !outcome.result.kept.isEmpty {
-                    toasts.show(String(localized: "Someone else changed \(outcome.result.kept.count) meals. Those stay."), actionTitle: String(localized: "OK")) {}
+                } else if let text = outcome.result.staysText {
+                    toasts.show(text, actionTitle: String(localized: "OK")) {}
                 } else if selection != .plan {
                     offerPlan(outcome.result.blocked.isEmpty ? String(localized: "Your plan is ready") : String(localized: "Not all meals are planned: allergy warning"))
                 }

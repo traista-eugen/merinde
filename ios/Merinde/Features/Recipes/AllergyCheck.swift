@@ -100,8 +100,22 @@ struct AllergyCheck: Equatable {
         }
     }
 
-    /// "Mihai: nuts and milk" for each person it isn't safe for.
-    var summaries: [String] { warnings.map { "\($0.person.name): \($0.allergyNames)" } }
+    /// In a few words, for a list of recipes.
+    struct Notice: Hashable {
+        /// Else nobody could check it.
+        let isConflict: Bool
+        let text: String
+    }
+
+    /// "Mihai: nuts and milk" for each person it isn't safe for, then "check: kiwi (Mihai)" for what nobody could
+    /// check. Only without any of them is a recipe safe for everyone who eats.
+    var notices: [Notice] {
+        warnings.map { Notice(isConflict: true, text: "\($0.person.name): \($0.allergyNames)") }
+            + findings.filter { !$0.unchecked.isEmpty }.map { finding in
+                let names = finding.unchecked.uniqued().formatted(.list(type: .and))
+                return Notice(isConflict: false, text: String(localized: "check: \(names) (\(finding.person.name))"))
+            }
+    }
 }
 
 extension AllergyCheck {
@@ -117,7 +131,8 @@ extension AllergyCheck {
 
     /// What to say before this is planned by hand. Nil when it is safe for everyone who eats.
     var planQuestion: String? {
-        let conflicts = summaries.isEmpty ? nil : String(localized: "It breaks an allergy. \(summaries.joined(separator: ", "))")
+        let broken = notices.filter(\.isConflict).map(\.text)
+        let conflicts = broken.isEmpty ? nil : String(localized: "It breaks an allergy. \(broken.joined(separator: ", "))")
         let lines = [conflicts, unsure].compactMap(\.self)
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }

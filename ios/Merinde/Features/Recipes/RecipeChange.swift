@@ -95,6 +95,7 @@ extension AIFailure {
         case .changed: String(localized: "Someone changed this recipe meanwhile. Look at it, then try again.")
         case .refused: String(localized: "Merinde couldn't use this request. Edit it and try again.")
         case .busy: Self.busyExplanation
+        case .unusableAnswer: String(localized: "Merinde couldn't read the answer it got back. Look at the recipe before you try again.")
         case .interrupted: String(localized: "The connection dropped. Try again: nothing is done twice.")
         case .signedOut: String(localized: "Your sign-in or household has changed. Sign out and in again.")
         default:

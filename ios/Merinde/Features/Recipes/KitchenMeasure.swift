@@ -107,15 +107,21 @@ enum FoodName {
     /// Plurals that change more than the ending.
     private static let irregular = [
         "cepe": "ceapa", "mere": "mar", "pere": "para", "lamai": "lamaie", "vinete": "vanata", "dovlecei": "dovlecel", "catei": "catel",
-        "verze": "varza", "foi": "foaie", "leaves": "leaf", "loaves": "loaf", "halves": "half",
+        "verze": "varza", "foi": "foaie", "leaves": "leaf", "loaves": "loaf", "halves": "half", "mari": "mare", "pastai": "pastaie",
+        "macaroni": "macaroane", "tomate": "tomato",
     ]
 
-    /// Without case, diacritics and the usual English and Romanian plural endings.
+    /// Without their ending they would be another food: apples (măr), pasta (paste), cocoa, wheat (grâu), poppy (mac), ham.
+    private static let whole: Set = ["mare", "pastaie", "cocos", "gris", "mace", "hamei"]
+
+    /// Without case, diacritics and the usual English and Romanian plural endings. An "o" is never one: pesto isn't
+    /// "pește", and orzo isn't "orz".
     static func words(_ name: String) -> [String] {
         PantryMatch.key(name).split(separator: " ").map { word in
             var word = irregular[String(word)] ?? String(word)
+            if whole.contains(word) { return word }
             if word.count > 3, word.hasSuffix("s") { word.removeLast() }
-            for _ in 0..<2 where word.count > 2 && "aeiouy".contains(word.last!) { word.removeLast() }
+            for _ in 0..<2 where word.count > 2 && "aeiuy".contains(word.last!) { word.removeLast() }
             return word
         }
     }

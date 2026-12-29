@@ -48,12 +48,14 @@ final class FakePlanService: PlanService, @unchecked Sendable {
         saved.append(PlannedMeal(id: UUID(), place: slot.place, variantID: variant, servings: 2, eaters: slot.eaters))
     }
 
-    func set(_ choices: [MealChoice]) async throws -> [MealPlace: PlannedMeal.ID] {
+    func set(_ choices: [MealChoice]) async throws -> SavedChoices {
         if let saveError { throw saveError }
         self.choices.append(choices)
-        let open = choices.filter { choice in saved.first { $0.place == choice.slot.place }?.id == choice.slot.replaces }
+        func there(_ choice: MealChoice) -> PlannedMeal? { saved.first { $0.place == choice.slot.place } }
+        let cooked = choices.filter { there($0)?.isCooked == true }.map(\.slot.place)
+        let open = choices.filter { there($0)?.id == $0.slot.replaces && !cooked.contains($0.slot.place) }
         for choice in open { put(choice.slot, choice.variantID) }
-        return open.reduce(into: [:]) { done, choice in done[choice.slot.place] = saved.first { $0.place == choice.slot.place }?.id }
+        return open.reduce(into: SavedChoices(cooked: Set(cooked))) { $0.ids[$1.slot.place] = there($1)?.id }
     }
 
     func remove(_ ids: [PlannedMeal.ID]) async throws {
@@ -67,6 +69,10 @@ final class FakePlanService: PlanService, @unchecked Sendable {
         if let cookedError { throw cookedError }
         if let index = saved.firstIndex(where: { $0.id == id }) { saved[index].isCooked = isCooked }
     }
+}
+
+private extension MealSlot {
+    init(replacing meal: PlannedMeal) { self.init(meal.place, replaces: meal.id, eaters: meal.eaters) }
 }
 
 @MainActor
@@ -319,12 +325,16 @@ final class PlanModelTests: XCTestCase {
     }
 
     func testAFailureKnowsWhetherSomethingWasSaved() async {
-        fake.answers = [.failure(AIFailure.unusableAnswer)]
+        fake.answers = [.failure(AIFailure.unavailable)]
         model.plan([MealSlot(place(0, .lunch))])
         await model.wait()
         XCTAssertEqual(model.job?.mayHaveSaved, false)
+        fake.answers = [.failure(APIError.unreadable)]
+        model.plan([MealSlot(place(0, .lunch))])
+        await model.wait()
+        XCTAssertEqual(model.job?.mayHaveSaved, true, "It answered, so it may be saved")
         // Two requests, as different people eat them.
-        fake.answers = [.success(PlanResult(planned: [place(0, .lunch)])), .failure(AIFailure.unusableAnswer), .failure(AIFailure.unusableAnswer)]
+        fake.answers = [.success(PlanResult(planned: [place(0, .lunch)])), .failure(AIFailure.unavailable), .failure(AIFailure.unavailable)]
         model.plan([MealSlot(place(0, .lunch)), MealSlot(place(0, .dinner), eaters: [UUID()])])
         await model.wait()
         XCTAssertEqual(model.job?.mayHaveSaved, true)
@@ -337,17 +347,77 @@ final class PlanModelTests: XCTestCase {
         XCTAssertEqual(model.job?.mayHaveSaved, true, "Nobody knows")
     }
 
-    func testCookingMarksTheNextMealWithThatRecipe() async {
+    func testCookingMarksTheNextMealWithThatRecipe() async throws {
         let variant = UUID()
         fake.put(MealSlot(place(0, .dinner)), variant)
         fake.put(MealSlot(place(1, .dinner)), variant)
         await model.load()
-        let first = await model.cooked(variant)
-        XCTAssertEqual(first, model.meals[0].id)
+        XCTAssertNil(model.nextToCook(UUID()))
+        try await model.setCooked(true, XCTUnwrap(model.nextToCook(variant)).id)
         XCTAssertEqual(model.meals.map(\.isCooked), [true, false])
         XCTAssertTrue(fake.saved[0].isCooked)
-        let other = await model.cooked(UUID())
-        XCTAssertNil(other)
+        XCTAssertEqual(model.nextToCook(variant), model.meals[1])
+    }
+
+    func testAMarkThatIsntSavedDoesntShow() async {
+        fake.put(MealSlot(place(0, .dinner)), UUID())
+        await model.load()
+        fake.cookedError = URLError(.timedOut)
+        let id = model.meals[0].id
+        let error = await thrown { [model] in try await model.setCooked(true, id) }
+        XCTAssertNotNil(error)
+        XCTAssertEqual(model.meals.map(\.isCooked), [false])
+    }
+
+    // MARK: Who eats
+
+    func testWhoLeftTheHouseholdIsntSentAnyMore() async {
+        let ana = UUID(), gone = UUID()
+        fake.put(MealSlot(place(0, .lunch), eaters: [ana, gone]), UUID())
+        fake.put(MealSlot(place(0, .dinner), eaters: [gone]), UUID())
+        await model.load()
+        let before = model.meals
+        XCTAssertEqual(model.eaters(of: before[0]), [ana, gone], "As long as the household isn't known")
+        model.members = { [ana] }
+        model.planAgain(before)
+        await model.wait()
+        XCTAssertEqual(fake.requests.flatMap(\.slots).map(\.eaters), [[ana], nil], "Everyone, when nobody is left")
+        await model.load()
+        fake.saved = []
+        _ = await model.putBack(before)
+        XCTAssertEqual(fake.choices.last?.map(\.slot.eaters), [[ana], nil])
+        let blocked = BlockedMeal(place: place(1, .dinner), title: "Tort", checks: [], eaters: [ana, gone])
+        model.planAgain(blocked, eaters: [ana, gone])
+        await model.wait()
+        XCTAssertEqual(fake.requests.last?.eaters, [ana])
+    }
+
+    func testCookedMealsStayAndNobodyIsSaidToHaveChangedThem() async {
+        fake.put(MealSlot(place(0, .dinner)), UUID())
+        await model.load()
+        let slot = model.slot(replacing: model.meals[0])
+        fake.saved[0].isCooked = true
+        let saved = await model.set([MealChoice(slot: slot, variantID: UUID(), servings: 2)])
+        XCTAssertEqual(saved, .notAll)
+        XCTAssertEqual(outcomes.last?.result, PlanResult(cooked: [slot.place]))
+        let text = outcomes.last?.result.staysText
+        XCTAssertEqual(text, String(localized: "\(1) meals are cooked already. Those stay.", bundle: .main))
+        fake.answers = [.success(PlanResult(kept: [place(0, .lunch)], cooked: [slot.place]))]
+        model.plan([MealSlot(place(0, .lunch)), slot])
+        await model.wait()
+        XCTAssertEqual(outcomes.last?.result, PlanResult(kept: [place(0, .lunch)], cooked: [slot.place]))
+        XCTAssertNil(PlanResult(planned: [slot.place]).staysText)
+    }
+
+    func testStoppingShowsWhatAnEarlierRequestSaved() async {
+        let calls = Counter()
+        fake.whileWaiting = { if calls.next() == 2 { try await Task.sleep(for: .seconds(5)) } }
+        model.plan([MealSlot(place(0, .lunch)), MealSlot(place(0, .dinner), eaters: [UUID()])])
+        await until { self.fake.calls.count == 2 }
+        XCTAssertTrue(model.meals.isEmpty)
+        model.stop()
+        await until { !self.model.meals.isEmpty }
+        XCTAssertEqual(model.meals.map(\.place), [place(0, .lunch)])
     }
 
     func testTheSetupIsRememberedAndSkipsWhatIsOverOrPlanned() {

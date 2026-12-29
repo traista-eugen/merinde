@@ -49,7 +49,7 @@ struct PlanView: View {
     private func load() async {
         async let members: Void = household.load()
         async let stock = pantry.load()
-        async let known: Void = recipes.load()
+        async let known = recipes.load()
         async let list: Void = shoppingList.load()
         await plan.load()
         _ = await (members, stock, known, list)
@@ -271,7 +271,7 @@ struct PlanView: View {
     /// Nothing for a meal whose recipe isn't here.
     private func check(_ dish: PlannedDish) -> AllergyCheck {
         guard let variant = dish.variant else { return AllergyCheck() }
-        return AllergyCheck(variant.current.checks, eaters: dish.meal.eaters, in: household.household)
+        return AllergyCheck(variant.current.checks, eaters: plan.eaters(of: dish.meal), in: household.household)
     }
 
     private func days(_ stock: PlanStock) -> some View {
@@ -315,14 +315,14 @@ struct PlanView: View {
     private func row(_ dish: PlannedDish) -> some View {
         let canPlan = !plan.isPlanning && connectivity.isOnline && !dish.meal.isCooked
         return Button { show(dish) } label: {
-            MealRow(dish: dish, warnings: check(dish).summaries)
+            MealRow(dish: dish, notices: check(dish).notices)
         }
         .buttonStyle(.plain)
         .disabled(dish.recipe == nil)
         .swipeActions(edge: .trailing) {
             // Not the destructive role: the row goes when the plan does.
             Button("Remove", systemImage: "trash") { remove([dish.meal]) }.tint(Color.beet)
-            Button("Pick a recipe", systemImage: "book.closed") { picking = PickTarget(slot: MealSlot(replacing: dish.meal)) }
+            Button("Pick a recipe", systemImage: "book.closed") { picking = PickTarget(slot: plan.slot(replacing: dish.meal)) }
                 .tint(Color.inkSecondary)
         }
         .swipeActions(edge: .leading) {
@@ -332,7 +332,7 @@ struct PlanView: View {
         }
         .contextMenu {
             Button("Plan this meal again", systemImage: "arrow.triangle.2.circlepath") { plan.planAgain([dish.meal]) }.disabled(!canPlan)
-            Button("Pick a saved recipe", systemImage: "book.closed") { picking = PickTarget(slot: MealSlot(replacing: dish.meal)) }
+            Button("Pick a saved recipe", systemImage: "book.closed") { picking = PickTarget(slot: plan.slot(replacing: dish.meal)) }
             Button("Remove", systemImage: "trash", role: .destructive) { remove([dish.meal]) }
         }
     }
@@ -342,7 +342,7 @@ struct PlanView: View {
         guard let recipe = dish.recipe, let variant = dish.variant else { return }
         recipes.select(variant.id, of: recipe.id)
         if let servings = dish.meal.servings { recipes.setServings(servings, of: variant) }
-        recipes.setEaters(dish.meal.eaters, of: recipe.id)
+        recipes.setEaters(plan.eaters(of: dish.meal), of: recipe.id)
         plan.path = [.recipe(recipe.id)]
     }
 
@@ -392,7 +392,7 @@ private struct PlanCard<Lines: View, Actions: View>: View {
 
 private struct MealRow: View {
     let dish: PlannedDish
-    let warnings: [String]
+    let notices: [AllergyCheck.Notice]
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -422,13 +422,13 @@ private struct MealRow: View {
                         .font(.footnote)
                         .foregroundStyle(Color.inkSecondary)
                 }
-                if !warnings.isEmpty { AllergyPills(warnings: warnings) }
+                if !notices.isEmpty { AllergyPills(notices: notices) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             if dish.meal.isCooked {
                 Pill(text: String(localized: "Cooked"), color: .herb)
-            } else if let stock = dish.stock, warnings.isEmpty {
+            } else if let stock = dish.stock, notices.isEmpty {
                 StockPill(stock: stock)
             }
         }

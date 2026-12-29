@@ -77,9 +77,9 @@ struct RecipesView: View {
         }
     }
 
-    /// "Mihai: nuts" for each person the recipe, as it opens, isn't safe for.
-    private func warnings(for recipe: Recipe) -> [String] {
-        recipes.check(recipes.selectedVariant(of: recipe), of: recipe.id, in: household.household).summaries
+    /// Of the recipe as it opens.
+    private func check(_ recipe: Recipe) -> AllergyCheck {
+        recipes.check(recipes.selectedVariant(of: recipe), of: recipe.id, in: household.household)
     }
 
     private var found: [Recipe] {
@@ -161,7 +161,7 @@ struct RecipesView: View {
                     let content = recipes.selectedVariant(of: recipe).map(recipes.content)
                     NavigationLink(value: RecipeRoute.recipe(recipe.id)) {
                         RecipeRowView(
-                            recipe: recipe, minutes: content?.totalMinutes, warnings: warnings(for: recipe),
+                            recipe: recipe, minutes: content?.totalMinutes, check: check(recipe),
                             stock: index.flatMap { index in content.map { RecipeStock($0.ingredients, in: index) } })
                     }
                         .listRowBackground(Color.card)
@@ -229,7 +229,7 @@ private struct RecipeRowView: View {
     let recipe: Recipe
     /// For the variant that opens.
     let minutes: Int?
-    let warnings: [String]
+    let check: AllergyCheck
     /// Nil until the pantry is loaded.
     let stock: RecipeStock?
 
@@ -244,11 +244,7 @@ private struct RecipeRowView: View {
                 Text(meta)
                     .font(.subheadline)
                     .foregroundStyle(Color.inkSecondary)
-                if !warnings.isEmpty {
-                    AllergyPills(warnings: warnings)
-                } else if let stock {
-                    StockPill(stock: stock)
-                }
+                RecipePill(check: check, stock: stock)
             }
         }
         .padding(.vertical, 4)

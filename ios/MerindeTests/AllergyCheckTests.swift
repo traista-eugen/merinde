@@ -82,7 +82,8 @@ final class AllergyCheckTests: XCTestCase {
         ], unchecked: ["kiwi"])], in: household())
         XCTAssertEqual(check.ingredients, ["migdale", "nuci"])
         XCTAssertEqual(check.warnings.map(\.person.name), ["Mihai"])
-        XCTAssertEqual(check.summaries, ["Mihai: \(["nuts", "milk"].map(Allergen.shown).formatted(.list(type: .and)))"])
+        XCTAssertEqual(
+            check.notices.filter(\.isConflict), [.init(isConflict: true, text: "Mihai: \(["nuts", "milk"].map(Allergen.shown).formatted(.list(type: .and)))")])
         XCTAssertEqual(check.notes(ingredient: 0), [])
         XCTAssertEqual(check.notes(ingredient: 1).count, 1)
         XCTAssertEqual(check.notes(step: 0).count, 1, "Older versions and saved recipes show it on the step too")
@@ -119,6 +120,17 @@ final class AllergyCheckTests: XCTestCase {
         XCTAssertEqual(check.unchecked.map(\.allergy), ["name of nuts", "name of kiwi"])
         XCTAssertTrue(check.warnings.isEmpty)
         XCTAssertTrue(AllergyCheck([], in: household([])).findings.isEmpty)
+    }
+
+    func testAListSaysWhatNobodyCouldCheck() {
+        let kiwi = MemberCheck(userID: mihai, unchecked: ["kiwi", "kiwi", "mango"])
+        XCTAssertTrue(AllergyCheck([kiwi], eaters: [ana], in: household()).notices.isEmpty)
+        let list = ["kiwi", "mango"].formatted(.list(type: .and))
+        let unsure = AllergyCheck.Notice(isConflict: false, text: String(localized: "check: \(list) (\("Mihai"))"))
+        XCTAssertEqual(AllergyCheck([kiwi], in: household()).notices, [unsure])
+        let both = AllergyCheck([kiwi, FakeRecipeService.nuts(ana)], in: household()).notices
+        XCTAssertEqual(both.map(\.isConflict), [true, false])
+        XCTAssertEqual(both.last, unsure)
     }
 
     func testThePlanSaysWhichRecipesItCantBeSureAbout() {

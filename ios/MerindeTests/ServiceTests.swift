@@ -190,14 +190,14 @@ final class ServiceTests: XCTestCase {
 
     func testPickingMealsSaysWhatWasThere() async throws {
         let day = Day("2026-10-30")!, lunch = MealPlace(day: day, meal: .lunch), dinner = MealPlace(day: day, meal: .dinner)
-        func row(_ meal: String, _ planned: Bool) -> String {
-            #"{"planned_on":"2026-10-30","meal":"\#(meal)","planned":\#(planned),"kept":\#(planned ? "null" : #""changed""#),"id":"\#(me)","variant_id":"\#(id)"}"#
+        func row(_ meal: String, _ planned: Bool, kept: String = "cooked") -> String {
+            #"{"planned_on":"2026-10-30","meal":"\#(meal)","planned":\#(planned),"kept":\#(planned ? "null" : "\"\(kept)\""),"id":"\#(me)","variant_id":"\#(id)"}"#
         }
-        answer(#"{"meals":[\#(row("lunch", true)),\#(row("dinner", false))]}"#)
+        answer(#"{"meals":[\#(row("lunch", true)),\#(row("dinner", false)),\#(row("snack", false, kept: "changed"))]}"#)
         let done = try await plans.set([
             MealChoice(slot: MealSlot(lunch), variantID: id, servings: 2), MealChoice(slot: MealSlot(dinner, replaces: me, eaters: [me]), variantID: id, servings: 4),
         ])
-        XCTAssertEqual(done, [lunch: me])
+        XCTAssertEqual(done, SavedChoices(ids: [lunch: me], cooked: [dinner]))
         XCTAssertEqual(last.line, "POST /v1/plan")
         XCTAssertEqual(last.json, ["meals": [
             ["planned_on": "2026-10-30", "meal": "lunch", "variant_id": id.uuidString, "servings": 2, "replaces": NSNull(), "eaters": NSNull()] as [String: Any],
@@ -341,7 +341,7 @@ final class ServiceTests: XCTestCase {
             "request": "Use dill", "prefer_favourites": true, "eaters": [me.uuidString],
         ]))
         XCTAssertEqual(result, PlanResult(
-            planned: [slots[0].place], kept: [MealPlace(day: day, meal: .lunch), MealPlace(day: day, meal: .snack)],
+            planned: [slots[0].place], kept: [MealPlace(day: day, meal: .lunch)], cooked: [MealPlace(day: day, meal: .snack)],
             blocked: [BlockedMeal(place: slots[1].place, title: "Tort", checks: [check], eaters: [me])]))
     }
 
@@ -373,6 +373,15 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(word, "b")
         XCTAssertEqual(server.requests.count, 3)
         XCTAssertEqual(Set(server.requests.map(\.json)).count, 1)
+    }
+
+    /// What a proxy says while our server restarts isn't our server's answer.
+    func testAProxysAnswerIsAskedForAgainToo() async throws {
+        for status in [502, 503] {
+            server.replies = [.json(status, "<html>", ["Retry-After": "1"]), .json(200, #"{"word":"b"}"#)]
+            let word = try await ask()
+            XCTAssertEqual(word, "b", "\(status)")
+        }
     }
 
     func testWhatIsKnownAfterNoAnswer() async {
