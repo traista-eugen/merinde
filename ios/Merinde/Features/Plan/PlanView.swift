@@ -190,14 +190,13 @@ struct PlanView: View {
 
     /// What to buy for the whole plan, in one tap.
     private func missing(_ stock: PlanStock) -> some View {
-        let days = Set(open(plan.meals).map(\.place.day)).count
         let count = stock.needs.count, shown = count > 5 ? 4 : count
         let names = stock.needs.prefix(shown).map(\.name) + (count > shown ? [String(localized: "\(count - shown) more")] : [])
         let toBuy = stock.needs.filter { !shoppingList.covers($0) }
         return Section {
             PlanCard(
                 color: .accentColor, symbol: "cart",
-                title: "\(String(localized: "\(count) missing")) \(String(localized: "for \(days) days"))"
+                title: "\(String(localized: "\(count) missing")) \(String(localized: "for \(stock.daysToCook) days"))"
             ) {
                 Text(names.formatted(.list(type: .and)))
             } actions: {
@@ -218,7 +217,7 @@ struct PlanView: View {
         Section {
             PlanCard(color: .beet, symbol: "exclamationmark.circle", title: String(localized: "Couldn't plan \(job.slots.count) meals")) {
                 Text(failure.planExplanation)
-                Text("Nothing in the plan changed.")
+                if !job.mayHaveSaved { Text("Nothing in the plan changed.") }
             } actions: {
                 if failure != .refused {
                     Button("Try again") { plan.retry() }.buttonStyle(.borderedProminent).disabled(!connectivity.isOnline)
@@ -347,19 +346,14 @@ struct PlanView: View {
             guard await plan.remove(meals) else {
                 return toasts.show(String(localized: "Couldn't save the change"), actionTitle: String(localized: "Try again")) { remove(meals) }
             }
-            // One without a recipe has nothing to put back.
-            let choices = meals.compactMap { meal in
-                meal.variantID.map { MealChoice(slot: MealSlot(meal.place, eaters: meal.eaters), variantID: $0, servings: meal.servings ?? 1) }
-            }
-            toasts.show(String(localized: "Removed \(meals.count) meals"), actionTitle: String(localized: "Undo")) { putBack(choices) }
+            toasts.show(String(localized: "Removed \(meals.count) meals"), actionTitle: String(localized: "Undo")) { putBack(meals) }
         }
     }
 
-    private func putBack(_ choices: [MealChoice]) {
-        guard !choices.isEmpty else { return }
+    private func putBack(_ meals: [PlannedMeal]) {
         Task {
-            if await plan.set(choices) == .failed {
-                toasts.show(String(localized: "Couldn't undo"), actionTitle: String(localized: "Try again")) { putBack(choices) }
+            if await !plan.putBack(meals) {
+                toasts.show(String(localized: "Couldn't undo"), actionTitle: String(localized: "Try again")) { putBack(meals) }
             }
         }
     }
@@ -415,6 +409,11 @@ private struct MealRow: View {
                     Text("uses \(dish.expiring.joined(separator: ", "))")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(Color.saffron)
+                }
+                if !dish.mayGoOff.isEmpty {
+                    Text("May go off before \(dish.meal.place.day.weekdayName): \(dish.mayGoOff.joined(separator: ", "))")
+                        .font(.footnote)
+                        .foregroundStyle(Color.inkSecondary)
                 }
                 if !warnings.isEmpty { AllergyPills(warnings: warnings) }
             }

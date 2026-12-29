@@ -17,10 +17,12 @@ struct APIPlanService: PlanService {
 
     func stop(_ call: AICall) async throws -> Bool { try await client.stop(call) }
 
-    func set(_ choices: [MealChoice]) async throws -> [MealPlace] {
+    func set(_ choices: [MealChoice]) async throws -> [MealPlace: PlannedMeal.ID] {
         struct Reply: Decodable { let meals: [SavedChoiceRow] }
         let reply: Reply = try await client.call(.post, "v1/plan", body: ["meals": choices.map(MealChoiceBody.init)])
-        return reply.meals.filter(\.planned).map { MealPlace(day: $0.planned_on, meal: $0.meal) }
+        return reply.meals.reduce(into: [:]) { done, row in
+            if row.planned { done[MealPlace(day: row.planned_on, meal: row.meal)] = row.id }
+        }
     }
 
     func remove(_ ids: [PlannedMeal.ID]) async throws {
@@ -52,6 +54,8 @@ struct SavedChoiceRow: Decodable {
     let planned_on: Day
     let meal: Meal
     let planned: Bool
+    /// Of the meal that is there now.
+    let id: UUID?
 }
 
 struct MealChoiceBody: Encodable {

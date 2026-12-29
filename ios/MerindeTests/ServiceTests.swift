@@ -191,13 +191,13 @@ final class ServiceTests: XCTestCase {
     func testPickingMealsSaysWhatWasThere() async throws {
         let day = Day("2026-10-30")!, lunch = MealPlace(day: day, meal: .lunch), dinner = MealPlace(day: day, meal: .dinner)
         func row(_ meal: String, _ planned: Bool) -> String {
-            #"{"planned_on":"2026-10-30","meal":"\#(meal)","planned":\#(planned),"kept":\#(planned ? "null" : #""changed""#),"id":"\#(UUID())","variant_id":"\#(id)"}"#
+            #"{"planned_on":"2026-10-30","meal":"\#(meal)","planned":\#(planned),"kept":\#(planned ? "null" : #""changed""#),"id":"\#(me)","variant_id":"\#(id)"}"#
         }
         answer(#"{"meals":[\#(row("lunch", true)),\#(row("dinner", false))]}"#)
         let done = try await plans.set([
             MealChoice(slot: MealSlot(lunch), variantID: id, servings: 2), MealChoice(slot: MealSlot(dinner, replaces: me, eaters: [me]), variantID: id, servings: 4),
         ])
-        XCTAssertEqual(done, [lunch])
+        XCTAssertEqual(done, [lunch: me])
         XCTAssertEqual(last.line, "POST /v1/plan")
         XCTAssertEqual(last.json, ["meals": [
             ["planned_on": "2026-10-30", "meal": "lunch", "variant_id": id.uuidString, "servings": 2, "replaces": NSNull(), "eaters": NSNull()] as [String: Any],

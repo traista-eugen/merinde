@@ -167,7 +167,7 @@ struct HouseholdSheet: View {
                 .listRowBackground(Color.card)
             }
             NavigationLink { ReminderSettingsView() } label: {
-                LabeledContent("Expiry reminders", value: reminders.settings.summary)
+                LabeledContent("Expiry reminders", value: reminders.summary)
             }
             .listRowBackground(Color.card)
         }

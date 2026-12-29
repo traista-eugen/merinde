@@ -76,9 +76,9 @@ Opened by the expiry notification ([#39](https://github.com/traista-eugen/merind
 
 | | |
 |-|-|
-| Expiry notification | Title "Use soon: spinach and dill"; body "Spinach expires tomorrow, dill on Friday. Tap to plan a meal." Names 3 foods, then "2 more". Actions: Plan a meal (Plan setup with them), Remind me tomorrow (same time). Tap → Use soon |
+| Expiry notification | Title "Use soon: spinach and dill"; body "Tomorrow: spinach. Friday: dill. Tap to plan a meal." Names 3 foods, each once with its earliest date, then "2 more". Actions: Plan a meal (Plan setup with them), Remind me tomorrow (same time, together with what tomorrow's already lists). Tap → Use soon |
 | Evening nudge | Only when nothing is planned for tomorrow: "Nothing planned for tomorrow" / "Plan the next few days? 4 things in the pantry expire this week." Tap → Plan |
-| Settings | Household sheet → You → Expiry reminders: on/off, When (the day before, 2 days before), Time (18:00); Evening nudge on/off (on) and time (20:00). Per member, on this iPhone. Says so, with Open Settings, when notifications are off for Merinde |
+| Settings | Household sheet → You → Expiry reminders: on/off, When (the day before, 2 days before), Time (18:00); Evening nudge on/off (on) and time (20:00). Per member, on this iPhone. Says so, with Open Settings, when notifications are off for Merinde, and with Allow notifications when iOS hasn't asked yet; until then the Household sheet shows "Not allowed yet" and no time |
 | Asking | iOS asks for permission once: after adding food with an expiry date, or when changing these settings; never when the app opens |
 | Sending | The phone schedules them itself for the next 14 days, again each time the pantry changes or the app opens; no server and no paid Apple account. What others change shows after this phone opens the app |
 
@@ -93,12 +93,12 @@ Plans the next 1–7 days ([#11](https://github.com/traista-eugen/merinde/issues
 | Setup (no plan) | Card: **Days** stepper (1–7, default 3, shows the date range); **meals grid**, one row per day with Breakfast / Lunch / Dinner toggles (lunch and dinner on; remembered per weekday). Today's meals that are over (breakfast after 11, lunch after 16, dinner after 23) are dimmed. Chips instead of a grid with very large text; **Who's eating** (member initials, all on); **Prefer favourites** toggle ([#31](https://github.com/traista-eugen/merinde/issues/31)). Button "Plan 6 meals". From Use soon: a **Cook with** row of chips, each with × |
 | Working | Skeleton meal cards per day; status line from real data: "Planning 3 days… spinach, dill and chicken first. Nothing with nuts for Mihai."; Stop. Planning goes on in other tabs; a toast says when it's ready |
 | Ready | Summary "Uses all 4 items expiring this week"; missing card "11 missing for 3 days" with the first names + Add to list ([#12](https://github.com/traista-eugen/merinde/issues/12)), merged with what's already on the list; then "On the list" until something more is missing; then one section per day |
-| Day section | Day name (Name serif), day totals "~1,850 kcal · 86 g protein" ([#37](https://github.com/traista-eugen/merinde/issues/37)), "Plan this day again" button; meal rows: cover tile, meal label, recipe name, "uses spinach, dill" (Saffron), pantry pill |
+| Day section | Day name (Name serif), day totals "~1,850 kcal · 86 g protein" ([#37](https://github.com/traista-eugen/merinde/issues/37)), "Plan this day again" button; meal rows: cover tile, meal label, recipe name, "uses spinach, dill" (Saffron), "May go off before Friday: chicken" (only estimated, so not bought again), pantry pill (not when the meal is over) |
 | Meal row | Tap → Recipe (that variant). Swipe or long press: Plan this meal again, Pick a saved recipe (favourites first), Remove (Undo). Only that row becomes a skeleton. Cooked meals show "Cooked" and are never planned again |
 | From a recipe | More → **Add to plan**: day and meal; says what it replaces |
 | Someone else changed it | Their meal stays; toast "Someone else changed 1 meal. It stays." |
 | Diets | Plans respect everyone eating; allergens are checked in code before the plan is shown ([#28](https://github.com/traista-eugen/merinde/issues/28)). A meal that breaks one isn't planned: Beet card "Not planned: Thursday, dinner" with the reason, Plan another, "Mihai isn't eating", Dismiss. Picking such a recipe by hand asks "Plan it anyway?", and its row keeps the warning. Above the days, one Saffron card names the allergies the app can't check in the planned meals |
-| Toolbar | Household button; More: Change days (the setup as a sheet; planned meals are locked, only empty ones are planned), Plan again (asks first), Clear plan (asks first, Undo) |
+| Toolbar | Household button; More: Change days (the setup as a sheet; planned meals are locked, only empty ones are planned), Plan again (asks first), Clear plan (asks first; Undo brings cooked meals back as cooked) |
 | Failed | Card above the days: "Couldn't plan 6 meals", the reason, "Nothing in the plan changed.", Try again |
 
 ## List (tab root)

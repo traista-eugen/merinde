@@ -4896,16 +4896,6 @@
         }
       }
     },
-    "%@ expires %@": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ expiră %2$@"
-          }
-        }
-      }
-    },
     "Use soon: %@": {
       "localizations": {
         "ro": {
@@ -4922,36 +4912,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Planifici următoarele zile?"
-          }
-        }
-      }
-    },
-    "today": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "azi"
-          }
-        }
-      }
-    },
-    "tomorrow": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "mâine"
-          }
-        }
-      }
-    },
-    "on %@": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@"
           }
         }
       }
@@ -6946,6 +6906,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ai spus „%@”."
+          }
+        }
+      }
+    },
+    "May go off before %@: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S-ar putea strica până %1$@: %2$@"
+          }
+        }
+      }
+    },
+    "Notifications are off": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notificări oprite"
+          }
+        }
+      }
+    },
+    "Not allowed yet": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nepermise încă"
+          }
+        }
+      }
+    },
+    "Merinde can't remind you yet": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu îți poate aminti încă"
+          }
+        }
+      }
+    },
+    "Allow notifications": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permite notificările"
           }
         }
       }

@@ -174,7 +174,7 @@ struct PantryView: View {
         let message = changes.allSatisfy(\.isAdd)
             ? String(localized: "Added \(changes.count) items") : String(localized: "\(changes.count) changes")
         toasts.show(message, actionTitle: String(localized: "Undo")) { Task { await pantry.undo(batch) } }
-        Task { await reminders.foodAdded() }
+        Task { await reminders.foodAdded(pantry.items) }
     }
 }
 

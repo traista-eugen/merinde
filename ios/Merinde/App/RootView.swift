@@ -49,6 +49,7 @@ struct RootView: View {
                     pantry.reset()
                     plan.reset()
                     shoppingList.reset()
+                    Task { await reminders.reset() }
                 }
         case .member:
             MainTabView()

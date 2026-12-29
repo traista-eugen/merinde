@@ -7,6 +7,7 @@ struct SystemNotifications: NotificationScheduler {
     static let snoozeAction = "snooze"
     static let planAction = "plan"
     private static let foodsKey = "foods"
+    private static let userKey = "user"
 
     private var center: UNUserNotificationCenter { .current() }
 
@@ -20,24 +21,36 @@ struct SystemNotifications: NotificationScheduler {
 
     func askPermission() async { _ = try? await center.requestAuthorization(options: [.alert, .sound]) }
 
-    func replace(with reminders: [Reminder]) async {
+    func replace(with reminders: [Reminder], for user: UUID) async {
         center.removeAllPendingNotificationRequests()
-        for reminder in reminders { await add(reminder) }
+        for reminder in reminders { await add(reminder, for: user) }
     }
 
-    func add(_ reminder: Reminder) async {
+    func removeAll() async {
+        center.removeAllPendingNotificationRequests()
+        center.removeAllDeliveredNotifications()
+    }
+
+    func waitingFoods(_ id: String) async -> [ReminderFood] {
+        await center.pendingNotificationRequests().first { $0.identifier == id }.map { Self.foods(in: $0.content) } ?? []
+    }
+
+    func add(_ reminder: Reminder, for user: UUID) async {
         let content = UNMutableNotificationContent()
         content.title = reminder.title
         content.body = reminder.body
         content.sound = .default
         content.threadIdentifier = reminder.kind.rawValue
         if reminder.kind == .expiry { content.categoryIdentifier = Self.expiryCategory }
-        if let foods = try? JSONEncoder().encode(reminder.foods) { content.userInfo = [Self.foodsKey: String(decoding: foods, as: UTF8.self)] }
+        content.userInfo = [Self.userKey: user.uuidString]
+        if let foods = try? JSONEncoder().encode(reminder.foods) { content.userInfo[Self.foodsKey] = String(decoding: foods, as: UTF8.self) }
         let when = DateComponents(
             year: reminder.day.year, month: reminder.day.month, day: reminder.day.day, hour: reminder.minutes / 60, minute: reminder.minutes % 60)
         try? await center.add(
             UNNotificationRequest(identifier: reminder.id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
     }
+
+    static func user(in content: UNNotificationContent) -> UUID? { (content.userInfo[userKey] as? String).flatMap(UUID.init) }
 
     static func foods(in content: UNNotificationContent) -> [ReminderFood] {
         guard let text = content.userInfo[foodsKey] as? String else { return [] }
@@ -65,17 +78,15 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let content = response.notification.request.content
-        if response.actionIdentifier == SystemNotifications.snoozeAction {
-            let time = (response.notification.request.trigger as? UNCalendarNotificationTrigger)?.dateComponents
-            let minutes = (time?.hour ?? 18) * 60 + (time?.minute ?? 0)
-            if let again = await reminders.snooze(SystemNotifications.foods(in: content), minutes: minutes) {
-                await SystemNotifications().add(again)
-            }
-        } else if response.actionIdentifier == SystemNotifications.planAction {
-            // What has expired since is nothing to cook with.
-            reminders.opened = .plan(SystemNotifications.foods(in: content).filter { $0.expiresOn >= Day() }.map(\.name))
-        } else if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
-            reminders.opened = content.categoryIdentifier == SystemNotifications.expiryCategory ? .useSoon : .plan([])
-        }
+        let actions: [String: ReminderAction] = [
+            UNNotificationDefaultActionIdentifier: .open, SystemNotifications.planAction: .plan, SystemNotifications.snoozeAction: .snooze,
+        ]
+        guard let action = actions[response.actionIdentifier] else { return }
+        let time = (response.notification.request.trigger as? UNCalendarNotificationTrigger)?.dateComponents
+        let reminder = Reminder(
+            kind: content.categoryIdentifier == SystemNotifications.expiryCategory ? .expiry : .nudge, day: Day(),
+            minutes: (time?.hour ?? 18) * 60 + (time?.minute ?? 0), title: content.title, body: content.body,
+            foods: SystemNotifications.foods(in: content))
+        await reminders.respond(action, to: reminder, for: SystemNotifications.user(in: content))
     }
 }

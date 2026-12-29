@@ -7,7 +7,18 @@ protocol NotificationScheduler: Sendable {
     /// Shows the system's question, once ever.
     func askPermission() async
     /// These, instead of the ones that are waiting.
-    func replace(with reminders: [Reminder]) async
+    func replace(with reminders: [Reminder], for user: UUID) async
+    /// One more, or instead of the one with the same id.
+    func add(_ reminder: Reminder, for user: UUID) async
+    /// The food in the waiting reminder with this id.
+    func waitingFoods(_ id: String) async -> [ReminderFood]
+    /// Those that are waiting and those that show.
+    func removeAll() async
+}
+
+/// What someone did with a reminder on the lock screen.
+enum ReminderAction: Sendable {
+    case open, plan, snooze
 }
 
 enum ReminderPermission: Sendable {
@@ -41,6 +52,8 @@ final class RemindersModel {
     @ObservationIgnored private var scheduling: Task<Void, Never>?
 
     private static let snoozeKey = "reminders.snoozedTo"
+    /// Whose reminders this phone shows, known before anything has loaded.
+    private static let userKey = "reminders.user"
 
     init(scheduler: any NotificationScheduler, store: UserDefaults = .standard) {
         self.scheduler = scheduler
@@ -51,6 +64,7 @@ final class RemindersModel {
 
     func start(for user: UUID) async {
         self.user = user
+        store.set(user.uuidString, forKey: Self.userKey)
         settings = store.data(forKey: key(user)).flatMap { try? JSONDecoder().decode(ReminderSettings.self, from: $0) } ?? ReminderSettings()
         await refresh()
     }
@@ -85,39 +99,66 @@ final class RemindersModel {
         await refresh()
     }
 
-    func foodAdded() async {
-        guard settings.isOn, items?.contains(where: { $0.expiresOn != nil }) == true else { return }
+    /// With the pantry it was added to: `pantryChanged` comes only after the screen has updated.
+    func foodAdded(_ items: [PantryItem]) async {
+        self.items = items
+        guard settings.isOn, items.contains(where: { $0.expiresOn != nil }) else { return }
         await askIfNeeded()
     }
 
-    /// "Remind me tomorrow", at the same time. May run before anyone's pantry and settings have loaded, so what
-    /// it was about comes with it.
-    func snooze(_ foods: [ReminderFood], minutes: Int, today: Day = Day()) async -> Reminder? {
-        let tomorrow = today.adding(days: 1)
-        store.set(tomorrow.iso, forKey: Self.snoozeKey)
-        let left = foods.filter { $0.expiresOn >= tomorrow }
-        if items != nil { await reschedule() }
-        return left.isEmpty ? nil : .expiry(left, on: tomorrow, minutes: minutes)
+    /// The value in the Household sheet: no time while nothing can come.
+    var summary: String {
+        guard settings.isOn, permission != .allowed else { return settings.summary }
+        return permission == .denied ? String(localized: "Notifications are off") : String(localized: "Not allowed yet")
     }
 
-    /// When the person signs out: the next one must not hear about this pantry.
+    /// Nothing happens with a reminder for someone who isn't signed in here any more.
+    func respond(_ action: ReminderAction, to reminder: Reminder, for user: UUID?, today: Day = Day()) async {
+        guard let user, store.string(forKey: Self.userKey) == user.uuidString else { return }
+        switch action {
+        case .open: opened = reminder.kind == .expiry ? .useSoon : .plan([])
+        // What has expired since is nothing to cook with.
+        case .plan: opened = .plan(reminder.foods.filter { $0.expiresOn >= today }.map(\.name))
+        case .snooze: await snooze(reminder, for: user, today: today)
+        }
+    }
+
+    /// "Remind me tomorrow", at the same time.
+    private func snooze(_ reminder: Reminder, for user: UUID, today: Day) async {
+        let tomorrow = today.adding(days: 1)
+        store.set(tomorrow.iso, forKey: Self.snoozeKey)
+        // With the pantry at hand, tomorrow's is worked out anew.
+        if items != nil { return await refresh() }
+        // Else from what it was about, and what tomorrow's says already.
+        let left = reminder.foods.filter { $0.expiresOn >= tomorrow }
+        guard !left.isEmpty else { return }
+        await enqueue { [scheduler] in
+            let id = Reminder.expiry(left, on: tomorrow, minutes: reminder.minutes).id
+            let foods = left.merged(with: await scheduler.waitingFoods(id))
+            await scheduler.add(.expiry(foods, on: tomorrow, minutes: reminder.minutes), for: user)
+        }
+    }
+
+    /// When the person signs out or leaves the household: nobody must hear about this pantry any more.
     func reset() async {
         (user, items, plannedDays, opened, settings) = (nil, nil, nil, nil, ReminderSettings())
         store.removeObject(forKey: Self.snoozeKey)
-        await schedule([])
+        store.removeObject(forKey: Self.userKey)
+        await enqueue { [scheduler] in await scheduler.removeAll() }
     }
 
     private func reschedule() async {
-        guard user != nil, let items else { return }
+        guard let user, let items else { return }
         let snoozed = store.string(forKey: Self.snoozeKey).flatMap(Day.init)
-        await schedule(
-            permission == .allowed ? ReminderPlan.make(items, settings: settings, snoozedTo: snoozed, plannedDays: plannedDays) : [])
+        let reminders = permission == .allowed
+            ? ReminderPlan.make(items, settings: settings, snoozedTo: snoozed, plannedDays: plannedDays) : []
+        await enqueue { [scheduler] in await scheduler.replace(with: reminders, for: user) }
     }
 
-    private func schedule(_ reminders: [Reminder]) async {
-        let task = Task { [previous = scheduling, scheduler] in
+    private func enqueue(_ work: @escaping @Sendable () async -> Void) async {
+        let task = Task { [previous = scheduling] in
             await previous?.value
-            await scheduler.replace(with: reminders)
+            await work()
         }
         scheduling = task
         await task.value

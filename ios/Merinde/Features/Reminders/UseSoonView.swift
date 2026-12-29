@@ -124,13 +124,13 @@ struct UseSoonView: View {
     }
 
     private func write(with items: [PantryItem]) {
-        let names = items.prefix(10).map { $0.name.prefix(1).lowercased() + $0.name.dropFirst() }
+        let names = items.oncePerFood().prefix(10).map { $0.name.prefix(1).lowercased() + $0.name.dropFirst() }
         request = PrefilledRequest(request: RecipeRequest(text: String(localized: "Something with \(names.formatted(.list(type: .and)))")))
     }
 
     private func planMeal(with items: [PantryItem]) {
         plan.path = []
-        plan.start(with: items.prefix(10).map(\.name))
+        plan.start(with: items.oncePerFood().prefix(10).map(\.name))
         selectedTab.wrappedValue = .plan
     }
 
