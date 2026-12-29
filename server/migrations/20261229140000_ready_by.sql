@@ -60,8 +60,8 @@ create trigger tell_meal_times after update on public.household
   for each row when (old.meal_times is distinct from new.meal_times) execute function private.tell_meal_times();
 
 -- As before, and a meal that replaces another keeps its time and its cook. A meal may also say them itself, as Undo
--- does: ready_at?, no_ready_time?, cook_id?. Without a cook it is whoever plans it. A cook who isn't a member any more
--- is nobody, so what they were to cook can still be put back.
+-- does: ready_at?, no_ready_time?, cook_id?. In an empty place the cook is whoever plans it. A cook who isn't a member
+-- any more is nobody, so what they were to cook can still be put back.
 create or replace function public.plan_meals(p_household_id uuid, meals jsonb)
 returns table (planned_on date, meal text, planned boolean, kept text, entry_id uuid, variant_id uuid)
 language plpgsql
@@ -124,10 +124,14 @@ begin
     the_time := current_.ready_at;
     without_time := coalesce(current_.no_ready_time, false);
     if item ? 'ready_at' or item ? 'no_ready_time' then
-      the_time := (item ->> 'ready_at')::time;
       without_time := coalesce((item ->> 'no_ready_time')::boolean, false);
+      -- Like PATCH: only saying that it may have a time keeps the one it has.
+      if item ? 'ready_at' or without_time then
+        the_time := (item ->> 'ready_at')::time;
+      end if;
     end if;
-    the_cook := coalesce(current_.cook_id, (select auth.uid()));
+    -- A meal that is there keeps its cook, also nobody in particular.
+    the_cook := case when current_.id is null then (select auth.uid()) else current_.cook_id end;
     if item ? 'cook_id' then
       the_cook := (item ->> 'cook_id')::uuid;
     end if;

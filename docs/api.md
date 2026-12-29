@@ -143,8 +143,8 @@ The rules are only on the server ([architecture.md](architecture.md#allergy-chec
 
 - **`replaces` is required:** the id of the meal the phone shows there, or null for an empty place. If something else is there by now, that stays: `planned: false`, `kept: "changed"`. A cooked meal always stays: `kept: "cooked"`.
 - **`left_out?`** in a request: ids that aren't members' are ignored, and leaving out everyone leaves out nobody. Older apps send `eaters?` instead (null: everyone), which leaves out the other members of that moment; both at once is `invalid_request`. The same goes for `POST /v1/ai/plan`.
-- **A meal that replaces another keeps its time and its cook,** also in `POST /v1/ai/plan`. Undo of a removal sends them. Whoever plans a meal, or sets the time of one without a cook, cooks it unless `cook_id` is sent. Planning with a `cook_id` that isn't a member's (any more) saves null; in `PATCH` it is `invalid_request`.
-- Sending `ready_at` clears `no_ready_time`: null goes back to the usual time. A time together with `no_ready_time: true` is `invalid_request`.
+- **A meal that replaces another keeps its time and its cook,** also in `POST /v1/ai/plan`. Undo of a removal sends them. Whoever plans a meal in an empty place cooks it, and so does whoever sets the time of one without a cook with `PATCH`, unless `cook_id` is sent. Planning with a `cook_id` that isn't a member's (any more) saves null; in `PATCH` it is `invalid_request`.
+- Sending `ready_at` clears `no_ready_time`: null goes back to the usual time. `no_ready_time: false` alone keeps the time that is set. A time together with `no_ready_time: true` is `invalid_request`.
 - Marking twice keeps the first `cooked_at`.
 
 ## Shopping list

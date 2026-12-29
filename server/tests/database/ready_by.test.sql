@@ -1,7 +1,7 @@
 -- When a meal should be ready, who cooks it, and the household's usual times (issue #111).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(31);
+select plan(40);
 
 insert into auth.users (id, email) values
   ('11111111-1111-1111-1111-111111111111', 'ana@example.test'),
@@ -55,6 +55,14 @@ select is(pg_temp.plan('{"ready_at": null, "no_ready_time": true, "servings": 2}
 select is(pg_temp.shown(), 'usual never Dan', 'and keeps the cook then');
 select is(pg_temp.plan('{"cook_id": "22222222-2222-2222-2222-222222222222"}'), 'planned', 'someone who isn''t a member');
 select is(pg_temp.shown(), 'usual never anyone', 'is nobody');
+select is(pg_temp.plan('{"variant_id": "00000000-0000-0000-0000-0000000000a3"}'), 'planned', 'another variant of a meal without a cook');
+select is(pg_temp.shown(), 'usual never anyone', 'stays without one');
+select is(pg_temp.plan('{"no_ready_time": false, "ready_at": "18:45", "servings": 2}'), 'planned', 'also with a time sent along');
+select is(pg_temp.shown(), '18:45 anyone', 'and gets only that');
+select is(pg_temp.plan('{"no_ready_time": false, "servings": 2}'), 'planned', 'that it may have a time');
+select is(pg_temp.shown(), '18:45 anyone', 'doesn''t take the time away');
+select is(pg_temp.plan('{"no_ready_time": true}'), 'planned', 'that it has none');
+select is(pg_temp.shown(), 'usual never anyone', 'does');
 select is(
   pg_temp.plan('{"replaces": null, "servings": 2, "ready_at": "18:00", "cook_id": "11111111-1111-1111-1111-111111111111"}'), 'changed',
   'another number of servings is another meal');
@@ -85,6 +93,8 @@ select throws_ok($$select public.set_meal_times('{"dinner": "25:00"}')$$, '23514
 select throws_ok($$select public.set_meal_times('{"brunch": "11:00"}')$$, '23514', null, 'and only of meals');
 select throws_ok($$select public.set_meal_times('[]')$$, '22023', null, 'and not a list');
 select throws_ok($$update public.household set meal_times = '{}'$$, '42501', null, 'nor any other way');
+set local merinde.user_id to '11111111-1111-1111-1111-111111111111';
+select throws_ok($$update public.household set meal_times = '{}'$$, '42501', null, 'not even the owner');
 
 set local merinde.user_id to '22222222-2222-2222-2222-222222222222';
 select is((select meal_times from public.household), '{}', 'another household has its own');

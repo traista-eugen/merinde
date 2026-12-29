@@ -17,7 +17,7 @@ import (
 )
 
 // Tables are the ones phones hear of. Triggers send their names (migration 20261228160000). "recipe" stands for
-// its variants and versions too, and "household" only for the usual meal times.
+// its variants and versions too, and "household" only for the usual meal times (migration 20261229140000).
 var Tables = []string{"shopping_list_item", "pantry_item", "meal_plan_entry", "member", "recipe", "household"}
 
 const channel = "merinde_live"
