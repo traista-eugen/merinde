@@ -10,10 +10,10 @@ The recipe is the document: no chat transcript, ever. A request either updates t
 |-|-|
 | Title | "Recipes", large serif |
 | Toolbar | Household button (left), `+` New recipe (right) |
-| Content | `.searchable` list; each row: cover tile (46 pt, initial), name (Name style) with a heart if a variant is a favourite, meta line "2 variants · 50 min", pill: an allergy conflict ("Mihai: nuts", Beet) wins over the pantry state ("Have all" Herb, "1 low" Saffron, "1 missing" Beet) |
-| Filter | Chips under search: All, Favourites ([#31](https://github.com/traista-eugen/merinde/issues/31)) |
+| Content | `.searchable` list; each row: cover tile (46 pt, initial), name (Name style) with a heart if a variant is a favourite, meta line "2 variants · 50 min", pill: an allergy conflict ("Mihai: nuts", Beet) and an allergy nobody could check ("check: kiwi (Mihai)", Saffron) win over the pantry state ("Have all" Herb, "1 not enough" Saffron, "1 missing" Beet), for the servings picked on the recipe |
+| Filter | Chips under search: All, Favourites ([#31](https://github.com/traista-eugen/merinde/issues/31)): recipes with a favourite variant. None yet: "No favourites yet", "Tap the heart on a recipe you want to cook again." |
 | Order | Recently edited or cooked first |
-| Row actions | Tap → Recipe. Swipe: Add to plan, Favourite, Delete (confirm) |
+| Row actions | Tap → Recipe, on the variant picked last, else a favourite, else the first; time and allergy pill are that variant's. Swipe: Add to plan, Favourite (marks that variant; Unfavourite unmarks all), Delete (confirm) |
 | Working row | A recipe still being written shows at the top: the request in italics, "Writing…" with a `ProgressView`; tap opens the Recipe in its working state |
 | Empty | `ContentUnavailableView`: book symbol, "No recipes yet", "Ask for anything: 'quick dinner with the spinach'.", button "New recipe" |
 | No search results | `ContentUnavailableView.search` |
@@ -36,12 +36,12 @@ Top to bottom, in one `ScrollView` on `Paper`:
 
 1. **Cover header:** full-width block in the recipe's cover colour ([covers](design-system.md#recipe-covers)), extending under the toolbar. Title in white Display serif, wraps; faint large initial behind it.
 2. **Meta line** inside the cover, white 88%: "50 min · uses 3 expiring" (with `clock`).
-3. **Variant chips:** one per variant, then "+ Variant". One tap switches. Long press: Rename, Delete. Off: `.bordered` tinted `Ink`; on: `.borderedProminent`. Favourite variants show a small heart.
+3. **Variant chips:** one per variant, then "+ Variant". One tap switches. "+ Variant" puts the cursor in the change bar, where Return then makes a variant. Long press, or More: Rename, Delete (asks first; not for the last one, also when someone else has just deleted the others). The page stays on its variant when another becomes a favourite. Off: `.bordered` tinted `Ink`; on: `.borderedProminent`. Favourite variants show a small heart.
 4. **Allergy card** (only when the recipe conflicts with someone eating, [#28](https://github.com/traista-eugen/merinde/issues/28)): Beet-tinted with a Beet outline and `exclamationmark.triangle`: "Contains almonds", "Mihai is allergic to nuts.", buttons "Variant without almonds" and "Mihai isn't eating". The check runs in code against the allergy list, not only in the prompt. The ingredient row is tinted and says "Nuts · Mihai is allergic".
-5. **Pantry card** (only if something is missing or not enough): "1 missing, 1 not enough", the names, buttons "Variant without them" and "Add to list".
-6. **Servings** ([#30](https://github.com/traista-eugen/merinde/issues/30)): stepper; all quantities rescale with sensible rounding (whole eggs and pieces, 5 g steps under 100 g, 25 g above, ½ spoons); "Scaled from 4" when changed.
+5. **Pantry card** (only if something is missing or not enough): "1 missing, 1 not enough", the names, buttons "Variant without them" and "Add to list" (what is lacking for the servings on screen; "On the list" once all of it is there; a food listed twice is added up). Saffron when nothing is missing outright. Not for a recipe that wasn't saved ([#7](https://github.com/traista-eugen/merinde/issues/7)).
+6. **Servings** ([#30](https://github.com/traista-eugen/merinde/issues/30)): stepper; all quantities rescale with sensible rounding (whole eggs and pieces, or halves if the recipe has halves; 1 g steps under 10 g, 5 g under 100 g, 25 g above, 50 g from 1 kg; spoons in halves, and in ¼, ⅓, ½, ⅔, ¾ below one; cups in those parts at any size); "Scaled from 4" when changed. Steps aren't rescaled, so a line above them then says "Amounts and times in the steps are for 4 servings." Never saved: the number is kept per variant while the app runs, or until a change gives the recipe another number of servings.
 7. **Nutrition strip** ([#37](https://github.com/traista-eugen/merinde/issues/37)): kcal, protein, carbs, fat per serving; `~` when any ingredient is estimated. Tap → Nutrition section under the steps (per serving, source per ingredient: Open Food Facts or estimate).
-8. **Ingredients:** status symbol, quantity (Figures, semibold), name, note under the name ("You have 100 ml", "Missing"), expiry pill on the right. Use a `Grid` so the quantity column fits the widest entry ("1 legătură" in Romanian).
+8. **Ingredients:** status symbol, quantity (Figures, semibold), name, note under the name ("You have 100 ml", "Missing", "Running low" for a staple, "Only enough with expired food"), expiry pill on the right for what goes bad within a week. Water, and "to taste" of something the pantry doesn't list, get no symbol. Use a `Grid` so the quantity column fits the widest entry ("1 legătură" in Romanian).
 9. **Steps:** numbered, serif numbers in accent, Body text.
 10. **Cooked it** (`.bordered`, full width) → Cooked it sheet ([#10](https://github.com/traista-eugen/merinde/issues/10)), using the scaled amounts.
 11. **Footer:** "Version 2 of Original · edited by Ioana, 18:42". Tap → History.
@@ -60,12 +60,18 @@ Top to bottom, in one `ScrollView` on `Paper`:
 | Idle | Field "Ask for a change…" with mic |
 | Typing | Field outlined in accent, grows to 4 lines; row below: "New variant" (`.bordered`), "Update" (`.borderedProminent`, also the Return key) |
 | Updating | Field shows the request in italics; "Updating Original…" with spinner and Stop. The recipe stays readable and scrollable |
-| Making a variant | A new chip appears with a spinner and the AI's proposed name ("No eggs…"); switches to it when done |
+| Making a variant | A new chip appears with a spinner and the start of the request; the bar shows the request and "Making a variant…" with Stop. One change at a time per recipe |
+| Variant made | Switches to it. Line above the field: ✓ "No eggs · Yogurt instead of eggs" |
 | Updated | Line above the field: ✓ "Version 2 · Cooked in a pan instead of the oven", Undo. Stays until the next change or leaving |
-| Failed | Line above the field: "Couldn't update. Your recipe hasn't changed." Try again. Request kept in the field |
+| Failed | Line above the field: "Couldn't update. Your recipe hasn't changed." Try again. Request kept in the field. When the answer can't be read, it may have been saved: "Look at the recipe before you try again" |
+| Allergy | Line above the field: "Mihai is allergic to nuts. Your recipe hasn't changed.", and "Mihai isn't eating", which asks again for the others. Request kept |
+| Changed meanwhile | Someone else saved a version first: the new one shows, with "Someone changed this recipe meanwhile. Look at it, then try again." |
 | Offline | Field disabled, placeholder "Needs internet" |
 
 - One floating container (`.safeAreaInset(edge: .bottom)`), `.bar` material, radius 28; `.glassEffect()` on iOS 26.
+- Its text stops growing at the first accessibility size (AX1), so it doesn't cover the recipe.
+- What came of a change shows only on the variant it is about, and VoiceOver reads it out. Text typed meanwhile stays in the field.
+- Undo and Restore never replace a version someone else saved since: "Someone changed this recipe meanwhile."
 - The change note lives here, not in the content, so it's visible wherever you've scrolled.
 - Updating doesn't dim or lock the recipe. Leaving the screen keeps the job running; a toast offers "Open" when it's done.
 
@@ -74,6 +80,12 @@ Top to bottom, in one `ScrollView` on `Paper`:
 - Same layout, `.redacted(.placeholder)`: title, three chips, ingredient rows, step lines.
 - Above it: the request in italics, and one status line from real data: "Using 23 pantry items · 3 expire soon".
 - Stop in the toolbar. Change bar hidden.
+- A new recipe with an allergy conflict isn't saved yet, so its card says so and the first button is "Write it without almonds": it asks again with that added. "Mihai isn't eating" asks again for the others. Both save the result when nothing conflicts.
+- An allergy the app can't check (free text such as "kiwi"), or can't be sure of after an edit, gets a Saffron card on the recipe: "Merinde can't be sure about: nuts (Mihai)", read the ingredients and the labels. It stays as long as the server's check says so. Every list where a recipe is chosen says it in its row.
+- When the recipes couldn't be checked again (offline, or an allergy was added since), a Saffron card says so on the recipe, its older versions, the list, the plan, Pick a recipe and Add to plan: "Allergy warnings may be out of date", with Try again.
+- "Mihai isn't eating" is for that day; someone who joins later counts as eating.
+- An older version in the history shows the same allergy cards, without their buttons.
+- A saved recipe that breaks an allergy has "Mihai isn't eating" on its card; after it, a line says "Not eating: Mihai" with Undo. "Variant without almonds" makes that variant and switches to it. Under the steps: "Allergies are checked by the allergens stored with each ingredient. Still read the labels."
 
 ### Errors
 
@@ -82,6 +94,9 @@ Top to bottom, in one `ScrollView` on `Paper`:
 | Generate failed | "Couldn't write this recipe" / "The connection dropped before it was finished." | Try again, Edit request |
 | Model output unusable | "That didn't come out right" / "Merinde couldn't read the recipe it got back." | Try again |
 | Edit failed | "Couldn't update. Your recipe hasn't changed." | Try again |
+| Variant failed | "Couldn't make the variant. Your recipe hasn't changed." | Try again |
+| List failed | "Couldn't load your recipes" full screen; as a row on top when there are recipes to show | Try again |
+| Connection lost | "The connection dropped. Try again: nothing is done twice." | Try again |
 | Offline | Change bar and "Write recipe" disabled, footnote "Needs internet" | — |
 
 ## History (sheet, large)
@@ -92,16 +107,18 @@ Top to bottom, in one `ScrollView` on `Paper`:
 | Rows | Newest first: "Version 3", change note, who and when ("Ioana · Today 18:42"). Version 1 says "Written from 'spinach pie with telemea'" |
 | Current | Marked "Current" |
 | Tap | Push read-only Version: the recipe as it was, with "Restore this version" (creates a new version; history is never lost) |
-| Variant | Chips at the top switch whose history you see |
-| Undo | Same as restoring the previous version; also in the change bar right after an update |
+| Variant | A picker at the top switches whose history you see, when there is more than one |
+| Undo | "Undo the last change" under the versions: same as restoring the previous version; also in the change bar right after an update ([#4](https://github.com/traista-eugen/merinde/issues/4)) |
+| After restoring | The sheet closes; toast "Restored version 1 · Undo" |
+| Failed | "Couldn't restore this version. Your recipe hasn't changed." The sheet stays open |
 
 ## Cooked it (sheet, medium)
 
-Built with the pantry on 31 Oct; specced here because it opens from the recipe.
+Opens from the button under the steps or from More ([#10](https://github.com/traista-eugen/merinde/issues/10)); can be pulled up to full height.
 
 | | |
 |-|-|
 | Title | "Cooked it", Cancel |
-| Servings | Stepper, defaults to the recipe's servings; amounts rescale |
-| Rows | Each ingredient with the amount to subtract and what's left ("Spinach −500 g → out"); toggle per row to skip |
-| Action | "Subtract from pantry" → toast "Subtracted 7 items · Undo" |
+| Servings | Stepper, starts at the servings on the recipe page; amounts rescale |
+| Rows | Each ingredient with the amount to subtract and what's left ("Spinach −500 g → out", "−3 → 3 left"), one line per pantry item it comes from; tap to skip ("Skipped"). Grey, without a toggle: "Not in the pantry", "Tracked roughly, so nothing is subtracted", "Can't tell how much of 400 g this is", "To taste, so nothing is subtracted" |
+| Action | "Subtract from pantry" → toast "Subtracted 7 items · Undo"; "Someone used these already" when nothing was left. A planned meal can be marked without subtracting: "Mark as cooked". Cancel after a lost answer takes back what may have been saved. A failure stays in the sheet: "Couldn't save it. Try again." When only the mark on the planned meal fails: "Subtracted 7 items. The planned meal couldn't be marked as cooked. · Undo" |

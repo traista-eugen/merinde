@@ -1,6 +1,6 @@
 # 0004: Supabase as the backend
 
-- **Status:** accepted
+- **Status:** superseded by [0010](0010-own-go-backend.md)
 - **Date:** 2026-10-28
 
 ## Context

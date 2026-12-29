@@ -1,0 +1,38 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSMicrophoneUsageDescription": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde listens when you tap the microphone, to write down what you say. The sound stays on your iPhone."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde ascultă când atingi microfonul, ca să scrie ce spui. Sunetul rămâne pe iPhone-ul tău."
+          }
+        }
+      }
+    },
+    "NSSpeechRecognitionUsageDescription": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde turns what you say into text on your iPhone. The sound is never sent anywhere."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde transformă în text ce spui, pe iPhone-ul tău. Sunetul nu e trimis nicăieri."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

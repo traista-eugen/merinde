@@ -7,5 +7,10 @@
 .DS_Store
 Thumbs.db
 
-# Built admin website
-admin/dist/
+# Xcode
+ios/Config/Local.xcconfig
+xcuserdata/
+DerivedData/
+build/
+.build/
+*.xcuserstate

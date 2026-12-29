@@ -1,0 +1,20 @@
+# Types what a person would during `merinde install` or `new-key`. Usage: install.exp <what to do> <command...>
+#   confirm   answers "no" to the question about an old backup, and pastes the new key back, wrong at first
+#   hang-up   closes the window at that question
+set timeout 900
+set how [lindex $argv 0]
+set wrong 1
+spawn {*}[lrange $argv 1 end]
+expect {
+  "(yes/no)" { send "no\r"; exp_continue }
+  -re {Backup key: +(AGE-SECRET-KEY-[A-Z0-9]+)\s} { set keys(backup) $expect_out(1,string); exp_continue }
+  -re {Master key: +([A-Za-z0-9+/]+=)\s} { set keys(master) $expect_out(1,string); exp_continue }
+  -re {Copy the (backup|master) key[^:]*stays hidden\): } {
+    if {$how eq "hang-up"} { close; wait; exit 0 }
+    if {$wrong} { set wrong 0; send "AGE-SECRET-KEY-1WRONG\r" } else { send "$keys($expect_out(1,string))\r" }
+    exp_continue
+  }
+  timeout { exit 99 }
+  eof
+}
+exit [lindex [wait] 3]

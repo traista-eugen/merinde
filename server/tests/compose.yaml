@@ -1,0 +1,33 @@
+# For scripts/check-server.sh: the database for the tests, and the image we ship, which applies the migrations. Its own project name, port and data, which lives in memory.
+name: merinde-check-server
+
+services:
+  postgres:
+    build:
+      context: ..
+      dockerfile: tests/postgres/Dockerfile
+    environment:
+      POSTGRES_PASSWORD: check-only
+    # Nothing here has to survive a crash. The tests of all packages run at once, each on its own database: up to
+    # 45 connections and 430 MB were seen, and half of Docker's memory is all there is for the data. So the log of
+    # changes (WAL) is kept short.
+    command: postgres -c shared_buffers=32MB -c max_connections=100 -c max_wal_size=64MB -c min_wal_size=32MB -c log_error_verbosity=terse -c fsync=off -c full_page_writes=off -c synchronous_commit=off
+    ports:
+      - 127.0.0.1:54390:5432
+    volumes:
+      - ./database:/tests:ro
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: pg_isready --quiet --host 127.0.0.1 --username merinde
+      interval: 1s
+      retries: 60
+
+  # Only with: docker compose run merinde <command>
+  merinde:
+    build: ..
+    profiles: [commands]
+    environment:
+      MERINDE_DATABASE_URL: postgres://merinde:check-only@postgres:5432/merinde
+    read_only: true
+    cap_drop: [all]

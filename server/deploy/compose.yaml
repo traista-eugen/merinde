@@ -1,0 +1,77 @@
+# The backend on a real server. Started by ./merinde, never by hand: that one knows the settings and the version.
+#
+# Both use the server's own network. So the program sees the visitors' real addresses, which the limits on signing in
+# need (through Docker's own forwarding everyone can look like one visitor), and the server's firewall counts, which
+# published ports would go around. Postgres listens on 127.0.0.1 only, and asks for a password there.
+name: merinde
+
+services:
+  postgres:
+    image: postgres:17-bookworm
+    network_mode: host
+    user: "999:999" # postgres, in the image
+    environment:
+      POSTGRES_PASSWORD: ${MERINDE_DB_PASSWORD:?}
+      # Without these, everyone on this computer could be the superuser.
+      POSTGRES_INITDB_ARGS: --auth-local=peer --auth-host=scram-sha-256
+    # "terse" and "panic" keep values, such as an email that is taken, out of the log.
+    command: >-
+      postgres -c listen_addresses=127.0.0.1 -c shared_buffers=64MB -c max_connections=30
+      -c log_error_verbosity=terse -c log_min_error_statement=panic
+    volumes:
+      - /var/lib/merinde/postgres:/var/lib/postgresql/data
+      - ../postgres/init.sh:/docker-entrypoint-initdb.d/10-merinde.sh:ro
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql:uid=999,gid=999,mode=0755
+    healthcheck:
+      # Over TCP: while init.sh runs, Postgres listens on the socket only.
+      test: pg_isready --quiet --host 127.0.0.1 --username merinde
+      interval: 30s
+      start_interval: 1s
+      start_period: 60s
+    stop_grace_period: 60s
+    mem_limit: 384m
+    pids_limit: 100
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [all]
+    security_opt: [no-new-privileges:true]
+    logging: &logging
+      driver: local
+      options: { max-size: 10m, max-file: "3" }
+
+  merinde:
+    image: merinde:${MERINDE_VERSION:?}
+    pull_policy: never
+    network_mode: host
+    environment:
+      MERINDE_DATABASE_URL: postgres://merinde:${MERINDE_DB_PASSWORD:?}@127.0.0.1:5432/${MERINDE_DATABASE:-merinde}
+      MERINDE_MASTER_KEY: ${MERINDE_MASTER_KEY:?}
+      MERINDE_HOST: ${MERINDE_HOST:?}
+      MERINDE_ADMIN_HOST: ${MERINDE_ADMIN_HOST:?}
+      MERINDE_ACME_URL: ${MERINDE_ACME_URL:-}
+      MERINDE_BACKUPS: /backups
+      MERINDE_STATE: /state
+    volumes:
+      - /var/lib/merinde/certificates:/certificates
+      - /var/backups/merinde:/backups:ro
+      - /var/lib/merinde/state:/state
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, /merinde, health]
+      interval: 30s
+      timeout: 10s
+      start_interval: 1s
+      start_period: 60s
+    # Requests that are being answered may finish: 25 s.
+    stop_grace_period: 30s
+    mem_limit: 256m
+    pids_limit: 100
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [all]
+    security_opt: [no-new-privileges:true]
+    logging: *logging

@@ -12,24 +12,25 @@ _Approved by the user 2026-10-28. Stories: [#8](https://github.com/traista-eugen
 | Row | Name (Headline), quantity (Meta, Figures: "6", "500 g", "about half"), expiry pill on the right |
 | Expiry pill | Expired → Beet "Expired"; ≤ 2 days → Saffron "Today", "Tomorrow", "2 days"; later → neutral "5 days", "12 Nov". Estimated dates start with `~` and VoiceOver says "estimated" |
 | Swipe ([#32](https://github.com/traista-eugen/merinde/issues/32)) | Leading: Used up (Herb). Trailing: Thrown away (Beet), Amount (sets a new quantity). Every change is saved with its reason: bought, cooked, used, thrown away |
-| Staples ([#33](https://github.com/traista-eugen/merinde/issues/33)) | Items in rough mode show a three-part control instead of a quantity: Have (Herb) / Low (Saffron) / Out (Beet). Section header button "Add 2 to list" puts low and out staples on the list. Cooking never subtracts from them |
+| Staples ([#33](https://github.com/traista-eugen/merinde/issues/33)) | Items in rough mode show a three-part control instead of a quantity, in every section: Have (Herb) / Low (Saffron) / Out (Beet). Section header button "Add 2 to list" puts all rough food that is low or out on the list, unless another row has more of it; without a Staples section the button is on top. Cooking never subtracts from them |
 | Tap | Item |
+| Built so far | The list, sections, pills and search ([#8](https://github.com/traista-eugen/merinde/issues/8)). Swipes, Undo and the collapsed Out section came with [#32](https://github.com/traista-eugen/merinde/issues/32), the item page with [#9](https://github.com/traista-eugen/merinde/issues/9). Food that ran out shows once in Out and goes from there when there is more of it. The Have / Low / Out control and "Add 2 to list" came with [#33](https://github.com/traista-eugen/merinde/issues/33): the button counts low and out staples that aren't on the list yet and goes away when there are none; toast "Added 2 to the list · Undo". From text size xxLarge the control goes under the name. With VoiceOver the levels are actions of the row. Estimates two weeks or more away show as "~3 weeks", "~5 months" |
 | Empty | `ContentUnavailableView`: refrigerator, "Nothing here yet", "Type or say what you have, or scan a receipt after shopping.", Update pantry |
 
-## Add food (sheet, medium → large)
+## Update pantry (sheet, medium → large)
 
-Renamed **Update pantry**: one field for adding and correcting ([#8](https://github.com/traista-eugen/merinde/issues/8), [#32](https://github.com/traista-eugen/merinde/issues/32)).
+One field for adding and correcting ([#8](https://github.com/traista-eugen/merinde/issues/8), [#32](https://github.com/traista-eugen/merinde/issues/32)).
 
 | | |
 |-|-|
 | Field | Multi-line, focused, placeholder "6 eggs, out of milk, threw away the yogurt…" |
-| Mic | Tap to dictate (on-device `SFSpeechRecognizer`); while listening: `mic.fill` in accent, a level meter, live text in the field, "Listening… tap to stop" |
+| Mic | Tap to dictate (on the phone, [how](../architecture.md#ios-app)); while listening: `mic.fill` in accent, rings that follow the voice, live text in the field, "Listening… tap to stop". When it can't listen, one Beet line says why and what to do |
 | Scan row | Three buttons above the action: Barcode, Receipt, Expiry date (each opens its system scanner) |
 | Action | "Read items" (`.borderedProminent`) → Review changes |
 
-## Review items (pushed inside the sheet)
+Built so far: the field, mic and "Read items"; the sheet opens at full height. The scan row comes with [#16](https://github.com/traista-eugen/merinde/issues/16)–[#18](https://github.com/traista-eugen/merinde/issues/18).
 
-Title "Review changes".
+## Review changes (pushed inside the sheet)
 
 | | |
 |-|-|
@@ -40,17 +41,21 @@ Title "Review changes".
 | Action | "Apply 4 changes" → sheet closes, toast "4 changes · Undo" |
 | Failed | "Couldn't read that. Your text is still here." Try again. Back keeps the text |
 
+Built so far ([#8](https://github.com/traista-eugen/merinde/issues/8), [#32](https://github.com/traista-eugen/merinde/issues/32)): the text on top; each row has its tag (a menu), its amount or "All of it", and for added food its expiry; these open an editor. Corrections show "Was: 500 g", or "Which one?" when several foods fit or only one with another name, which shows what was said and offers "Not in the pantry". Part of a food without an amount ("200 ml of milk" and there is "Have") becomes "New amount". Food that isn't in the pantry says "It isn't in the pantry. Pick it…" and is left out of the count. A new name drops the match; a picked date is no longer an estimate. Only additions: the button says "Add 3 items". Back stops the reading and keeps corrections until the text changes. When someone changed the pantry meanwhile, the rows are matched again and nothing is saved until the next tap. The value of wasted food comes with prices ([#20](https://github.com/traista-eugen/merinde/issues/20)).
+
 ## Item (pushed)
 
 | | |
 |-|-|
 | Header | Name (Title serif), product category |
 | Quantity | Value + unit with a stepper; or Have / Low / Out for staples |
-| Track roughly | Toggle: switches the item to have / low / out ([#33](https://github.com/traista-eugen/merinde/issues/33)) |
+| Track roughly | Toggle: switches the item to have / low / out ([#33](https://github.com/traista-eugen/merinde/issues/33)). Off asks for the exact amount, starting with the last one, else empty in the unit it had |
 | Expiry | Date; "Estimated from the product type" when estimated; "Read date from label" button ([#18](https://github.com/traista-eugen/merinde/issues/18)) |
 | History | Latest changes with reasons: "Ticked on the list by Ioana · Mon", "Cooked: −200 g · Tue", "Thrown away · Wed" |
 | Product | Nutrition per 100 g (if known), Price history → Product page |
 | Actions | Used up, Thrown away, Delete (confirm) |
+
+Built so far ([#9](https://github.com/traista-eugen/merinde/issues/9), [#32](https://github.com/traista-eugen/merinde/issues/32)): amount, expiry, history, Used up, Thrown away and Delete ("For food that was never there."). The stepper moves by 1 piece, 10 / 50 / 100 g or ml, or 0.1 kg or l; tapping the amount opens a sheet with the number, unit and "No exact amount". "Remove the date" brings the estimate back.
 
 ## Cooked it (sheet, medium)
 
@@ -63,17 +68,19 @@ Opened by the expiry notification ([#39](https://github.com/traista-eugen/merind
 | | |
 |-|-|
 | Title | "Use soon", large serif; "Pick what to cook with." |
-| Rows | Items expiring next, each with a check (on by default) and its expiry pill. Expired items are unchecked and offer "Thrown away" |
-| Actions | "Plan a meal with these 3" (opens Plan setup with them required), "Write a recipe with these" (New recipe, prefilled) |
+| Rows | Food that expires within 2 days, each with a check (on by default) and its expiry pill. Expired items come last, unchecked, and offer "Thrown away" |
+| Empty | "Nothing to use soon": someone may have used it since the reminder was planned |
+| Actions | "Plan a meal with these 3" (opens Plan setup with them required), "Write a recipe with these" (New recipe, prefilled: "Something with spinach and dill"). |
 
 ## Reminders
 
 | | |
 |-|-|
-| Expiry notification | Title "Use soon: spinach and dill"; body "Spinach expires tomorrow, dill on Friday. Tap to plan a meal with them." Actions: Plan a meal, Remind me tomorrow. Tap → Use soon |
+| Expiry notification | Title "Use soon: spinach and dill"; body "Tomorrow: spinach. Friday: dill. Tap to plan a meal." Names 3 foods, each once with its earliest date, then "2 more". Actions: Plan a meal (Plan setup with them), Remind me tomorrow (same time, together with what tomorrow's already lists). Tap → Use soon |
 | Evening nudge | Only when nothing is planned for tomorrow: "Nothing planned for tomorrow" / "Plan the next few days? 4 things in the pantry expire this week." Tap → Plan |
-| Settings | Household sheet → You → Expiry reminders: on/off, When (the day before, 2 days before), Time (18:00); Evening nudge on/off and time (20:00). Per member |
-| Sending | A scheduled backend job sends one notification a day per member; needs the Apple Developer Program ([#25](https://github.com/traista-eugen/merinde/issues/25)) |
+| Settings | Household sheet → You → Expiry reminders: on/off, When (the day before, 2 days before), Time (18:00); Evening nudge on/off (on) and time (20:00). Per member, on this iPhone. Says so, with Open Settings, when notifications are off for Merinde, and with Allow notifications when iOS hasn't asked yet; until then the Household sheet shows "Not allowed yet" and no time |
+| Asking | iOS asks for permission once: after adding food with an expiry date, or when changing these settings; never when the app opens |
+| Sending | The phone schedules them itself for the next 14 days, again each time the pantry changes or the app opens; no server and no paid Apple account. What others change shows after this phone opens the app |
 
 ## Plan (tab root)
 
@@ -83,31 +90,33 @@ Plans the next 1–7 days ([#11](https://github.com/traista-eugen/merinde/issues
 |-|-|
 | Title | "Plan", large serif; under it the range "Thu 30 Oct – Sat 1 Nov · 6 meals", or "Nothing planned yet" |
 | Use soon strip | Chips of pantry items expiring within the planned days; tap → Item |
-| Setup (no plan) | Card: **Days** stepper (1–7, default 3, shows the date range); **meals grid**, one row per day with Breakfast / Lunch / Dinner toggles (remembered); **Who's eating** (member initials, all on); **Prefer favourites** toggle ([#31](https://github.com/traista-eugen/merinde/issues/31)). Button "Plan 6 meals" |
-| Working | Skeleton meal cards per day; status line from real data: "Planning 3 days… spinach, dill and chicken first. Nothing with nuts for Mihai."; Stop |
-| Ready | Summary "Uses all 4 items expiring this week"; missing card "11 missing for 3 days" + Add to list ([#12](https://github.com/traista-eugen/merinde/issues/12)), merged with what's already on the list; then one section per day |
-| Day section | Day name (Name serif), day totals "~1,850 kcal · 86 g protein" ([#37](https://github.com/traista-eugen/merinde/issues/37)), "Plan this day again" button; meal rows: cover tile, meal label, recipe name, "uses spinach, dill" (Saffron), pantry pill |
-| Meal row | Tap → Recipe (that variant). Swipe or long press: Plan this meal again, Pick a saved recipe, Remove |
-| Diets | Plans respect everyone eating; allergens are checked in code before the plan is shown ([#28](https://github.com/traista-eugen/merinde/issues/28)) |
-| Toolbar | Household button; More: Change days, Plan again, Clear plan |
-| Failed | Card in place of the days: "Couldn't plan the next days. Nothing changed." Try again |
+| Setup (no plan) | Card: **Days** stepper (1–7, default 3, shows the date range); **meals grid**, one row per day with Breakfast / Lunch / Dinner toggles (lunch and dinner on; remembered per weekday). Today's meals that are over (breakfast after 11, lunch after 16, dinner after 23) are dimmed. Chips instead of a grid with very large text; **Who's eating** (member initials, all on); **Prefer favourites** toggle ([#31](https://github.com/traista-eugen/merinde/issues/31)). Button "Plan 6 meals". From Use soon: a **Cook with** row of chips, each with × |
+| Working | Skeleton meal cards per day; status line from real data: "Planning 3 days… spinach, dill and chicken first. Nothing with nuts for Mihai."; Stop. Planning goes on in other tabs; a toast says when it's ready |
+| Ready | Summary "Uses all 4 items expiring this week"; missing card "11 missing for 3 days" with the first names + Add to list ([#12](https://github.com/traista-eugen/merinde/issues/12)), merged with what's already on the list; then "On the list" until something more is missing; then one section per day |
+| Day section | Day name (Name serif), day totals "~1,850 kcal · 86 g protein" ([#37](https://github.com/traista-eugen/merinde/issues/37)), "Plan this day again" button; meal rows: cover tile, meal label, recipe name, "uses spinach, dill" (Saffron), "May go off before Friday: chicken" (only estimated, so not bought again), pantry pill (not when the meal is over) |
+| Meal row | Tap → Recipe (that variant). Swipe or long press: Plan this meal again, Pick a saved recipe (favourites first), Remove (Undo). Only that row becomes a skeleton. Cooked meals show "Cooked" and are never planned again |
+| From a recipe | More → **Add to plan**: day and meal; says what it replaces |
+| Someone else changed it | Their meal stays; toast "Someone else changed 1 meal. It stays." One they cooked: "1 meal is cooked already. It stays." |
+| Diets | Plans respect everyone eating; allergens are checked in code before the plan is shown ([#28](https://github.com/traista-eugen/merinde/issues/28)). A meal that breaks one isn't planned: Beet card "Not planned: Thursday, dinner" with the reason, Plan another, "Mihai isn't eating", Dismiss. Picking such a recipe by hand asks "Plan it anyway?", and its row keeps the warning. It asks too when the app can't be sure about an allergy of someone eating. Above the days, one Saffron card names those recipes and allergies: "Soup and Pie: kiwi (Mihai)", and each meal has its pill "check: kiwi (Mihai)" |
+| Toolbar | Household button; More: Change days (the setup as a sheet; planned meals are locked, only empty ones are planned), Plan again (asks first), Clear plan (asks first; Undo brings cooked meals back as cooked) |
+| Failed | Card above the days: "Couldn't plan 6 meals", the reason, "Nothing in the plan changed.", Try again |
 
 ## List (tab root)
 
 | | |
 |-|-|
 | Title | "List", large serif |
-| Toolbar | Household button; More: Clear ticked, Share as text |
-| Add field | Top of the list: "Add items…" with mic; same parser as the pantry ([#13](https://github.com/traista-eugen/merinde/issues/13)) |
-| Offline ([#36](https://github.com/traista-eugen/merinde/issues/36)) | Saffron banner under the field: "Offline. Ticks are saved on this phone and sync when you're back online." The list opens from the local cache; ticks made offline show a sync icon until sent; conflicts resolve per item, last change wins |
+| Toolbar | Household button; More: Share as text, Clear ticked (asks first) |
+| Add field | Top of the list: "Add items…" with mic; same parser as the pantry ([#13](https://github.com/traista-eugen/merinde/issues/13)). Return adds and the field is ready for the next; "Adding “…”…" shows under it meanwhile. When it can't be read: a card with the reason, Add as written, Try again, Dismiss |
+| Offline ([#36](https://github.com/traista-eugen/merinde/issues/36)) | Saffron banner under the field: "Offline. Ticks are saved on this phone and sync when you're back online." The list opens from the local cache; ticks made offline show a sync icon until sent; the add field says "Needs internet"; conflicts resolve per item, last change wins |
 | Cheapest shop card | "Lidl ≈ 84 RON", "Cheapest · split Kaufland + Lidl saves 6 RON" when a split passes the threshold → Compare shops ([#15](https://github.com/traista-eugen/merinde/issues/15), [#35](https://github.com/traista-eugen/merinde/issues/35)). Hidden when fewer than 2 shops have prices |
 | Sections | By aisle: Produce, Dairy, Bakery, Meat & fish, Pantry staples, Other |
-| Row | ≥ 60 pt; tick circle (28 pt) on the leading edge; name (Headline), quantity (Meta); the whole row ticks |
+| Row | ≥ 60 pt; tick circle (28 pt) on the leading edge; name (Headline), quantity (Meta); the whole row ticks. Swipe or long press: Amount, Remove (Undo) |
 | Tick | Haptic, strike-through, moves to **In the cart**; adds to the pantry with an estimated expiry ([#14](https://github.com/traista-eugen/merinde/issues/14)); first time only, toast "Ticked items go to the pantry · Undo" |
-| Who ticked ([#29](https://github.com/traista-eugen/merinde/issues/29)) | Ticked rows show the member's initials and name ("Ioana", "You"); others' ticks appear live |
-| Untick | Back to its aisle; removed from the pantry |
-| Live | Changes from others animate in; a new row shows "Ioana added" for a few seconds |
-| Done shopping | Prominent button pinned above the tab bar once something is ticked → Done shopping sheet |
+| Who ticked ([#29](https://github.com/traista-eugen/merinde/issues/29)) | Ticked rows show the member's initials and name ("Ioana", "You"); others' ticks appear live. The latest tick is first. Someone who left the household shows no name |
+| Untick | Back to its aisle; removed from the pantry, except what was used already ([rules](../architecture.md#ticked-food-in-the-pantry)) |
+| Live | Changes from others animate in; a new row is tinted Herb and shows "Ioana added" for 5 seconds |
+| Done shopping | Prominent button pinned above the tab bar once something is ticked → clears the ticked items, then the Done shopping sheet. Needs internet |
 | Empty | "The list is empty", "Plan the next days to fill it, or add items above." |
 
 ## Compare shops (sheet, medium)
@@ -119,5 +128,7 @@ Plans the next 1–7 days ([#11](https://github.com/traista-eugen/merinde/issues
 
 ## Done shopping (sheet, medium)
 
-- "6 items went to the pantry." "Scan the receipt to record what you paid."
+- Herb check, "6 items went to the pantry", their names as chips, "Their expiry dates are estimates. You can change them in the pantry." Things that aren't food aren't counted.
+- Until the receipt scan is there ([#16](https://github.com/traista-eugen/merinde/issues/16)): Done and Open the pantry.
+- With it: "Scan the receipt to record what you paid."
 - Scan receipt (`.borderedProminent`) → receipt scanner; Not now. Ticked items are cleared from the list either way.

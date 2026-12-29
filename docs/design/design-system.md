@@ -25,7 +25,7 @@ Asset catalog colour sets with Any and Dark appearances. With asset symbol gener
 | `Ink` | Primary text | `#2B211B` | `#F4EEE6` |
 | `InkSecondary` | Secondary text, icons | `#6E5F52` | `#B3A899` |
 | `InkTertiary` | Placeholders, disabled | `#9C8D7E` | `#7A7066` |
-| `Separator` | Hairlines | `#E6D8C3` | `#3D3229` |
+| `Hairline` | Separators (not named `Separator`: UIKit already has that colour) | `#E6D8C3` | `#3D3229` |
 | `Herb` | Have, fresh, success | `#3D7548` | `#7DBE89` |
 | `Saffron` | Not enough, expires within 2 days | `#94600A` | `#E5AE4A` |
 | `Beet` | Missing, expired, destructive | `#A3264F` | `#EE7BA3` |
@@ -123,11 +123,11 @@ SF Symbols, `.symbolRenderingMode(.hierarchical)` where it helps. Tabs: `calenda
 | Allergy alert | **custom** card: Beet 13% fill, Beet 45% outline, `exclamationmark.triangle`, two actions | The only card with an outline: safety beats calm |
 | Have / Low / Out | `Picker` with `.segmented` style, selected segment tinted Herb / Saffron / Beet | Staples in rough mode |
 | Offline banner | **custom** Saffron-tinted row with `icloud.slash` | Also a sync icon on rows waiting to upload |
-| Notifications | `UNUserNotificationCenter`, category with two actions | Content in [pantry-plan-list.md](pantry-plan-list.md#reminders) |
+| Notifications | `UNUserNotificationCenter`, category with two actions (Plan a meal, Remind me tomorrow) | Content in [pantry-plan-list.md](pantry-plan-list.md#reminders) |
 | Search | `.searchable` | Recipes, Pantry |
 | Charts | Swift Charts `BarMark`, `LineMark` | Spending, price history |
 | Scanners | `VNDocumentCameraViewController` (receipt), `DataScannerViewController` (barcode, label text) | System UI, wrapped in `UIViewControllerRepresentable` |
-| Dictation | `SFSpeechRecognizer` on device; live text goes into the field | |
+| Dictation | `MicButton` over `DictationTranscriber` (iOS 26+) or on-device `SFSpeechRecognizer`; live text goes into the field | |
 | Haptics | `.sensoryFeedback(.success, trigger:)` on tick and save | |
 
 ## AI action states

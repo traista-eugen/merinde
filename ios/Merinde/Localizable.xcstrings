@@ -1,0 +1,7050 @@
+{
+  "sourceLanguage": "en",
+  "version": "1.0",
+  "strings": {
+    "Plan": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan"
+          }
+        }
+      }
+    },
+    "Recipes": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rețete"
+          }
+        }
+      }
+    },
+    "List": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listă"
+          }
+        }
+      }
+    },
+    "Pantry": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cămară"
+          }
+        }
+      }
+    },
+    "Spending": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cheltuieli"
+          }
+        }
+      }
+    },
+    "No recipes yet": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicio rețetă încă"
+          }
+        }
+      }
+    },
+    "No spending yet": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicio cheltuială încă"
+          }
+        }
+      }
+    },
+    "Receipts and prices will show up here.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bonurile și prețurile vor apărea aici."
+          }
+        }
+      }
+    },
+    "Food packed for the road": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mâncare pregătită de drum"
+          }
+        }
+      }
+    },
+    "Sign in": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autentificare"
+          }
+        }
+      }
+    },
+    "Email": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E-mail"
+          }
+        }
+      }
+    },
+    "Password": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parolă"
+          }
+        }
+      }
+    },
+    "or": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sau"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gata"
+          }
+        }
+      }
+    },
+    "Sign out": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deconectare"
+          }
+        }
+      }
+    },
+    "Signed in as %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autentificat ca %@"
+          }
+        }
+      }
+    },
+    "Needs internet. Check your connection and try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Necesită internet. Verifică conexiunea și încearcă din nou."
+          }
+        }
+      }
+    },
+    "Couldn't sign in. Check your email and password.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu te-am putut autentifica. Verifică e-mailul și parola."
+          }
+        }
+      }
+    },
+    "Couldn't sign in with Apple. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu te-am putut autentifica cu Apple. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Backend not configured": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serverul nu este configurat"
+          }
+        }
+      }
+    },
+    "Household": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gospodărie"
+          }
+        }
+      }
+    },
+    "Your household": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gospodăria ta"
+          }
+        }
+      }
+    },
+    "Members": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Membri"
+          }
+        }
+      }
+    },
+    "Owner": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proprietar"
+          }
+        }
+      }
+    },
+    "You": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu"
+          }
+        }
+      }
+    },
+    "Member": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Membru"
+          }
+        }
+      }
+    },
+    "%@ (you)": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (tu)"
+          }
+        }
+      }
+    },
+    "Invite": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invitație"
+          }
+        }
+      }
+    },
+    "Share invite": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trimite invitația"
+          }
+        }
+      }
+    },
+    "Make a new code": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generează un cod nou"
+          }
+        }
+      }
+    },
+    "Invite someone": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invită pe cineva"
+          }
+        }
+      }
+    },
+    "Valid until %@. Used %lld of %lld places.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Valabil până la %@. %lld din %lld locuri folosite."
+          }
+        }
+      }
+    },
+    "A code works for 48 hours and for up to 5 people. Each person joins with their own account.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un cod e valabil 48 de ore și pentru cel mult 5 persoane. Fiecare se alătură cu propriul cont."
+          }
+        }
+      }
+    },
+    "Join our household on Merinde. Open this link: %@ or enter the code %@ in the app.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alătură-te gospodăriei noastre în Merinde. Deschide linkul: %@ sau introdu codul %@ în aplicație."
+          }
+        }
+      }
+    },
+    "About you": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Despre tine"
+          }
+        }
+      }
+    },
+    "Your name": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Numele tău"
+          }
+        }
+      }
+    },
+    "Shown to the people in your household.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apare pentru ceilalți din gospodărie."
+          }
+        }
+      }
+    },
+    "Start a household": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Începe o gospodărie"
+          }
+        }
+      }
+    },
+    "Household name": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Numele gospodăriei"
+          }
+        }
+      }
+    },
+    "Create household": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creează gospodăria"
+          }
+        }
+      }
+    },
+    "You become its owner and can invite the others.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Devii proprietarul ei și îi poți invita pe ceilalți."
+          }
+        }
+      }
+    },
+    "Join your family": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alătură-te familiei"
+          }
+        }
+      }
+    },
+    "Invite code": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cod de invitație"
+          }
+        }
+      }
+    },
+    "Join household": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alătură-te gospodăriei"
+          }
+        }
+      }
+    },
+    "Ask the household owner for a code or an invite link. A link opens this screen with the code filled in.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cere proprietarului gospodăriei un cod sau un link de invitație. Linkul deschide acest ecran cu codul completat."
+          }
+        }
+      }
+    },
+    "Try again": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Încearcă din nou"
+          }
+        }
+      }
+    },
+    "Give your household a name.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dă un nume gospodăriei tale."
+          }
+        }
+      }
+    },
+    "You already belong to a household.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Faci deja parte dintr-o gospodărie."
+          }
+        }
+      }
+    },
+    "That code isn't valid, was used up or has expired. Ask for a new one.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codul nu e valid, a fost folosit complet sau a expirat. Cere altul nou."
+          }
+        }
+      }
+    },
+    "Only the household owner can do that.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doar proprietarul gospodăriei poate face asta."
+          }
+        }
+      }
+    },
+    "Couldn't load your household. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut încărca gospodăria. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Couldn't create the household. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut crea gospodăria. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Couldn't join the household. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu te-ai putut alătura gospodăriei. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Couldn't make an invite code. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut genera un cod de invitație. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "celery": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "țelină"
+          }
+        }
+      }
+    },
+    "crustaceans": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "crustacee"
+          }
+        }
+      }
+    },
+    "eggs": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ouă"
+          }
+        }
+      }
+    },
+    "fish": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pește"
+          }
+        }
+      }
+    },
+    "gluten": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gluten"
+          }
+        }
+      }
+    },
+    "lupin": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "lupin"
+          }
+        }
+      }
+    },
+    "milk": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "lapte"
+          }
+        }
+      }
+    },
+    "molluscs": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "moluște"
+          }
+        }
+      }
+    },
+    "mustard": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "muștar"
+          }
+        }
+      }
+    },
+    "nuts": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nuci"
+          }
+        }
+      }
+    },
+    "peanuts": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "arahide"
+          }
+        }
+      }
+    },
+    "sesame": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "susan"
+          }
+        }
+      }
+    },
+    "soy": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "soia"
+          }
+        }
+      }
+    },
+    "sulphites": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sulfiți"
+          }
+        }
+      }
+    },
+    "%@ is allergic to %@.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ are alergie la %2$@."
+          }
+        }
+      }
+    },
+    "%@ isn't eating": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ nu mănâncă"
+          }
+        }
+      }
+    },
+    "A step breaks an allergy": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un pas încalcă o alergie"
+          }
+        }
+      }
+    },
+    "Check this yourself": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifică și tu"
+          }
+        }
+      }
+    },
+    "Contains %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conține %@"
+          }
+        }
+      }
+    },
+    "This recipe isn't saved.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rețeta nu este salvată."
+          }
+        }
+      }
+    },
+    "Write it without %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scrie-o fără %@"
+          }
+        }
+      }
+    },
+    "%lld h": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld h"
+          }
+        }
+      }
+    },
+    "%lld h %lld min": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld h %2$lld min"
+          }
+        }
+      }
+    },
+    "%lld min": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min"
+          }
+        }
+      }
+    },
+    "Not saved: allergy warning": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nesalvată: avertizare de alergie"
+          }
+        }
+      }
+    },
+    "Open": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deschide"
+          }
+        }
+      }
+    },
+    "“%@” is ready": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” e gata"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anulează"
+          }
+        }
+      }
+    },
+    "Diets and allergies of everyone eating are respected.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se respectă dietele și alergiile tuturor celor care mănâncă."
+          }
+        }
+      }
+    },
+    "Eating": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mănâncă"
+          }
+        }
+      }
+    },
+    "Kid-friendly": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pentru copii"
+          }
+        }
+      }
+    },
+    "Needs internet": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Necesită internet"
+          }
+        }
+      }
+    },
+    "Not eating": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu mănâncă"
+          }
+        }
+      }
+    },
+    "Pick at least one person.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alege cel puțin o persoană."
+          }
+        }
+      }
+    },
+    "Quick dinner": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cină rapidă"
+          }
+        }
+      }
+    },
+    "Servings": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porții"
+          }
+        }
+      }
+    },
+    "Soup": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supă"
+          }
+        }
+      }
+    },
+    "Use what's expiring": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folosește ce expiră"
+          }
+        }
+      }
+    },
+    "Use what's in the pantry": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folosește ce e în cămară"
+          }
+        }
+      }
+    },
+    "Vegetarian": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vegetarian"
+          }
+        }
+      }
+    },
+    "What do you feel like?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce ai pofti?"
+          }
+        }
+      }
+    },
+    "Who's eating": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cine mănâncă"
+          }
+        }
+      }
+    },
+    "Write recipe": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scrie rețeta"
+          }
+        }
+      }
+    },
+    "without %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "fără %@"
+          }
+        }
+      }
+    },
+    "%@: allergic to %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: alergie la %2$@"
+          }
+        }
+      }
+    },
+    "Edit request": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifică cererea"
+          }
+        }
+      }
+    },
+    "Ingredients": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingrediente"
+          }
+        }
+      }
+    },
+    "Someone in your household may have deleted it.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poate a șters-o cineva din gospodărie."
+          }
+        }
+      }
+    },
+    "Steps": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pași"
+          }
+        }
+      }
+    },
+    "Stop": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oprește"
+          }
+        }
+      }
+    },
+    "This recipe is gone": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rețeta nu mai există"
+          }
+        }
+      }
+    },
+    "Version %lld of %@ · %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versiunea %1$lld din %2$@ · %3$@"
+          }
+        }
+      }
+    },
+    "Version %lld of %@ · by %@, %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versiunea %1$lld din %2$@ · de %3$@, %4$@"
+          }
+        }
+      }
+    },
+    "to taste": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "după gust"
+          }
+        }
+      }
+    },
+    "“%@”": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@”"
+          }
+        }
+      }
+    },
+    "Couldn't write this recipe": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rețeta nu a putut fi scrisă"
+          }
+        }
+      }
+    },
+    "Merinde can't write recipes right now. Try again in a moment.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu poate scrie rețete acum. Încearcă din nou peste puțin timp."
+          }
+        }
+      }
+    },
+    "Merinde couldn't read the recipe it got back.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu a putut citi rețeta primită."
+          }
+        }
+      }
+    },
+    "Merinde couldn't use this request. Edit it and try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu a putut folosi cererea. Modific-o și încearcă din nou."
+          }
+        }
+      }
+    },
+    "That didn't come out right": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu a ieșit cum trebuie"
+          }
+        }
+      }
+    },
+    "The connection dropped before it was finished.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conexiunea s-a întrerupt înainte să fie gata."
+          }
+        }
+      }
+    },
+    "Your sign-in or household has changed. Sign out and in again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contul sau gospodăria s-a schimbat. Deconectează-te și intră din nou."
+          }
+        }
+      }
+    },
+    "Couldn't delete the recipe. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rețeta nu a putut fi ștearsă. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Couldn't load your recipes. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rețetele nu au putut fi încărcate. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Ask for anything: “quick dinner with the spinach”.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cere orice: „cină rapidă cu spanacul”."
+          }
+        }
+      }
+    },
+    "Couldn't load": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a încărcat"
+          }
+        }
+      }
+    },
+    "Delete": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Șterge"
+          }
+        }
+      }
+    },
+    "Delete recipe": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Șterge rețeta"
+          }
+        }
+      }
+    },
+    "Delete this recipe?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ștergi rețeta?"
+          }
+        }
+      }
+    },
+    "Discard": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renunță"
+          }
+        }
+      }
+    },
+    "New recipe": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rețetă nouă"
+          }
+        }
+      }
+    },
+    "Search recipes": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caută rețete"
+          }
+        }
+      }
+    },
+    "Writing…": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se scrie…"
+          }
+        }
+      }
+    },
+    "Writing… using %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se scrie… cu %@"
+          }
+        }
+      }
+    },
+    "Writing… using %@, %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se scrie… cu %1$@, %2$@"
+          }
+        }
+      }
+    },
+    "“%@” is deleted for everyone in your household, with all its variants.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” se șterge pentru toată gospodăria, cu toate variantele."
+          }
+        }
+      }
+    },
+    "Merinde": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde"
+          }
+        }
+      }
+    },
+    "%lld items expire in the next 2 days": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld item expires in the next 2 days"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld items expire in the next 2 days"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld aliment expiră în următoarele 2 zile"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld alimente expiră în următoarele 2 zile"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de alimente expiră în următoarele 2 zile"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "That's too long. Keep it under %lld characters.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "That's too long. Keep it under %lld character."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "That's too long. Keep it under %lld characters."
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "E prea lung. Cel mult %lld caracter."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "E prea lung. Cel mult %lld caractere."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "E prea lung. Cel mult %lld de caractere."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "serves %lld": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "serves %lld"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "serves %lld"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld porție"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld porții"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de porții"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld expire soon": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld expires soon"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld expire soon"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld expiră curând"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld expiră curând"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld expiră curând"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld pantry items": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pantry item"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pantry items"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld aliment din cămară"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld alimente din cămară"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de alimente din cămară"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld variants": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld variant"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld variants"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld variantă"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld variante"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de variante"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld bunches": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bunch"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bunches"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld legătură"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld legături"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de legături"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld cloves": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld clove"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld cloves"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld cățel"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld căței"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de căței"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld cups": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld cup"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld cups"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld cană"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld căni"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de căni"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld pinches": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pinch"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pinches"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld praf"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld prafuri"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de prafuri"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld slices": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld slice"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld slices"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld felie"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld felii"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de felii"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld tbsp": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tbsp"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tbsp"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld lingură"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld linguri"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de linguri"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld tsp": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tsp"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tsp"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld linguriță"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld lingurițe"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de lingurițe"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Confirm your email first: open the link we sent you, then sign in.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmă întâi adresa de email: deschide linkul pe care ți l-am trimis, apoi intră în cont."
+          }
+        }
+      }
+    },
+    "Merinde isn't available right now. Try again in a moment.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu e disponibil acum. Încearcă din nou în câteva momente."
+          }
+        }
+      }
+    },
+    "Tap to speak": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atinge ca să vorbești"
+          }
+        }
+      }
+    },
+    "That's too long. Add it in two parts.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E prea lung. Adaugă-l în două părți."
+          }
+        }
+      }
+    },
+    "Read items": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Citește lista"
+          }
+        }
+      }
+    },
+    "No food found": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niciun aliment găsit"
+          }
+        }
+      }
+    },
+    "Reading your list…": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se citește lista…"
+          }
+        }
+      }
+    },
+    "Couldn't read that": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lista nu a putut fi citită"
+          }
+        }
+      }
+    },
+    "Your text is still here.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Textul tău e tot aici."
+          }
+        }
+      }
+    },
+    "Remove": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elimină"
+          }
+        }
+      }
+    },
+    "Which one?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Care dintre ele?"
+          }
+        }
+      }
+    },
+    "New: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nou: %@"
+          }
+        }
+      }
+    },
+    "Amount: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cantitate: %@"
+          }
+        }
+      }
+    },
+    "Expires: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expiră: %@"
+          }
+        }
+      }
+    },
+    "No date": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fără dată"
+          }
+        }
+      }
+    },
+    "No expiry date": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fără dată de expirare"
+          }
+        }
+      }
+    },
+    "Edits this item": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifică alimentul"
+          }
+        }
+      }
+    },
+    "Name": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nume"
+          }
+        }
+      }
+    },
+    "No exact amount": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fără cantitate exactă"
+          }
+        }
+      }
+    },
+    "How much is left": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cât a rămas"
+          }
+        }
+      }
+    },
+    "Amount": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cantitate"
+          }
+        }
+      }
+    },
+    "Unit": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unitate"
+          }
+        }
+      }
+    },
+    "Has an expiry date": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Are dată de expirare"
+          }
+        }
+      }
+    },
+    "Expires on": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expiră pe"
+          }
+        }
+      }
+    },
+    "Expiry date": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data expirării"
+          }
+        }
+      }
+    },
+    "Estimated from the kind of food.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimată după tipul de aliment."
+          }
+        }
+      }
+    },
+    "Merinde couldn't make sense of the answer it got back.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu a înțeles răspunsul primit."
+          }
+        }
+      }
+    },
+    "Merinde couldn't use this text. Change it and try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu a putut folosi textul. Schimbă-l și încearcă din nou."
+          }
+        }
+      }
+    },
+    "Search the pantry": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caută în cămară"
+          }
+        }
+      }
+    },
+    "Nothing here yet": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Încă nu e nimic aici"
+          }
+        }
+      }
+    },
+    "Type or say what you have at home.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scrie sau spune ce ai acasă."
+          }
+        }
+      }
+    },
+    "Undo": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anulează"
+          }
+        }
+      }
+    },
+    "Couldn't load your pantry. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cămara nu a putut fi încărcată. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Couldn't undo. Check the pantry and try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut anula. Verifică în cămară și încearcă din nou."
+          }
+        }
+      }
+    },
+    "Have": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avem"
+          }
+        }
+      }
+    },
+    "Low": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puțin"
+          }
+        }
+      }
+    },
+    "Out": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminat"
+          }
+        }
+      }
+    },
+    "pieces": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bucăți"
+          }
+        }
+      }
+    },
+    "Use soon": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De folosit curând"
+          }
+        }
+      }
+    },
+    "This week": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Săptămâna asta"
+          }
+        }
+      }
+    },
+    "Later": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mai târziu"
+          }
+        }
+      }
+    },
+    "Staples": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De bază"
+          }
+        }
+      }
+    },
+    "%@, estimated": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, estimat"
+          }
+        }
+      }
+    },
+    "Expired": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expirat"
+          }
+        }
+      }
+    },
+    "Today": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Azi"
+          }
+        }
+      }
+    },
+    "Tomorrow": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mâine"
+          }
+        }
+      }
+    },
+    "Stop listening": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oprește ascultarea"
+          }
+        }
+      }
+    },
+    "Dictate": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dictează"
+          }
+        }
+      }
+    },
+    "Open Settings": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deschide Configurări"
+          }
+        }
+      }
+    },
+    "Getting ready to listen…": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se pregătește ascultarea…"
+          }
+        }
+      }
+    },
+    "Listening… tap to stop": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ascult… atinge ca să oprești"
+          }
+        }
+      }
+    },
+    "Writing the last words…": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se scriu ultimele cuvinte…"
+          }
+        }
+      }
+    },
+    "Merinde can't use the microphone. You can allow it in Settings.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu poate folosi microfonul. Îi poți da voie din Configurări."
+          }
+        }
+      }
+    },
+    "This iPhone can't turn your language into text by itself. Use the microphone on the keyboard instead.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acest iPhone nu poate transforma singur limba ta în text. Folosește microfonul de pe tastatură."
+          }
+        }
+      }
+    },
+    "Your iPhone has to download your language first. Connect to the internet and try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone-ul trebuie să descarce întâi limba ta. Conectează-te la internet și încearcă din nou."
+          }
+        }
+      }
+    },
+    "Couldn't listen. Try again, or type instead.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut asculta. Încearcă din nou sau scrie."
+          }
+        }
+      }
+    },
+    "%lld days": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld day"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld days"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld zi"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld zile"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de zile"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld weeks": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld week"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld weeks"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld săptămână"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld săptămâni"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de săptămâni"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld months": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld month"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld months"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld lună"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld luni"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de luni"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld years": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld year"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld years"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld an"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld ani"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de ani"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Added %lld items": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Added %lld item"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Added %lld items"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld aliment adăugat"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld alimente adăugate"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de alimente adăugate"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Add %lld items": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Add %lld item"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Add %lld items"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Adaugă %lld aliment"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Adaugă %lld alimente"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Adaugă %lld de alimente"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Write a name of up to 80 characters.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scrie un nume de cel mult 80 de caractere."
+          }
+        }
+      }
+    },
+    "This amount doesn't look right.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cantitatea nu pare corectă."
+          }
+        }
+      }
+    },
+    "Check the name and the amount.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifică numele și cantitatea."
+          }
+        }
+      }
+    },
+    "History": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Istoric"
+          }
+        }
+      }
+    },
+    "History · %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Istoric · %@"
+          }
+        }
+      }
+    },
+    "Shows the history": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arată istoricul"
+          }
+        }
+      }
+    },
+    "Variant": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Variantă"
+          }
+        }
+      }
+    },
+    "Current": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actuală"
+          }
+        }
+      }
+    },
+    "Changes to this recipe will show up here.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modificările rețetei vor apărea aici."
+          }
+        }
+      }
+    },
+    "Undo the last change": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anulează ultima modificare"
+          }
+        }
+      }
+    },
+    "Brings back version %lld as a new version. Nothing is lost.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Readuce versiunea %lld ca versiune nouă. Nu se pierde nimic."
+          }
+        }
+      }
+    },
+    "Couldn't load the history. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Istoricul nu a putut fi încărcat. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Couldn't restore this version. Your recipe hasn't changed.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versiunea nu a putut fi readusă. Rețeta nu s-a schimbat."
+          }
+        }
+      }
+    },
+    "Couldn't undo.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut anula."
+          }
+        }
+      }
+    },
+    "Restored version %lld": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versiunea %lld readusă"
+          }
+        }
+      }
+    },
+    "Written from “%@”": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scrisă din „%@”"
+          }
+        }
+      }
+    },
+    "Version %lld": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versiunea %lld"
+          }
+        }
+      }
+    },
+    "Restore this version": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Readu versiunea asta"
+          }
+        }
+      }
+    },
+    "Scaled from %lld": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recalculat de la %lld"
+          }
+        }
+      }
+    },
+    "Serves %lld": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Serves %lld"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Serves %lld"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld porție"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld porții"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de porții"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Amounts and times in the steps are for %lld servings.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Amounts and times in the steps are for %lld serving."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Amounts and times in the steps are for %lld servings."
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cantitățile și timpii din pași sunt pentru %lld porție."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cantitățile și timpii din pași sunt pentru %lld porții."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cantitățile și timpii din pași sunt pentru %lld de porții."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Allergic to %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alergie la %@"
+          }
+        }
+      }
+    },
+    "Pescatarian": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pescatarian"
+          }
+        }
+      }
+    },
+    "Vegan": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vegan"
+          }
+        }
+      }
+    },
+    "No pork": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fără porc"
+          }
+        }
+      }
+    },
+    "Halal": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Halal"
+          }
+        }
+      }
+    },
+    "Low salt": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puțină sare"
+          }
+        }
+      }
+    },
+    "Nuts": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuci"
+          }
+        }
+      }
+    },
+    "Peanuts": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arahide"
+          }
+        }
+      }
+    },
+    "Gluten": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gluten"
+          }
+        }
+      }
+    },
+    "Lactose": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lactoză"
+          }
+        }
+      }
+    },
+    "Eggs": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouă"
+          }
+        }
+      }
+    },
+    "Fish": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pește"
+          }
+        }
+      }
+    },
+    "Shellfish": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fructe de mare"
+          }
+        }
+      }
+    },
+    "Soy": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soia"
+          }
+        }
+      }
+    },
+    "Sesame": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Susan"
+          }
+        }
+      }
+    },
+    "Celery": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Țelină"
+          }
+        }
+      }
+    },
+    "Mustard": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muștar"
+          }
+        }
+      }
+    },
+    "Member %lld": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Membrul %lld"
+          }
+        }
+      }
+    },
+    "Other": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altceva"
+          }
+        }
+      }
+    },
+    "Other allergy": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altă alergie"
+          }
+        }
+      }
+    },
+    "Kiwi, for example": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kiwi, de exemplu"
+          }
+        }
+      }
+    },
+    "Add": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adaugă"
+          }
+        }
+      }
+    },
+    "Merinde can't fully check for these, so each recipe will ask you to check it yourself.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu poate verifica complet aceste alergii, așa că fiecare rețetă îți va cere să o verifici și tu."
+          }
+        }
+      }
+    },
+    "Diets and allergies": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diete și alergii"
+          }
+        }
+      }
+    },
+    "Every recipe and plan you eat respects these.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fiecare rețetă și plan din care mănânci le respectă."
+          }
+        }
+      }
+    },
+    "Every recipe and plan %@ eats respects these.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fiecare rețetă și plan din care mănâncă %@ le respectă."
+          }
+        }
+      }
+    },
+    "Diet": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dietă"
+          }
+        }
+      }
+    },
+    "Allergies and intolerances": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alergii și intoleranțe"
+          }
+        }
+      }
+    },
+    "Adds an allergy that isn't listed": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adaugă o alergie care nu e în listă"
+          }
+        }
+      }
+    },
+    "No diets or allergies": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fără diete sau alergii"
+          }
+        }
+      }
+    },
+    "Only %@ can change this, on their own phone.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doar %@ poate schimba asta, de pe telefonul propriu."
+          }
+        }
+      }
+    },
+    "Merinde checks recipes and plans against allergies itself, not only by asking the AI. For serious allergies, still read the labels.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde verifică singură rețetele și planurile pentru alergii, nu doar întrebând AI-ul. La alergii grave, citește totuși etichetele."
+          }
+        }
+      }
+    },
+    "Shows diets and allergies": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arată dietele și alergiile"
+          }
+        }
+      }
+    },
+    "Recipes and plans respect everyone who's eating.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rețetele și planurile îi respectă pe toți cei care mănâncă."
+          }
+        }
+      }
+    },
+    "Your last change to diets and allergies wasn't saved. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ultima schimbare la diete și alergii nu s-a salvat. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Not eating: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu mănâncă: %@"
+          }
+        }
+      }
+    },
+    "Allergy warning: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avertizare de alergie: %@"
+          }
+        }
+      }
+    },
+    "Allergies are checked by the allergens stored with each ingredient. Still read the labels.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alergiile se verifică după alergenii salvați la fiecare ingredient. Citește totuși etichetele."
+          }
+        }
+      }
+    },
+    "Ask for a change…": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cere o schimbare…"
+          }
+        }
+      }
+    },
+    "Update": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualizează"
+          }
+        }
+      }
+    },
+    "Updating %@…": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se actualizează %@…"
+          }
+        }
+      }
+    },
+    "Changed": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modificat"
+          }
+        }
+      }
+    },
+    "Updated": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualizată"
+          }
+        }
+      }
+    },
+    "Someone changed this recipe meanwhile. Look at it, then try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cineva a schimbat rețeta între timp. Uită-te la ea, apoi încearcă din nou."
+          }
+        }
+      }
+    },
+    "Couldn't update. Your recipe hasn't changed.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut actualiza. Rețeta ta nu s-a schimbat."
+          }
+        }
+      }
+    },
+    "Your recipe hasn't changed.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rețeta ta nu s-a schimbat."
+          }
+        }
+      }
+    },
+    "Couldn't undo. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut anula. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "“%@” is updated": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” e actualizată"
+          }
+        }
+      }
+    },
+    "Couldn't update “%@”": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut actualiza „%@”"
+          }
+        }
+      }
+    },
+    "New variant": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Variantă nouă"
+          }
+        }
+      }
+    },
+    "Making a variant…": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se face o variantă…"
+          }
+        }
+      }
+    },
+    "Couldn't make the variant. Your recipe hasn't changed.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut face varianta. Rețeta ta nu s-a schimbat."
+          }
+        }
+      }
+    },
+    "Variant without %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Variantă fără %@"
+          }
+        }
+      }
+    },
+    "Rename variant": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redenumește varianta"
+          }
+        }
+      }
+    },
+    "Rename": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redenumește"
+          }
+        }
+      }
+    },
+    "Delete variant": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Șterge varianta"
+          }
+        }
+      }
+    },
+    "Delete this variant?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ștergi varianta?"
+          }
+        }
+      }
+    },
+    "More": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mai multe"
+          }
+        }
+      }
+    },
+    "Couldn't rename it": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut redenumi"
+          }
+        }
+      }
+    },
+    "Couldn't delete it": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut șterge"
+          }
+        }
+      }
+    },
+    "“%@” and its history are deleted. The other variants stay.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se șterg „%@” și istoricul ei. Celelalte variante rămân."
+          }
+        }
+      }
+    },
+    "Favourite": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favorită"
+          }
+        }
+      }
+    },
+    "Unfavourite": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scoate de la favorite"
+          }
+        }
+      }
+    },
+    "Favourites": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favorite"
+          }
+        }
+      }
+    },
+    "All": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toate"
+          }
+        }
+      }
+    },
+    "No favourites yet": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicio favorită încă"
+          }
+        }
+      }
+    },
+    "Tap the heart on a recipe you want to cook again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atinge inima unei rețete pe care vrei să o gătești din nou."
+          }
+        }
+      }
+    },
+    "Couldn't save the favourite": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut salva favorita"
+          }
+        }
+      }
+    },
+    "This item is gone": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alimentul nu mai e aici"
+          }
+        }
+      }
+    },
+    "Estimated from the kind of food. The date on the pack is more accurate.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimată după tipul de aliment. Data de pe ambalaj e mai exactă."
+          }
+        }
+      }
+    },
+    "For food that was never there.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pentru un aliment care n-a fost niciodată acolo."
+          }
+        }
+      }
+    },
+    "Quantity": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cantitate"
+          }
+        }
+      }
+    },
+    "Type an exact amount": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scrie o cantitate exactă"
+          }
+        }
+      }
+    },
+    "Remove the date": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scoate data"
+          }
+        }
+      }
+    },
+    "Add an expiry date": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adaugă data de expirare"
+          }
+        }
+      }
+    },
+    "Couldn't save the change. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modificarea nu s-a putut salva. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Couldn't delete it. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut șterge. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Fresh fish": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pește proaspăt"
+          }
+        }
+      }
+    },
+    "Fresh meat": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carne proaspătă"
+          }
+        }
+      }
+    },
+    "Bread": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pâine"
+          }
+        }
+      }
+    },
+    "Leftovers": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resturi gătite"
+          }
+        }
+      }
+    },
+    "Dairy": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lactate"
+          }
+        }
+      }
+    },
+    "Cheese": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brânzeturi"
+          }
+        }
+      }
+    },
+    "Vegetables": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Legume"
+          }
+        }
+      }
+    },
+    "Fruit": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fructe"
+          }
+        }
+      }
+    },
+    "Frozen food": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Congelate"
+          }
+        }
+      }
+    },
+    "Snacks": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gustări"
+          }
+        }
+      }
+    },
+    "Dry goods": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alimente uscate"
+          }
+        }
+      }
+    },
+    "Drinks": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Băuturi"
+          }
+        }
+      }
+    },
+    "Oils and condiments": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uleiuri și condimente"
+          }
+        }
+      }
+    },
+    "Coffee and tea": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cafea și ceai"
+          }
+        }
+      }
+    },
+    "Canned food": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conserve"
+          }
+        }
+      }
+    },
+    "Spices": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mirodenii"
+          }
+        }
+      }
+    },
+    "Save": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvează"
+          }
+        }
+      }
+    },
+    "Delete %@?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ștergi: %@?"
+          }
+        }
+      }
+    },
+    "Couldn't save the changes. They are still here; try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schimbările nu s-au putut salva. Sunt încă aici; încearcă din nou."
+          }
+        }
+      }
+    },
+    "Added": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adăugat"
+          }
+        }
+      }
+    },
+    "Cooked": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gătit"
+          }
+        }
+      }
+    },
+    "Corrected": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corectat"
+          }
+        }
+      }
+    },
+    "New amount": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cantitate nouă"
+          }
+        }
+      }
+    },
+    "Thrown away": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aruncat"
+          }
+        }
+      }
+    },
+    "Used": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folosit"
+          }
+        }
+      }
+    },
+    "Used up": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminat"
+          }
+        }
+      }
+    },
+    "Couldn't save the change": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schimbarea nu s-a putut salva"
+          }
+        }
+      }
+    },
+    "6 eggs, out of milk, threw away the yogurt…": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6 ouă, nu mai avem lapte, am aruncat iaurtul…"
+          }
+        }
+      }
+    },
+    "Update pantry": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualizează cămara"
+          }
+        }
+      }
+    },
+    "What do you have, and what ran out?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce ai și ce s-a terminat?"
+          }
+        }
+      }
+    },
+    "Review changes": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifică schimbările"
+          }
+        }
+      }
+    },
+    "Go back and say what you have or what ran out, for example “6 eggs, out of milk”.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mergi înapoi și spune ce ai sau ce s-a terminat, de exemplu „6 ouă, nu mai avem lapte”."
+          }
+        }
+      }
+    },
+    "Tap a tag to say what happened. Dates with ~ are estimates. Thrown-away food counts in the waste stats.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atinge o etichetă ca să spui ce s-a întâmplat. Datele cu ~ sunt estimate. Mâncarea aruncată intră în statistica risipei."
+          }
+        }
+      }
+    },
+    "What happened": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce s-a întâmplat"
+          }
+        }
+      }
+    },
+    "What happened: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce s-a întâmplat: %@"
+          }
+        }
+      }
+    },
+    "Leave this out": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lasă asta deoparte"
+          }
+        }
+      }
+    },
+    "Food in the pantry": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alimentul din cămară"
+          }
+        }
+      }
+    },
+    "Pick one": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alege unul"
+          }
+        }
+      }
+    },
+    "All of it": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tot"
+          }
+        }
+      }
+    },
+    "It isn't in the pantry. Pick it…": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu e în cămară. Alege-l…"
+          }
+        }
+      }
+    },
+    "This food is already changed above.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alimentul ăsta e deja schimbat mai sus."
+          }
+        }
+      }
+    },
+    "%lld changes": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld change"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld changes"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld schimbare"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld schimbări"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de schimbări"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Apply %lld changes": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Apply %lld change"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Apply %lld changes"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Aplică %lld schimbare"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Aplică %lld schimbări"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Aplică %lld de schimbări"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Expanded": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deschis"
+          }
+        }
+      }
+    },
+    "Collapsed": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Închis"
+          }
+        }
+      }
+    },
+    "Already on the list": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E deja pe listă"
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
+    "Couldn't add to the list": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut adăuga pe listă"
+          }
+        }
+      }
+    },
+    "Couldn't undo": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut anula"
+          }
+        }
+      }
+    },
+    "Track roughly": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Urmărește aproximativ"
+          }
+        }
+      }
+    },
+    "For salt, oil and spices: have, low or out instead of an amount. Cooking doesn't subtract from them.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pentru sare, ulei și mirodenii: avem, puțin sau terminat, în loc de o cantitate. Gătitul nu scade din ele."
+          }
+        }
+      }
+    },
+    "Added %lld to the list": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Added %lld to the list"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Added %lld to the list"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld adăugat pe listă"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld adăugate pe listă"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de adăugate pe listă"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Add %lld to list": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Add %lld to list"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Add %lld to list"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Pune %lld pe listă"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Pune %lld pe listă"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Pune %lld pe listă"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Variant without them": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Variantă fără ele"
+          }
+        }
+      }
+    },
+    "On the list": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pe listă"
+          }
+        }
+      }
+    },
+    "Add to list": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pune pe listă"
+          }
+        }
+      }
+    },
+    "Missing": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lipsește"
+          }
+        }
+      }
+    },
+    "Running low": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mai e puțin"
+          }
+        }
+      }
+    },
+    "You have %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ai %@"
+          }
+        }
+      }
+    },
+    "Not enough": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu ajunge"
+          }
+        }
+      }
+    },
+    "Have all": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avem tot"
+          }
+        }
+      }
+    },
+    "%lld missing": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld missing"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld missing"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld lipsește"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld lipsesc"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld lipsesc"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld not enough": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld not enough"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld not enough"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld nu ajunge"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld nu ajung"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld nu ajung"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "uses %lld expiring": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "uses %lld expiring"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "uses %lld expiring"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "folosește %lld care expiră"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "folosește %lld care expiră"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "folosește %lld care expiră"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Cooked it": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Am gătit"
+          }
+        }
+      }
+    },
+    "Subtract from pantry": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scade din cămară"
+          }
+        }
+      }
+    },
+    "Skipped": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sărit"
+          }
+        }
+      }
+    },
+    "−%@ → out": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "−%@ → terminat"
+          }
+        }
+      }
+    },
+    "Tracked roughly, so nothing is subtracted": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Urmărit aproximativ, nu se scade nimic"
+          }
+        }
+      }
+    },
+    "Can't tell how much of %@ this is": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu se poate compara cu %@ din cămară"
+          }
+        }
+      }
+    },
+    "Not in the pantry": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu e în cămară"
+          }
+        }
+      }
+    },
+    "takes %@, then it's out": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ia %@ și se termină"
+          }
+        }
+      }
+    },
+    "Couldn't save it. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut salva. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Someone used these already": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cineva le-a folosit deja"
+          }
+        }
+      }
+    },
+    "Nothing in this recipe can be subtracted from your pantry.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nimic din rețeta asta nu se poate scădea din cămară."
+          }
+        }
+      }
+    },
+    "Subtracted %lld items": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Subtracted %lld item"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Subtracted %lld items"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "S-a scăzut %lld aliment"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "S-au scăzut %lld alimente"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "S-au scăzut %lld de alimente"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "takes %@, leaves %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ia %1$@, rămân %2$@"
+          }
+        }
+      }
+    },
+    "−%@ → %@ left": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "−%1$@ → rămân %2$@"
+          }
+        }
+      }
+    },
+    "Nothing planned for tomorrow": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nimic planificat pentru mâine"
+          }
+        }
+      }
+    },
+    "Use soon: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De folosit curând: %@"
+          }
+        }
+      }
+    },
+    "Plan the next few days?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planifici următoarele zile?"
+          }
+        }
+      }
+    },
+    "Remind me tomorrow": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amintește-mi mâine"
+          }
+        }
+      }
+    },
+    "Notifications are off for Merinde, so nothing will show.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notificările sunt oprite pentru Merinde, așa că nu apare nimic."
+          }
+        }
+      }
+    },
+    "Remind me before food expires": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amintește-mi înainte să expire"
+          }
+        }
+      }
+    },
+    "When": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Când"
+          }
+        }
+      }
+    },
+    "The day before": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cu o zi înainte"
+          }
+        }
+      }
+    },
+    "2 days before": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cu 2 zile înainte"
+          }
+        }
+      }
+    },
+    "One notification a day, listing everything that expires next. Tap it to cook with them.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O notificare pe zi, cu tot ce expiră în curând. Atinge-o ca să gătești cu ele."
+          }
+        }
+      }
+    },
+    "Evening nudge to plan": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seara, îndemn să planific"
+          }
+        }
+      }
+    },
+    "Only when nothing is planned for tomorrow.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doar când nu e nimic planificat pentru mâine."
+          }
+        }
+      }
+    },
+    "These settings are just for you, on this iPhone. Everyone in the household chooses their own.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setările sunt doar pentru tine, pe acest iPhone. Fiecare din gospodărie și le alege pe ale lui."
+          }
+        }
+      }
+    },
+    "Time": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ora"
+          }
+        }
+      }
+    },
+    "Expiry reminders": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mementouri de expirare"
+          }
+        }
+      }
+    },
+    "Off": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oprit"
+          }
+        }
+      }
+    },
+    "Day before, %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cu o zi înainte, %@"
+          }
+        }
+      }
+    },
+    "2 days before, %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cu 2 zile înainte, %@"
+          }
+        }
+      }
+    },
+    "Pick what to cook with. Expired food can be marked as thrown away.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alege cu ce gătești. Ce a expirat poate fi marcat ca aruncat."
+          }
+        }
+      }
+    },
+    "Write a recipe with these": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scrie o rețetă cu ele"
+          }
+        }
+      }
+    },
+    "Nothing to use soon": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nimic de folosit curând"
+          }
+        }
+      }
+    },
+    "Someone may have used it already.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poate că le-a folosit deja cineva."
+          }
+        }
+      }
+    },
+    "Something with %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ceva cu %@"
+          }
+        }
+      }
+    },
+    "%lld more": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "încă %lld"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "încă %lld"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "încă %lld"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld foods in the pantry expire this week.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld food in the pantry expires this week."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld foods in the pantry expire this week."
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld aliment din cămară expiră săptămâna asta."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld alimente din cămară expiră săptămâna asta."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de alimente din cămară expiră săptămâna asta."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Day": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ziua"
+          }
+        }
+      }
+    },
+    "Meal": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masa"
+          }
+        }
+      }
+    },
+    "Planned: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planificat: %@"
+          }
+        }
+      }
+    },
+    "Replaces what is planned": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Înlocuiește ce e planificat"
+          }
+        }
+      }
+    },
+    "Replaces “%@”": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Înlocuiește „%@”"
+          }
+        }
+      }
+    },
+    "Couldn't plan your meals": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesele nu au putut fi planificate"
+          }
+        }
+      }
+    },
+    "Not all meals are planned: allergy warning": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu toate mesele sunt planificate: atenție la alergii"
+          }
+        }
+      }
+    },
+    "Your plan is ready": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planul tău e gata"
+          }
+        }
+      }
+    },
+    "It breaks an allergy. %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu respectă o alergie. %@"
+          }
+        }
+      }
+    },
+    "Plan it anyway": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planifică totuși"
+          }
+        }
+      }
+    },
+    "Plan it anyway?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planifici totuși?"
+          }
+        }
+      }
+    },
+    "Couldn't load the plan. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planul nu a putut fi încărcat. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Use %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folosește %@"
+          }
+        }
+      }
+    },
+    "Change days": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schimbă zilele"
+          }
+        }
+      }
+    },
+    "Cook with": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gătește cu"
+          }
+        }
+      }
+    },
+    "Days": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zile"
+          }
+        }
+      }
+    },
+    "In the plan": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "În plan"
+          }
+        }
+      }
+    },
+    "Leave out %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lasă deoparte: %@"
+          }
+        }
+      }
+    },
+    "Over": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A trecut"
+          }
+        }
+      }
+    },
+    "Pick a meal to plan": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alege o masă de planificat"
+          }
+        }
+      }
+    },
+    "Prefer favourites": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preferă favoritele"
+          }
+        }
+      }
+    },
+    "%@ first.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mai întâi %@."
+          }
+        }
+      }
+    },
+    "Breakfast": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mic dejun"
+          }
+        }
+      }
+    },
+    "Lunch": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prânz"
+          }
+        }
+      }
+    },
+    "Dinner": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cină"
+          }
+        }
+      }
+    },
+    "Snack": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gustare"
+          }
+        }
+      }
+    },
+    "Merinde can't plan meals right now. Try again in a moment.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu poate planifica mese acum. Încearcă din nou peste puțin timp."
+          }
+        }
+      }
+    },
+    "Merinde couldn't read the plan it got back.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu a putut citi planul primit."
+          }
+        }
+      }
+    },
+    "Merinde couldn't use this request. Change the days and try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu a putut folosi cererea. Schimbă zilele și încearcă din nou."
+          }
+        }
+      }
+    },
+    "Nothing with %@ for %@.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fără %1$@ pentru %2$@."
+          }
+        }
+      }
+    },
+    "%@: plan this day again": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: planifică din nou ziua"
+          }
+        }
+      }
+    },
+    "Clear plan": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Golește planul"
+          }
+        }
+      }
+    },
+    "Clear the plan?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Golești planul?"
+          }
+        }
+      }
+    },
+    "Dismiss": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Închide"
+          }
+        }
+      }
+    },
+    "It goes for everyone in your household. The recipes stay in Recipes.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dispare pentru toată gospodăria. Rețetele rămân în Rețete."
+          }
+        }
+      }
+    },
+    "New meals replace the ones in the plan. The recipes stay in Recipes.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesele noi le înlocuiesc pe cele din plan. Rețetele rămân în Rețete."
+          }
+        }
+      }
+    },
+    "Not planned: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neplanificat: %@"
+          }
+        }
+      }
+    },
+    "Nothing in the plan changed.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nimic din plan nu s-a schimbat."
+          }
+        }
+      }
+    },
+    "Nothing planned yet": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Încă nu e nimic planificat"
+          }
+        }
+      }
+    },
+    "Pick a recipe": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alege o rețetă"
+          }
+        }
+      }
+    },
+    "Pick a saved recipe": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alege o rețetă salvată"
+          }
+        }
+      }
+    },
+    "Plan again": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planifică din nou"
+          }
+        }
+      }
+    },
+    "Plan another": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planifică alta"
+          }
+        }
+      }
+    },
+    "Plan everything again?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planifici totul din nou?"
+          }
+        }
+      }
+    },
+    "Plan this meal again": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planifică din nou masa"
+          }
+        }
+      }
+    },
+    "Planning": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se planifică"
+          }
+        }
+      }
+    },
+    "This recipe was deleted": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rețeta a fost ștearsă"
+          }
+        }
+      }
+    },
+    "Uses %lld of %lld items expiring this week": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Din ce expiră săptămâna asta, folosește %1$lld din %2$lld"
+          }
+        }
+      }
+    },
+    "uses %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "folosește %@"
+          }
+        }
+      }
+    },
+    "“%@” contains %@.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%1$@” conține %2$@."
+          }
+        }
+      }
+    },
+    "%@. Tap to plan a meal.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@. Atinge ca să planifici o masă."
+          }
+        }
+      }
+    },
+    "Plan a meal": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planifică o masă"
+          }
+        }
+      }
+    },
+    "Add to plan": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adaugă în plan"
+          }
+        }
+      }
+    },
+    "Someone else changed %lld meals. Those stay.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Someone else changed %lld meal. It stays."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Someone else changed %lld meals. Those stay."
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Altcineva a schimbat %lld masă. Rămâne așa."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Altcineva a schimbat %lld mese. Rămân așa."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Altcineva a schimbat %lld de mese. Rămân așa."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Plan %lld meals": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Plan %lld meal"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Plan %lld meals"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Planifică %lld masă"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Planifică %lld mese"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Planifică %lld de mese"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Planning %lld days…": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Planning %lld day…"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Planning %lld days…"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Planific %lld zi…"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Planific %lld zile…"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Planific %lld de zile…"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Planning %lld meals…": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Planning %lld meal…"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Planning %lld meals…"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Planific %lld masă…"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Planific %lld mese…"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Planific %lld de mese…"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld meals": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld meal"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld meals"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld masă"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld mese"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de mese"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Couldn't plan %lld meals": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Couldn't plan %lld meal"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Couldn't plan %lld meals"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld masă nu a putut fi planificată"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld mese nu au putut fi planificate"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de mese nu au putut fi planificate"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Removed %lld meals": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Removed %lld meal"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Removed %lld meals"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld masă scoasă din plan"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld mese scoase din plan"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de mese scoase din plan"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Uses all %lld items expiring this week": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Uses the %lld item expiring this week"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Uses all %lld items expiring this week"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Folosește %lld aliment care expiră săptămâna asta"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Folosește toate cele %lld alimente care expiră săptămâna asta"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Folosește toate cele %lld de alimente care expiră săptămâna asta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Plan a meal with these %lld": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Plan a meal with this %lld"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Plan a meal with these %lld"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Planifică o masă cu %lld aliment"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Planifică o masă cu aceste %lld"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Planifică o masă cu aceste %lld"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "for %lld days": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "for %lld day"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "for %lld days"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "pentru %lld zi"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "pentru %lld zile"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "pentru %lld de zile"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Couldn't load the list. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lista nu s-a putut încărca. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Couldn't save your ticks.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bifele nu s-au putut salva."
+          }
+        }
+      }
+    },
+    "Couldn't save your ticks. They are sent again later.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bifele nu s-au putut salva. Se trimit din nou mai târziu."
+          }
+        }
+      }
+    },
+    "Removed “%@”": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” a fost scos de pe listă"
+          }
+        }
+      }
+    },
+    "Bakery": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Panificație"
+          }
+        }
+      }
+    },
+    "Meat & fish": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carne și pește"
+          }
+        }
+      }
+    },
+    "Pantry staples": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Băcănie"
+          }
+        }
+      }
+    },
+    "Produce": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Legume și fructe"
+          }
+        }
+      }
+    },
+    "Add as written": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adaugă cum e scris"
+          }
+        }
+      }
+    },
+    "Add items…": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adaugă produse…"
+          }
+        }
+      }
+    },
+    "Adding “%@”…": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se adaugă „%@”…"
+          }
+        }
+      }
+    },
+    "Clear the ticked items?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ștergi produsele bifate?"
+          }
+        }
+      }
+    },
+    "Clear ticked": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Șterge bifatele"
+          }
+        }
+      }
+    },
+    "Couldn't add “%@”": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” nu s-a putut adăuga"
+          }
+        }
+      }
+    },
+    "In the cart": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "În coș"
+          }
+        }
+      }
+    },
+    "In the cart · %lld": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "În coș · %lld"
+          }
+        }
+      }
+    },
+    "Merinde found nothing to buy in it.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde n-a găsit nimic de cumpărat în text."
+          }
+        }
+      }
+    },
+    "Plan the next days to fill it, or add items above.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planifică zilele următoare ca să o umpli sau adaugă produse mai sus."
+          }
+        }
+      }
+    },
+    "Share as text": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trimite ca text"
+          }
+        }
+      }
+    },
+    "The list is empty": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lista e goală"
+          }
+        }
+      }
+    },
+    "some": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nespecificat"
+          }
+        }
+      }
+    },
+    "%@ added": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adăugat de %@"
+          }
+        }
+      }
+    },
+    "Not sent yet": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Încă netrimis"
+          }
+        }
+      }
+    },
+    "Offline. Ticks are saved on this phone and sync when you're back online.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fără internet. Bifele se păstrează pe telefon și se trimit când revine conexiunea."
+          }
+        }
+      }
+    },
+    "All done": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gata"
+          }
+        }
+      }
+    },
+    "Done shopping": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gata cumpărăturile"
+          }
+        }
+      }
+    },
+    "Open the pantry": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deschide cămara"
+          }
+        }
+      }
+    },
+    "Their expiry dates are estimates. You can change them in the pantry.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datele de expirare sunt estimate. Le poți schimba în cămară."
+          }
+        }
+      }
+    },
+    "They go from the list for everyone in your household. The food stays in the pantry.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dispar de pe listă pentru toți din gospodărie. Mâncarea rămâne în cămară."
+          }
+        }
+      }
+    },
+    "Ticked items go to the pantry": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce bifezi intră în cămară"
+          }
+        }
+      }
+    },
+    "Ticked on the list": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bifat pe listă"
+          }
+        }
+      }
+    },
+    "%lld items went to the pantry": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld item went to the pantry"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld items went to the pantry"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld produs a intrat în cămară"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld produse au intrat în cămară"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de produse au intrat în cămară"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "This Apple account isn't linked to Merinde, and new accounts are closed for now.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acest cont Apple nu este legat de Merinde, iar conturile noi sunt închise deocamdată."
+          }
+        }
+      }
+    },
+    "Too many attempts. Try again in %@.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prea multe încercări. Încearcă din nou peste %@."
+          }
+        }
+      }
+    },
+    "Your sign-in has ended. Sign in again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectarea ta a expirat. Conectează-te din nou."
+          }
+        }
+      }
+    },
+    "Copy ios/Config/Local.xcconfig.example to Local.xcconfig and fill in the server's address.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiază ios/Config/Local.xcconfig.example în Local.xcconfig și completează adresa serverului."
+          }
+        }
+      }
+    },
+    "The connection dropped. Try again: nothing is done twice.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conexiunea s-a întrerupt. Încearcă din nou: nimic nu se face de două ori."
+          }
+        }
+      }
+    },
+    "Merinde is still working on two other requests from your household. Try again in a moment.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde lucrează încă la alte două cereri din gospodăria ta. Încearcă din nou peste puțin timp."
+          }
+        }
+      }
+    },
+    "You are allergic to %@.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ai alergie la %@."
+          }
+        }
+      }
+    },
+    "You are allergic to %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ai alergie la %@"
+          }
+        }
+      }
+    },
+    "I'm not eating": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eu nu mănânc"
+          }
+        }
+      }
+    },
+    "Nothing with %@ for you.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fără %@ pentru tine."
+          }
+        }
+      }
+    },
+    "Nothing was added": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a adăugat nimic"
+          }
+        }
+      }
+    },
+    "That's too long. Use a few words for each allergy, with commas between them.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E prea lung. Scrie câteva cuvinte pentru fiecare alergie, cu virgulă între ele."
+          }
+        }
+      }
+    },
+    "Allergy warnings may be out of date": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avertismentele de alergii pot fi depășite"
+          }
+        }
+      }
+    },
+    "Your recipes couldn't be checked again. If someone just added an allergy, it may be missing here.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rețetele tale nu au putut fi verificate din nou. Dacă cineva tocmai a adăugat o alergie, poate lipsi aici."
+          }
+        }
+      }
+    },
+    "Change it": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifică"
+          }
+        }
+      }
+    },
+    "This recipe couldn't be loaded": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rețeta asta nu a putut fi încărcată"
+          }
+        }
+      }
+    },
+    "Your name wasn't saved. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Numele tău nu s-a salvat. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Not set": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu e setat"
+          }
+        }
+      }
+    },
+    "A name can have at most %lld characters.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "A name can have at most %lld character."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "A name can have at most %lld characters."
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Un nume poate avea cel mult %lld caracter."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Un nume poate avea cel mult %lld caractere."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Un nume poate avea cel mult %lld de caractere."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Someone changed this recipe meanwhile. It stays as it is.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cineva a schimbat rețeta între timp. Rămâne așa cum este."
+          }
+        }
+      }
+    },
+    "The change is undone": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modificarea a fost anulată"
+          }
+        }
+      }
+    },
+    "Not deleted: it's the only variant left": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a șters: e singura variantă rămasă"
+          }
+        }
+      }
+    },
+    "Only enough with expired food": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajunge doar cu ce a expirat"
+          }
+        }
+      }
+    },
+    "Mark as cooked": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marchează ca gătit"
+          }
+        }
+      }
+    },
+    "Marked as cooked": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcat ca gătit"
+          }
+        }
+      }
+    },
+    "To taste, so nothing is subtracted": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "După gust, deci nu se scade nimic"
+          }
+        }
+      }
+    },
+    "Too little to subtract": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prea puțin ca să se scadă"
+          }
+        }
+      }
+    },
+    "Nothing to undo: it was changed again since.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nimic de anulat: a fost schimbat din nou între timp."
+          }
+        }
+      }
+    },
+    "The pantry was changed meanwhile, so nothing is saved yet. Check the list again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cămara s-a schimbat între timp, așa că încă nu s-a salvat nimic. Verifică lista din nou."
+          }
+        }
+      }
+    },
+    "No amount": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fără cantitate"
+          }
+        }
+      }
+    },
+    "The list is ready to check": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lista e gata de verificat"
+          }
+        }
+      }
+    },
+    "You said “%@”.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ai spus „%@”."
+          }
+        }
+      }
+    },
+    "May go off before %@: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S-ar putea strica până %1$@: %2$@"
+          }
+        }
+      }
+    },
+    "Notifications are off": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notificări oprite"
+          }
+        }
+      }
+    },
+    "Not allowed yet": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nepermise încă"
+          }
+        }
+      }
+    },
+    "Merinde can't remind you yet": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu îți poate aminti încă"
+          }
+        }
+      }
+    },
+    "Allow notifications": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permite notificările"
+          }
+        }
+      }
+    },
+    "Was: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Era: %@"
+          }
+        }
+      }
+    },
+    "Merinde can't be sure about: %@. Read the ingredients and the labels.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu poate spune sigur pentru: %@. Citește ingredientele și etichetele."
+          }
+        }
+      }
+    },
+    "Merinde can't be sure about these. Read the ingredients and the labels.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu poate spune sigur pentru acestea. Citește ingredientele și etichetele."
+          }
+        }
+      }
+    },
+    "check: %@ (%@)": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "verifică: %1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "Merinde couldn't read the answer it got back. Look at the recipe before you try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu a putut citi răspunsul primit. Uită-te la rețetă înainte să încerci din nou."
+          }
+        }
+      }
+    },
+    "The planned meal couldn't be marked as cooked.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masa planificată nu a putut fi marcată ca gătită."
+          }
+        }
+      }
+    },
+    "%lld meals are cooked already. Those stay.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld meal is cooked already. It stays."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld meals are cooked already. Those stay."
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld masă e deja gătită. Rămâne așa."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld mese sunt deja gătite. Rămân așa."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de mese sunt deja gătite. Rămân așa."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

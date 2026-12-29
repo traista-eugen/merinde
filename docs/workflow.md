@@ -24,16 +24,15 @@ There are no GitHub Actions. Every check runs on our own machines and reports to
 
 | Status | Runs on | What it checks |
 |--------|---------|----------------|
-| `local/ios` | the Mac | `xcodebuild` build and tests on the iOS simulator |
-| `local/backend` | the Windows PC | migrations and database tests (local Supabase in Docker), edge function tests |
-| `local/admin` | any computer | format, lint, types and tests of the admin website |
+| `local/ios` | the Mac | `xcodebuild` build and tests on the iOS simulator (`scripts/check-ios.sh --post`) |
+| `local/server` | the Mac (Go, Node and Docker) | Go backend and the admin website in it: format, vet, image, migrations, access rule tests, unit, API and page tests (`scripts/check-server.sh --post`) |
 | `local/review` | the Windows PC | independent Claude code review; `success` only when no findings are open |
 
-A PR needs `local/review` plus the status for each part it touches: `ios/` needs `local/ios`, `supabase/` needs `local/backend`, and `admin/` needs `local/admin`.
+A PR needs `local/review` plus the status for each part it touches: `ios/` needs `local/ios` and `server/` needs `local/server`.
 
 ### The loop
 
-1. **Build:** one session per issue (or per area), on its own branch and worktree. iOS sessions run on the Mac over SSH; backend sessions run on the Windows PC.
+1. **Build:** one session per issue (or per area), on its own branch and worktree. iOS and backend sessions run on the Mac.
 2. **Test:** the builder runs its checks, posts its status with `scripts/status.sh`, and opens the PR with `Closes #n`. Builders never merge.
 3. **Review:** a separate reviewer session reviews the PR, posts findings as PR comments, and sets `local/review`.
 4. **Fix:** the builder addresses the comments, re-runs its checks and pushes. The new commit has no statuses, so it gets reviewed again. Repeat until clean.
@@ -42,34 +41,24 @@ A PR needs `local/review` plus the status for each part it touches: `ios/` needs
 ### Posting a status
 
 ```bash
-scripts/status.sh local/backend success "migrations and 42 tests passed"
+scripts/status.sh local/server success "20 migrations and all tests passed"
 ```
 
 It posts to the checked-out commit, which must already be pushed.
 
-**Backend:** every PR that touches `supabase/` runs this on the Windows PC after pushing:
+**Backend:** every PR that touches `server/` runs `scripts/check-server.sh --post` after pushing. It takes about 20 seconds (a minute or two the first time).
 
-```bash
-scripts/check-backend.sh --post
-```
-
-**Admin website:** every PR that touches `admin/` runs `scripts/check-admin.sh --post` after pushing. It needs only Node, no Supabase stack.
-
-The backend check:
-
-- Starts the local Supabase stack if it isn't running (`npx supabase start`, needs Docker Desktop).
-- `npx supabase db reset`: applies every migration to a fresh database.
-- `npx supabase test db`: the pgTAP tests in `supabase/tests/`.
-- `npx deno test supabase/functions`, if any `*_test.ts` files exist there.
-- `--post` sets `local/backend` to `pending`, then `success` or `failure` with a short summary. It refuses uncommitted or unpushed work. Without `--post` it only prints the result.
-- All worktrees share one stack (project `merinde`), so runs take turns through a lock at `/tmp/merinde-backend-check.lock`. A second run waits up to 20 minutes. A lock older than 30 minutes is treated as stale.
-- `db reset` wipes local data, so don't keep anything you need in the local database.
+- Builds the image and applies every migration with it to a fresh Postgres, twice: the second time must change nothing.
+- Runs the pgTAP tests in `server/tests/database/`, then all Go tests with the race detector. A skipped test counts as a failure.
+- Runs the admin page's own tests (`server/internal/admin/site_test.mjs`) with Node, which needs no packages. Go's tests check its files, headers and API.
+- Uses its own Compose project (`merinde-check-server`), port 54390 and lock (`/tmp/merinde-server-check.lock`), and removes its containers and data afterwards. The local stack from `server/compose.yaml` can keep running.
+- `scripts/check-deploy.sh`, after changing `server/deploy/`, `server/Dockerfile` or `internal/https`: installs the backend on made-up servers in Docker, updates, breaks and restores it. It has seven independent parts and runs two at a time, about 20 minutes in all; while working, run only the one you changed, such as `scripts/check-deploy.sh disk`. It posts nothing.
 
 ### Keeping parallel branches apart
 
 - **Xcode:** use folder-synced groups (Xcode 16) so adding files doesn't edit `project.pbxproj`.
-- **Database:** one new timestamped migration per change; never edit a merged migration.
-- **Folders:** each area keeps to its own folders, e.g. `ios/Merinde/Features/Recipes/` and `supabase/functions/recipe-*`.
+- **Database:** one new timestamped migration per change, in `server/migrations/`; never edit a merged migration. If a later one was merged first, rename yours: the program refuses a new file that sorts before one it has applied.
+- **Folders:** each area keeps to its own folders, e.g. `ios/Merinde/Features/Recipes/` and `server/internal/api/recipes.go`.
 - **Shared code** (design system, shared models) changes in its own small PR, merged first.
 
 ## Labels

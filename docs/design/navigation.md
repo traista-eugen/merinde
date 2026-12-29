@@ -37,7 +37,7 @@ flowchart TB
     end
     subgraph Pantry
         PA[Pantry] -->|push| PI[Item] -->|push| PP[Product: price history]
-        PA -.->|sheet| AF[Add food] --> AR[Review items]
+        PA -.->|sheet| AF[Update pantry] --> AR[Review changes]
     end
     subgraph Spending
         S[Spending] -->|push| SR[Receipt]
@@ -57,9 +57,9 @@ Solid arrows push; dotted arrows open a sheet; cameras open full screen.
 | Thing | Where | Why |
 |-------|-------|-----|
 | Scanning | No Scan tab. Each scanner opens from the screen where its result lands | HIG: tabs navigate, they don't perform actions. The three scans feed different places |
-| Receipt scan | List → Done shopping; Spending → `+`; Pantry → Add food | After shopping is when you hold the receipt |
-| Barcode scan | Pantry → Add food → Scan barcode | Result is a product to add |
-| Expiry label | Pantry item → Read date from label; the Add food review row | Result is a date on one item |
+| Receipt scan | List → Done shopping; Spending → `+`; Pantry → Update pantry | After shopping is when you hold the receipt |
+| Barcode scan | Pantry → Update pantry → Scan barcode | Result is a product to add |
+| Expiry label | Pantry item → Read date from label; the Update pantry review row | Result is a date on one item |
 | Household and settings | Household button (member initials) at the top left of every tab root → Household sheet | One household per user in MVP, so no switcher. The faces remind you the data is shared |
 | Price history | Product page, pushed from a pantry item, list item, receipt line or Spending's price changes | Prices belong to products |
 | Cooked it | Recipe: button under the steps, and the More menu | You're on the recipe when you finish cooking |
@@ -79,15 +79,16 @@ Solid arrows push; dotted arrows open a sheet; cameras open full screen.
 
 ## Household sheet
 
-- Household name and members (initials, "You"), each with a diet summary ("Vegetarian", "Allergic to nuts" in Beet). Tap → **Diets and allergies**: diet chips (Vegetarian, Vegan, Pescatarian, No pork, Halal, Low salt) and allergy chips (Nuts, Peanuts, Gluten, Lactose, Eggs, Fish, Shellfish, Soy, Sesame, Celery, Mustard, Other); selected allergies are Beet. Footnote: Merinde checks recipes against the list in code; still read labels. Chips are stored as EU allergen codes and "Other" as the member's own text ([allergy codes](../architecture.md#allergy-codes)); an "Other" allergy can't be fully checked, so recipes and plans say so.
-- Invite: the 6-character code and a `ShareLink`.
-- **You:** Expiry reminders ("Day before, 18:00"), Language ("Follows your iPhone (English)", opens the app's page in Settings), How prices are shared ([0005](../decisions/0005-pooled-price-data.md)).
+- Household name and members (initials, "You"), each with a diet summary ("Vegetarian", "Allergic to nuts" in Beet). Tap → **Diets and allergies**: diet chips (Vegetarian, Vegan, Pescatarian, No pork, Halal, Low salt) and allergy chips (Nuts, Peanuts, Gluten, Lactose, Eggs, Fish, Shellfish, Soy, Sesame, Celery, Mustard, Other); selected allergies are Beet. "Other" asks for the text and says it can't be fully checked. Commas separate several; what is too long isn't added, and it says so. Each tap is saved at once; a failed save is said above the chips. Another member's page only shows theirs: "Only Mihai can change this, on their own phone." Footnote: Merinde checks recipes against the list in code; still read labels. Chips are stored as EU allergen codes and "Other" as the member's own text ([allergy codes](../architecture.md#allergy-codes)); an "Other" allergy can't be fully checked, so recipes and plans say so.
+- Invite (owner only): the 8-character code (shown as `ABCD-EFGH`), when it expires and how many places are used, a `ShareLink` with the code and the `merinde://join?code=…` link, and Make a new code. Members see no invite section.
+- **You:** Your name (how the others see you; tap to change), Expiry reminders ("Day before, 18:00"; [#39](https://github.com/traista-eugen/merinde/issues/39)), Language ("Follows your iPhone (English)", opens the app's page in Settings), How prices are shared ([0005](../decisions/0005-pooled-price-data.md)).
 - Sign out.
 
 ## First run
 
 1. **Welcome:** a cooking video across the top half, fading into `Paper`; horizontal logo lockup ([brand.md](brand.md)) and the "food packed for the road" line; three one-line features; Sign in with Apple (`SignInWithAppleButton`, black in light mode, white in dark), Continue with email, and **Try the demo household** ([#42](https://github.com/traista-eugen/merinde/issues/42)). Video spec below.
-2. **Household:** Create one (name it) or Join with a code. An invite link opens this step with the code filled in.
+   While accounts are closed ([backend.md](../backend.md#accounts)), there is only sign-in, no sign-up. When the server has ended the session, a line under the form says so.
+2. **Household:** Create one (name it) or Join with a code. An invite link opens this step with the code filled in; a "Your name" field (optional) says how you show in the member list. A failure shows under the button that was tapped. For someone who has a household, a link only says so.
 3. **Plan tab**, with the setup card and empty states pointing to Update pantry and New recipe.
 
 **Demo household:** opens a ready-made household (pantry with expiring items, recipes with variants, a 3-day plan, a list, receipts from three shops, waste stats). A Saffron **DEMO** badge takes the household button's place on every tab; tapping it opens a sheet: "You're in the demo household", Keep exploring, Reset demo, Leave demo. Demo data never mixes with real households or pooled prices.

@@ -1,2 +1,4 @@
 # Shell scripts must keep LF endings, or bash fails on Windows checkouts.
 *.sh text eol=lf
+# An applied migration is recognised by its checksum, so its bytes must be the same everywhere.
+server/migrations/*.sql text eol=lf

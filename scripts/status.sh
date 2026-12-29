@@ -14,7 +14,7 @@ description=$3
 sha=$(git rev-parse HEAD)
 
 # A status on an unpushed commit never shows up on the PR.
-if ! git branch -r --contains "$sha" | grep -q .; then
+if [ -z "$(git branch -r --contains "$sha")" ]; then
   echo "commit ${sha:0:7} is not pushed yet; push first" >&2
   exit 1
 fi

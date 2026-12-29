@@ -1,0 +1,9 @@
+*
+!go.mod
+!go.sum
+!cmd
+!internal
+!migrations
+!postgres/init.sh
+!tests/postgres
+**/*_test.go

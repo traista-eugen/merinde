@@ -8,38 +8,54 @@ _Draft, 2026-10-28._
 |-------|--------|--------|
 | iOS app | Swift, SwiftUI; ships first | decided ([0002](decisions/0002-native-mobile-apps.md)) |
 | Android app | Kotlin, Jetpack Compose; after the hackathon | decided ([0002](decisions/0002-native-mobile-apps.md)) |
-| Backend | Supabase (EU, Frankfurt): Postgres, Auth, Realtime, Storage, Edge Functions | decided ([0004](decisions/0004-backend.md)) |
+| Backend | Our own: one Go program with Postgres, on a small EU server; plan in [backend.md](backend.md) | decided ([0010](decisions/0010-own-go-backend.md)); built |
 | AI | Anthropic, OpenAI, Gemini or Meta, chosen on the admin website, called only from the backend; details in [ai-models.md](ai-models.md#gateway) | decided ([0008](decisions/0008-ai-providers.md)) |
 | Barcode scanning | On device: Apple VisionKit, Google ML Kit | proposed |
 | Product and nutrition data | Open Food Facts API | decided ([#24](https://github.com/traista-eugen/merinde/issues/24)) |
 | Voice input | On-device speech-to-text, then the same text parser as typed input | proposed |
-| Push notifications | Apple Push Notification service, sent by a scheduled edge function | proposed |
+| Reminders | Local notifications, scheduled on the phone ([below](#ios-app)); push from a scheduled job in the backend can come once there is a paid Apple account ([#25](https://github.com/traista-eugen/merinde/issues/25)) | built |
+
+> The app runs on `server/`: how it works is in [backend.md](backend.md), what the app sends in [api.md](api.md), and how to put it on a server in [server.md](server.md).
 
 ## Repo layout
 
 ```
 ios/         SwiftUI app
 android/     Kotlin / Compose app
-supabase/    migrations (schema, RLS) and edge functions
-admin/       admin website, static
+server/      our Go backend with the admin website: program, migrations, access rule tests
 docs/        product and technical docs
 ```
+
+## iOS app
+
+Details and run instructions: [ios/README.md](../ios/README.md).
+
+- SwiftUI, iOS 17 or newer, iPhone only. Folder-synced Xcode project, so parallel branches don't collide on `project.pbxproj`.
+- Talks JSON with our server through `APIClient` in `ios/Merinde/API/`, without any package. The app holds only the server's address, from the git-ignored `ios/Config/Local.xcconfig`, and never a key.
+- Sign in with Apple or email and password ([Auth](#auth)). The UI talks to an `AuthService` protocol, so logic is unit-tested without the network.
+- **Nothing is lost or done twice:** changes carry an id made on the phone, so the same request can be sent again after a lost answer. Only a refusal with one of the server's codes is final.
+- Five tabs in the order of [decision 0007](decisions/0007-navigation.md); each tab root lives in `ios/Merinde/Features/<Tab>/`.
+- Households ([#2](https://github.com/traista-eugen/merinde/issues/2)), in `ios/Merinde/Household/`: after sign-in the app reads the user's household. With none, the setup screen offers Create (name it) or Join (code); with one, the tabs open. The Household sheet (button at the top left of every tab) lists members and, for the owner, shows the invite code with a share button. The UI talks to a `HouseholdService` protocol; the server's refusals map to `HouseholdError` by code.
+- Recipes ([#3](https://github.com/traista-eugen/merinde/issues/3)), in `ios/Merinde/Features/Recipes/`: `POST /v1/ai/recipes` writes and saves; `GET /v1/recipes` gives each variant's newest version with its allergy checks. A request runs in `RecipesModel`, not in a screen, so leaving the recipe keeps it going and a toast offers it when it's done. It doesn't survive closing the app, but a recipe the backend saved is in the list on the next load. Stop reaches the server; if the recipe was saved just before, the app reloads and shows it.
+- Recipe history ([#6](https://github.com/traista-eugen/merinde/issues/6)): the server copies the old version's content under the next number, so fields this app doesn't know survive. The app names the version it shows as current; if someone was faster, it says so. Notes written by the app or the backend are stored in English (`Restored version 2`, `Written from "…"`) and shown in the reader's language (`ChangeNote`).
+- Pantry ([#8](https://github.com/traista-eugen/merinde/issues/8)), in `ios/Merinde/Features/Pantry/`: read with `GET /v1/pantry`; sections are worked out on the phone.
+- Live updates ([#13](https://github.com/traista-eugen/merinde/issues/13)), in `ios/Merinde/Shared/LiveUpdates.swift`: while the app is open, it listens to `GET /v1/live` for the household's list, pantry, plan, recipes and members. An event only says which of them changed; the app then reads it again, once per 250 ms. On every (re)connection it reads all of them, so nothing missed offline or in the background matters.
+- Expiry reminders ([#39](https://github.com/traista-eugen/merinde/issues/39)), in `ios/Merinde/Features/Reminders/`: `ReminderPlan` turns the pantry and the member's settings into at most two notifications a day for 14 days; `RemindersModel` replaces the pending ones when the pantry loads or changes. Signing out or leaving the household removes them, also those that show already. Each carries the member's id, and a tap for anyone else does nothing. Settings are kept per member on the phone (`UserDefaults`). Known limit: if someone else uses the spinach, this phone still reminds until the app is opened there; the Use soon screen reloads the pantry, so it is right by then.
+- Dictation, in `ios/Merinde/Shared/Dictation/`: on the phone only, never through Apple's servers. iOS 26 and newer use `DictationTranscriber`, which knows Romanian (iOS downloads the language the first time). iOS 17 and 18 use `SFSpeechRecognizer` in on-device mode, which has no Romanian; there the app points to the keyboard's own microphone.
+- **Invite link:** `merinde://join?code=ABCDEFGH` (custom URL scheme `merinde`). It opens the setup screen with the code filled in; the person still taps Join. The share text carries the link and the code, since some apps don't make custom-scheme links tappable. A web link that also works without the app needs a domain and universal links; add it once there is a domain (the scheme keeps working).
 
 ## Components
 
 ```mermaid
 flowchart LR
-    iOS[iOS app] --> Supabase
-    Android[Android app] --> Supabase
-    Admin[Admin website] --> Supabase
-    subgraph Supabase
-        Auth[Auth]
-        DB[(Postgres + RLS)]
-        RT[Realtime]
-        Store[Storage: photos]
-        Fn[Edge functions]
+    iOS[iOS app] --> Go
+    Android[Android app] --> Go
+    Admin[Admin website] --> Go
+    subgraph Server[One small server]
+        Go[merinde, our Go program] --> DB[(Postgres + RLS)]
+        Go --> Files[Photos]
     end
-    Fn -->|"text and images"| AI["Anthropic, OpenAI, Gemini, Meta"]
+    Go -->|"text and images"| AI["Anthropic, OpenAI, Gemini, Meta"]
     iOS -->|"barcode lookup"| OFF[Open Food Facts]
     Android -->|"barcode lookup"| OFF
 ```
@@ -47,115 +63,167 @@ flowchart LR
 - **Thin apps:** AI calls, ingredient matching and price maths live on the backend, so each is built once and both platforms behave the same.
 - **Household privacy:** household data (pantry, plans, lists, recipes, receipts) is only visible to that household's members, enforced by Row Level Security.
 - **Shared catalogue:** products, shops, aliases and anonymous price observations are shared by everyone ([0005](decisions/0005-pooled-price-data.md)).
-- **Live sharing:** Realtime pushes shopping list and pantry changes to every member's phone.
+- **Live sharing:** one long HTTP answer tells every member's phone what changed ([backend.md](backend.md#live-updates)).
 
 ## Auth
 
-Supabase Auth ([0004](decisions/0004-backend.md)); the app side is `ios/Merinde/Auth/` (iOS PR [#49](https://github.com/traista-eugen/merinde/pull/49)). Config for local development is in `supabase/config.toml`; a hosted project has to be set to match (checklist below).
+On our server: rules, addresses and limits are in [backend.md](backend.md#accounts), the code in `server/internal/auth/` and `ios/Merinde/Auth/`.
 
-| Method | How it works |
-|--------|--------------|
-| Email and password | Sign up and sign in through the SDK; passwords are at least 8 characters (the app and `minimum_password_length` agree) |
-| Sign in with Apple | Native only: the app sends a SHA-256 nonce to Apple, then `signInWithIdToken(provider: apple, idToken, nonce)`. No web flow, so no Apple client secret or redirect URL is needed |
-| Session | The SDK keeps the access and refresh tokens in the iOS Keychain and refreshes them (refresh-token rotation is on); it survives restarts. Sign out removes them on the device and revokes them on the server |
+| Topic | How it works |
+|-------|--------------|
+| Email and password | At least 8 characters (the app and the server agree) |
+| Sign in with Apple | Native only: the app sends a SHA-256 nonce to Apple, then Apple's token and the raw nonce to the server. No web flow, so no Apple client secret or redirect URL |
+| Session | One token, in the iPhone's Keychain. When the server ends it, unsent ticks stay for the same person |
+| New accounts | Closed: `merinde user add <email>`. The app hides sign-up, and Apple without an account is refused (`sign_up_closed`). Opening it needs confirmation emails ([#52](https://github.com/traista-eugen/merinde/issues/52)) |
 
-- **Accounts don't need an email or a name.** Apple may return a "Hide My Email" relay address or none, and sends the name only to the app (not in the ID token), so the app has to save it. It doesn't yet, so `member.display_name` is usually null until the app asks for one. `email_optional = true`. `supabase/tests/database/auth.test.sql` inserts such users straight into `auth.users` and shows the schema works without an email or a name (create a household, join with an invite). It does not exercise the Auth config.
-- **Email confirmation is on** (`enable_confirmations = true`). Supabase links one person's Apple and email sign-ins into one account when the email matches, which is only safe if the password account's email was confirmed; otherwise someone could sign up with another person's address and later share the account when the owner uses Apple. The app already shows "check your email"; the link is opened in the browser, then the user signs in in the app, so no deep link is needed yet. Supabase's built-in email sender only reaches the project team and is limited to a few emails an hour, so **set up custom SMTP before anyone outside the team signs up** ([#52](https://github.com/traista-eugen/merinde/issues/52); until then, test with team addresses). Locally, mail goes to the Supabase Studio's mail catcher (Mailpit, port 54324), the `email_sent = 2` limit isn't enforced without SMTP (three sign-ups in a row worked), and the confirmation link lands on `127.0.0.1:3000`, where nothing runs; the address is still confirmed.
-- **Changing auth settings locally:** `npx supabase db reset` (and so `scripts/check-backend.sh`) doesn't reload `config.toml` on a stack that is already running. Run `npx supabase stop` and `npx supabase start` (while no check is running; checks share one stack) before trying a new setting.
+- **Accounts don't need an email.** Apple may return a "Hide My Email" relay address or none. The name is kept per household (`member.display_name`) and is null until the person enters one.
+- **An email counts only when it's confirmed.** Apple and password sign-ins with the same address become one account, which is only safe if the password account's address was confirmed. `merinde user add` counts as confirming.
 
-### Hosted project checklist
+### Before Sign in with Apple works
 
 Needs the paid Apple Developer Program ([#25](https://github.com/traista-eugen/merinde/issues/25)); until then email sign-in works and the Apple button fails with a message.
 
-1. Supabase dashboard → Authentication → Providers → **Email**: enabled, **Confirm email on**, minimum password length 8. Under Authentication → URL configuration, set the **Site URL** to a static page we control ("Email confirmed, go back to the app"), with no third-party scripts or analytics: the confirmation link redirects there with the new session's `access_token` and `refresh_token` in the URL fragment (seen on the local stack; not yet tried on a hosted project, so check what the hosted link appends).
-2. Providers → **Apple**: enabled; **Client IDs** = the app's bundle ID (placeholder `app.merinde.ios`; use the real one once the Team exists). Leave the secret empty. Keep "Skip nonce checks" off, and allow users without an email.
-3. In Apple's developer portal, the App ID needs the Sign in with Apple capability (the app's entitlement is already in `ios/` once PR #49 is merged).
-4. Put the project URL and **publishable (anon)** key in `ios/Config/Local.xcconfig` (never the secret key).
-5. Try it on a real iPhone: Apple sign-in, email sign-up (confirm the email, then sign in), force-quit and reopen (still signed in), sign out.
-
-Set the hosted project in the dashboard rather than with `npx supabase config push`: that pushes the whole local `config.toml` (local `site_url`, the placeholder bundle ID, and possibly the literal `env(...)` text as the Apple secret if the variable is unset; not tried). If you do use it, read the diff it prints first.
+1. In Apple's developer portal, the App ID needs the Sign in with Apple capability (the app's entitlement is in `ios/`).
+2. If the bundle ID isn't `app.merinde.ios`, set `MERINDE_APPLE_AUDIENCE` on the server ([settings](../server/README.md#settings)).
+3. Try it on a real iPhone: Apple sign-in, email sign-in, force-quit and reopen (still signed in), sign out.
 
 ## Web admin
 
-A website where the admin sets the AI providers for all users ([0008](decisions/0008-ai-providers.md), [0009](decisions/0009-web-admin.md)). Built, not deployed: the host is still to be chosen ([#76](https://github.com/traista-eugen/merinde/issues/76)).
+A website where the admin sets the AI providers for all users ([0008](decisions/0008-ai-providers.md), [0009](decisions/0009-web-admin.md), [0011](decisions/0011-admin-sign-in-and-keys.md)). It is part of the Go program: sign-in, sessions and headers are in [backend.md](backend.md#admin-website), how to try it in [server/README.md](../server/README.md#with-ai-and-the-admin-website-all-made-up).
 
-| Piece | What it holds | Who can read it |
+| Table | What it holds | Who can read it |
 |-------|---------------|-----------------|
-| `admin/site/` | Static page: project URL and publishable key only | Anyone; useless without an admin sign-in |
-| `app_admin` | User ids of the admins; rows added only from the dashboard | Nobody through the API, not even with a secret key |
-| `ai_provider` | Per provider: place in the order (1 = primary, null = off), model, Vault secret id, last 4 characters, last tests | Admin through `admin-ai`, except the secret id |
-| `ai_task_provider` | Optional provider for one task | Admin through `admin-ai` |
-| Supabase Vault | The keys, encrypted | Backend, through `ai_routes()` and `ai_provider_key()` |
-| `ai_setting_history` | Every change: who, when, from, to; never a key | Admin through `admin-ai` |
+| `app_admin` | User ids of the admins; rows added only by `merinde admin add` | Nobody through the API |
+| `ai_provider` | Per provider: place in the order (1 = primary, null = off), model, encrypted key, last 4 characters, last tests | Admin through the website, except the key |
+| `ai_task_provider` | Optional provider for one task | Admin through the website |
+| `ai_setting_history` | Every change: who, when, from, to; never a key | Admin through the website |
 
-- **`admin-ai` function:** on every call checks the token, that the session passed the second step (`aal2`) and `app_admin`; browsers only from `ADMIN_ORIGIN`. The database functions check `app_admin` again. Actions and errors: `supabase/functions/admin-ai/handler.ts`.
-- **Changing the order** is one transaction under a lock, so there is always exactly one primary. A page that shows an old order gets a 409 and reloads.
+- **Changing the order** is one transaction under a lock, so there is always exactly one primary. A page that shows an old order gets a 409 and reloads. A change works from the next AI request on.
 - **Tests:** a key is tried with one minimal call before it's saved, and again before its provider is turned on or made primary (unless it passed in the last 10 minutes). "Test on sample data" runs a recipe, a 3-day plan, a pantry list, a made-up receipt and a made-up label, each with the 72 s a primary with a backup gets.
 - **After a change** the page never says "not saved" unless the backend said so: when the answer is lost or unclear it loads the settings again and says what to check.
 - **Gemini** needs the age rule confirmed before it's turned on; saving its key isn't enough.
-- **Sessions** live in one browser tab and end after 30 minutes without activity. The page checks that, not the server; a copied access token works for up to an hour.
-- **Run it locally:** `npx supabase start`, then `npx deno run -A admin/dev.ts --fake-ai` and open <http://localhost:8788>. The test account is `LOCAL_ADMIN` in that file.
-
-### Turning it on for a hosted project
-
-1. Dashboard → Authentication → Multi-factor: turn on **TOTP (app authenticator)**.
-2. `supabase secrets set ADMIN_ORIGIN=https://<admin address>` (exactly as the browser shows it, without a `/` at the end; otherwise the page says it can't reach the backend) and `supabase functions deploy admin-ai --no-verify-jwt`.
-3. Build with `admin/build.ts` (command at the top of the file) and upload `admin/dist` from a computer. The host must send the headers in `_headers`.
-4. Create the admin's account under Authentication → Users, sign in on the page and set up the authenticator.
-5. Only then, in the SQL editor: `insert into public.app_admin (user_id) values ('<user id>');`. In the other order, someone who knows the password could set up their own authenticator first.
 
 ## AI functions
 
-Each is an edge function that calls the [AI gateway](ai-models.md#gateway) and returns JSON validated against a schema. Every function also takes the app's `locale` and answers in that language ([0006](decisions/0006-app-languages.md)).
+Each task calls the [AI gateway](ai-models.md#gateway), gets JSON checked against a schema, and answers in the app's `locale` ([0006](decisions/0006-app-languages.md)). Bodies, answers and errors: [api.md](api.md#ai). Paying once, limits and hanging up: [backend.md](backend.md#ai-requests).
 
-| Function | Input | Output |
-|----------|-------|--------|
-| `recipe-generate` | prompt, pantry, members' diets and allergies | new recipe, with a cover colour 1–6 ([design](design/design-system.md#recipe-covers)) |
-| `recipe-edit` | current version, change request | next version of the same variant |
-| `recipe-variant` | recipe, missing items or wanted change | new variant |
-| `pantry-parse` | free text (typed or transcribed) | items with quantity, unit, estimated expiry |
-| `meal-plan` | pantry with expiry dates, number of days, diets and allergies | meals for the next n days and missing items |
-| `receipt-parse` | receipt photo | shop, date, lines (name, quantity, price), matched products |
-| `label-read` | label photo | expiry date |
+| Task | Address | Input | Output |
+|------|---------|-------|--------|
+| `recipe-generate` | `POST /v1/ai/recipes` | request, pantry, eaters' diets and allergies | new recipe, with a cover colour 1–6 ([design](design/design-system.md#recipe-covers)) |
+| `recipe-edit` | `POST /v1/ai/edits` | current version, change | next version of the same variant |
+| `recipe-variant` | `POST /v1/ai/variants` | current version, missing items or wanted change | new variant |
+| `meal-plan` | `POST /v1/ai/plan` | the meals to plan, pantry, saved recipes, eaters | those meals in the plan, with saved or new recipes |
+| `pantry-parse` | `POST /v1/ai/list` | typed or transcribed text | items with quantity, unit, estimated expiry |
+| `receipt-parse` | none yet | receipt photos | shop, date, lines, matched products |
+| `label-read` | none yet | label photos | expiry date, nutrition |
 
-### `recipe-generate` ([#3](https://github.com/traista-eugen/merinde/issues/3))
+- **The backend loads the context, not the app:** household, diets, allergies and pantry, as the user, under Row Level Security. So the app can't leave an allergy out. Food that is used up or past its date isn't offered, in any task; an estimated date counts like a stated one, as it does in the pantry and the plan.
+- **Recipes** ([#3](https://github.com/traista-eugen/merinde/issues/3)) are saved as "Original", version 1, in one transaction.
+- **Edits** ([#4](https://github.com/traista-eugen/merinde/issues/4)) make a new version, never an overwrite, and only of what is on screen. No chat history is sent or kept. Undo is the history's restore of the version from before ([#6](https://github.com/traista-eugen/merinde/issues/6)).
+- **Variants** ([#5](https://github.com/traista-eugen/merinde/issues/5)) are saved next to the source, which stays as it is. The name is the model's; one the recipe already has gets a number ("No eggs 2").
+- **Plans** ([#11](https://github.com/traista-eugen/merinde/issues/11)):
+  - The model sees the pantry by expiry date, what is planned already, and up to 50 saved recipes, without those that break an eater's allergy.
+  - Only the meals that were asked for change, and only while the entry there is still the one on screen. A cooked meal always stays, and isn't sent to the model again.
+  - A meal that breaks an allergy isn't saved; the others are.
+- **In the app until part 4** (`ios/Merinde/`), against the old functions ([contract](ios-backend-contract.md)):
+  - After any failure except "offline" it loads the recipes or the plan again, because the answer may have been lost after the save.
+  - What a plan needs is worked out on the phone (`PlanStock`): meals in order, each counting on what the ones before it leave. Food that expires before the day of the meal doesn't count; when that date is only an estimate and still ahead, it does, and the meal says "May go off before Friday: chicken". Meals that are cooked or over need nothing.
+  - "Cooked it" sets `cooked_at` on the next planned meal with that variant. Undo clears it.
+- **Shopping units:** a plan's missing items are in `g`, `kg`, `ml`, `l` or `pc` only, to fit the shopping list. Recipes may also use `tsp`, `tbsp`, `cup`, `pinch`, `bunch`, `clove` and `slice`.
 
-`POST /functions/v1/recipe-generate` with the signed-in user's token. `verify_jwt` is off and the handler asks Supabase Auth who the token belongs to (`_shared/user.ts`, as in `pantry-parse`). The code is `supabase/functions/recipe-generate/`.
+### Allergy check
 
-| Body | Default | |
-|------|---------|--|
-| `request` | required | What the cook wants, up to 500 characters |
-| `locale` | `en` | Language of the recipe |
-| `servings` | 4 | 1–20 |
-| `usePantry` | `true` | The "Use what's in the pantry" toggle |
-| `eaters` | everyone | User ids of the members eating; all must be in the caller's household |
-| `today` | server date (UTC) | The household's date, for expiry; the app should send its own |
+Code checks ingredients and steps against the allergies of everyone eating, before anything is saved and again whenever a recipe is read (`server/internal/allergy`). The prompt alone isn't trusted for safety.
 
-- **The backend loads the context, not the app.** It reads the caller's household, every member's diets and allergies, and the pantry with the caller's token (Row Level Security applies; no secret key). So the app can't leave an allergy out. The household is the one the token's user belongs to (the function takes the user from Auth, needs that user's own member row, and keeps only that household's rows, so it also holds for a token that skips RLS; a secret key has no user and gets 401).
-- **Saved as "Original", version 1** through `create_recipe(...)`, a Postgres function that inserts the recipe, its variant and version 1 in one transaction, with the caller's rights. The change note is `Written from "<request>"` (the history shows it).
-- **Allergy conflict:** the recipe is returned but not saved (`saved: false`, `recipe.id: null`) with `allergyConflicts`, so the app shows the allergy card and offers another try. `uncheckedAllergies` come back on a saved recipe too.
-- **Reply:** `{ saved, recipe: { id, variantId, versionId, variantName, version, title, cover, content }, eaters: [{ userId, name }], allergyConflicts, uncheckedAllergies }`. `eaters` are the people the check was for, with the names the conflicts use; a member without a name is "Member n" by their place in the household, whoever else is eating. The "isn't eating" button sends the `userId`s back in `eaters`.
-- **Errors, retry-safe (nothing is saved):** `400 bad_request` (with a `message`), `401 unauthorized`, `403 no_household`, `502 upstream` / `invalid_output`, `504 timeout`, `500 database`. A lost connection after the save can still leave a recipe the app never saw, so after a retry the list may show it twice.
-- **Progress** is the app's: it shows the working state while the request runs and "Try again" on any error, keeping the typed request ([recipes.md](design/recipes.md#working-state-generating)).
-
-**Allergy check:** before any recipe, variant or plan is saved, code checks its ingredients and steps against the allergies of everyone eating (`supabase/functions/_shared/allergy.ts`). The prompt alone isn't trusted for safety.
-
-- **Ingredients:** flagged by the model's allergen tag or by a Romanian or English keyword in the name; either one is enough. Tags in other spellings count too (`en:milk`, `egg`, `dairy`). Keywords match singular, plural, articled and genitive forms, with or without diacritics ("brânză", "branzeturi", "brânzei").
-- **Steps:** keyword only, for allergens no ingredient already flagged ("Serve with grated parmesan"). Two things are excused: words for what the recipe itself makes (aluat, dough, blat, tort, cake, chec, tartă, clătite, plăcintă, prăjitură), and "peste" meaning "over". "pește" is always fish; "peste" is dropped only when the recipe uses diacritics or a number follows ("peste 10 minute"), so in a recipe typed without diacritics it counts as fish.
+- **Ingredients:** flagged by the model's allergen tag or by a Romanian or English keyword in the name; either one is enough. Tags are stored with the recipe, and other spellings count too (`en:milk`, `egg`, `dairy`). The tags of the pantry product (`product.allergens`) join those of the ingredient that uses it. Keywords match singular, plural, articled and genitive forms, with or without diacritics ("brânză", "branzeturi", "brânzei").
+- **Edits and variants keep the tags,** also when an ingredient gets another name. It is the same one when the model says so (`from_ref`), by its name or by its product, and then it keeps all of them, whatever the new name says. Only a replacement drops one: the model lists the old ingredient in `removed`, and the new one is something else or says it is without ("paste" → "paste fără gluten"). In any other case the allergen goes into `unsure_allergens` of this and every later version, and is `unchecked` for whoever can't have it: the old one went away without a word, or shares a word with a new or renamed one ("sos de soia" → "sos pentru wok"). The AI plan doesn't offer them that recipe.
+- **Excuses are two short lists; anything unusual warns.** Never for a tag or another allergen ("unt de migdale" is nuts).
+  - "Fără X" / "X-free" (`freefrom.go`): X is one plain word for the allergen and nothing narrows it. "Paste fără gluten" passes; "brânză fără lapte de vacă" and "iaurt fără lapte praf" warn. In a step it reaches two words, and "fără/without" counts only for gluten.
+  - Look-alikes (`lookalikes.go`): whole phrases that are sure, such as "lapte de cocos", "rice noodles", "unt vegan". Kitchen tools and phrases such as "to a smooth paste" count only in steps.
+  - A choice ("sau", "or", "ori", "/", "normale", "regular") or "non" cancels both. In a step it doesn't when it clearly isn't between foods ("de două ori", "să fie", "3 or 4 minutes", "sau peste noapte", "a pan or wok"). "Fără gluten pentru Ana" excuses nothing: the others get the normal kind. In a name a list ("și", "&") cancels look-alikes. Lactose-free milk is milk.
+- **Steps:** keyword only, for allergens no ingredient already flagged ("Serve with grated parmesan"). Excused: words for what the recipe itself makes (aluat, dough, tort, clătite, meatballs, stuffing…), kitchen tools and ordinary words ("muffin tin", "until creamy", "wrap in foil", "mărimea unei nuci"), and "peste" meaning "over". "pește" is always fish; "peste" is dropped only when the recipe uses diacritics or a number or "noapte" follows ("peste 10 minute"), so in a recipe typed without diacritics it counts as fish.
 - **When unsure, it warns:** an unknown "pastă de …" counts as pasta, bare "alune" as peanuts and tree nuts, a composite food as everything it usually contains (clătite: gluten, eggs, milk).
-- **Result:** every AI function returns `allergyConflicts` and `uncheckedAllergies`. A dish is safe to save without a warning only when both are empty.
-- **Fails safe:** an allergy, or any part of one, that no EU allergen accounts for (the text under "Other", e.g. "kiwi") is still matched by its own words, but always comes back in `uncheckedAllergies`, and the app must tell the cook to check it themselves.
-- **Shopping units:** `meal-plan` returns `missing` items in `g`, `kg`, `ml`, `l` or `pc` only, so they fit `shopping_list_item.unit`. Recipe content may also use `tsp`, `tbsp`, `cup`, `pinch`, `bunch`, `clove` and `slice`.
+- **Result:** `checks` with `conflicts` and `unchecked` per member ([api.md](api.md#allergies)). A dish is safe to show without a warning only when both are empty.
+- **Fails safe:** an allergy, or any part of one, that no EU allergen accounts for (the text under "Other", e.g. "kiwi") is still matched by its own words, but always comes back in `unchecked`, and the app must tell the cook to check it themselves.
+- **Saved recipes** are checked for the whole household each time they are read, because an allergy may have been added since. The app has no rules of its own.
+- **An AI answer that comes again** has the allergy checks from back then, so the app reads the recipes first and keeps their checks. When it can't, "Allergy warnings may be out of date" shows.
+- **Who eats a planned meal:** the app leaves out those who are no longer in the household, but never someone the checks name, as they may have joined since the phone last read the household.
 
 ### Quick-add pantry by text or voice
 
 Story [#8](https://github.com/traista-eugen/merinde/issues/8); flow in [design/flows.md](design/flows.md#4-quick-add-to-the-pantry-by-text-or-voice).
 
 1. **Speech** is turned into text on the phone (on-device); `pantry-parse` only ever sees text, typed or dictated.
-2. **`pantry-parse`** (edge function, called as the signed-in user): `POST { household_id, text, locale, today }`, `today` being the user's local date. The handler checks the user's token and household membership, then runs the `pantry-parse` AI task, then matches each item to the catalogue. It answers `{ items, usage }`; each item is the task's item plus `product: { id, name, default_unit, score } | null`. `400` bad input, `401` no valid user, `403` not in that household, `502`/`504` model trouble.
+2. **`POST /v1/ai/list`** runs the `pantry-parse` task on the text, then matches each item to the catalogue. With `shopping` the text is things to buy, so household goods count too, marked `is_food: false`; otherwise what isn't food is left out. An item's `action` is `add`, `used`, `thrown_away` or `set` (what is left), see [Corrections](#pantry-corrections).
 3. **Matching** is `match_products(names text[])`: trigram similarity on names without case, diacritics or punctuation (`private.normalise_name`; Latin, Greek and Cyrillic letters are kept, so "мляко Dobrogea" and "хляб Dobrogea" differ; emoji-only names normalise to nothing and match only an identical name), best product per name if the score is at least 0.5. At most 60 names of 80 characters. It is security definer and writes the household filter itself (shared products plus the caller's own household's), because with row-level security the planner can't use the trigram index: measured as `authenticated` on 30,000 products, 60 names took about 23 s that way and about 0.3 s now. A failed lookup returns the items unmatched, not an error. It doesn't handle plurals or synonyms ("ou" and "ouă" don't match), so the catalogue's names matter; the review screen lets the user pick another product.
 4. **Review**, then **`add_pantry_items(household_id, items jsonb)`** (RPC): all or nothing, at most 60 items. Per item it uses the given `product_id`, else finds a product by exact normalised name, else creates one **private to the household** (default unit from the item's unit, even when it has no amount; `pc` if none). Only shared products and the household's own are visible to it, so one household's typed names never reach another's matches. A shared product with the same name wins over a private one. Then it adds the `pantry_item` and a `bought` `pantry_event`. Items with no quantity are stored by level, "have" unless given. The function is security definer and checks membership; names are 1 to 80 characters. Promoting a private product to the shared catalogue is a backend job, not built yet. A private product has no price pooling: `record_price_observations` doesn't check for it yet, so the receipt flow should pass only shared products.
-5. **Not built yet:** the iOS screens (add sheet, dictation, review).
+5. **In the app** (`ios/Merinde/Features/Pantry/`): `QuickAddModel` keeps the text and the read items, so a failure or Back loses nothing. After a lost answer the same batch is sent again; after an edit, or on leaving, it is taken back first (also in Cooked it). Any match with a score under 1 asks "Which one?" with the match preselected. Saving goes through `change_pantry` (below), which calls `add_pantry_items`; after Undo a private product made on the way stays.
+
+### Pantry quantities and expiry
+
+Story [#9](https://github.com/traista-eugen/merinde/issues/9); screens in [design/pantry-plan-list.md](design/pantry-plan-list.md#pantry-tab-root).
+
+- **Every item has an amount** (`quantity` + `unit`, or a rough `level`: have / low / out) and may have `expires_on`; `expiry_estimated` says the date is a guess.
+- **Estimates, two sources:** `pantry-parse` estimates from the food when the user states no date. For every other way in (list ticks, receipts, barcodes) and when the model gave none, the trigger `set_pantry_expiry` fills a missing `expires_on` on insert or update from `category_shelf_life` (product category → typical days) and sets `expiry_estimated`. A product with no category, or a category with no row, gets no date and no mark. Products get their category from their name when nobody gave one ([below](#shopping-list)). The backend maintains `category_shelf_life` (members only read it); categories are slugs such as `dairy_fresh`, `meat_fresh`, `eggs`, `dry_goods`.
+- **Counted from the day the food came in** (`stocked_at`, UTC), not from today, so clearing the date of an old item can't make a spoiled one look fresh. When food that ran out is back in the same row, by a tick, or by hand at least 6 hours after its last change, `stocked_at` starts again and an estimated date with it; a stated date stays. By hand and sooner, it is more likely a mistaken "Used up" put right, so the old date stays. UTC can be a day behind a phone in Romania just after midnight, which errs on the early side. `pantry-parse` uses the phone's local date.
+- **Hand edits:** `edit_pantry_item(item_id, changes jsonb)` (RPC, runs as the member). Keys: `quantity` (≥ 0, with optional `unit`), `unit`, `level` (switches to rough tracking), `expires_on` (a date, which is then a stated date, not an estimate; `null` goes back to the estimate). A change of amount or level adds a `corrected` event (the difference when the unit is unchanged, else the new amount); an expiry-only edit adds none. Unknown keys, bad values, an amount together with a level, and a unit on an item with no amount are `22023`; an item that isn't the caller's household's is `P0002`. A plain `update` of `expires_on` also clears the estimate mark, via the trigger.
+- **Sorting and "use soon"** are the app's job, on the phone's local date: order by `expires_on` ascending, items without a date last; **Use soon** is expired or within 2 days ([design](design/pantry-plan-list.md#pantry-tab-root)). Live updates keep every member's list current.
+- **In the app:** `PantryModel.edit` shows a change at once and sends it 0.6 s after the last one, so ten taps on the stepper are one `corrected` event; when saving fails the old amount or date comes back with a message.
+
+### Pantry corrections
+
+Story [#32](https://github.com/traista-eugen/merinde/issues/32); migration `20261228110000_pantry_changes.sql`.
+
+- **`change_pantry(household_id, batch_id, changes jsonb)`** (RPC, runs as the member): up to 60 changes, all or nothing. `{ action: "add", … }` as in `add_pantry_items`; `{ action: "used" | "thrown_away", item_id, quantity?, unit? }` takes that much, or all of it without a quantity, never more than there is; `{ action: "set", item_id, quantity, unit }` or `{ …, level }` is a correction. kg/g and l/ml convert; other units are `22023`. Food already gone gets no event, so waste isn't counted twice.
+- **Reasons:** every change writes a `pantry_event` with `bought`, `used`, `thrown_away`, `corrected` (or `cooked`), the signed amount, what there was before (`quantity_before`, `unit_before`, `level_before`) and `batch_id`.
+- **Retries:** the app makes the batch id and keeps it for a retry. The same id again changes nothing.
+- **`undo_pantry_changes(batch_id)`** adds what was taken back to what there is *now*, so what others used meanwhile stays used. A level or another unit goes back only if nobody changed it since. Added items go. The batch's events go too, so undone waste isn't waste. An amount somebody corrected by hand after the batch stays as they set it.
+- **Cooking** ([#10](https://github.com/traista-eugen/merinde/issues/10)): `{ action: "cooked", item_id, quantity, unit? }`. The phone works out the amounts (`CookedModel`, from [`RecipeStock`](#ingredient-matching)), shows them, and sends one per food. The function takes them from what there is at that moment, with the rows locked, so two people cooking at once can't overwrite each other or go below zero. Food tracked roughly, deleted meanwhile or now in another kind of unit is left alone and isn't returned.
+- **Which food a correction means** is decided on the phone (`PantryMatch`): the same product or name, else names that contain each other's words; several ask "Which one?", soonest to expire first.
+
+### Adding to the shopping list
+
+Stories [#33](https://github.com/traista-eugen/merinde/issues/33) and [#7](https://github.com/traista-eugen/merinde/issues/7); migration `20261228120000_add_to_shopping_list.sql`.
+
+- **`add_to_shopping_list(household_id, items jsonb)`** (RPC, runs as the member): up to 60 `{ name, product_id?, quantity?, unit?, is_food? }`; no quantity means "some".
+- **Nothing twice:** a food on the list already (same product or name, not ticked) stays one row. Its amount only goes up, to what is needed, and only when the units convert. A lock per household covers two people tapping at once.
+- Returns the rows it added or raised, with the amount now and before. Undo (`POST /v1/list/undo`) deletes the new ones and puts the old amounts back, unless they were ticked or changed since.
+- **A whole plan** ([#12](https://github.com/traista-eugen/merinde/issues/12)): because amounts are raised and not added, the phone first adds up what all planned meals still take (`PlanStock.needs`): per food, minus the pantry once, in one unit, rounded to what shops sell only after adding. Amounts nobody can compare, and spoons or cloves alone, become "some". So a second tap changes nothing. What someone wants for other reasons on top has to be raised by hand.
+- In the app: `ShoppingListModel` (`ios/Merinde/Features/List/`). It sends a food by the name it has on the list ("Ouă" for "ou"), so it stays one row. Adding and Undo go in parts of 60, Undo from the last part; after a failure only what is left is sent again.
+
+### Shopping list
+
+Story [#13](https://github.com/traista-eugen/merinde/issues/13); migration `20261228140000_shopping_list.sql`; screen in [design/pantry-plan-list.md](design/pantry-plan-list.md#list-tab-root).
+
+- **Adding by hand:** the text goes through `pantry-parse` with `shopping_list: true`, then `add_to_shopping_list`. The product is used only when its name is the same; a close one stays as typed, with no question asked. "Out of milk" puts milk on the list. When it can't be read, "Add as written" splits it at commas.
+- **Aisles:** triggers set `shopping_list_item.category` from the product, else from the name, with `private.food_category(name)`: a table of English and Romanian words (`private.food_keyword`), where the longest word that fits wins and what a food is made into ("suc", "conservă") beats what it is made of. The phone maps categories to six aisles (`Aisle`). No fitting word means Other. Products without a category get one the same way.
+- **Not food:** `non_food` is a category too. Whoever knows says so with `is_food` (`pantry-parse` does, from [#95](https://github.com/traista-eugen/merinde/issues/95) on), and that beats the words: `false` always gives `non_food`, `true` never.
+- **Dates are careful where words aren't:** an aisle that is wrong is a nuisance, a date that is too late is a risk. So when the category was only guessed from the name (`product.category_from_name`), the estimate comes from `private.food_shelf_life(name)`: the shortest among the words that fit, unless the food is frozen or canned. The price: "ciocolată cu lapte" gets a date that is too early.
+- **`tick_shopping_items(household_id, ticks jsonb, sent_at, session_id)`** (RPC): the only way to tick or untick; members can't write `checked`, `checked_by` or `checked_at`. Up to 200 `{ item_id, checked, at }`, each answered by itself: `saved`, `outdated`, `gone` or `refused` ([api.md](api.md#shopping-list)), so one bad tick doesn't stop the others. **Per item the last change wins, by when it was made** (`tick_changed_at`), not when it arrived.
+- **Wrong clocks:** `at` and `sent_at` are both by the phone's clock, and the backend counts back from its own time by the difference. A clock that is wrong, but the same when tapping and sending, changes nothing. The difference is kept between 0 and 30 days.
+- **Two taps on one phone** (same session) are compared by `at` itself: the time counted back has the sending in it, which can take 4 s for the first and 0.2 s for its correction. Not when the phone's clock was set in between (more than 2 minutes off from before).
+- **Safe to send twice:** the same tick again changes nothing. If two people tick the same item, the first keeps it.
+- **Deleting** is a plain delete. Clear ticked deletes only the rows it showed that are still ticked.
+- In the app, `ShoppingListModel` keeps the ticks it hasn't sent apart from the rows it read, and draws them on top. So a refresh never takes back a tick, and there is one path for all of them. A change that fails takes back only itself.
+- **Two reads at once:** an answer never replaces one that was asked for later (`LoadOrder`; also household, pantry, recipes and plan).
+- **Who** ([#29](https://github.com/traista-eugen/merinde/issues/29)): the backend stamps `checked_by` and `created_by`; the phone turns them into names from the household it knows. Rows that are new after a refresh and added by someone else are marked for 5 seconds.
+- **Offline** ([#36](https://github.com/traista-eugen/merinde/issues/36)): the phone keeps the household, the list and the unsent ticks (the last one per item) in files (`PhoneStore`: encrypted until the first unlock, not backed up). So the app opens without signal and a tick survives closing it. Unsent ticks go out when the network is back, when the app opens or comes to the front, with the next tick, and every 20 seconds while a shop's weak signal makes requests fail. Signing out erases the files, unsent ticks too. Adding, amounts and removing need internet; the other tabs aren't kept.
+
+### Ticked food in the pantry
+
+Story [#14](https://github.com/traista-eugen/merinde/issues/14); migration `20261228150000_ticks_to_pantry.sql`; all of it in `tick_shopping_items`.
+
+- **A tick adds the food once:** when an item goes from unticked to ticked, `add_pantry_items` adds it with its amount ("have" without one), an estimated expiry and a `bought` event of the member who ticked. Date and event count from when it was ticked, not from when the phone had signal again. Food that is tracked roughly and is "low" or "out" goes back to "have" in its own row instead. A tick sent twice, an older one that arrives late, or two people ticking at once don't change the item, so they add nothing. One lock per household.
+- **Not food** (`category` = `non_food`, [above](#shopping-list)): ticked, but not added.
+- **Unticking takes back what the tick added, as far as it is still there** (`shopping_list_item.pantry_item_id`):
+  - nobody touched it: the pantry item and its event go, as if never ticked;
+  - some was used: that stays used; the rest goes to 0 (or "out") with a `corrected` event, so it isn't counted as waste;
+  - someone raised the amount: only what the tick brought goes;
+  - a rough level the tick had refilled: the level from before comes back;
+  - the same rough food is ticked in another row too: it stays until the last of them is unticked;
+  - deleted from the pantry, or proven by a receipt: nothing happens.
+- **Link for the receipt scan** ([#16](https://github.com/traista-eugen/merinde/issues/16)): the `bought` event has `shopping_list_item_id`, which stays when the list is cleared. Food ticked and not yet on a receipt is `shopping_list_item_id is not null and receipt_line_id is null`, since the last receipt. A line that matches one (same product or name) sets `receipt_line_id` on that event, and may correct the amount, instead of adding a pantry item.
+- **In the app:** ticks go to the backend first, then the pantry is read again. Done shopping sends the ticks, then clears the ticked rows; it needs internet, because clearing a row before its tick arrives would lose the food.
 
 ### Allergy codes
 
@@ -176,23 +244,30 @@ Story [#8](https://github.com/traista-eugen/merinde/issues/8); flow in [design/f
 | Mustard | `mustard` |
 | Other | the member's own text, e.g. `kiwi` (never the word "Other") |
 
+- **Diets** go into `member.diets` in English, as the prompt reads them: `vegetarian`, `vegan`, `pescatarian`, `no pork`, `halal`, `low salt`. They are only in the prompt, not checked in code.
+- **In the app:** each member edits only their own (RLS). Every tap is saved at once and checked against the row that comes back; if it isn't stored, the screen goes back to what is and says so. Values the app doesn't know are kept. A text under "Other" that is exactly a chip's or allergen's name is stored as its code.
 - **No chip yet:** `sulphites` and `lupin` are valid codes without a chip.
 - **Other wordings** still work, as a safety net rather than a contract: the backend maps chip labels and common names by keyword ("Lactose intolerance", "lapte de vacă", "Gluten (celiac)", "shellfish"). "alune" alone counts as both `peanuts` and `nuts`.
-- **Several allergies in one text** are split on any punctuation, a dash with a space beside it, new lines, and "și", "sau", "and", "or". Each part is handled on its own: "kiwi și nuci" checks `nuts` and reports "kiwi".
-- **Only a name for the allergen fully accounts for an allergy:** the EU codes, the chip and group names, and the allergen's own foods ("lapte", "ou", "grâu", "pește", "alune"). A food that merely contains an allergen, or usually does ("chocolate", "dates", "brânză", "clătite"), adds that allergen and is also kept as an allergy of its own: matched by its own word and reported in `uncheckedAllergies`. So "chocolate" checks `milk`, still matches "chocolate" in a recipe, and is reported.
-- **Anything unmapped** is treated as free text and reported in `uncheckedAllergies`. An allergy counts as fully checked only when every word of it names an EU allergen or is a grammar word (articles, prepositions, "allergy", "intolerance", "alergie"). Food-group words such as "fructe" or "seeds" are matched and reported like any other.
+- **Several allergies in one text** are split on any punctuation, emoji, a dash with a space beside it, new lines, and "și", "sau", "and", "or". Each part is handled on its own: "kiwi și nuci" checks `nuts` and reports "kiwi".
+- **Only a name for the allergen fully accounts for an allergy:** the EU codes, the chip and group names, and the allergen's own foods ("lapte", "ou", "grâu", "pește", "alune"). A food that merely contains an allergen, or usually does ("chocolate", "dates", "brânză", "clătite"), adds that allergen and is also kept as an allergy of its own: matched by its own word and reported in `unchecked`. So "chocolate" checks `milk`, still matches "chocolate" in a recipe, and is reported.
+- **Emoji** count: 🥜 🥚 🥛 🐟 🦐 and other clear ones as the food, less clear ones (🧀, 🍞) as the food and `unchecked`, the rest only as `unchecked`.
+- **Anything unmapped** is treated as free text and reported in `unchecked`. An allergy counts as fully checked only when every word of it names an EU allergen or is a grammar word (articles, prepositions, "allergy", "intolerance", "alergie"). Food-group words such as "fructe" or "seeds" are matched and reported like any other.
 
 ### Limits of the allergy check
 
 - **The keyword list is a backstop** next to the model's own allergen tags. It can't be complete: a food with no keyword and a wrong or missing tag passes.
-- **What the check guarantees:** it never silently ignores an allergy it couldn't map. Every such allergy, or part of one, is in `uncheckedAllergies`.
+- **What the check guarantees:** it never silently ignores an allergy it couldn't map. Every such allergy, or part of one, is in `unchecked`.
 - **It prefers a false warning to a miss:** composite foods are tagged with what they usually contain, and steps warn on words like "toast" or "pâine" even when the recipe's own version is free of the allergen.
+- **A step must use the full name:** "add the milk" warns even when the only milk is almond milk, so the prompts ask for "almond milk" in every step.
+- **Safe foods that warn on purpose,** because the shop has both kinds or the text isn't plain: "coconut yogurt", "tăiței de hrișcă", "corn tortillas", "quinoa pasta", "clătite vegane", "lapte de soia sau de migdale", "gluten and dairy free bread". More in `lines.txt`.
+- **What the model calls removed is believed,** unless a new or renamed ingredient shares a word with it. Words that say little ("ulei", "file", "pui") don't count.
+- **Real lines** with what must and must not warn are in `server/internal/allergy/testdata/lines.txt`; add to it with every change of the rules.
 - **Known gap:** if ingredient names use diacritics but the steps don't, "peste" in a step is read as "over", not fish.
 - **The cook still reads labels.** The app says so next to the allergy list.
 
 ## Data model
 
-Migrations live in `supabase/migrations/`; the tests that prove the access rules are in `supabase/tests/`.
+Migrations live in `server/migrations/`; the tests that prove the access rules are in `server/tests/database/`.
 
 **Shared by everyone:**
 
@@ -208,17 +283,18 @@ Migrations live in `supabase/migrations/`; the tests that prove the access rules
 | Entity | Key fields |
 |--------|------------|
 | `household`, `member`, `invite` | who belongs to which household (owner or member); 8-character invite code, valid 48 hours and for 5 people; each member's diets and allergies; demo flag (demo households never feed pooled prices) |
-| `pantry_item` | product, quantity and unit (or rough level: have / low / out), expires_on, whether the expiry is estimated |
-| `pantry_event` | item, product, change, reason (bought, cooked, used, thrown away, corrected), member, time; feeds waste stats |
-| `recipe` → `recipe_variant` → `recipe_version` | recipe title, cover colour, favourite flag; variant name ("Original", "No eggs"); version content (servings, ingredients, steps) and change note |
-| `meal_plan_entry` | date, meal, recipe variant, servings |
-| `shopping_list_item` | name, product (once matched), quantity, checked, checked_by, checked_at |
+| `pantry_item` | product, quantity and unit (or rough level: have / low / out), expires_on, whether the expiry is estimated, when the food came in |
+| `category_shelf_life` | product category → typical shelf life in days, for expiry estimates; read-only for members |
+| `pantry_event` | item, product, change, amount before, reason (bought, cooked, used, thrown away, corrected), batch (for Undo), list item it was ticked as, receipt line, member, time; feeds waste stats |
+| `recipe` → `recipe_variant` → `recipe_version` | recipe title, cover colour; variant name ("Original", "No eggs") and favourite flag; version content (servings, ingredients, steps) and change note |
+| `meal_plan_entry` | date, meal (one entry each), recipe variant, servings, eaters (none = everyone), cooked_at |
+| `shopping_list_item` | name, product (once matched), category, whether it is food (when someone said), quantity, checked, checked_by, checked_at, when the tick last changed (by our clock, and by which phone's clock and session), the pantry item the tick made |
 | `receipt` → `receipt_line` | shop, date, total, currency, photo, when its prices were recorded; line: raw text, product, quantity, unit, unit price, discount, loyalty-card discount |
 | `ai_usage` | function, provider, model, whether the answer was usable, duration, prompt and completion tokens per AI call; household when known. Members can't read the provider, model, result or duration |
 
 - **Units:** `g`, `kg`, `ml`, `l`, `pc`. Money columns sit next to a currency code.
 - **Receipt photos:** private Storage bucket `receipts`, one folder per household (`<household_id>/<file>`).
-- **Live updates:** Realtime publishes `pantry_item` and `shopping_list_item`.
+- **Live updates:** changes to `pantry_item`, `shopping_list_item`, `meal_plan_entry`, `member` and `recipe` (with its variants and versions), deletes included, send a `NOTIFY` with the table and the household ([backend.md](backend.md#live-updates)).
 
 **Price comparison** is a query over `price_observation`: the latest unit price per product per shop, in the same currency, summed over the current shopping list. Money is always stored with its currency (RON first, EUR later).
 
@@ -247,9 +323,17 @@ The same food shows up as "2 cloves garlic" (recipe), "GARL 250G" (receipt) and 
 2. Receipt lines are looked up in `product_alias` for that shop chain first; only unknown lines go to the AI.
 3. The AI gets candidate products from the shared catalogue and must pick one or propose a new one.
 4. Units convert through a small table (g/kg, ml/l, pieces), plus per-product rules where needed (1 clove of garlic ≈ 5 g).
+   - In the app: `KitchenMeasure` (spoons and cups, and grams per piece, clove, slice or ml of common foods, by their English and Romanian names). Prepared foods (tomato paste, garlic powder) get no rule, and the weight of a piece only counts when the name is the food itself ("red onion", not "cherry tomatoes" or "red cabbage").
+   - Units nobody can compare ("1 can" against 400 g) count as have, with "You have 400 g", and cooking subtracts nothing.
 5. When a user corrects a wrong match, it's saved as an alias, so every household benefits.
+
+**Have / not enough / missing** ([#7](https://github.com/traista-eugen/merinde/issues/7)) is worked out on the phone, from the pantry it already has (`RecipeStock`):
+
+- Same product, or same name without case, diacritics and plurals (`FoodName`, with a list of foods that differ only in their ending: "pesto" and "pește", "măr" and "mare"). A looser match ("oil" and "Sunflower oil") only counts for oil, salt, flour, sugar and vinegar that are tracked roughly, and not for another food ("Vanilla sugar").
+- Several rows of one food add up, soonest to expire first. Expired food comes last, and the recipe says when it counts on it. Two ingredients that need the same food share it.
+- Within 2% is enough.
 
 ## External services
 
-- AI providers: addresses in `supabase/functions/_shared/ai/providers.ts`
+- AI providers: addresses in `server/internal/ai/providers.go`
 - Open Food Facts: barcode lookup and nutrition

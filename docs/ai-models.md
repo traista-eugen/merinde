@@ -37,7 +37,7 @@ _Checked 2026-10-28 against Meta's docs. Pay-as-you-go prices in USD, Standard m
 
 ## Task → model
 
-All calls go through Supabase edge functions with `response_format: json_schema` and the app's `locale` ([0006](decisions/0006-app-languages.md)). Token counts are estimates and include reasoning.
+All calls go through our backend, with each provider's JSON schema mode and the app's `locale` ([0006](decisions/0006-app-languages.md)). Token counts are estimates and include reasoning.
 
 | Function | Model, effort | Tokens in / out | Cost | Notes |
 |----------|---------------|-----------------|------|-------|
@@ -49,8 +49,8 @@ All calls go through Supabase edge functions with `response_format: json_schema`
 | `label-read` | Spark 1.3 + photo, low | 2,000 / 400 | $0.004 | Could try Apple Vision OCR first and call AI only when that fails |
 | Stock scan (optional) | Spark 1.3 + 1–5 photos, low | 7,000 / 3,000 | $0.02 | See [Stock scan](#stock-scan-photos-not-video-for-now) |
 | Nutrition per recipe | Open Food Facts first; Spark 1.3 for gaps, low | 2,000 / 1,200 | $0.008 | Save estimates on `product.nutrition` so each product is estimated once |
-| Allergy check | Code first, plus Spark inside recipe calls | — | $0 extra | Model labels allergens per ingredient; code re-checks against product allergen tags and the 14 EU allergens. Never trust the model alone |
-| Recipe photo (optional) | Muse Image, `reasoning_strength: low` | — | $0.01 | Generate once per recipe, store in Supabase Storage |
+| Allergy check | Code first, plus Spark inside recipe calls | — | $0 extra | Model labels allergens per ingredient; code adds the tags of the pantry product used (`product.allergens`, empty until barcodes fill it) and re-checks tags, names and steps against the 14 EU allergens. Never trust the model alone |
+| Recipe photo (optional) | Muse Image, `reasoning_strength: low` | — | $0.01 | Generate once per recipe, store with the other photos |
 
 ## Stock scan: photos, not video (for now)
 
@@ -138,35 +138,34 @@ _Checked 2026-12-27. Decided in [0008](decisions/0008-ai-providers.md). USD per 
 
 ## Gateway
 
-Every AI edge function calls `callAi(task, { locale, input, householdId })` from `supabase/functions/_shared/ai/mod.ts` (#23).
+`server/internal/ai`: every task calls `ai.Run[Answer](ctx, gateway, task, call)`. The tasks, with their prompts, are in `internal/ai/tasks`. Plain HTTP, no provider SDKs. What an app's request does around it: [backend.md](backend.md#ai-requests).
 
 | Rule | How |
 |------|-----|
-| Providers | Anthropic, OpenAI, Gemini and Meta, one adapter each in `providers.ts`. The models an admin can choose are the catalogue in `models.ts`; anything else is a `config` error |
-| Order and keys | From the [admin website](architecture.md#web-admin), read at most once a minute. A task can have its own first provider. No key saved there: the backend secret. Nothing set there, or the settings can't be read before a first success: the providers with a backend secret, in the order Anthropic, OpenAI, Meta. After a failed first read it tries again within 2 s, or on the next call when there are no such secrets |
-| No `-contributor` | Any model ID containing `contributor` throws `model_refused` before a request is sent, and no backup is tried |
-| Input | Text, images (https URL or base64 JPEG/PNG/WebP/GIF, ≤ 50) and audio (base64 WAV/MP3). Audio goes only to Meta's `muse-spark-1.2`. Gemini can't fetch image URLs, so it gets the bytes |
+| Providers | Anthropic, OpenAI, Gemini and Meta, one adapter each in `providers.go`. The models an admin can choose are the catalogue in `models.go`; anything else is a `config` error |
+| Order and keys | From the [admin website](architecture.md#web-admin), read at most once a minute. A task can have its own first provider. A change there works at once. No key saved there: the one in the server's settings. No order saved there yet: the providers with a key in the settings, in the order Anthropic, OpenAI, Meta. A saved order of which nothing can be used: no provider, never one the admin didn't choose. Settings that can't be read: the last ones, but none before a first success or after a change; the next call reads again |
+| No `-contributor` | Any model ID containing `contributor` is refused before a request is sent, and no backup is tried |
+| Input | Text, images (JPEG/PNG/WebP/GIF, ≤ 50) and audio (WAV/MP3), always as bytes, never as an address. Audio goes only to Meta's `muse-spark-1.2` |
 | Language | `locale` (`ro`, `en-GB`, `ro_RO`…) adds "write text values in Romanian (ro)" after the task's fixed system prompt |
 | Output | Each provider's JSON schema mode; the reply is re-validated against the full schema. Anthropic refuses number and array limits, so they go in the description instead |
-| Retry | Invalid JSON, schema mismatch, an empty reply or a refusal → one identical retry on the primary (Anthropic refusals aren't retried). A reply cut off at `max_tokens` isn't retried either (raise the task's `maxTokens`) |
-| Backup | After that, or when the provider is down, too slow or refuses the key: one try on each next provider while time is left. 120 s for everything; a provider with another behind it gets 60% of what's left. If all fail, the primary's error is thrown. Input no provider can take is refused before the first call; a photo only Gemini can't take goes to the next provider |
-| Usage | One `ai_usage` row per API call, failed ones included: `household_id`, `function`, `provider`, `model`, `ok`, `duration_ms`, `prompt_tokens`, `completion_tokens` (`null` when the response has no count). Members can't read `provider`, `model`, `ok` or `duration_ms`. The sink is injectable; the default inserts through PostgREST with the project's secret key. The answer waits at most 5 s for it; a slow or failed insert is logged, never thrown |
-| Errors | `errorResponse(err)` maps codes to 400 / 500 / 502 / 504; only `bad_request` messages reach the app. Keys are cut out of provider errors before they're logged |
+| Retry | Invalid JSON, schema mismatch, an empty reply or a refusal → one identical retry on the primary (Anthropic refusals aren't retried). A reply cut off at `max_tokens` isn't retried either (raise the task's `MaxTokens`) |
+| Backup | After that, or when the provider is down, too slow or refuses the key: one try on each next provider while time is left. 120 s for everything; a provider with another behind it gets 60% of what's left. If all fail, the primary's error is the answer, or the refusal if any of them refused. Input no provider can take is refused before the first call |
+| Usage | One `ai_usage` row per API call, failed ones included: `household_id`, `function`, `provider`, `model`, `ok`, `duration_ms`, `prompt_tokens`, `completion_tokens` (`null` when the response has no count). Members can't read `provider`, `model`, `ok` or `duration_ms`. The answer waits at most 5 s for it; a slow or failed insert is only logged |
+| Errors | One `ai.Error` with a code; the app gets `invalid_output`, `ai_refused`, `text_too_long`, `ai_unavailable` or `timeout`, never which provider or model. Keys are cut out of provider errors before they're logged |
+| Personal data | Prompts hold the names people chose in the household, diets and allergies of who eats, never an email or id. Nothing a person typed goes into the log |
 
-- **Schemas:** a subset of JSON Schema (`type`, `properties`, `required`, `additionalProperties`, `items`, `enum`, `const`, `anyOf`, min/max for numbers, strings and arrays, `pattern`, `format: date | date-time`). Strict mode: root is an object, every object has `additionalProperties: false` and lists every property in `required`; optional fields use `type: ["string", "null"]`. Anything else is refused before sending.
-- **Keys:** on the admin website, or `supabase secrets set ANTHROPIC_API_KEY=<key>` (also `OPENAI_API_KEY`, `META_API_KEY`, `GEMINI_API_KEY`); locally, copy `supabase/functions/.env.example` to `.env`.
-- **`ai-ping`:** one minimal call (`reasoning_effort: minimal`) to check the primary end to end. Needs a secret key, since each call spends credit. Secret keys aren't JWTs, so deploy with `supabase functions deploy ai-ping --no-verify-jwt` (`[functions.ai-ping] verify_jwt = false` goes in `config.toml` once #21 merges); the handler checks the key itself:
-  `curl -X POST https://<ref>.supabase.co/functions/v1/ai-ping -H "apikey: <sb_secret_…>" -d '{"locale":"ro"}'` (or `-H "Authorization: Bearer <service_role key>"`). Returns the greeting, model and token counts, and writes an `ai_usage` row.
-- **Tests:** `npx deno test supabase/functions`. No permissions are granted, so a test can't reach the network.
+- **Schemas:** built in Go (`schema.go`), as a subset of JSON Schema. Strict: the root is an object, and every object lists all its fields as required and allows no others; optional ones may be null. Anything else can't be written.
+- **Keys:** on the admin website, or `MERINDE_ANTHROPIC_API_KEY` and so on ([server/README.md](../server/README.md#settings)).
+- **Tests:** `internal/ai/aitest` is a made-up provider inside the test, so nothing reaches the network. `cmd/fakeai` is one to run beside the program.
 
 ## Unverified
 
 - **$150 credit:** the amount and expiry aren't on the official hackathon page (third-party reports only). Partner credits for Baseten, Modal and Fireworks weren't found either.
 - **Costs:** all per-call token counts and costs are estimates. Check them against `usage` once we have a key.
-- **Other providers against the real APIs:** the OpenAI, Anthropic and Gemini adapters follow the docs and are tested only with a mocked `fetch`. With keys, run "Test on sample data" for each on the admin website.
-- **Gateway against the real API:** tested only with a mocked `fetch`. With a key, check that `ai-ping` works, that `completion_tokens` includes reasoning tokens, and whether strict mode accepts `minimum`, `pattern` and `format` (the gateway checks them either way).
+- **Other providers against the real APIs:** the OpenAI, Anthropic and Gemini adapters follow the docs and are tested only with a made-up provider. With keys, run "Test on sample data" for each on the admin website.
+- **Gateway against the real API:** tested only with a made-up provider. With a key, save it on the admin website, which tests it, and check that `completion_tokens` includes reasoning tokens, and whether strict mode accepts `minimum`, `pattern` and `format` (the gateway checks them either way).
 - **Romanian quality:** receipt reading (diacritics, discount and VAT lines) and Spark 1.2 audio in Romanian are untested.
-- **On-device speech:** Apple's on-device speech recognition for Romanian: check on a device.
+- **On-device speech:** iOS 26 and newer have on-device Romanian (`DictationTranscriber`); how well it hears food lists is untested, check on a device. iOS 17 and 18 have none ([architecture.md](architecture.md#ios-app)).
 - **Data handling:** how long Meta keeps Standard-mode content, where it's processed, and whether a DPA exists aren't published in what I found. Check before opening to other households (GDPR).
 - **Token savings:** "1.3 uses ~25% fewer tokens than 1.2" is Meta's own claim, reported by the press.
 - **Video input:** frame sampling, max length and tokens per second aren't documented, nor which codecs inside MP4 work (H.264 assumed). Stock scan quality is untested.

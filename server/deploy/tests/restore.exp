@@ -1,0 +1,17 @@
+# Types the keys of an old backup. Usage: restore.exp <file> <backup key> <master keys, separated by commas> <command...>
+# When it is asked to confirm a new key, it closes the window.
+set timeout 900
+lassign $argv file key masters
+set masters [split $masters ,]
+spawn {*}[lrange $argv 3 end]
+expect {
+  "(yes/no)" { send "yes\r"; exp_continue }
+  "Where is it here" { send "$file\r"; exp_continue }
+  -re {Backup key: $} { send "$key\r"; exp_continue }
+  "only press Enter): " { send "[lindex $masters 0]\r"; set masters [lrange $masters 1 end]; exp_continue }
+  "to go on: " { send "replace\r"; exp_continue }
+  "stays hidden" { close; wait; exit 98 }
+  timeout { exit 99 }
+  eof
+}
+exit [lindex [wait] 3]
