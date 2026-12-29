@@ -331,13 +331,12 @@ struct PlanView: View {
         }
     }
 
-    /// Opens the recipe as planned: that variant, for those servings. Whoever the meal leaves out
-    /// is left out there too, as long as it is open.
+    /// Opens the recipe as planned: that variant, for those servings and without those the meal leaves
+    /// out, as long as it is open.
     private func show(_ dish: PlannedDish) {
         guard let recipe = dish.recipe, let variant = dish.variant else { return }
         recipes.select(variant.id, of: recipe.id)
-        if let servings = dish.meal.servings { recipes.setServings(servings, of: variant) }
-        plan.path = [plan.route(to: recipe.id, for: dish.meal)]
+        plan.path = [plan.route(to: recipe.id, variant, for: dish.meal)]
     }
 
     private func remove(_ meals: [PlannedMeal]) {

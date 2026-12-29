@@ -9,6 +9,7 @@ struct PickRecipeSheet: View {
     @Environment(Connectivity.self) private var connectivity
     @Environment(\.dismiss) private var dismiss
 
+    /// As it was when the sheet opened.
     let slot: MealSlot
 
     @State private var search = ""
@@ -34,13 +35,13 @@ struct PickRecipeSheet: View {
 
     private var eating: [AllergyCheck.Person] {
         let people = household.household?.people ?? []
-        return plan.eaters(without: slot.leftOut).map { eaters in people.filter { eaters.contains($0.id) } } ?? people
+        return plan.eaters(without: plan.current(slot).leftOut).map { eaters in people.filter { eaters.contains($0.id) } } ?? people
     }
 
     private var options: [Option] { options(recipes.search(search)) }
 
     private func options(_ list: [Recipe]) -> [Option] {
-        Option.all(of: list, eatenBy: plan.eaters(without: slot.leftOut), in: household.household)
+        Option.all(of: list, eatenBy: plan.eaters(without: plan.current(slot).leftOut), in: household.household)
     }
 
     var body: some View {
@@ -121,7 +122,7 @@ struct PickRecipeSheet: View {
         Task {
             let now = { options(recipes.recipe(option.recipe.id).map { [$0] } ?? []).first { $0.id == option.id } ?? option }
             switch await plan.set(seen: option.check.planQuestion, question: { now().check.planQuestion }, choice: {
-                MealChoice(slot: slot, variantID: option.variant.id, servings: max(eating.count, 1))
+                MealChoice(slot: plan.current(slot), variantID: option.variant.id, servings: max(eating.count, 1))
             }) {
             case .failed: didFail = true
             case .asks: risky = now()

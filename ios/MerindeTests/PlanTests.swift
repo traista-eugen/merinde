@@ -59,6 +59,7 @@ final class FakePlanService: PlanService, @unchecked Sendable {
     }
 
     func remove(_ ids: [PlannedMeal.ID]) async throws {
+        try await whileWaiting?()
         if let saveError { throw saveError }
         saved.removeAll { ids.contains($0.id) }
     }
@@ -286,6 +287,91 @@ final class PlanModelTests: XCTestCase {
         _ = await model.remove(before)
         _ = await model.putBack(before)
         XCTAssertEqual(model.meals.map(\.leftOut), [[mihai]])
+    }
+
+    // MARK: Someone leaves the household
+
+    func testEveryoneCountsInThePlanWhenSomeoneLeaves() async {
+        fake.put(MealSlot(place(0, .dinner), leftOut: [mihai]), UUID())
+        await model.load()
+        // The sheet to pick a recipe is open for this one.
+        let slot = model.slot(replacing: model.meals[0])
+        XCTAssertEqual(model.current(slot), slot)
+        model.membersLeft()
+        XCTAssertEqual(model.current(slot).leftOut, [])
+        model.planAgain(model.meals)
+        await model.wait()
+        XCTAssertEqual(fake.requests.last?.leftOut, [])
+        XCTAssertEqual(model.current(slot).leftOut, [], "That meal is gone")
+    }
+
+    func testUndoCountsEveryoneWhenSomeoneHasLeftSince() async {
+        fake.put(MealSlot(place(0, .dinner), leftOut: [mihai]), UUID())
+        await model.load()
+        let before = model.meals
+        _ = await model.remove(before)
+        model.membersLeft()
+        await model.load()
+        _ = await model.putBack(before)
+        XCTAssertEqual(fake.choices.last?.map(\.slot.leftOut), [[]])
+    }
+
+    func testAMealThatCouldntBeRemovedCountsEveryoneToo() async {
+        fake.put(MealSlot(place(0, .dinner), leftOut: [mihai]), UUID())
+        await model.load()
+        fake.saveError = URLError(.timedOut)
+        _ = await model.remove(model.meals)
+        XCTAssertEqual(model.meals.map(\.leftOut), [[mihai]])
+        fake.whileWaiting = { [model] in await model.membersLeft() }
+        _ = await model.remove(model.meals)
+        XCTAssertEqual(model.meals.map(\.leftOut), [[]])
+    }
+
+    func testABlockedMealIsPlannedForEveryoneWhenSomeoneHasLeft() async {
+        let cake = BlockedMeal(place: place(0, .lunch), title: "Cake", checks: [FakeRecipeService.nuts(ana)], eaters: [ana])
+        fake.answers = [.success(PlanResult(blocked: [cake]))]
+        model.plan([MealSlot(place(0, .lunch), leftOut: [mihai])])
+        await model.wait()
+        XCTAssertEqual(model.blocked.map(\.away), [[mihai]])
+        model.membersLeft()
+        XCTAssertEqual(model.blocked.map(\.away), [[]])
+        // The same when they leave while it is planned.
+        fake.answers = [.success(PlanResult(blocked: [cake]))]
+        fake.whileWaiting = { [model] in await model.membersLeft() }
+        model.plan([MealSlot(place(0, .lunch), leftOut: [mihai])])
+        await model.wait()
+        XCTAssertEqual(model.blocked.map(\.away), [[]])
+    }
+
+    /// Other people are another request: the server refuses them under the same id.
+    func testTryAgainCountsEveryoneWhenSomeoneHasLeft() async {
+        let slot = MealSlot(place(0, .dinner), leftOut: [mihai])
+        for leavesMeanwhile in [false, true] {
+            let first = fake.calls.count
+            fake.answers = [.failure(AIFailure.interrupted)]
+            if leavesMeanwhile { fake.whileWaiting = { [model] in await model.membersLeft() } }
+            model.plan([slot], foods: ["Spanac"])
+            await model.wait()
+            fake.whileWaiting = nil
+            if !leavesMeanwhile { model.membersLeft() }
+            XCTAssertEqual(model.job?.status, .failed(.interrupted))
+            await until { self.fake.stopped.last == self.fake.calls[first] }
+            fake.answers = [.success(PlanResult(planned: [slot.place]))]
+            model.retry()
+            await model.wait()
+            XCTAssertNil(model.job)
+            XCTAssertEqual(fake.requests[first].leftOut, [mihai])
+            XCTAssertEqual(fake.requests[first + 1].leftOut, [])
+            XCTAssertEqual(fake.requests[first].wish, fake.requests[first + 1].wish)
+            XCTAssertNotEqual(fake.calls[first], fake.calls[first + 1])
+        }
+    }
+
+    func testTheNextRequestCountsEveryoneWhenSomeoneLeavesDuringTheFirst() async {
+        fake.whileWaiting = { [model] in await model.membersLeft() }
+        model.plan([MealSlot(place(0, .lunch)), MealSlot(place(0, .dinner), leftOut: [mihai])])
+        await model.wait()
+        XCTAssertEqual(fake.requests.map(\.leftOut), [[], []])
     }
 
     /// Without allergies there is no check that names them.

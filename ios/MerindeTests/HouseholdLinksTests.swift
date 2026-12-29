@@ -44,10 +44,8 @@ final class HouseholdLinksTests: XCTestCase {
     }
 
     private func planByHand(_ pie: Recipe, seen: String?) async -> PlanModel.Saved {
-        await plan.set(seen: seen, question: { self.question(pie) }, choice: {
-            MealChoice(
-                slot: MealSlot(MealPlace(day: Day(), meal: .dinner), leftOut: self.recipes.leftOut(of: pie.id)), variantID: pie.variants[0].id, servings: 1)
-        })
+        await plan.add(
+            pie.id, pie.variants[0], servings: 1, at: MealPlace(day: Day(), meal: .dinner), replacing: nil, seen: seen, recipes, household)
     }
 
     private func question(_ pie: Recipe) -> String? {
@@ -80,6 +78,18 @@ final class HouseholdLinksTests: XCTestCase {
         fake.currentError = URLError(.notConnectedToInternet)
         let offline = await planByHand(pie, seen: question(pie))
         XCTAssertEqual(offline, .failed)
+    }
+
+    /// Mihai was left out by hand. Then Ioana left, and this phone doesn't know yet.
+    func testAddingARecipeByHandCountsEveryoneWhenSomeoneHasLeft() async {
+        live(ana, mihai, ioana)
+        await household.load()
+        let pie = await savedPie([MemberCheck(userID: ana), MemberCheck(userID: mihai), MemberCheck(userID: ioana)])
+        recipes.leaveOut(mihai, of: pie.id)
+        live(ana, mihai)
+        let saved = await planByHand(pie, seen: nil)
+        XCTAssertEqual(saved, .all)
+        XCTAssertEqual(fakePlan.choices.last?.map(\.slot.leftOut), [[]])
     }
 
     /// Mihai had an allergy already, so the old check says nothing about the new one.

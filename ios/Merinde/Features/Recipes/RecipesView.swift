@@ -158,7 +158,7 @@ struct RecipesView: View {
             let index = pantry.state == .loaded ? PantryIndex(pantry.items) : nil
             Section {
                 ForEach(found) { recipe in
-                    let content = recipes.selectedVariant(of: recipe).map(recipes.content)
+                    let content = recipes.selectedVariant(of: recipe).map { recipes.content(of: $0) }
                     NavigationLink(value: RecipeRoute.recipe(recipe.id)) {
                         RecipeRowView(
                             recipe: recipe, minutes: recipes.selectedVariant(of: recipe)?.current.totalMinutes, check: check(recipe),
