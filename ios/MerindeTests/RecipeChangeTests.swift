@@ -22,7 +22,7 @@ final class RecipeChangeTests: XCTestCase {
         await open()
         let before = variant.current
         fake.edits = [.success(FakeRecipeService.edited(variant))]
-        model.setEaters([FakeHouseholdService.me], of: pie.id)
+        model.leaveOut(other, of: pie.id)
         model.change(pie.id, variant, text: "less salt")
         XCTAssertEqual(model.changes[pie.id]?.status, .running)
         await model.waitForJobs()

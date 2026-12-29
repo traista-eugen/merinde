@@ -30,6 +30,7 @@ struct HouseholdInfo: Equatable, Codable, Sendable {
 
     var me: HouseholdMember? { members.first { $0.userID == currentUserID } }
     var isOwner: Bool { me?.role == .owner }
+    var memberIDs: Set<UUID> { Set(members.map(\.userID)) }
 
     func with(myNeeds needs: MemberNeeds) -> HouseholdInfo {
         var members = members

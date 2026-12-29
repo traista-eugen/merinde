@@ -185,6 +185,23 @@ final class ShoppingListModelTests: XCTestCase {
         XCTAssertEqual(fake.undone.joined().map(\.id), fake.given.reversed().map(\.id), "The last one first, as it may have raised an earlier one")
     }
 
+    func testTryAgainWorksWhileTheListStillLoads() async {
+        fake.addsEach = true
+        fake.addErrors = [nil, URLError(.timedOut)]
+        fake.whileAdding = { [fake, toasts] in
+            // The next answer on its way is the list's, after the failure.
+            fake.meanwhile = {
+                XCTAssertEqual(toasts.toast?.actionTitle, String(localized: "Try again"))
+                toasts.toast?.action()
+                await until { fake.added.count == 4 }
+            }
+        }
+        await list.add((0..<130).map { NeededFood(name: "Aliment \($0)") }, toasts: toasts)
+        await until { toasts.toast?.actionTitle == String(localized: "Undo") }
+        XCTAssertEqual(fake.added.map(\.count), [60, 60, 60, 10])
+        XCTAssertFalse(list.isAdding)
+    }
+
     func testUndoTakesBackWhatAnEarlierTryAdded() async {
         fake.addsEach = true
         fake.addErrors = [nil, URLError(.timedOut)]

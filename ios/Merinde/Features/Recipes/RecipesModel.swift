@@ -54,7 +54,7 @@ final class RecipesModel {
     /// The last look at the server failed, or someone's allergies changed since, so a warning may be missing.
     private(set) var mayBeOutdated = false
 
-    /// Who doesn't eat a recipe: left out in New recipe, in the plan, or with "isn't eating" on the recipe. Only they
+    /// Who doesn't eat a recipe: left out in New recipe, or with "isn't eating" on the recipe. Only they
     /// are kept, so that someone who joins at any moment counts: nobody left them out. For that day only, so the
     /// next time everyone counts again.
     private struct Away {
@@ -65,7 +65,7 @@ final class RecipesModel {
     /// Who is in the household now.
     @ObservationIgnored var members: () -> Set<UUID> = { [] }
     /// Those who have left it since the app was opened. An older answer may still name them.
-    private var gone: Set<UUID> = []
+    private(set) var gone: Set<UUID> = []
     /// Everyone's as they are stored; nil while that isn't known.
     @ObservationIgnored var allergies: () -> [UUID: [String]]? = { [:] }
 
@@ -297,9 +297,10 @@ final class RecipesModel {
         away[recipe] = Away(people: leftOut(of: recipe, today).union([person]), day: today)
     }
 
-    /// Those of a planned meal; nil for everyone.
-    func setEaters(_ people: Set<UUID>?, of recipe: Recipe.ID, today: Day = Day()) {
-        away[recipe] = people.map { Away(people: knownPeople.subtracting($0), day: today) }
+    /// They eat it, whoever was left out before; nil for everyone. Leaves nobody out: a planned meal names those who
+    /// eat it, and whoever it doesn't name may only have joined since.
+    func countIn(_ people: Set<UUID>?, of recipe: Recipe.ID, today: Day = Day()) {
+        away[recipe] = people.map { Away(people: leftOut(of: recipe, today).subtracting($0), day: today) }
     }
 
     /// Nil for everyone.

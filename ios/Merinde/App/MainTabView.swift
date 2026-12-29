@@ -13,8 +13,6 @@ struct MainTabView: View {
     @Environment(\.liveUpdates) private var live
     @SceneStorage("selectedTab") private var selection = AppTab.launchDefault
 
-    private var memberIDs: Set<UUID> { Set(household.household?.members.map(\.userID) ?? []) }
-
     var body: some View {
         TabView(selection: $selection) {
             PlanView().tabItem { label(.plan) }.tag(AppTab.plan)
@@ -58,7 +56,6 @@ struct MainTabView: View {
                 if tables.contains(.plan) { await plan.load() }
             }
         }
-        .onChange(of: memberIDs) { old, new in recipes.membersLeft(old.subtracting(new)) }
         .onChange(of: household.storedAllergies) { _, stored in
             recipes.allergiesChanged()
             if stored != nil { Task { await recipes.load() } }
@@ -88,11 +85,8 @@ struct MainTabView: View {
             reminders.opened = nil
         }
         .onAppear {
-            recipes.members = { memberIDs }
-            recipes.allergies = { household.storedAllergies }
+            household.connect(recipes, plan)
             shoppingList.onTicksSaved = { await pantry.load() }
-            plan.members = { recipes.knownPeople }
-            plan.reloadMembers = { await household.load() }
             plan.reloadRecipes = { await recipes.load() }
             plan.knowsRecipe = { recipes.recipe(ofVariant: $0) != nil }
             plan.onFinished = { outcome in

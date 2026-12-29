@@ -332,12 +332,12 @@ struct PlanView: View {
         }
     }
 
-    /// Opens the recipe as planned: that variant, for those servings and people.
+    /// Opens the recipe as planned: that variant, for those servings. Everyone who eats the meal counts.
     private func show(_ dish: PlannedDish) {
         guard let recipe = dish.recipe, let variant = dish.variant else { return }
         recipes.select(variant.id, of: recipe.id)
         if let servings = dish.meal.servings { recipes.setServings(servings, of: variant) }
-        recipes.setEaters(plan.eaters(of: dish.meal), of: recipe.id)
+        recipes.countIn(plan.eaters(of: dish.meal), of: recipe.id)
         plan.path = [.recipe(recipe.id)]
     }
 

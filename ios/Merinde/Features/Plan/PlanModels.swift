@@ -78,6 +78,10 @@ struct PlanRequest: Equatable, Sendable {
     let preferFavourites: Bool
     /// A wish in words, such as the food to use.
     let wish: String?
+
+    func with(eaters: Set<UUID>?) -> PlanRequest {
+        PlanRequest(slots: slots.map { MealSlot($0.place, replaces: $0.replaces, eaters: eaters) }, preferFavourites: preferFavourites, wish: wish)
+    }
 }
 
 /// What became of the meals asked for.

@@ -102,7 +102,7 @@ final class AllergyCheckTests: XCTestCase {
         let checks = [FakeRecipeService.nuts(mihai)]
         XCTAssertTrue(AllergyCheck(checks, eaters: [ana], in: household()).findings.isEmpty)
         let both = AllergyCheck(checks, eaters: [ana, mihai], in: household())
-        XCTAssertEqual(both.canStayAway.map(\.id), [mihai])
+        XCTAssertEqual(both.warnings.map(\.id), [mihai])
         XCTAssertEqual(both.canStayAway.map(\.id), [mihai])
         XCTAssertTrue(AllergyCheck(checks, eaters: [mihai], in: household()).canStayAway.isEmpty, "Someone has to eat")
     }

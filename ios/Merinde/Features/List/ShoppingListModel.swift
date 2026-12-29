@@ -402,13 +402,13 @@ final class ShoppingListModel {
         guard !isAdding else { return }
         let generation = resetCount
         isAdding = true
-        defer { if generation == resetCount { isAdding = false } }
         var left = foods, additions = done
         do {
             try await add(&left, to: &additions)
             guard generation == resetCount else { return }
             await load()
             guard generation == resetCount else { return }
+            isAdding = false
             guard !additions.isEmpty else {
                 return toasts.show(String(localized: "Already on the list"), actionTitle: String(localized: "OK")) {}
             }
@@ -418,6 +418,8 @@ final class ShoppingListModel {
             })
         } catch {
             guard generation == resetCount else { return }
+            // Before the toast: its "Try again" can be tapped while the list loads.
+            isAdding = false
             let (rest, saved) = (left, additions)
             toasts.show(String(localized: "Couldn't add to the list"), actionTitle: String(localized: "Try again"), action: button(for: generation) {
                 await self.add(rest, after: saved, toasts: toasts)

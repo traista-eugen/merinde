@@ -21,12 +21,19 @@ final class HouseholdModel {
         // For opening the app without internet.
         didSet {
             switch state {
-            case .member(let info) where state != oldValue: store?.write(info, to: Self.file)
+            case .member(let info) where state != oldValue:
+                store?.write(info, to: Self.file)
+                if case .member(let old) = oldValue, old.id == info.id {
+                    let left = old.memberIDs.subtracting(info.memberIDs)
+                    if !left.isEmpty { onMembersLeft(left) }
+                }
             case .none: store?.erase(Self.file)
             default: break
             }
         }
     }
+    /// These are no longer in the household.
+    @ObservationIgnored var onMembersLeft: (Set<UUID>) -> Void = { _ in }
     /// The owner's newest invite code that still works.
     private(set) var invite: InviteInfo?
     private(set) var isWorking = false
@@ -93,15 +100,19 @@ final class HouseholdModel {
     /// Reads the household and, for the owner, the invite code. Run it when the person signs in, whenever the
     /// Household sheet opens or is pulled down (members join and codes expire while the app is open), and to
     /// retry after a failure. A failed refresh keeps what is on screen.
-    func load() async {
+    func load() async { try? await read() }
+
+    /// `load()` that says when the household couldn't be read.
+    func read() async throws {
         let (generation, changes) = (resetCount, needsChanges)
         if household != nil { await saveName() }
-        guard generation == resetCount else { return }
+        guard generation == resetCount else { throw CancellationError() }
         let number = order.next()
         do {
             let info = try await service.current()
-            guard generation == resetCount, !order.isOld(number) else { return }
-            guard changes == needsChanges else { return await load() }
+            guard generation == resetCount else { throw CancellationError() }
+            guard !order.isOld(number) else { return }
+            guard changes == needsChanges else { return try await read() }
             order.show(number)
             if failure?.action == .load { failure = nil }
             guard let info else {
@@ -125,13 +136,16 @@ final class HouseholdModel {
                 if generation == resetCount, order.isShown(number), invite == shown { invite = latest }
             } catch {}
         } catch {
-            guard !Self.isCancellation(error), generation == resetCount, !order.isOld(number) else { return }
+            guard !Self.isCancellation(error), generation == resetCount else { throw error }
+            // A later look did read it.
+            guard !order.isOld(number) else { return }
             if household == nil {
                 state = .failed(HouseholdFailure.message(for: error, action: .load))
             } else if failure == nil || failure?.action == .load {
                 // That something wasn't saved matters more.
                 fail(.load, error)
             }
+            throw error
         }
     }
 
