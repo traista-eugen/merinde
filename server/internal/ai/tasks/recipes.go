@@ -391,7 +391,7 @@ func expiryText(expiresOn, today string) string {
 // The names are the app's chips.
 var dietRules = []struct{ diet, rule string }{
 	{"low saturated fat", "cook with vegetable oil, not butter, lard, palm or coconut fat; lean meat, skinless poultry, fish or legumes, not sausages, bacon or fatty cuts; low-fat dairy, cream and cheese only in small amounts."},
-	{"low glycemic index", "whole grains, legumes and plenty of non-starchy vegetables; not white bread, white rice, mashed potatoes, juice, or added sugar or honey; keep the starchy part small, with protein or fibre next to it, and pasta al dente."},
+	{"low glycemic index", "legumes, barley, bulgur, buckwheat, brown rice, seeded or multigrain bread and plenty of non-starchy vegetables; not white bread, white rice, juice, or added sugar or honey; potatoes and polenta only in small portions; keep the starchy part small, with protein or fibre next to it, and pasta al dente."},
 }
 
 // eatersText is who is eating, their diets and allergies, what the diets mean
@@ -434,10 +434,15 @@ func eatersText(eaters []allergy.Eater) string {
 		}
 		fmt.Fprintf(&b, "\n- %s: %s", eater.Name, cmp.Or(strings.Join(parts, "; "), "no diets or allergies"))
 	}
+	explained := false
 	for _, r := range dietRules {
 		if slices.ContainsFunc(eaters, func(e allergy.Eater) bool { return slices.Contains(e.Diets, r.diet) }) {
 			fmt.Fprintf(&b, "\n%s means: %s", r.diet, r.rule)
+			explained = true
 		}
+	}
+	if explained {
+		b.WriteString("\nThese only narrow the choice: never use a food they name if anyone's other diet or allergy rules it out.")
 	}
 	if avoid != nil {
 		fmt.Fprintf(&b, "\nNever use anything containing: %s.", strings.Join(avoid, ", "))

@@ -182,12 +182,17 @@ func TestLowDietsAreExplained(t *testing.T) {
 			t.Errorf("%q isn't there once: %q", want, text)
 		}
 	}
-	// The allergies stay the last word.
-	if !strings.HasSuffix(text, "Never use anything containing: nuts.") {
+	// The rules name meat and dairy, so other diets and allergies have the last word.
+	vegan := allergy.Eater{Name: "Ioana", Diets: []string{"vegan", "low saturated fat"}, Allergies: []string{"milk"}}
+	if text := eatersText([]allergy.Eater{vegan}); !strings.HasSuffix(text,
+		"if anyone's other diet or allergy rules it out.\nNever use anything containing: milk.") {
 		t.Errorf("got %q", text)
 	}
-	if text := eatersText([]allergy.Eater{mihai}); strings.Contains(text, "saturated") {
+	if text := eatersText([]allergy.Eater{mihai}); strings.Contains(text, "saturated") || !strings.Contains(text, "rules it out") {
 		t.Errorf("nobody eating asked for it: %q", text)
+	}
+	if text := eatersText([]allergy.Eater{{Name: "Dan", Diets: []string{"vegan"}}}); strings.Contains(text, "narrow") {
+		t.Errorf("there is nothing to narrow: %q", text)
 	}
 }
 
