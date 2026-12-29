@@ -392,6 +392,31 @@ final class PlanModelTests: XCTestCase {
         XCTAssertEqual(fake.requests.last?.eaters, [ana])
     }
 
+    func testWhoJustJoinedStaysInTheirMeal() async throws {
+        let ana = UUID(), joined = UUID(), gone = UUID()
+        let recipeService = FakeRecipeService(), recipes = RecipesModel(service: recipeService)
+        var pie = FakeRecipeService.recipe("Pie")
+        pie.variants[0].current.checks = [FakeRecipeService.nuts(joined)]
+        recipeService.saved = [pie]
+        await recipes.load()
+        var home: Set<UUID> = []
+        recipes.members = { home }
+        model.members = { recipes.knownPeople }
+        fake.put(MealSlot(place(0, .dinner), eaters: [ana, joined, gone]), pie.variants[0].id)
+        await model.load()
+        let meal = try XCTUnwrap(model.meals.first)
+        XCTAssertEqual(model.eaters(of: meal), [ana, joined, gone], "As long as the household isn't known")
+        // The phone couldn't read the household since they joined.
+        home = [ana]
+        let info = HouseholdInfo(id: UUID(), name: "P", members: [HouseholdMember(userID: ana, displayName: "Ana", role: .owner)], currentUserID: ana)
+        let check = AllergyCheck(pie.variants[0].current.checks, eaters: model.eaters(of: meal), in: info)
+        XCTAssertEqual(check.warnings.map(\.id), [joined])
+        XCTAssertEqual(model.slot(replacing: meal).eaters, [ana, joined], "Pick a recipe")
+        model.planAgain([meal])
+        await model.wait()
+        XCTAssertEqual(fake.requests.last?.eaters, [ana, joined])
+    }
+
     func testCookedMealsStayAndNobodyIsSaidToHaveChangedThem() async {
         fake.put(MealSlot(place(0, .dinner)), UUID())
         await model.load()

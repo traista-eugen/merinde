@@ -425,9 +425,12 @@ final class ShoppingListModel {
             if let item = item(for: food.name, productID: food.productID) { food.name = item.name }
             return food
         }
+        let generation = resetCount
         var additions: [ListAddition] = []
         for start in stride(from: 0, to: named.count, by: Self.batch) {
             additions += try await service.add(Array(named[start..<min(start + Self.batch, named.count)]))
+            // Signed out: the rest would go to the next person's household.
+            guard generation == resetCount else { throw CancellationError() }
         }
         changeCount += 1
         return additions
