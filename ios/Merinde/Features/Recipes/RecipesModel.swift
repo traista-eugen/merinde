@@ -39,42 +39,6 @@ enum RecipeRoute: Hashable {
     case job(UUID)
 }
 
-/// The planned meal that a recipe is open for. It counts only on that screen, not for the recipe elsewhere, and changing
-/// it there doesn't change the plan.
-struct OpenMeal: Hashable {
-    private struct Servings: Hashable {
-        let count: Int
-        /// What the recipe was written for then. "Make it for 8" is about the number on the stepper too.
-        let written: Int
-    }
-
-    /// In the plan.
-    let id: PlannedMeal.ID?
-    let place: MealPlace?
-    private(set) var leavesOut: Set<UUID>
-    private var servings: [RecipeVariant.ID: Servings] = [:]
-
-    init(leavesOut: Set<UUID>, servings: Int?, of variant: RecipeVariant, id: PlannedMeal.ID? = nil, place: MealPlace? = nil) {
-        self.id = id
-        self.place = place
-        self.leavesOut = leavesOut
-        if let servings { setServings(servings, of: variant) }
-    }
-
-    mutating func leaveOut(_ person: UUID) { leavesOut.insert(person) }
-    mutating func count(_ people: Set<UUID>) { leavesOut.subtract(people) }
-    mutating func countEveryone() { leavesOut = [] }
-
-    /// Nil when it is as for the recipe elsewhere.
-    func servings(of variant: RecipeVariant) -> Int? {
-        servings[variant.id].flatMap { $0.written == variant.current.content.servings ? $0.count : nil }
-    }
-
-    mutating func setServings(_ count: Int, of variant: RecipeVariant) {
-        servings[variant.id] = Servings(count: count, written: variant.current.content.servings)
-    }
-}
-
 /// Owns the household's recipes and the ones being written. It lives as long as the app, so leaving a
 /// screen doesn't stop a recipe that is being written.
 @MainActor

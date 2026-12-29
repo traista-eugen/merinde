@@ -7668,16 +7668,6 @@
         }
       }
     },
-    "Not eating this: %@": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nu mănâncă asta: %@"
-          }
-        }
-      }
-    },
     "%@ has %@, and %@ is allergic.": {
       "localizations": {
         "ro": {
@@ -8184,16 +8174,6 @@
         }
       }
     },
-    "Their diet and allergies are respected anyway.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dieta și alergiile se respectă oricum."
-          }
-        }
-      }
-    },
     "This can't be changed any more.": {
       "localizations": {
         "ro": {
@@ -8402,6 +8382,36 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "The AI keeps to their diet and allergies.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI‑ul respectă dieta și alergiile."
+          }
+        }
+      }
+    },
+    "Only for %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doar pentru %@"
+          }
+        }
+      }
+    },
+    "%@ can't be checked": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ nu poate fi verificată"
           }
         }
       }

@@ -503,7 +503,7 @@ final class MealTimingTests: XCTestCase {
     /// iOS keeps 64, and drops the rest without a word.
     func testAFullPlanStaysWithinTheLimit() {
         let start = plan.toStart(recipes, in: home)[0].start
-        let many = (0..<80).map { _ in MealToStart(meal: UUID(), title: "Soup", first: nil, start: start) }
+        let many = (0..<80).map { _ in MealToStart(meal: UUID(), place: MealPlace(day: Day(), meal: .dinner), title: "Soup", first: nil, start: start) }
         XCTAssertEqual(StartReminders.make(many).count, StartReminders.limit)
         XCTAssertLessThan(StartReminders.limit + 2 * ReminderPlan.horizon, 64)
         XCTAssertEqual(Set(StartReminders.make(many).map(\.id)).count, StartReminders.limit)

@@ -139,7 +139,16 @@ struct PickRecipeSheet: View {
         (isSaving, didFail) = (true, false)
         Task {
             let now = { options(recipes.recipe(option.recipe.id).map { [$0] } ?? []).first { $0.id == option.id } ?? option }
-            let saved = await plan.change(place, dishes: seen ?? [], seen: option.check.planQuestion, question: { now().check.planQuestion }) { table in
+            let saved = await plan.change(
+                place, dishes: seen ?? [], seen: option.check.planQuestion, question: { now().check.planQuestion },
+                isThere: { table in
+                    switch target {
+                    case .dish(let dish):
+                        table.dishes.contains { $0.isShared == dish.isShared && $0.forPeople == dish.forPeople && $0.variantID == option.variant.id && $0.servings == servings }
+                    case .person(let person): table.dish(of: person)?.variantID == option.variant.id
+                    }
+                }
+            ) { table in
                 switch target {
                 case .dish(let dish): table.replacing(dish.id, with: option.variant.id, servings: servings)
                 case .person(let person): table.giving(.recipe(option.variant.id), to: person)

@@ -42,12 +42,12 @@ struct RecipeScreen: View {
         .toolbar(.hidden, for: .tabBar)
         .onAppear { if case .job(let id) = route { recipes.jobAppeared(id) } }
         .onDisappear { if case .job(let id) = route { recipes.jobDisappeared(id) } }
-        // Someone left the household: everyone counts, as in `membersLeft`.
+        // Someone left the household: whoever was tapped counts again, as in `membersLeft`. The plan does the same.
         .onChange(of: recipes.gone) { old, new in
-            if !new.isSubset(of: old) { meal?.countEveryone() }
+            if !new.isSubset(of: old) { meal?.countTapped() }
         }
         .sheet(item: $history) { HistorySheet(target: $0) }
-        .sheet(item: $cooking) { CookedSheet(variant: $0, servings: recipes.servings(of: $0, meal: meal), opened: meal?.id) }
+        .sheet(item: $cooking) { CookedSheet(variant: $0, servings: recipes.servings(of: $0, meal: meal), opened: planned($0.id)?.id ?? meal?.id) }
         .sheet(item: $planning) { target in
             if let recipe = recipes.recipe(target.recipe) {
                 AddToPlanSheet(recipe: recipe, variant: target.variant) { meal?.count($0) }
@@ -56,7 +56,7 @@ struct RecipeScreen: View {
         .sheet(item: $timing) { target in
             if let recipe = recipes.recipe(target.recipe) {
                 // The planned meal it is open for, or another variant in its place, or a new one.
-                let planned = plan.meals.first { $0.id == meal?.id && $0.variantID == target.variant.id && !$0.isCooked }
+                let dish = planned(target.variant.id), planned = dish?.variantID == target.variant.id && dish?.isCooked == false ? dish : nil
                 ReadyBySheet(recipe: recipe, variant: target.variant, meal: planned, place: meal?.place.flatMap(plan.open)) { meal?.count($0) }
             }
         }
@@ -100,7 +100,11 @@ struct RecipeScreen: View {
         }
     }
 
+    private func planned(_ shown: RecipeVariant.ID) -> PlannedMeal? { meal.flatMap { plan.dishes(of: $0, showing: shown).first } }
+
     private func saved(_ recipe: Recipe) -> some View {
+        let shown = recipes.selectedVariant(of: recipe)?.id
+        let leavesOut = meal.map { plan.leavesOut($0, showing: shown) }
         let actions = RecipePageActions(
             history: { history = HistoryTarget(recipe: recipe.id, variant: $0.id) },
             newVariant: { variantRequests += 1 },
@@ -114,21 +118,21 @@ struct RecipeScreen: View {
             },
             rename: { renaming = VariantTarget(recipe: recipe.id, variant: $0) },
             delete: { deleting = VariantTarget(recipe: recipe.id, variant: $0) })
-        return RecipePage(recipe: recipe, meal: $meal, actions: actions) { variant in
+        return RecipePage(recipe: recipe, meal: $meal, leavesOut: leavesOut, actions: actions) { variant in
             guard case .updated(_, _, let highlights) = recipes.changes[recipe.id]?.status,
                 recipes.changes[recipe.id]?.variantID == variant.id
             else { return RecipeHighlights() }
             return highlights
         } bar: { variant in
             ChangeBar(
-                recipe: recipe, variant: variant, mealLeavesOut: meal?.leavesOut, onNotEating: { meal?.leaveOut($0) },
+                recipe: recipe, variant: variant, mealLeavesOut: leavesOut, onNotEating: { meal?.leaveOut($0) },
                 focusRequests: variantRequests)
         } cards: { check, content, stock in
             OutdatedAllergiesCard()
             if !check.conflicts.isEmpty {
                 AllergyCard(check: check, isSaved: true) { ingredients in
                     guard let variant = recipes.selectedVariant(of: recipe) else { return }
-                    recipes.change(recipe.id, variant, text: without(ingredients), kind: .variant, meal: meal?.leavesOut)
+                    recipes.change(recipe.id, variant, text: without(ingredients), kind: .variant, meal: leavesOut)
                 } onNotEating: { person in
                     recipes.leaveOut(person.id, of: recipe.id)
                     meal?.leaveOut(person.id)
@@ -137,17 +141,14 @@ struct RecipeScreen: View {
             }
             if let unsure = check.unsure { UncheckedAllergyCard(text: unsure) }
             if let place = meal?.place { KeepApartCards(all: plan.keepApart(at: place, recipes, in: household.household)) }
-            let away = check.notEating(in: household.household)
-            if !away.isEmpty {
-                NotEatingRow(names: away.map(\.name), hasOtherFood: meal?.place.map { plan.dishes(at: $0).count > 1 } ?? false) {
-                    recipes.countEveryone(in: recipe.id)
-                    meal?.countEveryone()
-                }
+            notEating(check, separate: meal.flatMap { plan.separate($0, showing: shown) }) { isSeparate in
+                recipes.countEveryone(in: recipe.id)
+                if isSeparate { meal?.countTapped() } else { meal?.countEveryone() }
             }
             if let stock, stock.missing + stock.notEnough > 0 {
                 PantryCard(ingredients: content.ingredients, stock: stock) { names in
                     guard let variant = recipes.selectedVariant(of: recipe) else { return }
-                    recipes.change(recipe.id, variant, text: without(names), kind: .variant, meal: meal?.leavesOut)
+                    recipes.change(recipe.id, variant, text: without(names), kind: .variant, meal: leavesOut)
                 } onAdd: { foods in
                     Task { await shoppingList.add(foods, toasts: toasts) }
                 }
@@ -158,8 +159,26 @@ struct RecipeScreen: View {
         .task { await recipes.load() }
         .task { await pantry.load() }
         .task { await shoppingList.load() }
+        .task { if meal != nil { await plan.load() } }
+        .onChange(of: meal.map { plan.leftOut(of: $0, showing: shown) }) { old, new in
+            if let old, let new { meal?.planChanged(from: old, to: new) }
+        }
         .onAppear { recipes.recipeAppeared(recipe.id) }
         .onDisappear { recipes.recipeDisappeared(recipe.id) }
+    }
+
+    /// Who doesn't eat it. With separate food at the meal, the others have their own: only those tapped here can be undone.
+    @ViewBuilder
+    private func notEating(_ check: AllergyCheck, separate: MealTable.Seat?, onUndo: @escaping (_ isSeparate: Bool) -> Void) -> some View {
+        if let separate, !separate.dish.isShared, let eaters = separate.eaters, !eaters.isEmpty {
+            Label("Only for \(PlanText.names(eaters, in: household.household))", systemImage: "person")
+                .font(.subheadline)
+                .foregroundStyle(Color.inkSecondary)
+        }
+        let away = check.notEating(in: household.household).filter { person in
+            separate.map { ($0.eaters?.contains(person.id) ?? true) && meal?.tapped.contains(person.id) == true } ?? true
+        }
+        if !away.isEmpty { NotEatingRow(names: away.map(\.name)) { onUndo(separate != nil) } }
     }
 
     /// What to ask for a variant that leaves these out.
@@ -227,6 +246,8 @@ struct RecipePage<Cards: View, Bar: View>: View {
     private let recipe: Recipe?
     /// The planned meal it is open for.
     @Binding private var meal: OpenMeal?
+    /// Who doesn't eat it. Nil without one.
+    private let leavesOut: Set<UUID>?
     private let unsaved: RecipeContent?
     private let unsavedTimes: RecipeTimes?
     /// The server's check, for a recipe that isn't saved.
@@ -241,7 +262,7 @@ struct RecipePage<Cards: View, Bar: View>: View {
     @State private var isTitleHidden = false
 
     init(
-        recipe: Recipe, meal: Binding<OpenMeal?>, actions: RecipePageActions,
+        recipe: Recipe, meal: Binding<OpenMeal?>, leavesOut: Set<UUID>?, actions: RecipePageActions,
         highlights: @escaping (RecipeVariant) -> RecipeHighlights,
         @ViewBuilder bar: @escaping (RecipeVariant) -> Bar,
         @ViewBuilder cards: @escaping (AllergyCheck, RecipeContent, RecipeStock?) -> Cards
@@ -250,6 +271,7 @@ struct RecipePage<Cards: View, Bar: View>: View {
         cover = recipe.cover
         self.recipe = recipe
         _meal = meal
+        self.leavesOut = leavesOut
         unsaved = nil
         unsavedTimes = nil
         unsavedCheck = nil
@@ -267,6 +289,7 @@ struct RecipePage<Cards: View, Bar: View>: View {
         self.cover = cover
         recipe = nil
         _meal = .constant(nil)
+        leavesOut = nil
         unsaved = content
         unsavedTimes = times
         unsavedCheck = check
@@ -296,7 +319,7 @@ struct RecipePage<Cards: View, Bar: View>: View {
             VStack(alignment: .leading, spacing: 24) {
                 header(stock)
                 if let content, let shown {
-                    let check = unsavedCheck ?? recipes.check(variant, of: recipe?.id ?? UUID(), meal: meal?.leavesOut, in: household.household)
+                    let check = unsavedCheck ?? recipes.check(variant, of: recipe?.id ?? UUID(), meal: leavesOut, in: household.household)
                     VStack(alignment: .leading, spacing: 24) {
                         if let recipe, let actions { VariantChips(recipe: recipe, actions: actions) }
                         cards(check, shown, stock)

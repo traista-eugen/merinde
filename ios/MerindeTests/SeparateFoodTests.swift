@@ -30,10 +30,11 @@ final class SeparateFoodTests: XCTestCase {
         await plan.load()
     }
 
+    private var allergies: [UUID: [String]] = [:]
     private var household: HouseholdInfo {
         let names = [ana: "Ana", mihai: "Mihai", ioana: "Ioana", dan: "Dan"]
         return HouseholdInfo(id: UUID(), name: "P", members: [ana, mihai, ioana, dan].filter(home.contains).map {
-            HouseholdMember(userID: $0, displayName: names[$0]!, role: .member)
+            HouseholdMember(userID: $0, displayName: names[$0]!, role: .member, needs: MemberNeeds(allergies: allergies[$0] ?? []))
         }, currentUserID: ana)
     }
 
@@ -89,7 +90,8 @@ final class SeparateFoodTests: XCTestCase {
 
     /// Whatever is changed one after the other, and saved as the server does.
     func testNobodyIsOnTwoDishesOrLost() async {
-        var random = SystemRandomNumberGenerator()
+        // The same each time, so that a failure comes back.
+        var random = Seeded(state: 133)
         for _ in 0..<300 {
             let person = home.randomElement(using: &random)!, now = table
             let foods: [MealTable.Food] = [.nothing, .recipe(soup.variants[0].id), .recipe(UUID())] + now.dishes.map { .dish($0.id) }
@@ -113,6 +115,19 @@ final class SeparateFoodTests: XCTestCase {
             case .recipe(let variant): XCTAssertEqual(after.dish(of: person)?.variantID, variant)
             case .dish(let id): XCTAssertEqual(after.dish(of: person)?.variantID, now.dishes.first { $0.id == id }?.variantID)
             }
+        }
+    }
+
+    /// SplitMix64
+    private struct Seeded: RandomNumberGenerator {
+        var state: UInt64
+
+        mutating func next() -> UInt64 {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+            return z ^ (z >> 31)
         }
     }
 
@@ -168,20 +183,29 @@ final class SeparateFoodTests: XCTestCase {
         // On their phone, and this one hasn't heard.
         fake.saved[1] = PlannedMeal(id: UUID(), place: dinner, dish: 1, forPeople: [ioana, mihai], variantID: soup.variants[0].id, servings: 2)
         let theirs = fake.saved
-        var saved = await plan.change(dinner, dishes: seen, seen: nil, question: { nil }) { [ana] in $0.giving(.nothing, to: ana) }
+        var saved = await plan.change(dinner, dishes: seen, seen: nil, question: { nil }, isThere: { _ in false }) { [ana] in $0.giving(.nothing, to: ana) }
         XCTAssertEqual(saved, .notAll)
         XCTAssertEqual(fake.saved, theirs)
         XCTAssertEqual(outcomes.last?.result.kept, [dinner])
         XCTAssertEqual(eaters, [[ana], [ioana, mihai]])
         // It has by now, but the person tapped before that.
         let sent = fake.choices.count
-        saved = await plan.change(dinner, dishes: seen, seen: nil, question: { nil }) { [ana] in $0.giving(.nothing, to: ana) }
+        saved = await plan.change(dinner, dishes: seen, seen: nil, question: { nil }, isThere: { _ in false }) { [ana] in $0.giving(.nothing, to: ana) }
         XCTAssertEqual(saved, .notAll)
         XCTAssertEqual(fake.choices.count, sent, "Nothing is sent")
         XCTAssertEqual(outcomes.count, 2)
     }
 
     // MARK: Keep them apart
+
+    /// Another recipe for a planned dish, or none: it was deleted.
+    private func give(_ variant: RecipeVariant.ID?, to index: Int) {
+        let old = fake.saved[index]
+        fake.saved[index] = PlannedMeal(
+            id: old.id, place: old.place, dish: old.dish, forPeople: old.forPeople, variantID: variant, servings: old.servings, leftOut: old.leftOut,
+            timing: old.timing)
+        (fake.saved[index].isCooked, fake.saved[index].eaters) = (old.isCooked, old.eaters)
+    }
 
     private var apart: [KeepApart] { plan.keepApart(at: dinner, recipes, in: household) }
 
@@ -248,9 +272,125 @@ final class SeparateFoodTests: XCTestCase {
         let dish = PlanStock(plan.meals, recipes: recipes.recipes, pantry: nil).dishes[1]
         XCTAssertEqual(plan.check(dish, in: household).warnings.map(\.id), [ioana])
         guard case .planned(_, let meal) = plan.route(to: chickpeas.id, chickpeas.variants[0], for: own) else { return XCTFail() }
-        XCTAssertEqual(meal.leavesOut, [ana, mihai], "The recipe opens for her only")
-        // Who joins meanwhile isn't left out of the open recipe.
-        XCTAssertFalse(meal.leavesOut.contains(dan))
+        XCTAssertEqual(plan.leavesOut(meal), [ana, mihai], "The recipe opens for her only")
+    }
+
+    func testADishWhoseRecipeIsntHereCantBeChecked() async {
+        give(UUID(), to: 1)
+        await plan.load()
+        XCTAssertEqual(apart, [], "Nobody else has an allergy")
+        allergies = [mihai: ["nuts"]]
+        XCTAssertEqual(apart.map(\.sentence), ["The dish for Ioana can't be checked."])
+        XCTAssertEqual(apart.map(\.notice), [AllergyCheck.Notice(isConflict: false, text: "The dish for Ioana can't be checked")])
+        // Deleted, it can't be either.
+        give(nil, to: 1)
+        await plan.load()
+        XCTAssertEqual(apart.count, 1)
+        // What only she can't have is no reason: she eats it.
+        allergies = [ioana: ["nuts"]]
+        XCTAssertFalse(apart.contains { $0.meal == own.id })
+        allergies = [:]
+        // Before the household is known, or for someone it doesn't list yet, nobody can say.
+        XCTAssertEqual(plan.keepApart(at: dinner, recipes, in: nil).map(\.sentence), ["The dish for Member can't be checked."])
+        let known = household
+        home.insert(dan)
+        XCTAssertEqual(plan.keepApart(at: dinner, recipes, in: known).count, 1)
+        // While the recipes are read for the first time, nothing is said.
+        XCTAssertEqual(plan.keepApart(at: dinner, RecipesModel(service: fakeRecipes), in: nil), [])
+    }
+
+    func testEachPersonsRowSaysWhatIsntSafeForThem() async {
+        await setChecks([FakeRecipeService.nuts(ioana), FakeRecipeService.nuts(mihai)], on: chickpeas)
+        XCTAssertEqual(recipes.check(own, for: [ioana], in: household).notices, [AllergyCheck.Notice(isConflict: true, text: "Ioana: nuts")])
+        XCTAssertEqual(recipes.check(shared, for: [mihai], in: household).notices, [])
+        allergies = [ioana: ["milk"]]
+        give(nil, to: 1)
+        await plan.load()
+        XCTAssertEqual(recipes.check(own, for: [ioana], in: household).notices, [AllergyCheck.Notice(isConflict: false, text: "check: milk (Ioana)")])
+    }
+
+    // MARK: A recipe that is open while the plan changes
+
+    private func open(_ recipe: Recipe, _ dish: PlannedMeal) -> OpenMeal {
+        guard case .planned(_, let meal) = plan.route(to: recipe.id, recipe.variants[0], for: dish) else { fatalError() }
+        return meal
+    }
+
+    private func warned(_ recipe: Recipe, _ open: OpenMeal) -> [UUID] {
+        recipes.check(recipes.recipe(recipe.id)!.variants[0], of: recipe.id, meal: plan.leavesOut(open), in: household).warnings.map(\.id)
+    }
+
+    /// As the page does it.
+    private func reload(_ open: inout OpenMeal) async {
+        let before = plan.leftOut(of: open)
+        await plan.load()
+        open.planChanged(from: before, to: plan.leftOut(of: open))
+    }
+
+    func testWhoLosesTheirOwnDishIsWarnedOnTheOpenSharedOne() async {
+        await setChecks([FakeRecipeService.nuts(ioana)], on: roast)
+        var page = open(roast, shared)
+        XCTAssertEqual(warned(roast, page), [])
+        fake.saved.removeLast()
+        await reload(&page)
+        XCTAssertEqual(warned(roast, page), [ioana])
+        XCTAssertEqual(recipes.eaters(of: roast.id, meal: plan.leavesOut(page)), nil, "A change asked for there is for her too")
+        XCTAssertNil(plan.separate(page))
+    }
+
+    func testWhoGetsTheSameDishIsWarnedOnIt() async {
+        var page = open(chickpeas, own)
+        XCTAssertEqual(warned(chickpeas, page), [])
+        // Saved with one more person, it has a new id.
+        fake.saved[1] = PlannedMeal(id: UUID(), place: dinner, dish: 1, forPeople: [ioana, mihai], variantID: chickpeas.variants[0].id, servings: 2)
+        await reload(&page)
+        XCTAssertEqual(warned(chickpeas, page), [mihai])
+        XCTAssertEqual(plan.leavesOut(page), [ana])
+        XCTAssertEqual(plan.separate(page)?.eaters, [ioana, mihai])
+        XCTAssertEqual(recipes.eaters(of: chickpeas.id, meal: plan.leavesOut(page)), [ioana, mihai])
+    }
+
+    func testWhoWasTappedStaysOutUntilThePlanGivesThemTheDish() async {
+        await setChecks([FakeRecipeService.nuts(mihai), FakeRecipeService.nuts(ioana)], on: roast)
+        var page = open(roast, shared)
+        page.leaveOut(mihai)
+        // Someone else gets it: he stays out.
+        fake.saved.removeLast()
+        await reload(&page)
+        XCTAssertEqual(warned(roast, page), [ioana])
+        // Undo is for him only while others have their own.
+        page.countTapped()
+        XCTAssertEqual(Set(warned(roast, page)), [mihai, ioana])
+        // He has another dish for a while, and is back on this one.
+        page.leaveOut(mihai)
+        fake.saved.append(PlannedMeal(id: UUID(), place: dinner, dish: 1, forPeople: [mihai], variantID: soup.variants[0].id, servings: 1))
+        await reload(&page)
+        fake.saved.removeLast()
+        await reload(&page)
+        XCTAssertEqual(Set(warned(roast, page)), [mihai, ioana])
+    }
+
+    func testADishThatIsGoneIsForEveryone() async {
+        await setChecks([FakeRecipeService.nuts(ana), FakeRecipeService.nuts(mihai)], on: chickpeas)
+        var page = open(chickpeas, own)
+        // Another recipe took its place, under any id.
+        give(soup.variants[0].id, to: 1)
+        await reload(&page)
+        XCTAssertEqual(plan.leavesOut(page), [])
+        XCTAssertEqual(Set(warned(chickpeas, page)), [ana, mihai])
+        // The one picked on the page instead is hers again.
+        XCTAssertEqual(plan.leavesOut(page, showing: soup.variants[0].id), [ana, mihai])
+        // At another meal it is another dish.
+        fake.saved[1] = PlannedMeal(id: UUID(), place: MealPlace(day: Day(), meal: .lunch), variantID: chickpeas.variants[0].id, servings: 1, leftOut: [mihai])
+        await reload(&page)
+        XCTAssertEqual(plan.leavesOut(page), [])
+    }
+
+    func testADishWithoutPeopleIsForEveryone() async {
+        let page = open(chickpeas, own)
+        plan.gone = { [ioana] in [ioana] }
+        home.remove(ioana)
+        XCTAssertEqual(warned(chickpeas, page), [mihai])
     }
 
     // MARK: Taking dishes out, and Undo
@@ -287,6 +427,28 @@ final class SeparateFoodTests: XCTestCase {
         }
         _ = await plan.remove([shared])
         fake.whileWaiting = nil
+    }
+
+    func testItAsksBeforeSomeoneIsBackOnTheSharedDish() async {
+        func question() -> String? { table.questionBeforeRemoving(own, recipes, in: household) }
+        XCTAssertNil(question())
+        await setChecks([FakeRecipeService.nuts(ioana)], on: roast)
+        XCTAssertNotNil(question())
+        // She has eaten hers, but the other is still to come.
+        fake.saved[1].isCooked = true
+        fake.saved[1].eaters = [ioana]
+        await plan.load()
+        XCTAssertNotNil(question())
+        // Its recipe was deleted.
+        await setChecks([], on: roast)
+        give(nil, to: 0)
+        await plan.load()
+        XCTAssertNotNil(question())
+        // Nobody gets a cooked dish.
+        fake.saved[0].isCooked = true
+        fake.saved[0].eaters = [ana, mihai]
+        await plan.load()
+        XCTAssertNil(question())
     }
 
     func testUndoOfAWholeMealBringsBackEveryDishAndWhatWasCooked() async {
@@ -408,13 +570,64 @@ final class SeparateFoodTests: XCTestCase {
         await recipes.load()
         var home = household
         home.mealTimes = [.dinner: TimeOfDay(minutes: 1140)]
-        XCTAssertEqual(plan.toStart(recipes, in: home).map(\.title), ["Chickpeas"], "Nobody in particular cooks it, so Ana's phone tells too")
+        let noon = TimeOfDay(minutes: 720).on(Day())
+        func toStart() -> [String] { StartReminders.oneForEachMeal(plan.toStart(recipes, in: home), now: noon).map(\.title) }
+        XCTAssertEqual(toStart(), ["Chickpeas"], "Nobody in particular cooks it, so Ana's phone tells too")
         _ = await plan.setTiming(TimingChange(cook: mihai), own.id)
-        XCTAssertEqual(plan.toStart(recipes, in: home).map(\.title), ["Roast"], "That one is Mihai's to start")
+        XCTAssertEqual(toStart(), ["Roast"], "That one is Mihai's to start")
         _ = await plan.setTiming(TimingChange(cook: ana), own.id)
-        XCTAssertEqual(plan.toStart(recipes, in: home).map(\.title), ["Chickpeas"])
+        XCTAssertEqual(toStart(), ["Chickpeas"])
         try await plan.setCooked(true, own.id)
-        XCTAssertEqual(plan.toStart(recipes, in: home).map(\.title), ["Roast"], "The other is still to do")
+        XCTAssertEqual(toStart(), ["Roast"], "The other is still to do")
+    }
+
+    func testADishPlannedTooLateDoesntSilenceTheOther() async throws {
+        fakeRecipes.saved[0].variants[0].current = .taking(30)
+        fakeRecipes.saved[1].variants[0].current = .taking(100)
+        await recipes.load()
+        var home = household
+        home.mealTimes = [.dinner: TimeOfDay(minutes: 1140)]
+        let scheduler = FakeScheduler(), store = UserDefaults(suiteName: UUID().uuidString)!
+        var reminders = RemindersModel(scheduler: scheduler, store: store)
+        await reminders.start(for: ana)
+        func at(_ hour: Int, _ minute: Int) -> Date { TimeOfDay(minutes: hour * 60 + minute).on(Day()) }
+        func tell(_ hour: Int, _ minute: Int) async -> [String] {
+            await reminders.startsChanged(plan.toStart(recipes, in: home), now: at(hour, minute))
+            return scheduler.scheduled.last!.map(\.title)
+        }
+        // The chickpeas are planned at 17:30, when they should have been started at 17:10. The roast starts at 18:20.
+        var told = await tell(17, 30)
+        XCTAssertEqual(told, ["Time to start: Roast"])
+        told = await tell(18, 0)
+        XCTAssertEqual(told, ["Time to start: Roast"], "Still")
+        // It came, so that's it.
+        told = await tell(18, 20)
+        XCTAssertEqual(told, [])
+
+        // Planned in time, the first one is told about, and there is no second reminder for the meal.
+        await reminders.reset()
+        await reminders.start(for: ana)
+        told = await tell(12, 0)
+        XCTAssertEqual(told, ["Time to start: Chickpeas"])
+        reminders = RemindersModel(scheduler: scheduler, store: store)
+        await reminders.start(for: ana)
+        for minute in [10, 11, 40] {
+            told = await tell(17, minute)
+            XCTAssertEqual(told, [], "17:\(minute)")
+        }
+        // Put off, it comes again, and not the other one.
+        await reminders.respond(.snooze, to: Reminder(kind: .start, day: Day(), minutes: 0, title: "T", body: "B", meal: own.id), for: ana, now: at(17, 41))
+        XCTAssertEqual(scheduler.scheduled.last?.map(\.title), ["Time to start: Chickpeas"])
+
+        // Reminders were off when the first should have come.
+        await reminders.reset()
+        await reminders.start(for: ana)
+        _ = await tell(12, 0)
+        scheduler.current = .denied
+        await reminders.refresh(now: at(13, 0))
+        scheduler.current = .allowed
+        await reminders.refresh(now: at(17, 30))
+        XCTAssertEqual(scheduler.scheduled.last?.map(\.title), ["Time to start: Roast"])
     }
 
     func testCookingMarksTheDishItWasOpenedFrom() async throws {
@@ -508,8 +721,12 @@ final class SeparateFoodTests: XCTestCase {
         XCTAssertNil(saved)
         XCTAssertTrue(fake.choices.isEmpty)
         guard case .asks = model.status else { return XCTFail("\(model.status)") }
-        // Nor one whose recipe isn't here.
+        // Nor one whose recipe isn't here, or was deleted.
         XCTAssertNotNil(model.question(.recipe(UUID())))
+        XCTAssertNil(model.question(.dish(shared.id)))
+        give(nil, to: 0)
+        await plan.load()
+        XCTAssertNotNil(model.question(.dish(shared.id)))
         XCTAssertNil(model.question(.nothing))
     }
 
@@ -565,5 +782,60 @@ final class SeparateFoodTests: XCTestCase {
         saved = await model.again(.dish(shared.id))
         XCTAssertEqual(saved, .all)
         XCTAssertEqual(plan.dishes(at: dinner).count, 1)
+    }
+
+    /// Saved, but the answer got lost. "Try again" finds it there, and nobody else is to blame. The plan may have been read
+    /// again before the tap.
+    func testTryingAgainAfterALostAnswerSaysNothing() async {
+        await setChecks([], on: chickpeas)
+        let foods: [(UUID, () -> MealTable.Food)] = [
+            (mihai, { .dish(self.own.id) }), (mihai, { .recipe(self.soup.variants[0].id) }), (mihai, { .nothing }), (ioana, { .dish(self.shared.id) }),
+        ]
+        let start = fake.saved
+        for (index, (person, food)) in foods.enumerated() {
+            for isRead in [false, true] {
+                fake.saved = start
+                await plan.load()
+                let model = sheet(for: person), food = food()
+                fake.losesAnswer = true
+                var saved = await model.give(food)
+                if case .asks = model.status { saved = await model.again(food, seen: model.question(food)) }
+                XCTAssertNil(saved)
+                XCTAssertEqual(model.status, .unsaved(food))
+                if isRead { await plan.load() }
+                saved = await model.again(food)
+                XCTAssertEqual(saved, .all, "\(index), read: \(isRead)")
+                XCTAssertTrue(outcomes.isEmpty, "\(index), read: \(isRead)")
+            }
+        }
+        // What someone else did is said still.
+        fake.saved = start
+        await plan.load()
+        let model = sheet(for: mihai)
+        fake.losesAnswer = true
+        _ = await model.give(.recipe(soup.variants[0].id))
+        fake.saved = [PlannedMeal(id: UUID(), place: dinner, variantID: roast.variants[0].id, servings: 3)]
+        let saved = await model.again(.recipe(soup.variants[0].id))
+        XCTAssertEqual(saved, .notAll)
+        XCTAssertEqual(outcomes.map(\.result.kept), [[dinner]])
+    }
+
+    /// The same from a recipe's page, which sends a whole meal.
+    func testAMealThatIsThereAlreadyIsntSomeoneElses() async {
+        let old = plan.dishes(at: dinner).map(\.id)
+        func choice(_ servings: Int = 3, _ away: Set<UUID> = []) -> MealChoice {
+            MealChoice(slot: MealSlot(dinner, replaces: old, leftOut: away), variantID: soup.variants[0].id, servings: servings)
+        }
+        fake.losesAnswer = true
+        var saved = await plan.set([choice()])
+        XCTAssertEqual(saved, .failed)
+        saved = await plan.set([choice()])
+        XCTAssertEqual(saved, .all)
+        XCTAssertTrue(outcomes.isEmpty)
+        for other in [choice(2), choice(3, [mihai])] {
+            saved = await plan.set([other])
+            XCTAssertEqual(saved, .notAll)
+        }
+        XCTAssertEqual(outcomes.count, 2)
     }
 }

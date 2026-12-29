@@ -73,6 +73,8 @@ struct WhoEatsWhatSheet: View {
                             .font(.footnote.weight(.semibold)).foregroundStyle(Color.beet)
                     }
                     if let diet = member.needs.dietSummary { Text(verbatim: diet).font(.footnote).foregroundStyle(Color.inkSecondary) }
+                    let notices = dish.map { recipes.check($0, for: [member.userID], in: household.household).notices } ?? []
+                    if !notices.isEmpty { AllergyPills(notices: notices).padding(.top, 4) }
                 }
                 .font(.subheadline)
                 .multilineTextAlignment(.leading)
@@ -135,9 +137,15 @@ struct SheetHeader: View {
 extension RecipesModel {
     func variant(_ id: RecipeVariant.ID) -> RecipeVariant? { recipe(ofVariant: id)?.variants.first { $0.id == id } }
 
-    /// What to ask before they get this. Without its recipe here, nobody can say that it's safe.
-    func planQuestion(_ id: RecipeVariant.ID, for eaters: Set<UUID>?, in household: HouseholdInfo?) -> String? {
-        guard let variant = variant(id) else { return String(localized: "The recipe isn't here, so its allergens can't be checked.") }
+    /// A planned dish for some of those who eat it. Without its recipe here, nobody has checked it for their allergies.
+    func check(_ dish: PlannedMeal, for people: Set<UUID>, in household: HouseholdInfo?) -> AllergyCheck {
+        AllergyCheck(dish.variantID.flatMap(variant)?.current.checks ?? [], eaters: people, in: household)
+    }
+
+    /// What to ask before they get this. Without its recipe here, or when that was deleted (nil), nobody can say that it's
+    /// safe.
+    func planQuestion(_ id: RecipeVariant.ID?, for eaters: Set<UUID>?, in household: HouseholdInfo?) -> String? {
+        guard let variant = id.flatMap(variant) else { return String(localized: "The recipe isn't here, so its allergens can't be checked.") }
         return AllergyCheck(variant.current.checks, eaters: eaters, in: household).planQuestion
     }
 

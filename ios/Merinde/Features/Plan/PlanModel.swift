@@ -172,10 +172,10 @@ final class PlanModel {
     }
     /// Its variant, opened as planned.
     func route(to recipe: Recipe.ID, _ variant: RecipeVariant, for meal: PlannedMeal) -> RecipeRoute {
-        .planned(recipe, OpenMeal(leavesOut: notEating(meal), servings: meal.servings, of: variant, id: meal.id, place: meal.place))
+        .planned(recipe, OpenMeal(servings: meal.servings, of: variant, id: meal.id, place: meal.place))
     }
     /// Also those who have another dish of the same meal.
-    private func notEating(_ dish: PlannedMeal) -> Set<UUID> {
+    func notEating(_ dish: PlannedMeal) -> Set<UUID> {
         let table = table(of: dish)
         guard table.seats.count > 1, let eaters = table.eaters(of: dish.id) else { return leftOut(of: dish) }
         return members().subtracting(eaters)
@@ -418,14 +418,21 @@ final class PlanModel {
     /// Puts one saved recipe in the plan, picked by hand. Someone may have joined or added an allergy that this phone
     /// doesn't know of yet, so it reads that first, and saves nothing when it can't. `question` is what to ask before
     /// planning this, if anything, and `seen` what the person has said yes to. `choice` is asked for after reading too:
-    /// who just joined gets a serving. It is nil when the meal isn't the one that was changed any more: it stays.
-    func set(at place: MealPlace, seen: String?, question: () -> String?, choice: () -> MealChoice?) async -> Saved {
+    /// who just joined gets a serving. It is nil when the meal isn't the one that was changed any more: it stays. Nothing is
+    /// said when what was wanted `isThere` by then: it was saved before, and only the answer got lost.
+    func set(
+        at place: MealPlace, seen: String?, question: () -> String?, isThere: (MealTable) -> Bool = { _ in false }, choice: () -> MealChoice?
+    ) async -> Saved {
         let generation = resetCount
         do { try await reloadChecks() } catch { return .failed }
         guard generation == resetCount else { return .all }
         if let question = question(), question != seen { return .asks }
         if let choice = choice() { return await set([choice]) }
         await load()
+        if let table = table(at: place), isThere(table) {
+            haveBeenPlanned([place])
+            return .all
+        }
         let isCooked = dishes(at: place).contains(where: \.isCooked)
         onFinished(PlanOutcome(result: isCooked ? PlanResult(cooked: [place]) : PlanResult(kept: [place])))
         return .notAll
@@ -433,9 +440,9 @@ final class PlanModel {
 
     /// Changes who eats what at a meal. `dishes` are those the person saw: when others are there by now, theirs stay.
     func change(
-        _ place: MealPlace, dishes: [PlannedMeal.ID], seen: String?, question: () -> String?, _ change: (MealTable) -> MealChoice?
+        _ place: MealPlace, dishes: [PlannedMeal.ID], seen: String?, question: () -> String?, isThere: (MealTable) -> Bool, _ change: (MealTable) -> MealChoice?
     ) async -> Saved {
-        await set(at: place, seen: seen, question: question) {
+        await set(at: place, seen: seen, question: question, isThere: isThere) {
             table(at: place).flatMap { Set($0.dishes.map(\.id)) == Set(dishes) ? change($0) : nil }
         }
     }
@@ -447,18 +454,48 @@ final class PlanModel {
             let done = try await service.set(choices)
             guard generation == resetCount else { return .all }
             changeCount += 1
-            blocked.removeAll { done.dishes[$0.place] != nil }
-            forget(Set(done.dishes.keys))
+            haveBeenPlanned(Set(done.dishes.keys))
+            let before = meals
             await load()
-            return tellWhatStays(of: choices, done) ? .notAll : .all
+            return tellWhatStays(of: choices, done, before) ? .notAll : .all
         } catch {
             return .failed
         }
     }
 
-    /// False when all were saved.
-    private func tellWhatStays(of choices: [MealChoice], _ done: SavedChoices) -> Bool {
-        let left = choices.map(\.slot.place).filter { done.dishes[$0] == nil }
+    private func haveBeenPlanned(_ places: Set<MealPlace>) {
+        blocked.removeAll { places.contains($0.place) }
+        forget(places)
+    }
+
+    /// Whether the plan has this already, as after an answer that got lost. A dish that was to stay may have a new id, so
+    /// `before` says what it was.
+    private func isThere(_ choice: MealChoice, _ before: [PlannedMeal]) -> Bool {
+        guard let table = table(at: choice.slot.place), table.leftOut == choice.slot.leftOut.subtracting(gone()) else { return false }
+        func isSame(_ wanted: DishChoice, _ seat: MealTable.Seat) -> Bool {
+            let isFood = switch wanted.food {
+            case .recipe(let variant): seat.dish.variantID == variant
+            case .stays(let id):
+                seat.dish.id == id || seat.dish.variantID != nil && seat.dish.variantID == before.first { $0.id == id }?.variantID
+            }
+            return isFood && (wanted.servings == nil || wanted.servings == seat.dish.servings)
+                && (wanted.people == nil || wanted.people == seat.eaters) && (choice.ready == nil || choice.ready == seat.dish.timing.ready)
+        }
+        var own = table.seats.filter { !$0.dish.isShared }
+        guard own.count == choice.own.count, let shared = table.seats.first(where: \.dish.isShared), isSame(choice.shared, shared) else { return false }
+        for wanted in choice.own {
+            guard let index = own.firstIndex(where: { isSame(wanted, $0) }) else { return false }
+            own.remove(at: index)
+        }
+        return true
+    }
+
+    /// False when all were saved, or are there already. `before` is the plan the choices were made from.
+    private func tellWhatStays(of choices: [MealChoice], _ done: SavedChoices, _ before: [PlannedMeal]) -> Bool {
+        let open = choices.filter { done.dishes[$0.slot.place] == nil }
+        let there = open.filter { !done.cooked.contains($0.slot.place) && isThere($0, before) }.map(\.slot.place)
+        haveBeenPlanned(Set(there))
+        let left = open.map(\.slot.place).filter { !there.contains($0) }
         guard !left.isEmpty else { return false }
         onFinished(PlanOutcome(result: PlanResult(
             kept: left.filter { !done.cooked.contains($0) }, cooked: left.filter { done.cooked.contains($0) })))
@@ -552,10 +589,10 @@ final class PlanModel {
             }
             guard generation == resetCount else { return true }
             changeCount += 1
-            blocked.removeAll { done.dishes[$0.place] != nil }
-            forget(Set(done.dishes.keys))
+            haveBeenPlanned(Set(done.dishes.keys))
+            let before = meals
             await load()
-            _ = tellWhatStays(of: choices, done)
+            _ = tellWhatStays(of: choices, done, before)
             return true
         } catch {
             guard generation == resetCount else { return true }

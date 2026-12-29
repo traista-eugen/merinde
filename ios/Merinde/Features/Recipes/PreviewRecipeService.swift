@@ -232,8 +232,14 @@ actor PreviewRecipeService: RecipeService {
         }
     }
 
-    /// The trout with almonds, which Mihai can't have.
-    func withNuts() -> RecipeVariant.ID { saved[2].variants[0].id }
+    /// For Ioana, who is vegetarian. Mihai can't have it.
+    func withNuts() -> RecipeVariant.ID {
+        let ro = AppLocale.language == "ro"
+        return add(ro ? "Tocăniță de năut cu nuci" : "Chickpea stew with walnuts", 3, [
+            Self.item(ro ? "năut" : "chickpeas", 400, "g"), Self.item(ro ? "roșii" : "tomatoes", 3, "pc"),
+            Self.item(ro ? "nuci" : "walnuts", 50, "g", "nuts"), Self.item(ro ? "ceapă" : "onion", 1, "pc"),
+        ])
+    }
 
     private var planned = 0
 

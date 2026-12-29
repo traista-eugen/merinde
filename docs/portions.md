@@ -272,7 +272,7 @@ One meal, up to 3 dishes: **the shared one, and others for people you name.** Ev
 - **A cooked dish keeps its people and is never replaced;** only the meal's other dishes can be. Nobody moves to it or off it: when the shared dish is cooked, whoever loses their own dish is left out of the shared one by name. Whoever joins after it was cooked isn't on it, as with any cooked meal.
 - **Diets and allergies count per dish,** only for the people who eat it.
 - **Food on the same table:** when a dish contains something that anyone at that meal is allergic to, though they eat another, the meal says "Keep them apart: the dish for Ioana has nuts, and Mihai is allergic." It covers every dish, the shared one too. Code decides it, from the same check; where the check can't be sure, it says "Check: may contain…".
-- **Removing someone's own dish** puts them back on the shared one, with the usual warning if it doesn't suit them.
+- **Removing someone's own dish** puts them back on the shared one, with the usual warning if it doesn't suit them, also when their own was cooked already. A shared dish whose recipe was deleted can't be checked, so that asks too.
 - **In the setup** (not in the app yet)**:** "Eats separately", per person, with the meals and an optional wish ("no meat"). Remembered on this phone, like the rest of the setup.
 - **At most 2 own dishes at a meal:** each person who eats separately gets one, or "the same as Ioana". With 2 taken, a third person can only join one of them.
 
@@ -312,7 +312,7 @@ _Built in the server and the app ([#133](https://github.com/traista-eugen/merind
 - **`plan_meals`** gets all dishes of a meal together, checks that nobody is on two, and changes the meal only if it's the one the caller saw: `replaces` lists the ids of all its dishes, and if they differ from what is there, the meal stays (`changed`). A single id only matches a meal with one dish. A dish that didn't change keeps its row, with its portions, weight and servings. Everything that looks a meal up by day and meal must also look at `dish`.
 - **A cooked dish** is only kept when the request names it by its `id`, with the same people. Anything else leaves the whole meal as it is (`cooked`).
 - **An own dish whose people all left the household** is removed, unless it's cooked. Marked as not cooked after all, it goes then; a shared one that nobody eats gives its place to an own dish. When someone leaves while a dish is planned for them, the two wait for each other.
-- **One ready-by time per meal:** setting it changes all its dishes, and a new own dish copies it. Each cook gets one reminder per meal, at the earliest start of the dishes they cook that aren't cooked yet.
+- **One ready-by time per meal:** setting it changes all its dishes, and a new own dish copies it. Each cook gets one reminder per meal, at the earliest start of the dishes they cook that aren't cooked yet. If that start had passed already when the dish was planned, so nobody was told, the reminder is for the next start.
 - **Per dish:** servings, missing ingredients, "Cooked it", time to start ([#111](https://github.com/traista-eugen/merinde/issues/111)), pot ([section 1](#1-cook-once-eat-23-days)).
 
 ## Privacy

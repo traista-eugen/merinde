@@ -32,6 +32,8 @@ final class SomethingElseModel {
     private var asked: (what: Asked, call: AICall)?
     /// The dishes on screen at the tap.
     private var seen: [PlannedMeal.ID] = []
+    /// The recipe of the dish they were to share: saved with one more person, that has a new id.
+    private var given: RecipeVariant.ID?
     private var task: Task<Void, Never>?
 
     private let plan: PlanModel
@@ -46,12 +48,12 @@ final class SomethingElseModel {
 
     /// Of what is there now, for this person.
     func question(_ food: MealTable.Food) -> String? {
-        let variant: RecipeVariant.ID? = switch food {
-        case .dish(let id): plan.dishes(at: place).first { $0.id == id }?.variantID
-        case .recipe(let id): id
+        switch food {
+        // One that isn't there any more can't be given either.
+        case .dish(let id): plan.dishes(at: place).first { $0.id == id }.flatMap { recipes.planQuestion($0.variantID, for: [person], in: household()) }
+        case .recipe(let id): recipes.planQuestion(id, for: [person], in: household())
         case .nothing: nil
         }
-        return variant.flatMap { recipes.planQuestion($0, for: [person], in: household()) }
     }
 
     /// Has a dish written and plans it. `base` is the dish to change, nil for a new one. Done when it returns something.
@@ -92,7 +94,9 @@ final class SomethingElseModel {
     /// Gives them a dish that is there. Nil when there is a question or a failure to show.
     func give(_ food: MealTable.Food) async -> PlanModel.Saved? {
         guard !isBusy else { return nil }
-        seen = plan.dishes(at: place).map(\.id)
+        let dishes = plan.dishes(at: place)
+        seen = dishes.map(\.id)
+        given = if case .dish(let id) = food { dishes.first { $0.id == id }?.variantID } else { nil }
         return await put(food, seen: nil)
     }
 
@@ -102,7 +106,9 @@ final class SomethingElseModel {
     private func put(_ food: MealTable.Food, seen question: String?) async -> PlanModel.Saved? {
         status = .saving
         let person = person
-        let saved = await plan.change(place, dishes: seen, seen: question, question: { self.question(food) }) { $0.giving(food, to: person) }
+        let saved = await plan.change(place, dishes: seen, seen: question, question: { self.question(food) }, isThere: { has(food, $0) }) {
+            $0.giving(food, to: person)
+        }
         switch saved {
         case .all, .notAll:
             status = .idle
@@ -111,6 +117,15 @@ final class SomethingElseModel {
         case .failed: status = .unsaved(food)
         }
         return nil
+    }
+
+    private func has(_ food: MealTable.Food, _ table: MealTable) -> Bool {
+        let dish = table.dish(of: person)
+        return switch food {
+        case .nothing: table.leftOut.contains(person)
+        case .recipe(let variant): dish?.variantID == variant
+        case .dish(let id): dish?.id == id || given != nil && dish?.variantID == given
+        }
     }
 
     func dismissQuestion() { if case .asks = status { status = .idle } }
@@ -266,7 +281,7 @@ private struct SomethingElsePage: View {
                 .focused($isTyping)
                 .padding(14)
                 .background(Color.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            Text(isTooLong ? "That's too long. Make it shorter." : "Their diet and allergies are respected anyway.")
+            Text(isTooLong ? "That's too long. Make it shorter." : "The AI keeps to their diet and allergies.")
                 .font(.footnote)
                 .foregroundStyle(isTooLong ? Color.beet : .inkSecondary)
         }

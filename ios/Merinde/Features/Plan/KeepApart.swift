@@ -11,7 +11,7 @@ struct KeepApart: Hashable {
     let isYou: Bool
     /// Else nobody could check it.
     let isConflict: Bool
-    /// "nuts and milk"
+    /// "nuts and milk". Empty when the dish's recipe isn't here, so that nothing of it could be checked.
     let allergies: String
 
     /// Everyone at the table against each dish they don't eat. Nothing for a meal of one dish.
@@ -19,12 +19,18 @@ struct KeepApart: Hashable {
     static func all(_ table: MealTable, in household: HouseholdInfo?, checks: (PlannedMeal) -> [MemberCheck]?) -> [KeepApart] {
         guard table.seats.count > 1 else { return [] }
         return table.seats.flatMap { seat -> [KeepApart] in
-            guard let checks = checks(seat.dish) else { return [] }
+            let checks = checks(seat.dish)
             // Before the household is known, those the server names.
-            let everyone = table.members.isEmpty ? table.people.union(checks.map(\.userID)) : table.people
+            let everyone = table.members.isEmpty ? table.people.union((checks ?? []).map(\.userID)) : table.people
             let others = table.seats.filter { $0 != seat }.reduce(into: Set()) { $0.formUnion($1.eaters ?? []) }
             let eaters = seat.eaters ?? everyone.subtracting(others)
             let name = seat.dish.isShared ? String(localized: "The shared dish") : String(localized: "The dish for \(PlanText.names(eaters, in: household))")
+            guard let checks else {
+                // Someone this phone doesn't know yet may have an allergy.
+                let safe = Set((household?.people ?? []).filter(\.allergies.isEmpty).map(\.id))
+                return everyone.subtracting(eaters).isSubset(of: safe)
+                    ? [] : [KeepApart(meal: seat.dish.id, dish: name, person: "", isYou: false, isConflict: false, allergies: "")]
+            }
             return AllergyCheck(checks, eaters: everyone.subtracting(eaters), in: household).findings.flatMap { finding in
                 let unsure = finding.unchecked.uniqued().formatted(.list(type: .and))
                 return [(true, finding.allergyNames), (false, unsure)].filter { !$1.isEmpty }.map {
@@ -36,7 +42,8 @@ struct KeepApart: Hashable {
 
     /// "The dish for Ioana has nuts, and Mihai is allergic."
     var sentence: String {
-        switch (isConflict, isYou) {
+        if allergies.isEmpty { return "\(unknown)." }
+        return switch (isConflict, isYou) {
         case (true, false): String(localized: "\(dish) has \(allergies), and \(person) is allergic.")
         case (true, true): String(localized: "\(dish) has \(allergies), and you're allergic.")
         case (false, false): String(localized: "\(dish) may contain \(allergies), and \(person) is allergic.")
@@ -44,9 +51,11 @@ struct KeepApart: Hashable {
         }
     }
 
+    private var unknown: String { String(localized: "\(dish) can't be checked") }
+
     /// In a few words, for the plan.
     var notice: AllergyCheck.Notice {
-        AllergyCheck.Notice(isConflict: isConflict, text: isConflict
+        allergies.isEmpty ? AllergyCheck.Notice(isConflict: false, text: unknown) : AllergyCheck.Notice(isConflict: isConflict, text: isConflict
             ? String(localized: "keep apart: \(allergies) (\(person))") : String(localized: "maybe keep apart: \(allergies) (\(person))"))
     }
 }
@@ -54,8 +63,20 @@ struct KeepApart: Hashable {
 extension PlanModel {
     func keepApart(at place: MealPlace, _ recipes: RecipesModel, in household: HouseholdInfo?) -> [KeepApart] {
         table(at: place).map { table in
-            KeepApart.all(table, in: household) { dish in dish.variantID.flatMap(recipes.variant)?.current.checks }
+            // Those that are still being read aren't missing.
+            KeepApart.all(table, in: household) { dish in
+                dish.variantID.flatMap(recipes.variant)?.current.checks ?? (recipes.state == .loading ? [] : nil)
+            }
         } ?? []
+    }
+}
+
+extension MealTable {
+    /// What to ask before someone's own dish goes, cooked or not: they get the shared one then, unless that is cooked.
+    @MainActor
+    func questionBeforeRemoving(_ dish: PlannedMeal, _ recipes: RecipesModel, in household: HouseholdInfo?) -> String? {
+        guard let shared, !shared.isCooked, shared.id != dish.id else { return nil }
+        return recipes.planQuestion(shared.variantID, for: eaters(of: dish.id), in: household)
     }
 }
 
@@ -69,8 +90,10 @@ struct KeepApartCards: View {
             card(sure, .beet, String(localized: "Keep them apart"), String(localized: "Use other spoons and another board."))
         }
         if !unsure.isEmpty {
+            let allergies = unsure.map(\.allergies).filter { !$0.isEmpty }.uniqued()
             card(
-                unsure, .saffron, String(localized: "Check: may contain \(unsure.map(\.allergies).uniqued().formatted(.list(type: .and)))"),
+                unsure, .saffron,
+                allergies.isEmpty ? String(localized: "Check this yourself") : String(localized: "Check: may contain \(allergies.formatted(.list(type: .and)))"),
                 String(localized: "Read the labels. When in doubt, use other spoons and another board."))
         }
     }

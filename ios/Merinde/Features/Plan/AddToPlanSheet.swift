@@ -146,7 +146,7 @@ struct PlanningNotes: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !replaced.isEmpty {
-                let titles = replaced.compactMap { $0.variantID.flatMap(recipes.recipe(ofVariant:))?.title }.map { "“\($0)”" }.uniqued()
+                let titles = replaced.compactMap { $0.variantID.flatMap(recipes.recipe(ofVariant:))?.title }.map { String(localized: "“\($0)”") }.uniqued()
                 Label(titles.isEmpty
                     ? String(localized: "Replaces what is planned") : String(localized: "Replaces \(titles.formatted(.list(type: .and)))"),
                     systemImage: "arrow.triangle.2.circlepath")

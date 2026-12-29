@@ -52,7 +52,7 @@ final class RemindersModel {
     @ObservationIgnored private var items: [PantryItem]?
     /// Days with meals in the plan. Nil until the plan has loaded: no nudge about what isn't known.
     @ObservationIgnored private var plannedDays: Set<Day>?
-    /// The meals with a start time. Nil until the plan, the recipes and the usual times are known.
+    /// The dishes with a start time. Nil until the plan, the recipes and the usual times are known.
     @ObservationIgnored private var meals: [MealToStart]?
     /// One at a time, so an older plan never lands on top of a newer one.
     @ObservationIgnored private var scheduling: Task<Void, Never>?
@@ -62,6 +62,8 @@ final class RemindersModel {
     private static let putOffKey = "reminders.putOff"
     /// Which starts at night have a reminder the evening before, by meal: they get no second one.
     private static let toldKey = "reminders.told"
+    /// Which starts had a reminder, by dish: another dish of the meal gets none then.
+    private static let announcedKey = "reminders.announced"
     /// Whose reminders this phone shows, known before anything has loaded.
     private static let userKey = "reminders.user"
 
@@ -197,6 +199,7 @@ final class RemindersModel {
         (user, items, plannedDays, meals, opened, settings) = (nil, nil, nil, nil, nil, ReminderSettings())
         store.removeObject(forKey: Self.putOffKey)
         store.removeObject(forKey: Self.toldKey)
+        store.removeObject(forKey: Self.announcedKey)
         store.removeObject(forKey: Self.snoozeKey)
         store.removeObject(forKey: Self.userKey)
         await enqueue { [scheduler] in await scheduler.removeAll() }
@@ -211,11 +214,14 @@ final class RemindersModel {
     }
 
     private func rescheduleStarts(now: Date = Date()) async {
-        guard let user, let meals else { return }
+        guard let user, let dishes = meals else { return }
         var told = times(Self.toldKey)
+        let announced = times(Self.announcedKey)
+        let meals = StartReminders.oneForEachMeal(dishes, announced: announced, now: now)
         let reminders = permission == .allowed && settings.starts ? StartReminders.make(meals, putOff: putOff, told: told, now: now) : []
         told = StartReminders.told(reminders, meals, before: told, now: now)
         keep(told, Self.toldKey)
+        keep(StartReminders.announced(reminders, meals, told: told, before: announced, now: now), Self.announcedKey)
         let current = StartReminders.current(meals, told: told, now: now)
         await enqueue { [scheduler] in
             await scheduler.replace([.start], with: reminders, for: user)

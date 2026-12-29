@@ -11,6 +11,8 @@ final class FakePlanService: PlanService, @unchecked Sendable {
     var sample = SampleMeals()
     var loadError: Error?
     var saveError: Error?
+    /// The next change is saved, but nobody hears of it.
+    var losesAnswer = false
     /// The answers to `plan`, in order; then it plans what is asked.
     var answers: [Result<PlanResult, Error>] = []
     /// Runs while a call is "waiting on the network", before it answers.
@@ -70,6 +72,10 @@ final class FakePlanService: PlanService, @unchecked Sendable {
         }
         var answer = sample.saved(done)
         answer.cooked = cooked
+        if losesAnswer {
+            losesAnswer = false
+            throw URLError(.networkConnectionLost)
+        }
         return answer
     }
 
