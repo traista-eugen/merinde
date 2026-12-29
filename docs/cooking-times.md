@@ -13,21 +13,21 @@ You say when the food should be ready; Merinde says when to start, then leads yo
 
 ## Example
 
-Roast chicken with potatoes, ready by 19:00:
+Roast chicken with salad, ready by 19:00:
 
 | Step | Time | You | At the latest |
 |------|------|-----|---------------|
 | 1. Season the chicken | 10 min | busy | 17:20 |
 | 2. Roast | 80 min | free | 17:30 |
-| 3. Peel and cut the potatoes, while 2 runs | 15 min | busy | 17:30 |
+| 3. Make the salad, while 2 runs | 15 min | busy | 18:35 |
 | 4. Rest the chicken | 10 min | free | 18:50 |
 
 The steps add up to 115 minutes, but the dish takes 100, because step 3 happens during step 2. With 10 minutes to spare: **start at 17:10**.
 
 ## 1. Step times
 
-- **Each step gets:** `minutes` (1–1440), `hands_off` (it runs on its own: oven, simmering, resting, marinating) and `during` (the number of an earlier hands-off step it is done alongside, or null).
-- **Who sets them:** the AI, in every task that writes a recipe (new, change, variant, plan). `during` must point to an earlier hands-off step, otherwise `invalid_output`, as today.
+- **Each step gets:** `minutes` (1–1440), `hands_off` (it runs on its own: oven, simmering, resting, marinating) and `during` (the number of the hands-off step it is done alongside, or null).
+- **Who sets them:** the AI, in every task that writes a recipe (new, change, variant, plan). `during` must point to the nearest earlier step that has no `during` itself, and that step must be hands-off; otherwise `invalid_output`, as today. Looser rules would let the cook be in two places at once, and the start would come too late.
 - **Code works out the schedule:**
   - A step starts when everything before it has ended.
   - A step with `during` starts once that step has started and any others done alongside it have ended.
@@ -37,15 +37,17 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
 ### Data
 
 - **`recipe_version.step_times`:** a new `jsonb` column, null for recipes saved earlier; one entry per step, checked against the number of steps. `content.steps` stays a list of texts, so the allergy check, history and older app versions keep working.
-- **Older recipes** keep their total. "Add step times" asks the AI once for the times only and saves them on the same version, since the recipe itself doesn't change.
-- Restoring a version copies its step times.
+- **When it's there, the total comes from it,** not from `content.total_minutes`.
+- **Everything that saves a version passes it on:** new recipe, variant, change, plan, restore.
+- **Older recipes** keep their total, which may leave out marinating or resting. So the start then says "about", with "Add step times" next to it.
+- **"Add step times"** asks the AI once for the times only and saves them on the same version, since the recipe itself doesn't change. Versions can't be updated today: members get update on this column only, and only while it is null.
 
 ## 2. Ready by
 
 ### Rules
 
 - **Start = ready by − total − 10 minutes to spare.** The AI's times are estimates, and people cook at different speeds.
-- **Which time counts:** set on the meal → else the household's usual time for that meal → else none. No time means no notification.
+- **Which time counts:** set on the meal → else the household's usual time for that meal → else none. "No set time" on a meal turns the usual one off for it. No time means no notification.
 - **Usual times** start empty, so nothing notifies until someone chooses. Suggested when choosing: breakfast 8:00, lunch 13:00, dinner 19:00.
 - **Shown before saving:** "Start at 17:10", with the day if it's an earlier one ("Start Sunday at 21:00", for a marinade).
 - **Too late:** "If you start now, it's ready at 19:40". No notification.
@@ -57,21 +59,27 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
 | Plan, meal row | "Start at 17:10 · ready by 19:00"; tap the time to change it. In the menu: Ready by…, Who cooks |
 | Recipe, More menu | "Ready by…": pick day, meal and time; it goes into the plan |
 | Household sheet | Usual meal times |
-| Notification | "Time to start: roast chicken", "Ready by 19:00. First: season the chicken." Actions: Start cooking, In 10 minutes. Tap → recipe |
+| Notification | "Time to start: roast chicken", "Ready by 19:00. First: season the chicken." Actions: Start cooking (with part 3), In 10 minutes. Tap → recipe |
 
 ### Data and notifications
 
-- **`meal_plan_entry`:** `ready_at` (`time`, no zone, like `planned_on`: 19:00 means 19:00 at home) and `cook_id` (a member; null = whoever set the time). Once cook-once meals are in ([#57](https://github.com/traista-eugen/merinde/issues/57)), both move to `cooking`, because a pot is started once.
-- **`household.meal_times`:** the usual time for each meal, or none.
+- **`meal_plan_entry`:**
+  - `ready_at`: `time`, no zone, like `planned_on`: 19:00 means 19:00 at home. Null = the usual time.
+  - `no_ready_time`: true = none for this meal, even with a usual time.
+  - `cook_id`: a member. The server fills in whoever plans the meal or sets its time, unless they pick someone. Null, as after that person leaves = every member's phone.
+- **Replacing a meal:** `plan_meals` replaces the whole row today, so it must carry all three over when another recipe or variant is picked. `PATCH /v1/plan/{id}` sets them. Undo of a removal puts them back.
+- **With cook-once meals** ([#57](https://github.com/traista-eugen/merinde/issues/57)) they move to `cooking`, because a pot is started once. If the pot moves to another meal, its own time is dropped and the usual one counts. A cooking adapted with AI ([#58](https://github.com/traista-eugen/merinde/issues/58)) gets its own `step_times`.
+- **`household.meal_times`:** the usual time for each meal, or none. Any member can change them, and a change sends a live update; today only the owner can change `household`, and it sends none.
 - **The cook's phone schedules the notification itself**, as for expiry reminders ([#39](https://github.com/traista-eugen/merinde/issues/39)), and again whenever the plan or recipe changes.
-- **Limit:** a phone learns about a time set on another phone only when Merinde is opened on it. Sending from the server needs the Apple Developer Program ([#25](https://github.com/traista-eugen/merinde/issues/25)). Until then the app tells whoever picks another cook.
+- **Only its own kind:** today every reschedule clears all pending notifications (`SystemNotifications.replace`). It must clear only the kind it replaces, so running timers and a start put off by 10 minutes stay.
+- **Limit:** a phone learns about a time set, moved or removed on another phone only when Merinde is opened on it; until then the old notification still comes. Sending from the server needs the Apple Developer Program ([#25](https://github.com/traista-eugen/merinde/issues/25)). The app says so when you pick another cook.
 - **iOS keeps 64 pending notifications.** Expiry reminders use up to 28 and a 7-day plan up to 21; timers get the rest.
 
 ### Edge cases
 
 | Case | Behaviour |
 |------|-----------|
-| The start falls between 22:00 and 7:00 | Shown before saving; the notification comes the evening before at 20:00 |
+| The start falls between 22:00 and 7:00 | Shown before saving. The notification comes at the last 20:00 before the start and says when: "Start at 6:10 tomorrow: …". If that 20:00 has passed, it comes at the start |
 | The recipe is changed or another variant is picked | Start time and notification move |
 | The meal is removed, or marked as cooked | The notification goes |
 | Leftovers from a pot | No start time; the meal says how to reheat |
@@ -98,7 +106,7 @@ One Live Activity per cooking, not one per timer, so it stays readable next to o
 | Lock Screen | Recipe name on its cover colour; the timer that ends next, large, with a progress bar and its step ("Roast"); a second timer, smaller; "Ready at 19:00"; buttons **+1 min** and **Done** |
 | Dynamic Island, compact | Left the recipe's symbol, right the countdown |
 | Dynamic Island, minimal (another app is there too) | A countdown ring |
-| Dynamic Island, expanded (touch and hold) | All running timers, "Meanwhile: peel the potatoes", the same buttons |
+| Dynamic Island, expanded (touch and hold) | All running timers, "Meanwhile: make the salad", the same buttons |
 | StandBy | The Lock Screen view, full screen |
 | No timer running | "Step 3 of 4", what it is, and when the food is ready |
 
@@ -124,9 +132,9 @@ Sources: [Live Activities][live], [AlarmKit][alarm], [LiveActivityIntent][intent
 
 ## Tests
 
-- **Schedule:** the example above; no `during`; two steps during the same one; a step alongside that lasts longer than the one it runs with; `during` pointing forward or to a hands-on step is refused.
-- **Start time:** the day before, already late, a change of clocks, the usual time against the meal's own.
-- **Notifications:** moved, removed, off, more than 64.
+- **Schedule:** the example above; no `during`; two steps during the same one; a step alongside that lasts longer than the one it runs with. Refused: `during` pointing forward, to a hands-on step, to a step that has a `during` itself, or past a step without one.
+- **Start time:** kept when the meal's recipe is replaced or a removal undone, the day before, at night, already late, a change of clocks, the usual time against the meal's own.
+- **Notifications:** moved, removed, a pantry change while timers run, off, more than 64.
 - **Timers:** the app closed, several at once, the phone's clock changed.
 - **Live Activity:** none, one and two timers; a timer that ends with the app closed; buttons with the app closed; swiped away; turned off; the alarm refused; iOS 17 and 26; an iPhone without a Dynamic Island.
 - **Older recipes:** no step times; "Add step times" doesn't make a version.

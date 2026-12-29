@@ -49,7 +49,7 @@ Each step is useful once the ones it needs are in. Steps 1 to 3 store no body da
 
 ### Data
 
-- **New table `cooking`:** one time you cook a recipe, for one meal or several. `id`, `household_id`, `recipe_variant_id`, `cook_on`, `cook_meal`, `servings` (everything cooked, 1–20), `cooked_at`. `cooked_at` and `recipe_variant_id` move here from `meal_plan_entry`; `plan_meals`, "Cooked it" and its Undo change with them ([#98](https://github.com/traista-eugen/merinde/pull/98)). Same access rules and composite foreign keys as the other household tables. Section 2 adds the adapted amounts here.
+- **New table `cooking`:** one time you cook a recipe, for one meal or several. `id`, `household_id`, `recipe_variant_id`, `cook_on`, `cook_meal`, `servings` (everything cooked, 1–20), `cooked_at`. `cooked_at` and `recipe_variant_id` move here from `meal_plan_entry`; `plan_meals`, "Cooked it" and its Undo change with them ([#98](https://github.com/traista-eugen/merinde/pull/98)). Same access rules and composite foreign keys as the other household tables. Section 2 adds the adapted amounts here. [Cooking times](cooking-times.md#2-ready-by) add when it should be ready, who cooks and adapted step times.
 - **`meal_plan_entry`:** add `cooking_id`; meals from the same pot share it, and what moved to `cooking` is gone here, so the two can't disagree. `servings` changes from `smallint` to `numeric(4,2)`, because step 3 brings quarter portions.
 - **`recipe_version.content`:** add `keeps_days`. It's JSON, so no migration.
 
