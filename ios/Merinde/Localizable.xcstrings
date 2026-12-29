@@ -4198,16 +4198,6 @@
         }
       }
     },
-    "Had %@": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Era: %@"
-          }
-        }
-      }
-    },
     "It isn't in the pantry. Pick it…": {
       "localizations": {
         "ro": {
@@ -6956,6 +6946,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Permite notificările"
+          }
+        }
+      }
+    },
+    "Was: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Era: %@"
           }
         }
       }

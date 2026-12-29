@@ -411,7 +411,9 @@ private struct MealRow: View {
                         .foregroundStyle(Color.saffron)
                 }
                 if !dish.mayGoOff.isEmpty {
-                    Text("May go off before \(dish.meal.place.day.weekdayName): \(dish.mayGoOff.joined(separator: ", "))")
+                    // As in a sentence: "joi", not "Joi".
+                    let day = dish.meal.place.day.date.formatted(.dateTime.weekday(.wide))
+                    Text("May go off before \(day): \(dish.mayGoOff.joined(separator: ", "))")
                         .font(.footnote)
                         .foregroundStyle(Color.inkSecondary)
                 }

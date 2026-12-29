@@ -169,10 +169,10 @@ private struct DraftRow: View {
                         }
                     }
                 } else if let target = draft.target {
-                    Text("Had \(target.amount.text)")
+                    Text("Was: \(target.amount.text)")
                         .font(.footnote)
                         .foregroundStyle(Color.inkSecondary)
-                        .accessibilityLabel("Had \(target.amount.spoken)")
+                        .accessibilityLabel("Was: \(target.amount.spoken)")
                 }
             } else if draft.needsChoice, let match = draft.match {
                 FlowLayout {
