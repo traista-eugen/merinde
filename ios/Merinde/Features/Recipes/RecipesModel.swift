@@ -330,6 +330,8 @@ final class RecipesModel {
     func membersLeft(_ people: Set<UUID>) {
         gone.formUnion(people)
         away = [:]
+        // What is being written for the others, or is tried again.
+        for index in jobs.indices { jobs[index].request.away = [] }
     }
 
     func membersJoined(_ people: Set<UUID>) { gone.subtract(people) }

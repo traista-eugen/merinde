@@ -381,7 +381,8 @@ final class PlanModel {
     func remove(_ gone: [PlannedMeal]) async -> Bool {
         let generation = resetCount
         let ids = Set(gone.map(\.id))
-        for id in ids { removedAt[id] = leaveCount }
+        // The first time counts: they may be from before someone left, and are removed again after a failure.
+        for id in ids where removedAt[id] == nil { removedAt[id] = leaveCount }
         changeCount += 1
         meals.removeAll { ids.contains($0.id) }
         do {

@@ -327,6 +327,20 @@ final class PlanModelTests: XCTestCase {
         XCTAssertEqual(model.meals.map(\.leftOut), [[]])
     }
 
+    /// The question to remove them, or Try again, still has the meals from before someone left.
+    func testRemovingTheSameMealsAgainDoesntForgetThatSomeoneLeft() async {
+        fake.put(MealSlot(place(0, .dinner), leftOut: [mihai]), UUID())
+        await model.load()
+        let before = model.meals
+        fake.saveError = URLError(.timedOut)
+        _ = await model.remove(before)
+        model.membersLeft()
+        fake.saveError = nil
+        _ = await model.remove(before)
+        _ = await model.putBack(before)
+        XCTAssertEqual(fake.choices.last?.map(\.slot.leftOut), [[]])
+    }
+
     func testABlockedMealIsPlannedForEveryoneWhenSomeoneHasLeft() async {
         let cake = BlockedMeal(place: place(0, .lunch), title: "Cake", checks: [FakeRecipeService.nuts(ana)], eaters: [ana])
         fake.answers = [.success(PlanResult(blocked: [cake]))]

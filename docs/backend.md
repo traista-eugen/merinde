@@ -114,7 +114,7 @@ Addresses: [api.md](api.md).
 
 | Step | Where |
 |------|-------|
-| Triggers call `NOTIFY merinde_live` on commit with the table and the household; many rows of one change are one message | migration `20261228160000_live_updates.sql` |
+| Triggers call `NOTIFY merinde_live` on commit with the table and the household; many rows of one change are one message | migrations `20261228160000_live_updates.sql` and, for the usual meal times, `20261229140000_ready_by.sql` |
 | One connection outside the pools listens, asks every 30 s of silence whether it is still there, and opens again after a second | `internal/db/listen.go` |
 | The hub passes it on. News for a phone adds up while it is sending, so a slow one costs no memory | `internal/live` |
 | The stream itself, which holds no database connection | `internal/api/live.go` |

@@ -302,6 +302,34 @@ final class RecipesModelTests: XCTestCase {
         XCTAssertNil(model.eaters(of: pie), "Everyone")
     }
 
+    /// Mihai isn't eating. Then Ana leaves, before the recipe is there or after it failed.
+    func testANewRecipeCountsEveryoneWhenSomeoneLeavesMeanwhile() async throws {
+        let ana = UUID(), mihai = UUID(), dan = UUID(), pie = FakeRecipeService.recipe("Pie")
+        let written = GeneratedRecipe(title: pie.title, cover: 1, content: pie.variants[0].current.content, saved: pie, eaters: [], checks: [])
+        for fails in [false, true] {
+            fake.whileWaiting = nil
+            model.membersJoined([ana])
+            model.members = { [ana, mihai, dan] }
+            let leave: @MainActor @Sendable () -> Void = { [model] in
+                model.members = { [mihai, dan] }
+                model.membersLeft([ana])
+            }
+            fake.answers = fails ? [.failure(URLError(.badServerResponse)), .success(written)] : [.success(written)]
+            if !fails { fake.whileWaiting = { await leave() } }
+            let job = model.write(RecipeRequest(text: "Pie", away: [mihai]))
+            await model.waitForJobs()
+            if fails {
+                XCTAssertEqual(fake.requests.last?.eaters, [ana, dan])
+                leave()
+                model.retry(job)
+                await model.waitForJobs()
+                XCTAssertEqual(fake.requests.last?.eaters ?? [mihai, dan], [mihai, dan])
+            }
+            XCTAssertEqual(model.recipe(pie.id)?.id, pie.id)
+            XCTAssertEqual(model.leftOut(of: pie.id), [])
+        }
+    }
+
     func testWhoComesBackCountsAndIsKnownAgain() async {
         let ana = UUID(), mihai = UUID(), dan = UUID()
         var pie = FakeRecipeService.recipe("Pie")

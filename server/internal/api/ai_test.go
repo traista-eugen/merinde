@@ -963,11 +963,16 @@ func TestPlanWithAI(t *testing.T) {
 func TestPlanOneMealAgain(t *testing.T) {
 	t.Parallel()
 	c := newPlanners(t, planOf("2026-10-30", newMeal("lunch", "Omletă", spinach)))
+	c.exec(`update public.meal_plan_entry set ready_at = '13:30', cook_id = '` + c.ioanaID + `' where id = '` + anasLunch + `'`)
 	got := c.ask("plan", `"eaters": ["`+c.anaID+`"], "meals": [{"planned_on": "2026-10-30", "meal": "lunch", "replaces": "`+anasLunch+`"}]`, 200)
 	c.is("planned", at(got, "meals", 0, "planned"), `true`)
 	c.has("prompt", c.asked(), "Not wanted: Supa", "2026-10-30 dinner: Supa")
 	if e := c.entry("2026-10-30", "lunch"); !strings.HasSuffix(e, " 1 {"+c.ioanaID+"}") {
 		t.Errorf("lunch: %s", e)
+	}
+	if e := c.sql(`select ready_at || ' ' || cook_id from public.meal_plan_entry where planned_on = '2026-10-30' and meal = 'lunch'
+		and household_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'`); e != "13:30:00 "+c.ioanaID {
+		t.Errorf("its time and cook: %s", e)
 	}
 	if e := c.entry("2026-10-30", "dinner"); e != noEggs+" 2" {
 		t.Errorf("dinner changed: %s", e)

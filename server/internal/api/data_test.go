@@ -293,7 +293,7 @@ func TestHousehold(t *testing.T) {
 	h := newHomes(t)
 
 	answer := h.want("GET", "/v1/household", h.ioana, "", 200)
-	h.is("household", answer, `{"id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "name": "Acasa", "members": [
+	h.is("household", answer, `{"id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "name": "Acasa", "meal_times": {}, "members": [
 		{"user_id": "`+h.anaID+`", "display_name": "Ana", "role": "owner", "diets": [], "allergies": [], "allergy_checks": []},
 		{"user_id": "`+h.ioanaID+`", "display_name": null, "role": "member", "diets": [], "allergies": [], "allergy_checks": []}]}`)
 
@@ -305,6 +305,19 @@ func TestHousehold(t *testing.T) {
 	for _, name := range []string{`""`, `"  "`, `"` + strings.Repeat("ă", 81) + `"`, "null", "1"} {
 		h.refused("PATCH", "/v1/household", h.ana, `{"name": `+name+`}`, 400, "invalid_request")
 	}
+
+	// The usual meal times are everyone's.
+	h.is("set by a member", at(h.want("PATCH", "/v1/household", h.ioana, `{"meal_times": {"lunch": "13:00", "dinner": "19:00"}}`, 200), "meal_times"),
+		`{"lunch": "13:00", "dinner": "19:00"}`)
+	h.is("the others stay", at(h.want("PATCH", "/v1/household", h.ana, `{"meal_times": {"lunch": null, "breakfast": "08:00"}}`, 200), "meal_times"),
+		`{"breakfast": "08:00", "dinner": "19:00"}`)
+	h.refused("PATCH", "/v1/household", h.ioana, `{"name": "x", "meal_times": {"dinner": "20:00"}}`, 409, "owner_only")
+	for _, body := range []string{`{}`, `{"meal_times": null}`, `{"meal_times": ["19:00"]}`, `{"meal_times": {"brunch": "11:00"}}`, `{"meal_times": {"dinner": "24:00"}}`,
+		`{"meal_times": {"dinner": "7:00"}}`, `{"meal_times": {"dinner": "19:00:30"}}`, `{"meal_times": {"dinner": 19}}`} {
+		h.refused("PATCH", "/v1/household", h.ana, body, 400, "invalid_request")
+	}
+	h.is("nothing of a refused request is kept", at(h.want("GET", "/v1/household", h.ioana, "", 200), "meal_times"), `{"breakfast": "08:00", "dinner": "19:00"}`)
+	h.is("someone else's", at(h.want("GET", "/v1/household", h.bogdan, "", 200), "meal_times"), `{}`)
 
 	// Invites
 	h.want("DELETE", "/v1/household/invites/"+anasInvite, h.ana, "", 204)
@@ -517,7 +530,8 @@ func TestRecipes(t *testing.T) {
 func TestPlan(t *testing.T) {
 	t.Parallel()
 	h := newHomes(t)
-	lunch := `{"id": "` + anasLunch + `", "planned_on": "2026-10-30", "meal": "lunch", "variant_id": "` + original + `", "servings": 2, "left_out": [], "eaters": null, "cooked_at": null}`
+	lunch := `{"id": "` + anasLunch + `", "planned_on": "2026-10-30", "meal": "lunch", "variant_id": "` + original + `", "servings": 2, "left_out": [], "eaters": null, "cooked_at": null,
+		"ready_at": null, "no_ready_time": false, "cook_id": null}`
 	h.is("plan", h.want("GET", "/v1/plan?from=2026-10-30", h.ioana, "", 200), `{"meals": [`+lunch+`]}`)
 	h.is("later", h.want("GET", "/v1/plan?from=2026-10-31", h.ioana, "", 200), `{"meals": []}`)
 	for _, from := range []string{"", "?from=", "?from=today", "?from=2026-13-01", "?from=2026-10-30T00:00:00Z"} {
@@ -539,7 +553,8 @@ func TestPlan(t *testing.T) {
 	h.is("but not with other servings", at(again, "meals", 0, "kept"), `"changed"`)
 	meals := h.want("GET", "/v1/plan?from=2026-10-30", h.ana, "", 200)
 	h.is("in the order of the day", at(meals, "meals", 0),
-		`{"id": "`+breakfast+`", "planned_on": "2026-10-30", "meal": "breakfast", "variant_id": "`+noEggs+`", "servings": 1, "left_out": ["`+h.ioanaID+`"], "eaters": ["`+h.anaID+`"], "cooked_at": null}`)
+		`{"id": "`+breakfast+`", "planned_on": "2026-10-30", "meal": "breakfast", "variant_id": "`+noEggs+`", "servings": 1, "left_out": ["`+h.ioanaID+`"], "eaters": ["`+h.anaID+`"], "cooked_at": null,
+			"ready_at": null, "no_ready_time": false, "cook_id": "`+h.ioanaID+`"}`)
 
 	cooked := h.want("PATCH", "/v1/plan/"+anasLunch, h.ana, `{"cooked": true}`, 200)
 	h.is("cooked twice is the same", h.want("PATCH", "/v1/plan/"+anasLunch, h.ioana, `{"cooked": true}`, 200), h.json(cooked))
@@ -561,6 +576,58 @@ func TestPlan(t *testing.T) {
 	h.is("removed", h.want("GET", "/v1/plan?from=2026-10-01", h.ana, "", 200), `{"meals": []}`)
 	h.refused("PATCH", "/v1/plan/"+anasLunch, h.ana, `{"cooked": true}`, 404, "gone")
 	h.refused("POST", "/v1/plan/remove", h.ana, `{}`, 400, "invalid_request")
+}
+
+// When a meal should be ready, and who cooks it (#111).
+func TestReadyBy(t *testing.T) {
+	t.Parallel()
+	h := newHomes(t)
+	path := "/v1/plan/" + anasLunch
+	is := func(name string, meal any, readyAt, none, cook string) {
+		t.Helper()
+		h.is(name+": ready at", at(meal, "ready_at"), readyAt)
+		h.is(name+": no time", at(meal, "no_ready_time"), none)
+		h.is(name+": cook", at(meal, "cook_id"), cook)
+	}
+	ana, ioana := `"`+h.anaID+`"`, `"`+h.ioanaID+`"`
+	is("whoever sets the time cooks", h.want("PATCH", path, h.ioana, `{"ready_at": "19:00"}`, 200), `"19:00"`, "false", ioana)
+	is("unless someone does already", h.want("PATCH", path, h.ana, `{"ready_at": "18:30"}`, 200), `"18:30"`, "false", ioana)
+	is("only the cook", h.want("PATCH", path, h.ioana, `{"cook_id": `+ana+`}`, 200), `"18:30"`, "false", ana)
+	is("only whether it is cooked", h.want("PATCH", path, h.ioana, `{"cooked": true}`, 200), `"18:30"`, "false", ana)
+	h.want("PATCH", path, h.ioana, `{"cooked": false}`, 200)
+	is("no time", h.want("PATCH", path, h.ioana, `{"no_ready_time": true}`, 200), "null", "true", ana)
+	is("a time clears that", h.want("PATCH", path, h.ioana, `{"ready_at": "00:05"}`, 200), `"00:05"`, "false", ana)
+	h.want("PATCH", path, h.ioana, `{"no_ready_time": true}`, 200)
+	is("the usual time", h.want("PATCH", path, h.ioana, `{"ready_at": null}`, 200), "null", "false", ana)
+	is("everything at once", h.want("PATCH", path, h.ana, `{"ready_at": "20:15", "no_ready_time": false, "cook_id": `+ioana+`}`, 200), `"20:15"`, "false", ioana)
+	is("nobody in particular", h.want("PATCH", path, h.ana, `{"cook_id": null}`, 200), `"20:15"`, "false", "null")
+	for _, body := range []string{`{"ready_at": "8:00"}`, `{"ready_at": "19:00:00"}`, `{"ready_at": "24:00"}`, `{"ready_at": 19}`, `{"cook_id": "Ana"}`,
+		`{"cook_id": "` + h.bogdanID + `"}`, `{"ready_at": "19:00", "no_ready_time": true}`} {
+		h.refused("PATCH", path, h.ana, body, 400, "invalid_request")
+	}
+	h.refused("PATCH", path, h.bogdan, `{"ready_at": "19:00"}`, 404, "gone")
+
+	plan := func(replaces, rest string) any {
+		t.Helper()
+		answer := h.want("POST", "/v1/plan", h.ana, `{"meals": [{"planned_on": "2026-10-30", "meal": "lunch", "variant_id": "`+noEggs+`", "replaces": `+replaces+rest+`}]}`, 200)
+		h.is("planned", at(answer, "meals", 0, "planned"), "true")
+		return at(h.want("GET", "/v1/plan?from=2026-10-30", h.ana, "", 200), "meals", 0)
+	}
+	h.want("PATCH", path, h.ana, `{"cook_id": `+ioana+`}`, 200)
+	meal := plan(`"`+anasLunch+`"`, "")
+	is("another variant", meal, `"20:15"`, "false", ioana)
+	h.want("POST", "/v1/plan/remove", h.ana, `{"ids": ["`+at(meal, "id").(string)+`"]}`, 204)
+	meal = plan("null", `, "ready_at": "20:15", "no_ready_time": false, "cook_id": `+ioana)
+	is("put back", meal, `"20:15"`, "false", ioana)
+	h.refused("POST", "/v1/plan", h.ana, `{"meals": [{"planned_on": "2026-10-30", "meal": "dinner", "variant_id": "`+noEggs+`", "replaces": null,
+		"ready_at": "20:15", "no_ready_time": true}]}`, 400, "invalid_request")
+
+	if _, err := h.d.Owner.Exec(t.Context(), `delete from public.member where user_id = $1`, h.ioanaID); err != nil {
+		t.Fatal(err)
+	}
+	is("the cook left", at(h.want("GET", "/v1/plan?from=2026-10-30", h.ana, "", 200), "meals", 0), `"20:15"`, "false", "null")
+	h.want("POST", "/v1/plan/remove", h.ana, `{"ids": ["`+at(meal, "id").(string)+`"]}`, 204)
+	is("put back after that", plan("null", `, "ready_at": "20:15", "cook_id": `+ioana), `"20:15"`, "false", "null")
 }
 
 // Whoever joins after a meal was planned eats it too, unless it is cooked by then (#128).

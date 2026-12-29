@@ -76,7 +76,7 @@ func handlerFor(s *api) http.Handler {
 
 	signedIn("GET /v1/household", s.household)
 	signedIn("POST /v1/household", s.createHousehold)
-	signedIn("PATCH /v1/household", s.renameHousehold)
+	signedIn("PATCH /v1/household", s.editHousehold)
 	signedIn("POST /v1/household/join", s.joinHousehold)
 	signedIn("PATCH /v1/household/me", s.editMember)
 	signedIn("GET /v1/household/invites", s.invites)
@@ -99,7 +99,7 @@ func handlerFor(s *api) http.Handler {
 
 	signedIn("GET /v1/plan", s.plan)
 	signedIn("POST /v1/plan", s.planMeals)
-	signedIn("PATCH /v1/plan/{id}", s.markCooked)
+	signedIn("PATCH /v1/plan/{id}", s.editMeal)
 	signedIn("POST /v1/plan/remove", s.removeMeals)
 
 	signedIn("GET /v1/list", s.list)
