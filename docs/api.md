@@ -219,8 +219,8 @@ All `POST`s also `text_too_long`, `ai_refused`, `stopped`, `ai_busy`, `invalid_o
 | null | It is `planned`, with `id` and `variant_id` |
 | `changed` | Someone changed the meal, or deleted the recipe meanwhile |
 | `cooked` | It is cooked already, or one of its dishes is |
-| `allergy` | What the AI wanted goes against someone's, or may: `title` and `checks` say what, in `conflicts` or `unchecked` |
-| `failed` | Only with `own_dishes`: a dish is missing, because the AI left it out or didn't finish it. Asking for this meal again is a new request, with a new `request_id` |
+| `allergy` | What the AI wanted goes against someone's: `title` and `checks` say what. A meal with `own_dishes` also stays when nobody is sure (`unsure_allergens`): then the reason is in `unchecked` and `conflicts` can be empty. Without them such a meal is planned, with its `unchecked` as the warning |
+| `failed` | Only when a meal of the request has `own_dishes`, but then any meal can get it, also one without: a dish is missing, because the AI left it out, gave one that can't be used or didn't finish it. Asking for this meal again is a new request, with a new `request_id` |
 | `too_many` | Only with `own_dishes`: with this day the request would have more than 28 dishes, or an earlier day was left out for that. Ask for the rest in another request |
 
 **`items` of a list** aren't saved: show them first. `name`, `is_food`, `action` (`add`, `used`, `thrown_away`, `set`), `quantity` + `unit` or `level`, `expires_on`, `expiry_estimated`, and `product`: `id`, `name`, `default_unit`, `score` (0.5 to 1), or null when the catalogue has nothing close. With `shopping` every action is `add`, and household goods come too, with `is_food: false`. Send `is_food` on to `POST /v1/list`.

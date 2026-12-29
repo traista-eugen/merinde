@@ -265,7 +265,7 @@ func TestTheSecondRequestHasTheTimeThatIsLeft(t *testing.T) {
 			}, aitest.Hang)
 			started := time.Now()
 			made, err := dinnerFor().Run(t.Context(), f.Gateway(aitest.Spark))
-			if err != nil || !made.Meals[0].Failed || len(f.Requests()) != want.requests {
+			if err != nil || !made.Meals[0].Failed || !made.Meals[0].Slow || len(f.Requests()) != want.requests {
 				t.Errorf("%s: %v, %d requests, %+v", first, err, len(f.Requests()), made)
 			}
 			if took := time.Since(started); took != want.took {
