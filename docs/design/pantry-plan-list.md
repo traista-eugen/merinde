@@ -126,7 +126,7 @@ _Approved 2026-12-29 ([#132](https://github.com/traista-eugen/merinde/issues/132
 
 | | |
 |-|-|
-| First time | Household sheet → You → Daily calories: "How much of the food is yours". Says that only you see the goal, that the others see your portions and could roughly guess it, that the AI doesn't get it, and that you can delete it. "I agree, let me type it", Not now |
+| First time | Household sheet → You → Daily calories: "How much of the food is yours". Says that only you see the goal, that the others see your portions and over several meals can work it out fairly closely, that the AI only gets whether a dish should be light, medium or hearty, and that you can delete it. "I'm over 18 and I agree", Not now |
 | Daily calories | The number with a stepper (steps of 50; tap to type), "Between 1,200 and 4,500. The app doesn't suggest a number."; By meal: each share with its calories, tap to change; How it's worked out; "Turn off and delete the goal" (Beet, asks first) |
 | Plan | Under the recipe's name, in accent: "Your part: 1¼ · ~600 kcal". Next to the day, with a lock: "~1,300 of 2,000 kcal". Without a goal both stay as they are today |
 | Recipe from the plan | Card **Your part**: "1¼ servings", "about 600 kcal", a stepper in quarters for this meal only, "See grams: weigh the cooked dish". Under it, with a lock, your day meal by meal; then "To cook: 4 servings" with everyone's part and what is left |
@@ -140,11 +140,11 @@ _Approved 2026-12-29 ([#133](https://github.com/traista-eugen/merinde/issues/133
 
 | | |
 |-|-|
-| Plan | The shared dish names who eats it: "DINNER · ANA, MIHAI". Under it, in the same meal, a row per own dish: initials and "ONLY IOANA", its recipe, start time and pantry pill. A variant says what differs: "Same dish, without the sausages" |
+| Plan | The shared dish looks as it does today; a name next to "DINNER" is always the cook. Under it, in the same meal, a row per own dish: initials and "ONLY IOANA", its recipe, start time and pantry pill. A variant says what differs: "Same dish, without the sausages" |
 | Who eats what (sheet) | From the meal's menu: each person with their dish, their allergies in Beet and their diet. Tap a person → Something else for them |
-| Keep them apart | Beet card in that sheet and on the recipe: "Ioana's dish has nuts, and Mihai is allergic. Use other spoons and another board." |
+| Keep them apart | Beet card in that sheet and on the recipe: "Ioana's dish has nuts, and Mihai is allergic. Use other spoons and another board." Saffron "Check: may contain nuts" when the check can't be sure |
 | Something else for Ioana (sheet) | Same dish, changed (first); A saved recipe; A new one. What should be different, in words. "Ioana's diet and allergies are respected anyway." Write the variant; Not eating at home; for someone with an own dish also "Back to the shared dish" |
-| Plan setup | Row "Eats separately" → a page: a switch per person, the meals, and what they'd like. Remembered |
+| Plan setup | Row "Eats separately" → a page: a switch per person, the meals, and what they'd like; with someone already on, also "The same as Ioana". Remembered on this phone |
 
 ## List (tab root)
 
