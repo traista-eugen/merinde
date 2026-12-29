@@ -925,7 +925,7 @@ func newPlanners(t *testing.T, replies ...aitest.Reply) *cooks {
 }
 
 func (c *cooks) entry(date, meal string) string {
-	return c.sql(`select concat_ws(' ', recipe_variant_id, servings, eaters) from public.meal_plan_entry
+	return c.sql(`select concat_ws(' ', recipe_variant_id, servings, nullif(left_out, '{}')) from public.meal_plan_entry
 		where household_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and planned_on = '` + date + `' and meal = '` + meal + `'`)
 }
 
@@ -966,11 +966,41 @@ func TestPlanOneMealAgain(t *testing.T) {
 	got := c.ask("plan", `"eaters": ["`+c.anaID+`"], "meals": [{"planned_on": "2026-10-30", "meal": "lunch", "replaces": "`+anasLunch+`"}]`, 200)
 	c.is("planned", at(got, "meals", 0, "planned"), `true`)
 	c.has("prompt", c.asked(), "Not wanted: Supa", "2026-10-30 dinner: Supa")
-	if e := c.entry("2026-10-30", "lunch"); !strings.HasSuffix(e, " 1 {"+c.anaID+"}") {
+	if e := c.entry("2026-10-30", "lunch"); !strings.HasSuffix(e, " 1 {"+c.ioanaID+"}") {
 		t.Errorf("lunch: %s", e)
 	}
 	if e := c.entry("2026-10-30", "dinner"); e != noEggs+" 2" {
 		t.Errorf("dinner changed: %s", e)
+	}
+}
+
+// Dan, who can't have nuts, joins while the model works, and Ioana was left out by name (#128).
+func TestWhoJoinsDuringPlanningIsChecked(t *testing.T) {
+	t.Parallel()
+	nuts := ingredient("Migdale", "nuts")
+	for name, who := range map[string]string{"left out": `"left_out": ["%[2]s"]`, "eaters": `"eaters": ["%[1]s"]`} {
+		started, may := make(chan struct{}, 1), make(chan struct{})
+		c := newPlanners(t, slowly(started, may, planOf("2026-10-31", newMeal("lunch", "Omletă", spinach), newMeal("dinner", "Prăjitură", nuts))),
+			planOf("2026-11-01", newMeal("lunch", "Prăjitură", nuts), newMeal("dinner", "Orez", spinach)))
+		who = fmt.Sprintf(who, c.anaID, c.ioanaID)
+		answer := make(chan map[string]any)
+		go func() { answer <- c.ask("plan", who+", "+twoMeal, 200) }()
+		<-started
+		c.has(name, c.asked(), "Servings per meal: 1")
+		c.exec(`insert into public.member (household_id, user_id, role, allergies) values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '` + c.danID + `', 'member', '{nuts}')`)
+		close(may)
+		got := <-answer
+		c.is(name+": eaters", at(got, "eaters"), `["`+c.anaID+`", "`+c.danID+`"]`)
+		c.is(name+": dinner", at(got, "meals", 0, "kept"), `"allergy"`)
+		c.is(name+": why", at(got, "meals", 0, "checks", 0, "user_id"), `"`+c.danID+`"`)
+		c.is(name+": lunch", at(got, "meals", 1, "planned"), `true`)
+		if e := c.entry("2026-10-31", "lunch"); !strings.HasSuffix(e, " 2 {"+c.ioanaID+"}") {
+			t.Errorf("%s: %s", name, e)
+		}
+		// He counts from the start in the next one. Ioana's allergies still don't.
+		got = c.ask("plan", `"left_out": ["`+c.ioanaID+`"], `+strings.ReplaceAll(twoMeal, "2026-10-31", "2026-11-01"), 200)
+		c.has(name, c.asked(), "Servings per meal: 2")
+		c.is(name+": again", at(got, "meals", 1, "kept"), `"allergy"`)
 	}
 }
 

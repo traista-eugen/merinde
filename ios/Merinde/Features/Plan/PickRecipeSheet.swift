@@ -24,9 +24,9 @@ struct PickRecipeSheet: View {
         var id: RecipeVariant.ID { variant.id }
 
         /// Every variant, favourites first, checked for those who eat the meal.
-        static func all(of recipes: [Recipe], for slot: MealSlot, in household: HouseholdInfo?) -> [Option] {
+        static func all(of recipes: [Recipe], eatenBy eaters: Set<UUID>?, in household: HouseholdInfo?) -> [Option] {
             let all = recipes.flatMap { recipe in
-                recipe.variants.map { Option(recipe: recipe, variant: $0, check: AllergyCheck($0.current.checks, eaters: slot.eaters, in: household)) }
+                recipe.variants.map { Option(recipe: recipe, variant: $0, check: AllergyCheck($0.current.checks, eaters: eaters, in: household)) }
             }
             return all.filter(\.variant.isFavourite) + all.filter { !$0.variant.isFavourite }
         }
@@ -34,10 +34,14 @@ struct PickRecipeSheet: View {
 
     private var eating: [AllergyCheck.Person] {
         let people = household.household?.people ?? []
-        return slot.eaters.map { eaters in people.filter { eaters.contains($0.id) } } ?? people
+        return plan.eaters(without: slot.leftOut).map { eaters in people.filter { eaters.contains($0.id) } } ?? people
     }
 
-    private var options: [Option] { Option.all(of: recipes.search(search), for: slot, in: household.household) }
+    private var options: [Option] { options(recipes.search(search)) }
+
+    private func options(_ list: [Recipe]) -> [Option] {
+        Option.all(of: list, eatenBy: plan.eaters(without: slot.leftOut), in: household.household)
+    }
 
     var body: some View {
         let options = options
@@ -115,8 +119,14 @@ struct PickRecipeSheet: View {
     private func pick(_ option: Option) {
         (isSaving, didFail) = (true, false)
         Task {
-            let choice = MealChoice(slot: slot, variantID: option.variant.id, servings: max(eating.count, 1))
-            if await plan.set([choice]) == .failed { didFail = true } else { dismiss() }
+            let now = { options(recipes.recipe(option.recipe.id).map { [$0] } ?? []).first { $0.id == option.id } ?? option }
+            switch await plan.set(seen: option.check.planQuestion, question: { now().check.planQuestion }, choice: {
+                MealChoice(slot: slot, variantID: option.variant.id, servings: max(eating.count, 1))
+            }) {
+            case .failed: didFail = true
+            case .asks: risky = now()
+            case .all, .notAll: dismiss()
+            }
             isSaving = false
         }
     }

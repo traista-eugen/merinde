@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// From a recipe: which meal to plan it for, with the variant, servings and people on screen.
+/// From a recipe: which meal to plan it for, with the variant and servings on screen. For everyone but those left out of
+/// the recipe by hand; whom another meal leaves out has nothing to do with this one.
 struct AddToPlanSheet: View {
     @Environment(PlanModel.self) private var plan
     @Environment(RecipesModel.self) private var recipes
@@ -67,6 +68,12 @@ struct AddToPlanSheet: View {
                     .font(.footnote)
                 }
                 .listRowBackground(Color.card)
+                let away = check.notEating(in: household.household)
+                if !away.isEmpty {
+                    NotEatingRow(names: away.map(\.name)) { recipes.countEveryone(in: recipe.id) }
+                        .buttonStyle(.borderless)
+                        .listRowBackground(Color.card)
+                }
             }
             .disabled(isSaving)
             .scrollContentBackground(.hidden)
@@ -89,12 +96,16 @@ struct AddToPlanSheet: View {
     }
 
     private func save(replacing replaced: PlannedMeal?) {
-        let slot = MealSlot(place, replaces: replaced?.id, eaters: recipes.eaters(of: recipe.id))
+        let slot = MealSlot(place, replaces: replaced?.id, leftOut: recipes.leftOut(of: recipe.id))
+        let question = { recipes.check(current, of: recipe.id, in: household.household).planQuestion }
+        let seen = question()
         (isSaving, didFail) = (true, false)
         Task {
             let choice = MealChoice(slot: slot, variantID: variant.id, servings: recipes.servings(of: current))
-            switch await plan.set([choice]) {
+            switch await plan.set(seen: seen, question: question, choice: { choice }) {
             case .failed: didFail = true
+            // The sheet shows it now, above the button.
+            case .asks: break
             case .notAll: dismiss()
             case .all:
                 dismiss()

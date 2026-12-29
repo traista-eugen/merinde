@@ -41,13 +41,15 @@ struct PlannedMealRow: Decodable {
     let meal: Meal
     let variant_id: UUID?
     let servings: Int?
+    let left_out: [UUID]
+    /// Nil for everyone.
     let eaters: [UUID]?
     let cooked_at: Date?
 
     var planned: PlannedMeal {
         PlannedMeal(
             id: id, place: MealPlace(day: planned_on, meal: meal), variantID: variant_id, servings: servings,
-            eaters: eaters.map(Set.init), isCooked: cooked_at != nil)
+            leftOut: Set(left_out), eaters: eaters.map(Set.init), isCooked: cooked_at != nil)
     }
 }
 
@@ -65,18 +67,17 @@ struct MealChoiceBody: Encodable {
     let planned_on: Day
     let meal: Meal
     let servings: Int
-    /// Nil for everyone.
-    let eaters: [UUID]?
+    let left_out: [UUID]
     let replaces: UUID?
     let variant_id: UUID
 
-    enum CodingKeys: CodingKey { case planned_on, meal, servings, eaters, replaces, variant_id }
+    enum CodingKeys: CodingKey { case planned_on, meal, servings, left_out, replaces, variant_id }
 
     init(_ choice: MealChoice) {
         planned_on = choice.slot.place.day
         meal = choice.slot.place.meal
         servings = choice.servings
-        eaters = choice.slot.eaters?.inOrder
+        left_out = choice.slot.leftOut.inOrder
         replaces = choice.slot.replaces
         variant_id = choice.variantID
     }
@@ -87,7 +88,7 @@ struct MealChoiceBody: Encodable {
         try container.encode(planned_on, forKey: .planned_on)
         try container.encode(meal, forKey: .meal)
         try container.encode(servings, forKey: .servings)
-        try container.encode(eaters, forKey: .eaters)
+        try container.encode(left_out, forKey: .left_out)
         try container.encode(replaces, forKey: .replaces)
         try container.encode(variant_id, forKey: .variant_id)
     }
@@ -111,13 +112,13 @@ private struct PlanBody: Encodable {
     let meals: [Slot]
     let request: String?
     let prefer_favourites: Bool
-    let eaters: [UUID]?
+    let left_out: [UUID]
 
     init(_ request: PlanRequest) {
         meals = request.slots.map(Slot.init)
         self.request = request.wish
         prefer_favourites = request.preferFavourites
-        eaters = request.eaters?.inOrder
+        left_out = request.leftOut.inOrder
     }
 }
 

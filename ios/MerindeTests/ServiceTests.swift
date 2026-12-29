@@ -179,13 +179,13 @@ final class ServiceTests: XCTestCase {
 
     func testThePlan() async throws {
         answer(#"""
-            {"meals":[{"id":"\#(id)","planned_on":"2026-10-30","meal":"lunch","variant_id":null,"servings":2,"eaters":["\#(me)"],
+            {"meals":[{"id":"\#(id)","planned_on":"2026-10-30","meal":"lunch","variant_id":null,"servings":2,"left_out":["\#(id)"],"eaters":["\#(me)"],
             "cooked_at":"2026-10-30T10:00:00.000Z"}]}
             """#)
         let meals = try await plans.meals(from: Day("2026-10-30")!)
         XCTAssertEqual(last.query, "from=2026-10-30")
         XCTAssertEqual(meals, [PlannedMeal(
-            id: id, place: MealPlace(day: Day("2026-10-30")!, meal: .lunch), variantID: nil, servings: 2, eaters: [me], isCooked: true)])
+            id: id, place: MealPlace(day: Day("2026-10-30")!, meal: .lunch), variantID: nil, servings: 2, leftOut: [id], eaters: [me], isCooked: true)])
     }
 
     func testPickingMealsSaysWhatWasThere() async throws {
@@ -195,13 +195,13 @@ final class ServiceTests: XCTestCase {
         }
         answer(#"{"meals":[\#(row("lunch", true)),\#(row("dinner", false)),\#(row("snack", false, kept: "changed"))]}"#)
         let done = try await plans.set([
-            MealChoice(slot: MealSlot(lunch), variantID: id, servings: 2), MealChoice(slot: MealSlot(dinner, replaces: me, eaters: [me]), variantID: id, servings: 4),
+            MealChoice(slot: MealSlot(lunch), variantID: id, servings: 2), MealChoice(slot: MealSlot(dinner, replaces: me, leftOut: [me]), variantID: id, servings: 4),
         ])
         XCTAssertEqual(done, SavedChoices(ids: [lunch: me], cooked: [dinner]))
         XCTAssertEqual(last.line, "POST /v1/plan")
         XCTAssertEqual(last.json, ["meals": [
-            ["planned_on": "2026-10-30", "meal": "lunch", "variant_id": id.uuidString, "servings": 2, "replaces": NSNull(), "eaters": NSNull()] as [String: Any],
-            ["planned_on": "2026-10-30", "meal": "dinner", "variant_id": id.uuidString, "servings": 4, "replaces": me.uuidString, "eaters": [me.uuidString]],
+            ["planned_on": "2026-10-30", "meal": "lunch", "variant_id": id.uuidString, "servings": 2, "replaces": NSNull(), "left_out": [String]()] as [String: Any],
+            ["planned_on": "2026-10-30", "meal": "dinner", "variant_id": id.uuidString, "servings": 4, "replaces": me.uuidString, "left_out": [me.uuidString]],
         ]])
     }
 
@@ -210,7 +210,7 @@ final class ServiceTests: XCTestCase {
         try await plans.remove([id])
         XCTAssertEqual(last.line, "POST /v1/plan/remove")
         XCTAssertEqual(last.json, ["ids": [id.uuidString]])
-        answer(#"{"id":"\#(id)","planned_on":"2026-10-30","meal":"lunch","variant_id":null,"servings":null,"eaters":null,"cooked_at":null}"#)
+        answer(#"{"id":"\#(id)","planned_on":"2026-10-30","meal":"lunch","variant_id":null,"servings":null,"left_out":[],"eaters":null,"cooked_at":null}"#)
         try await plans.setCooked(false, id)
         XCTAssertEqual(last.line, "PATCH /v1/plan/\(id)")
         XCTAssertEqual(last.json, ["cooked": false])
@@ -291,7 +291,7 @@ final class ServiceTests: XCTestCase {
     }
 
     func testARecipeAgainstAnAllergyIsADraft() async throws {
-        answer(#"{"saved":false,"recipe":null,"draft":{"title":"Tort","cover_colour":3,"content":\#(version),"times":\#(timesJSON)},"eaters":["\#(me)"],"checks":[\#(checkJSON)]}"#)
+        answer(#"{"saved":false,"recipe":null,"draft":{"title":"Tort","cover_colour":3,"content":\#(twoSteps),"times":\#(timesJSON)},"eaters":["\#(me)"],"checks":[\#(checkJSON)]}"#)
         let made = try await recipes.generate(RecipeRequest(text: "tort"), call)
         XCTAssertNil(made.saved)
         XCTAssertEqual([made.title, "\(made.cover)"], ["Tort", "3"])
@@ -314,13 +314,40 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(refused.checks, [check])
     }
 
+    private let twoSteps = #"{"servings":2,"total_minutes":10,"ingredients":[],"steps":["Roast.","Make the salad."]}"#
     private let timesJSON = #"""
         {"total_minutes":100,"hands_on_minutes":25,"steps":[
         {"name":"Roast","minutes":85,"hands_off":true,"during":null,"uses":[1],"cook_through":true},
         {"name":"Salad","minutes":15,"hands_off":false,"during":1,"uses":[],"cook_through":false}]}
         """#
     private func timed(_ times: String) -> String {
-        versionJSON(2, #"{"servings":2,"total_minutes":10,"ingredients":[],"steps":["Roast.","Make the salad."]}"#, times: times)
+        versionJSON(2, twoSteps, times: times)
+    }
+
+    /// Not times at all, too few of them, a step of no minutes or of more than a day, and a total nothing can add up to.
+    private var badTimes: [String] {
+        func of(_ minutes: Int, total: Int = 20) -> String {
+            #"{"total_minutes":\#(total),"hands_on_minutes":5,"steps":[{"minutes":5,"hands_off":false,"during":null},{"minutes":\#(minutes),"hands_off":false,"during":null}]}"#
+        }
+        return [
+            #"{"total_minutes":5}"#, #"{"total_minutes":5,"hands_on_minutes":5,"steps":[]}"#, of(0), of(-5), of(1441), of(.max), of(5, total: .max),
+        ]
+    }
+
+    func testTheLongestStepIsADay() async throws {
+        answer(#"{"version":\#(timed(timesJSON.replacingOccurrences(of: "85", with: "1440")))}"#)
+        let version = try await recipes.addStepTimes(to: id, version: 2, call)
+        XCTAssertEqual(version.times?.steps[0].minutes, 1440)
+    }
+
+    /// A draft that couldn't be read would hide why it isn't saved.
+    func testBadTimesDontHideAnAllergy() async throws {
+        for times in badTimes {
+            answer(#"{"saved":false,"recipe":null,"draft":{"title":"Tort","cover_colour":3,"content":\#(twoSteps),"times":\#(times)},"eaters":["\#(me)"],"checks":[\#(checkJSON)]}"#)
+            let made = try await recipes.generate(RecipeRequest(text: "tort"), call)
+            XCTAssertNil(made.times, times)
+            XCTAssertEqual(made.checks, [check])
+        }
     }
 
     func testAddingStepTimes() async throws {
@@ -335,8 +362,7 @@ final class ServiceTests: XCTestCase {
     }
 
     func testTimesThatCantBeReadAreNoTimes() async throws {
-        let tooFew = #"{"total_minutes":5,"hands_on_minutes":5,"steps":[]}"#
-        for times in ["null", #"{"total_minutes":5}"#, tooFew] {
+        for times in ["null"] + badTimes {
             answer(#"{"versions":[\#(timed(times))]}"#)
             let versions = try await recipes.versions(of: id)
             let version = try XCTUnwrap(versions.first)
@@ -365,7 +391,7 @@ final class ServiceTests: XCTestCase {
             """#
         }
         answer(#"{"meals":[\#(row("breakfast", nil)),\#(row("lunch", "changed")),\#(row("snack", "cooked")),\#(row("dinner", "allergy"))],"eaters":["\#(me)"]}"#)
-        let slots = [MealSlot(MealPlace(day: day, meal: .breakfast), replaces: id, eaters: [me]), MealSlot(MealPlace(day: day, meal: .dinner), eaters: [me])]
+        let slots = [MealSlot(MealPlace(day: day, meal: .breakfast), replaces: id, leftOut: [id]), MealSlot(MealPlace(day: day, meal: .dinner), leftOut: [id])]
         let result = try await plans.plan(PlanRequest(slots: slots, preferFavourites: true, wish: "Use dill"), call)
         XCTAssertEqual(last.line, "POST /v1/ai/plan")
         XCTAssertEqual(last.json, body([
@@ -373,7 +399,7 @@ final class ServiceTests: XCTestCase {
                 ["planned_on": "2026-10-30", "meal": "breakfast", "replaces": id.uuidString] as [String: Any],
                 ["planned_on": "2026-10-30", "meal": "dinner", "replaces": NSNull()],
             ],
-            "request": "Use dill", "prefer_favourites": true, "eaters": [me.uuidString],
+            "request": "Use dill", "prefer_favourites": true, "left_out": [id.uuidString],
         ]))
         XCTAssertEqual(result, PlanResult(
             planned: [slots[0].place], kept: [MealPlace(day: day, meal: .lunch)], cooked: [MealPlace(day: day, meal: .snack)],

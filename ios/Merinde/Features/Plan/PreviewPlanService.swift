@@ -21,20 +21,20 @@ actor PreviewPlanService: PlanService {
         let outcome = UserDefaults.standard.string(forKey: "samplePlan")
         if outcome == "fail" { throw AIFailure.interrupted }
         var result = PlanResult()
-        let people = request.eaters?.count ?? PreviewHouseholdService.sample.members.count
+        let people = PreviewHouseholdService.sample.members.filter { !request.leftOut.contains($0.userID) }.count
         for (index, slot) in request.slots.enumerated() {
             if outcome == "someone", index == 0 {
                 result.kept.append(slot.place)
                 continue
             }
-            if outcome == "nuts", request.eaters == nil, index == request.slots.count - 1 {
+            if outcome == "nuts", !request.leftOut.contains(PreviewRecipeService.mihai), index == request.slots.count - 1 {
                 result.blocked.append(
                     BlockedMeal(
                         place: slot.place, title: call.language == "ro" ? "Prăjitură cu nuci" : "Walnut cake",
                         checks: [MemberCheck(userID: PreviewRecipeService.mihai, conflicts: [
                             AllergyConflict(allergy: "nuts", allergen: "nuts", ingredient: 0, step: nil, text: call.language == "ro" ? "nuci" : "walnuts"),
                         ])],
-                        eaters: PreviewHouseholdService.sample.members.map(\.userID)))
+                        eaters: PreviewHouseholdService.sample.members.map(\.userID).filter { !request.leftOut.contains($0) }))
                 continue
             }
             let variant = await recipes.nextForPlan()
@@ -48,7 +48,7 @@ actor PreviewPlanService: PlanService {
 
     private func put(_ slot: MealSlot, _ variant: RecipeVariant.ID, _ servings: Int) {
         saved.removeAll { $0.place == slot.place }
-        saved.append(PlannedMeal(id: UUID(), place: slot.place, variantID: variant, servings: servings, eaters: slot.eaters))
+        saved.append(PlannedMeal(id: UUID(), place: slot.place, variantID: variant, servings: servings, leftOut: slot.leftOut))
     }
 
     func set(_ choices: [MealChoice]) async throws -> SavedChoices {

@@ -54,6 +54,8 @@ type kitchenOptions struct {
 	UsePantry *bool `json:"use_pantry"` // true when it isn't sent
 	// Eaters are who eats; null is everyone.
 	Eaters *[]pgtype.UUID `json:"eaters"`
+	// leftOut is the other way to say it, for requests that take it. Nil: go by Eaters.
+	leftOut *[]pgtype.UUID
 }
 
 func (o kitchenOptions) check() error {

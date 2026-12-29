@@ -213,34 +213,77 @@ final class RecipesModelTests: XCTestCase {
         await model.load()
         model.leaveOut(mihai, of: pie.id)
         XCTAssertEqual(model.check(pie.original, of: pie.id, in: home).warnings.map(\.id), [ioana])
-        // Opened from a meal that was planned for Ana before Ioana joined.
-        model.countIn([ana], of: pie.id)
-        XCTAssertEqual(model.check(pie.original, of: pie.id, in: home).warnings.map(\.id), [ioana])
-        XCTAssertEqual(model.eaters(of: pie.id), [ana, ioana])
+        // Opened from a meal that was planned without Mihai before Ioana joined.
+        XCTAssertEqual(model.check(pie.original, of: pie.id, meal: [mihai], in: home).warnings.map(\.id), [ioana])
+        XCTAssertEqual(model.eaters(of: pie.id, meal: [mihai]), [ana, ioana])
     }
 
-    /// A meal only says who eats it, so the phone can't tell who was left out from who joined later.
-    func testOpeningAPlannedMealLeavesNobodyOut() async {
+    func testWhoAMealLeavesOutIsOnlyLeftOutWhereItIsOpen() async {
         let ana = UUID(), mihai = UUID(), ioana = UUID()
         var pie = FakeRecipeService.recipe("Pie")
-        pie.variants[0].current.checks = [FakeRecipeService.nuts(ioana)]
+        pie.variants[0].current.checks = [FakeRecipeService.nuts(mihai), FakeRecipeService.nuts(ioana)]
         fake.saved = [pie]
         await model.load()
         model.members = { [ana, mihai, ioana] }
-        model.countIn([ana, mihai], of: pie.id)
-        XCTAssertNil(model.eaters(of: pie.id), "Everyone")
-        XCTAssertEqual(model.check(pie.original, of: pie.id, in: nil).warnings.map(\.id), [ioana])
+        let plan = PlanModel(service: FakePlanService())
+        let meal = PlannedMeal(id: UUID(), place: MealPlace(day: Day(), meal: .dinner), variantID: pie.variants[0].id, servings: 2, leftOut: [mihai])
+        guard case .planned(pie.id, let leavesOut) = plan.route(to: pie.id, for: meal) else { return XCTFail("The screen has to know") }
+        func warned(_ meal: Set<UUID>?) -> [UUID] { model.check(pie.original, of: pie.id, meal: meal, in: nil).warnings.map(\.id) }
+        XCTAssertEqual(warned(leavesOut), [ioana])
+        XCTAssertEqual(Set(warned(nil)), [mihai, ioana], "The list")
+        XCTAssertEqual(model.leftOut(of: pie.id), [], "Add to plan")
+        // A change asked for there is for the same people.
         fake.edits = [.success(FakeRecipeService.edited(pie.variants[0]))]
-        model.change(pie.id, pie.variants[0], text: "add nuts")
+        model.change(pie.id, pie.variants[0], text: "less salt", meal: leavesOut)
         await model.waitForJobs()
-        XCTAssertNil(fake.editRequests.last?.eaters, "Everyone")
-        // Who was left out by name stays out, unless the meal is for them.
+        XCTAssertEqual(fake.editRequests.last?.eaters, [ana, ioana])
+        // Ana isn't eating something else today; this meal is for her too.
+        model.leaveOut(ana, of: pie.id)
+        XCTAssertEqual(model.eaters(of: pie.id, meal: leavesOut), [ana, ioana])
+        XCTAssertEqual(model.leftOut(of: pie.id), [ana], "By hand")
+    }
+
+    func testEveryoneLeftOutIsNamedWithOrWithoutAllergies() {
+        let ana = UUID(), mihai = UUID()
+        let home = HouseholdInfo(id: UUID(), name: "P", members: [
+            HouseholdMember(userID: ana, displayName: "Ana", role: .owner), HouseholdMember(userID: mihai, displayName: "Mihai", role: .member),
+        ], currentUserID: ana)
+        let pie = FakeRecipeService.recipe("Pie")
+        model.members = { [ana, mihai] }
+        XCTAssertEqual(model.check(pie.original, of: pie.id, in: home).notEating(in: home), [])
         model.leaveOut(mihai, of: pie.id)
-        model.leaveOut(ioana, of: pie.id)
-        model.countIn([ana, mihai], of: pie.id)
-        XCTAssertEqual(model.eaters(of: pie.id), [ana, mihai])
-        model.countIn(nil, of: pie.id)
-        XCTAssertNil(model.eaters(of: pie.id), "The meal is for everyone")
+        XCTAssertEqual(model.check(pie.original, of: pie.id, in: home).notEating(in: home).map(\.name), ["Mihai"])
+        model.countEveryone(in: pie.id)
+        XCTAssertEqual(model.leftOut(of: pie.id), [])
+    }
+
+    /// Ana was the only one eating. She leaves, and Dan joins.
+    func testNobodyStaysLeftOutWhenTheOnlyEaterLeaves() {
+        let ana = UUID(), mihai = UUID(), dan = UUID(), pie = UUID()
+        model.members = { [ana, mihai] }
+        model.leaveOut(mihai, of: pie)
+        XCTAssertEqual(model.eaters(of: pie), [ana])
+        model.members = { [mihai, dan] }
+        model.membersLeft([ana])
+        model.membersJoined([dan])
+        XCTAssertNil(model.eaters(of: pie), "Everyone")
+    }
+
+    func testWhoComesBackCountsAndIsKnownAgain() async {
+        let ana = UUID(), mihai = UUID(), dan = UUID()
+        var pie = FakeRecipeService.recipe("Pie")
+        pie.variants[0].current.checks = [FakeRecipeService.nuts(mihai)]
+        fake.saved = [pie]
+        await model.load()
+        model.members = { [ana, dan] }
+        model.leaveOut(mihai, of: pie.id)
+        model.membersLeft([mihai])
+        XCTAssertEqual(model.knownPeople, [ana, dan])
+        model.membersJoined([mihai])
+        XCTAssertTrue(model.gone.isEmpty)
+        XCTAssertEqual(model.knownPeople, [ana, dan, mihai], "Their checks name them before the household does")
+        XCTAssertEqual(model.leftOut(of: pie.id), [], "Nobody left them out since")
+        XCTAssertEqual(model.leftOut(of: pie.id, meal: [mihai]), [mihai], "By name, after they came back")
     }
 
     func testWhatIsSentCountsWhoJustJoinedToo() async throws {
@@ -289,7 +332,7 @@ final class RecipesModelTests: XCTestCase {
         XCTAssertEqual(fake.requests[0].eaters, [ana])
         XCTAssertEqual(eating(pie), ["Ana"])
         XCTAssertEqual(eating(soup), ["Ana", "Mihai"])
-        model.countIn(nil, of: pie.id)
+        model.countEveryone(in: pie.id)
         XCTAssertEqual(eating(pie), ["Ana", "Mihai"])
         model.leaveOut(mihai, of: pie.id)
         model.reset()
@@ -415,6 +458,9 @@ final class RecipesModelTests: XCTestCase {
         model.leaveOut(mihai, of: pie.id)
         XCTAssertEqual(model.eaters(of: pie.id), [ana, gone])
         model.membersLeft([gone])
+        XCTAssertEqual(model.knownPeople, [ana, mihai])
+        XCTAssertNil(model.eaters(of: pie.id), "Everyone, until Mihai is left out again")
+        model.leaveOut(mihai, of: pie.id)
         XCTAssertEqual(model.eaters(of: pie.id), [ana])
     }
 
