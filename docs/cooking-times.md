@@ -26,7 +26,7 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
 
 ## 1. Step times
 
-- **Each step gets:** `minutes` (1–1440), `hands_off` (it runs on its own: oven, simmering, resting, marinating) and `during` (the number of the hands-off step it is done alongside, or null).
+- **Each step gets:** `name` (1–3 words for timers, such as "Roast"), `minutes` (1–1440), `hands_off` (it runs on its own: oven, simmering, resting, marinating) and `during` (the number of the hands-off step it is done alongside, or null).
 - **Who sets them:** the AI, in every task that writes a recipe (new, change, variant, plan). `during` must point to the nearest earlier step that has no `during` itself, and that step must be hands-off; otherwise `invalid_output`, as today. Looser rules would let the cook be in two places at once, and the start would come too late.
 - **Code works out the schedule:**
   - A step starts when everything before it has ended.
@@ -65,7 +65,7 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
 
 - **`meal_plan_entry`:**
   - `ready_at`: `time`, no zone, like `planned_on`: 19:00 means 19:00 at home. Null = the usual time.
-  - `no_ready_time`: true = none for this meal, even with a usual time.
+  - `no_ready_time`: true = none for this meal, even with a usual time. Setting a time clears it.
   - `cook_id`: a member. The server fills in whoever plans the meal or sets its time, unless they pick someone. Null, as after that person leaves = every member's phone.
 - **Replacing a meal:** `plan_meals` replaces the whole row today, so it must carry all three over when another recipe or variant is picked. `PATCH /v1/plan/{id}` sets them. Undo of a removal puts them back.
 - **With cook-once meals** ([#57](https://github.com/traista-eugen/merinde/issues/57)) they move to `cooking`, because a pot is started once. If the pot moves to another meal, its own time is dropped and the usual one counts. A cooking adapted with AI ([#58](https://github.com/traista-eugen/merinde/issues/58)) gets its own `step_times`.
@@ -91,7 +91,7 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
 - **Start cooking** opens from the recipe, the plan and the notification: one step at a time, large text, the amounts that step needs (scaled), the screen stays on.
 - **Timers:** a hands-off step has a timer you start with a tap, since only you know when the pot went on. Several can run, each named after its step; +1 minute and stop on each.
 - **Meanwhile:** while a timer runs, the app offers the steps marked `during` it.
-- **Always on time:** a timer is stored as the moment it ends, with a notification scheduled for then, so it works with the app closed or the phone locked.
+- **Always on time:** a timer is stored as the moment it ends, with a notification (or alarm, [part 4](#4-lock-screen-and-dynamic-island)) scheduled for then, so it works with the app closed or the phone locked.
 - **Ready at:** worked out again at each finished step: "Ready at 19:10 · 10 minutes late".
 - **Coming back** continues where you were. The state stays on this phone, for one recipe at a time.
 - **At the end:** "Cooked it", which subtracts from the pantry.
@@ -103,23 +103,24 @@ One Live Activity per cooking, not one per timer, so it stays readable next to o
 
 | Where | Shows |
 |-------|-------|
-| Lock Screen | Recipe name on its cover colour; the timer that ends next, large, with a progress bar and its step ("Roast"); a second timer, smaller; "Ready at 19:00"; buttons **+1 min** and **Done** |
-| Dynamic Island, compact | Left the recipe's symbol, right the countdown |
+| Lock Screen | Recipe name on its cover colour; the timer that ends next, large, with a progress bar and its name ("Roast"); a second timer, smaller; "Ready at 19:00"; buttons **+1 min** and **Done**. At most 160 pt high, or iOS cuts it off; with large text the second timer goes first |
+| Dynamic Island, compact | Left the cover tile with its initial, right the countdown |
 | Dynamic Island, minimal (another app is there too) | A countdown ring |
 | Dynamic Island, expanded (touch and hold) | All running timers, "Meanwhile: make the salad", the same buttons |
-| StandBy | The Lock Screen view, full screen |
-| No timer running | "Step 3 of 4", what it is, and when the food is ready |
+| StandBy | The ring at the top; a tap shows the Lock Screen view, full screen |
+| No timer running | "Step 3 of 4", its name, and when the food is ready |
 
-- **Look:** the app's own colours, serif title and symbols from the [design system](design/design-system.md); system materials and animations, nothing that fights iOS.
+- **Look:** the app's own colours, serif title and symbols from the [design system](design/design-system.md); system materials and animations. The bar and ring are the system's, because only those move by themselves.
 - **Runs by itself:** the system draws the countdown from the end time, so it's right with the app closed. No server or push.
-- **A timer ends:** the activity's `staleDate` is the end of the next timer, so it changes to "Time's up: check the chicken" without the app. The sound comes from the alarm or notification.
-- **Rings in silent mode on iOS 26 and later:** AlarmKit, after asking once with the first timer. It only rings; the countdown stays in our one activity. Refused, or iOS 17–25: a normal notification.
-- **Buttons** are `LiveActivityIntent`s: they run in the app's process without opening it. A tap anywhere else opens the current step.
-- **Start and end:** iOS lets an app start one only while it's open (or from such an intent), so it begins with Start cooking and ends with "Cooked it" or Stop cooking.
-- **"Time to start" on iOS 26 and later** can also be a Live Activity scheduled for the start time ([part 2](#2-ready-by)); before that it's the notification alone.
-- **Limits:** iOS ends an activity after 8 hours, so during a marinade overnight only the notification remains; the activity starts again with the next step.
-- **Optional:** swiped away, or turned off in Settings, the timers still ring.
-- **Needs:** a widget extension, `NSSupportsLiveActivities`, `NSAlarmKitUsageDescription`, and code shared between app and extension for the state (under 4 KB).
+- **A timer ends:** the activity's `staleDate` is the end of the next timer, so it changes to "Time's up: Roast" without the app. That works once: a later timer stops at 0:00 and rings, and the view catches up when the app or one of our buttons runs, including Stop on the alarm.
+- **Rings in silent mode on iOS 26 and later:** AlarmKit, after asking once with the first timer. Scheduled for a fixed time, never as an AlarmKit countdown, which would bring a second activity. It replaces the timer's notification. Refused, or iOS 17–25: the notification.
+- **Buttons** are `LiveActivityIntent`s: they run in the app's process without opening it. On a locked iPhone they first ask to unlock. A tap anywhere else opens the current step.
+- **Each button carries the id of the timer it is shown with.** +1 min counts from now if that timer has ended, and moves the alarm or notification and `staleDate` too. Done stops that timer; with none running it finishes the step.
+- **Start:** iOS lets an app start one only while it's open (or from such an intent), so it begins with Start cooking. From the notification, that action opens the app.
+- **End:** "Cooked it" or Stop cooking, with `.immediate`; otherwise it stays on the Lock Screen for up to 4 hours.
+- **After 8 hours** iOS ends an activity and may leave it on the Lock Screen for 4 more. The timer still rings. Starting the next step in the app removes the old one and begins a new one.
+- **Optional:** swiped away, or turned off in Settings, the timers still ring. If the alarm and notifications are both off, nothing rings with the app closed; the app says so before the first timer.
+- **Needs:** a widget extension, `NSSupportsLiveActivities`, `NSAlarmKitUsageDescription`, and code shared between app and extension. The state stays under 4 KB: only the steps on show, not the whole recipe.
 
 Sources: [Live Activities][live], [AlarmKit][alarm], [LiveActivityIntent][intent].
 
@@ -127,6 +128,7 @@ Sources: [Live Activities][live], [AlarmKit][alarm], [LiveActivityIntent][intent
 
 - Two dishes for one meal, ending together.
 - Others in the household see "Ioana is cooking, ready at 19:10".
+- "Time to start" as a scheduled Live Activity (iOS 26).
 - Learning how long you really take.
 - "Take the meat out of the freezer" the day before.
 
@@ -136,7 +138,7 @@ Sources: [Live Activities][live], [AlarmKit][alarm], [LiveActivityIntent][intent
 - **Start time:** kept when the meal's recipe is replaced or a removal undone, the day before, at night, already late, a change of clocks, the usual time against the meal's own.
 - **Notifications:** moved, removed, a pantry change while timers run, off, more than 64.
 - **Timers:** the app closed, several at once, the phone's clock changed.
-- **Live Activity:** none, one and two timers; a timer that ends with the app closed; buttons with the app closed; swiped away; turned off; the alarm refused; iOS 17 and 26; an iPhone without a Dynamic Island.
+- **Live Activity:** none, one and two timers; one and two timers that end with the app closed; buttons with the app closed, the phone locked, and after the timer has ended; swiped away; turned off; the alarm refused; iOS 17 and 26; an iPhone without a Dynamic Island.
 - **Older recipes:** no step times; "Add step times" doesn't make a version.
 
 ## Open questions
