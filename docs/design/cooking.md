@@ -15,16 +15,17 @@ Opens from Start cooking on the recipe, the plan's meal menu or the reminder. Th
 | Top | × (Stop cooking, asks first), "Step 2 of 4" with "Ready at 19:00" under it, camera button (photos of this step, [#118](https://github.com/traista-eugen/merinde/issues/118)) |
 | Progress | One bar per step, filled up to the current one. From 9 steps on: one bar for all |
 | Step | Name (Display serif), then the text (Title 2 size; Title 3 with a running timer) |
-| Amounts | Card with what this step uses, for the servings picked. Food that several steps use says "of 3 tbsp". Under it "Amounts for 4 servings. The screen stays on." |
+| Amounts | Card with what this step uses, for the servings picked. Food that several steps use says "of 3 tbsp". Under it "Amounts for 4 servings. The screen stays on." When scaled: "These amounts are for 8 servings. Amounts and times in the text are for 4." |
 | Photos | The step's photos, the first one large with its caption |
-| Main button | "Done, next step" pinned at the bottom; "It's done" while this step's timer runs. A swipe goes back to look, without undoing anything |
+| Main button | "Done, next step" pinned at the bottom; "It's done" while this step's timer runs: it ends the timer and finishes the step. A swipe goes back to look, without undoing anything |
+| What comes next | After a step done alongside: the next one alongside it, else the step whose timer runs. The step after that only once that timer is done |
 
 ### Timer
 
 | State | Shows |
 |-------|-------|
 | Not started | "Start 1 h 20 min" as the main button, "Done, next step" under it |
-| Running | Ring with the time left ("58:20", Figures) and "until 18:50"; +1 min, Stop. With photos on the step, a card instead of the ring |
+| Running | Ring with the time left ("58:20", Figures) and "until 18:50"; +1 min, Stop (back to "Not started"). With photos on the step, a card instead of the ring |
 | Meanwhile | Card: the step done alongside, "Salad", "15 min · start by 18:35", button "Step 3" |
 | Another step is open | The running timers stay as a row of pills under the progress, the one that ends next first; a tap goes to its step |
 | Ended | `AccentColor` card on top of whatever step is open: "Time's up: Roast", +1 min, It's done |
@@ -38,8 +39,9 @@ Opens from Start cooking on the recipe, the plan's meal menu or the reminder. Th
 | No ready-by time | "Ready at about 18:40", counted from now |
 | Recipe without step times | Steps and amounts as in the recipe, no timers; a line offers "Add step times" |
 | Coming back | Opens at the same step, with the timers as they are |
+| Someone changes or deletes the recipe | Nothing: cooking goes on with the version and servings it started with |
 | Another recipe is being cooked | "You're cooking Ciorbă de pui. Stop that?" Keep cooking / Stop it |
-| Nothing may ring | Before the first timer: "This phone won't ring with Merinde closed", Allow / Go on |
+| Nothing may ring | Before the first timer: "This phone won't ring with Merinde closed", Allow (opens Settings if it was refused before) / Go on |
 | Largest text | Ring becomes a line of text; the amounts wrap; the main button stays pinned |
 | VoiceOver | Reads the step, then the amounts; a timer reads "Roast, 58 minutes left", and says so at 5 minutes, 1 minute and the end |
 
@@ -49,7 +51,9 @@ Opens from Start cooking on the recipe, the plan's meal menu or the reminder. Th
 
 ## Reminder
 
-"Time to start: Roast chicken with salad", "Ready by 19:00. First: Season." Actions: Start cooking, In 10 minutes. Tap → recipe. When the start falls at night, it comes the evening before: "Start at 6:10 tomorrow: Cozonac", "Ready by 10:00. First: Dough."
+"Time to start: Roast chicken with salad", "Ready by 19:00. First: Season." Actions: Start cooking, In 10 minutes. Tap → recipe.
+
+When the start falls between 22:00 and 7:00, it comes at the 20:00 before: "Start at 6:10 tomorrow: Cozonac" or "Start at 23:00 tonight: Cozonac", "Ready by 10:00. First: Dough." This early one has no actions.
 
 ## Lock Screen
 
@@ -67,8 +71,8 @@ The recipe's cover colour, white text. At most 160 pt high.
 
 | State | Shows |
 |-------|-------|
-| Compact | Cover tile with the initial; time left in the cover colour, lightened to pass 4.5:1 on black. No timer: "step 3/5" |
-| Minimal | Ring |
-| Expanded | Tile, recipe name, "Ready at 19:00"; up to two timers; "Meanwhile: Salad"; +1 min, Done |
+| Compact | Cover tile with the initial; time left in the cover colour, lightened to pass 4.5:1 on black. No timer: "step 3/5". Ended: `bell` instead of the time |
+| Minimal | Ring. No timer: cover tile. Ended: `bell` |
+| Expanded | Tile, recipe name, "Ready at 19:00"; the two timers that end next; "Meanwhile: Salad"; +1 min, Done. Ended: "Time's up: Roast" |
 
-StandBy isn't drawn: it shows the Lock Screen view, larger.
+StandBy isn't drawn: a ring at the top (the minimal view); a tap shows the Lock Screen view, full screen.

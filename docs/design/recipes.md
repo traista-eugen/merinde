@@ -59,10 +59,10 @@ _Approved 2026-12-29 ([#110](https://github.com/traista-eugen/merinde/issues/110
 
 | | |
 |-|-|
-| Above the steps | "1 h 40 min in total · 25 min of work", **Start cooking** (`.borderedProminent`, full width, [cooking mode](cooking.md)), "Ready by…" as a text button ([sheet](pantry-plan-list.md#ready-by-sheet-large), with day and meal) |
+| Above the steps | "1 h 40 min in total · 25 min of work". With [#112](https://github.com/traista-eugen/merinde/issues/112): **Start cooking** (`.borderedProminent`, full width, [cooking mode](cooking.md)). With [#111](https://github.com/traista-eugen/merinde/issues/111): "Ready by…" as a text button ([sheet](pantry-plan-list.md#ready-by-sheet-large), with day and meal) |
 | Under each step | Hands-on: `clock` "10 min". Runs on its own: `flame` "1 h 20 min · runs on its own". Done alongside: "15 min · during step 2" |
 | Recipe saved earlier | Its total only, and a card: "This recipe only has a total time. It may leave out marinating or resting." Add step times; "Adding times…" while it works; when it fails, the reason and Try again. No new version |
-| Servings changed | "The times are for 4 servings. 8 may take longer." |
+| Servings changed | "The times are for 4 servings. 8 may take longer." The line above the steps then only says "Amounts in the steps are for 4 servings." |
 
 ### Photos
 
@@ -73,12 +73,12 @@ _Approved 2026-12-29 ([#117](https://github.com/traista-eugen/merinde/issues/117
 | Cover | The photo fills the header under a dark gradient; title and meta stay white. A button on the photo: "Add a photo" or "Change". In lists and the plan it replaces the colour tile; without a photo the colour and initial stay |
 | Adding a cover | Sheet: Take a photo, Choose from library, Use a photo from a step. Changing adds "Remove photo". Footnote: "Only your household sees it. Where you took it is removed from the photo, and the AI never gets it." |
 | Placing | Black full screen: drag, pinch to zoom, thirds grid; "Use photo", "Another photo". Cancel closes |
-| On a step | 64 pt tiles under the time, then a camera tile until there are 5 |
+| On a step | 64 pt tiles under the time, then a camera tile until there are 5, or 60 in the recipe |
 | Full screen | "Step 2 · Roast", "1 of 2 · Ana, 30 Oct"; swipe, zoom, the caption under it; Caption, Move, Cover, Delete |
 | Caption | One line in a sheet, up to 120 characters; empty removes it |
 | Move | The recipe's steps as a list, full ones greyed out, and Other photos |
 | Waiting | `icloud.and.arrow.up` on the tile, "1 photo is waiting for internet" under the step |
-| Couldn't be sent | `exclamationmark.icloud` in Beet on the tile; a tap says why (the server is full, the recipe has 60), with Try again and Remove |
+| Couldn't be sent | `exclamationmark.icloud` in Beet on the tile; a tap says why (the server is full), with Try again and Remove. Above a limit it is sent and goes to Other photos |
 | After a change | On top: "Changed: in a pan, no oven", "2 photos lost their step. They're below." Then **Other photos** under the steps: "They stay here until you move them to a step or delete them." |
 | Deleting | "Delete the photo?" "It's also in Original. Once deleted, it's gone for the whole household and can't be brought back." Only from this variant, Delete everywhere, Cancel. Used in one place: Delete, Cancel |
 | VoiceOver | "Photo 1 of 2, step 2, Roast" and the caption |

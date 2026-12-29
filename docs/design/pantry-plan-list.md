@@ -110,13 +110,13 @@ _Approved 2026-12-29 ([#111](https://github.com/traista-eugen/merinde/issues/111
 |-|-|
 | Opens | From a meal's menu or its start time in the plan; from a recipe, with day and meal on top ("Add to plan" for the rest) |
 | Title | "Ready by…", the recipe and day under it, × |
-| Choice | Segmented: Usual time, Another time, No set time. Another time shows the time wheel, in steps of 5 minutes |
-| Start | Card: "Start at 17:10", "It takes 1 h 40 min; you work for 25 min of it. Plus 10 minutes to spare." An earlier day is named: "Start Thursday at 21:00". At night: "The reminder comes at 20:00 the evening before." |
+| Choice | Segmented: Usual time, Another time, No set time. Another time shows the time wheel, in steps of 5 minutes. Without a usual time for that meal, that choice is missing and Another time is selected |
+| Start | Card: "Start at 17:10", "It takes 1 h 40 min; you work for 25 min of it. Plus 10 minutes to spare." An earlier day is named: "Start Thursday at 21:00". At night: "The reminder comes at 20:00 the evening before." or "…at 20:00 that evening." |
 | Too late | "If you start now, it's ready at 19:40", "You chose 19:00. There won't be a reminder." Start now, Another time |
 | No step times | "Start at about 17:50" and Add step times |
 | Who cooks | Chips with the members. "The cook's phone gets the reminder. If you pick someone else, their phone finds out when they open Merinde." |
 | Action | Save |
-| Notifications off | One line in the plan: "The plan shows when to start, but the phone won't remind you." Turn on |
+| Notifications off | One line in the plan: "The plan shows when to start, but the phone won't remind you." Turn on (opens Settings if it was refused before) |
 
 **Usual meal times** (Household sheet): a row per meal with its time and a switch, all off at first. "Without a time there's no reminder. You can set another time for one meal in the plan." "The times are the same for the whole household, and anyone can change them." Under Reminders: "When to start", on this phone only.
 

@@ -67,7 +67,7 @@ _Approved 2026-12-29. Not built yet._ Stories [#110](https://github.com/traista-
 
 | # | Where | User | App |
 |---|-------|------|-----|
-| 1 | Plan | Opens Ready by… on Thursday's dinner, picks 19:00 and Ana, taps Save | "Start 17:10 · ready 19:00" on the meal; Ana's phone plans the reminder |
+| 1 | Plan | Opens Ready by… on Thursday's dinner, picks 19:00 and Ana, taps Save | "Start 17:10 · ready 19:00" on the meal; Ana's phone plans the reminder once Merinde is opened there |
 | 2 | Ana's phone, 17:10 | Taps Start cooking on "Time to start" | Cooking mode at step 1; one Live Activity |
 | 3 | Step 2, Roast | Puts the chicken in, starts the timer | Counts down on the Lock Screen and in the Dynamic Island. "Meanwhile: Salad, start by 18:35" |
 | 4 | Step 3, Salad | Makes it, photographs it | The photo goes under step 3, also for next time |
