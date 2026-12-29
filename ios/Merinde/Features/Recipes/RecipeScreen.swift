@@ -109,7 +109,7 @@ struct RecipeScreen: View {
                 }
                 .disabled(recipes.changes[recipe.id]?.status == .running)
             }
-            if !check.unchecked.isEmpty { UncheckedAllergyCard(allergies: [check].uncheckedAllergies) }
+            if let unsure = check.unsure { UncheckedAllergyCard(text: unsure) }
             let away = (household.household?.people ?? []).filter { !$0.allergies.isEmpty && !check.eating.contains($0) }
             if !away.isEmpty { NotEatingRow(names: away.map(\.name)) { recipes.setEaters(nil, of: recipe.id) } }
             if let stock, stock.missing + stock.notEnough > 0 {
@@ -158,7 +158,7 @@ struct RecipeScreen: View {
                 request.eaters = check.eaters(without: person)
                 recipes.retry(job.id, with: request)
             }
-            if !check.unchecked.isEmpty { UncheckedAllergyCard(allergies: [check].uncheckedAllergies) }
+            if let unsure = check.unsure { UncheckedAllergyCard(text: unsure) }
         }
     }
 

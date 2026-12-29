@@ -14,13 +14,13 @@ struct PickRecipeSheet: View {
     @State private var search = ""
     @State private var isSaving = false
     @State private var didFail = false
-    /// Picked, though it breaks an allergy.
+    /// Picked, though it isn't surely safe for everyone who eats.
     @State private var risky: Option?
 
     private struct Option: Identifiable {
         let recipe: Recipe
         let variant: RecipeVariant
-        let warnings: [String]
+        let check: AllergyCheck
         var id: RecipeVariant.ID { variant.id }
     }
 
@@ -31,7 +31,7 @@ struct PickRecipeSheet: View {
 
     private var options: [Option] {
         let all = recipes.search(search).flatMap { recipe in
-            recipe.variants.map { Option(recipe: recipe, variant: $0, warnings: AllergyCheck($0.current.checks, eaters: slot.eaters, in: household.household).summaries) }
+            recipe.variants.map { Option(recipe: recipe, variant: $0, check: AllergyCheck($0.current.checks, eaters: slot.eaters, in: household.household)) }
         }
         return all.filter(\.variant.isFavourite) + all.filter { !$0.variant.isFavourite }
     }
@@ -47,7 +47,7 @@ struct PickRecipeSheet: View {
                         .listRowBackground(Color.card)
                 }
                 ForEach(options) { option in
-                    Button { option.warnings.isEmpty ? pick(option) : (risky = option) } label: { row(option, index) }
+                    Button { option.check.planQuestion == nil ? pick(option) : (risky = option) } label: { row(option, index) }
                         .buttonStyle(.plain)
                         .listRowBackground(Color.card)
                 }
@@ -72,7 +72,7 @@ struct PickRecipeSheet: View {
                 Button("Cancel", role: .cancel) {}
                 Button("Plan it anyway", role: .destructive) { pick(option) }
             } message: { option in
-                Text("It breaks an allergy. \(option.warnings.joined(separator: ", "))")
+                Text(verbatim: option.check.planQuestion ?? "")
             }
         }
         .presentationDetents([.medium, .large])
@@ -92,8 +92,8 @@ struct PickRecipeSheet: View {
                 if option.recipe.variants.count > 1 {
                     Text(verbatim: option.variant.name).font(.footnote).foregroundStyle(Color.inkSecondary)
                 }
-                if !option.warnings.isEmpty {
-                    AllergyPills(warnings: option.warnings)
+                if !option.check.warnings.isEmpty {
+                    AllergyPills(warnings: option.check.summaries)
                 } else if let index {
                     StockPill(stock: RecipeStock(option.variant.current.content.scaled(to: max(eating.count, 1)).ingredients, in: index))
                 }

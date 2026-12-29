@@ -91,6 +91,9 @@ final class RecipesModel {
     @ObservationIgnored private var resetCount = 0
     /// Counts local changes, so a load that began before one doesn't undo it on screen.
     @ObservationIgnored private var changeCount = 0
+    @ObservationIgnored private var order = LoadOrder()
+    /// The last look that failed. One that began before it doesn't show that the warnings are up to date.
+    @ObservationIgnored private var failedLoad = 0
 
     init(service: any RecipeService) {
         self.service = service
@@ -136,21 +139,23 @@ final class RecipesModel {
 
     /// A failed refresh keeps the recipes on screen.
     func load() async {
-        let (generation, changes) = (resetCount, changeCount)
+        let (generation, changes, number) = (resetCount, changeCount, order.next())
         let writtenBefore = Set(savedByJobs.map(\.id))
         do {
             let latest = try await service.recipes()
-            guard generation == resetCount else { return }
+            guard generation == resetCount, !order.isOld(number) else { return }
             guard changes == changeCount else { return await load() }
+            order.show(number)
             // One written while this was loading may be missing from the answer.
             let known = Set(latest.map(\.id)).union(writtenBefore)
             let justWritten = savedByJobs.filter { !known.contains($0.id) }
             recipes = Self.sorted(latest + justWritten)
             state = .loaded
             errorMessage = nil
-            mayBeOutdated = false
+            if number > failedLoad { mayBeOutdated = false }
         } catch {
-            guard !Self.isCancellation(error), generation == resetCount else { return }
+            guard !Self.isCancellation(error), generation == resetCount, !order.isOld(number) else { return }
+            failedLoad = max(failedLoad, number)
             guard state != .loaded else { return mayBeOutdated = true }
             state = .failed(AIFailure(error) == .offline
                 ? String(localized: "Needs internet. Check your connection and try again.")

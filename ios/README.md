@@ -4,7 +4,7 @@ SwiftUI, iOS 17 or newer, iPhone only. Built with Xcode 26 or newer (dictation u
 
 ## Run it
 
-1. `cp ios/Config/Local.xcconfig.example ios/Config/Local.xcconfig` and set `MERINDE_SERVER`: an `https` address, or `http` only for this Mac. It is the only setting, and no key belongs in the app. Without it the app opens a "Backend not configured" screen instead of crashing.
+1. `cp ios/Config/Local.xcconfig.example ios/Config/Local.xcconfig` and set `MERINDE_SERVER`: an `https` address, or `http` only for this Mac, without a path. It is the only setting, and no key belongs in the app. Without it the app opens a "Backend not configured" screen instead of crashing.
 2. For a server on this Mac: [server/README.md](../server/README.md#run-it-locally), then an account with `merinde user add`, since the app has no sign-up while accounts are closed. `cmd/fakeai` stands in for the AI.
 3. Open `ios/Merinde.xcodeproj` and run the `Merinde` scheme, or from the command line:
 

@@ -279,7 +279,7 @@ private struct VersionView: View {
                 }
                 let check = AllergyCheck(version.checks, in: household.household)
                 if !check.conflicts.isEmpty { AllergyCard(check: check, isSaved: true) }
-                if !check.unchecked.isEmpty { UncheckedAllergyCard(allergies: [check].uncheckedAllergies) }
+                if let unsure = check.unsure { UncheckedAllergyCard(text: unsure) }
                 RecipeBody(content: version.content, check: check)
             }
             .padding(20)

@@ -101,8 +101,13 @@ final class AuthModelTests: XCTestCase {
 
     func testSigningOutIsAChoiceAndNeedsNoMessage() async {
         let (model, fake) = makeModel()
-        fake.states = [ana, nil]
+        fake.states = [ana]
+        fake.staysOpen = true
+        let listening = Task { await model.listen() }
+        defer { listening.cancel() }
+        await until { model.user != nil }
         model.signOut()
+        await until { model.state == .signedOut }
         XCTAssertEqual(fake.calls, ["signOut"])
         XCTAssertTrue(model.choseSignOut)
         XCTAssertNil(model.infoMessage)

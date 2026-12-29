@@ -49,6 +49,12 @@ final class HouseholdModel {
     /// Counts sign-outs, so a `load()` that was waiting on the network when one happened drops its result
     /// instead of showing the previous person's household to the next one.
     private var resetCount = 0
+    private var order = LoadOrder()
+    /// Someone is looking whether there still is a household, or did just now.
+    private var isChecking = false
+    private var lastCheck: ContinuousClock.Instant?
+    /// At least this long between two such looks.
+    private let checkPause: Duration
     /// Counts changes to the person's own needs, so a load that began before one doesn't undo it on screen.
     private var needsChanges = 0
     /// Shown on screen but not stored yet.
@@ -60,7 +66,8 @@ final class HouseholdModel {
     /// The `resetCount` for which needs are being saved, or nil.
     private var savingNeeds: Int?
 
-    init(service: any HouseholdService, store: PhoneStore? = nil) {
+    init(service: any HouseholdService, store: PhoneStore? = nil, checkPause: Duration = .seconds(5)) {
+        self.checkPause = checkPause
         self.service = service
         self.store = store
     }
@@ -90,10 +97,13 @@ final class HouseholdModel {
         let (generation, changes) = (resetCount, needsChanges)
         if household != nil { await saveName() }
         guard generation == resetCount else { return }
+        let number = order.next()
         do {
             let info = try await service.current()
-            guard generation == resetCount else { return }
+            guard generation == resetCount, !order.isOld(number) else { return }
             guard changes == needsChanges else { return await load() }
+            order.show(number)
+            if failure?.action == .load { failure = nil }
             guard let info else {
                 state = .none
                 invite = nil
@@ -112,16 +122,30 @@ final class HouseholdModel {
             let shown = invite
             do {
                 let latest = try await service.activeInvite()
-                if generation == resetCount, invite == shown { invite = latest }
+                if generation == resetCount, order.isShown(number), invite == shown { invite = latest }
             } catch {}
         } catch {
-            guard !Self.isCancellation(error), generation == resetCount else { return }
+            guard !Self.isCancellation(error), generation == resetCount, !order.isOld(number) else { return }
             if household == nil {
                 state = .failed(HouseholdFailure.message(for: error, action: .load))
-            } else {
+            } else if failure == nil || failure?.action == .load {
+                // That something wasn't saved matters more.
                 fail(.load, error)
             }
         }
+    }
+
+    /// Another answer said that this person is in no household any more. One look at a time, with a pause between
+    /// two, as reading the household can get that answer too.
+    func checkHousehold() async {
+        guard !isChecking else { return }
+        let generation = resetCount
+        isChecking = true
+        defer {
+            if generation == resetCount { (isChecking, lastCheck) = (false, .now) }
+        }
+        if let lastCheck { try? await Task.sleep(until: lastCheck + checkPause, clock: .continuous) }
+        if generation == resetCount { await load() }
     }
 
     func retry() async {
@@ -132,6 +156,8 @@ final class HouseholdModel {
     /// Back to the start when the person signs out. A code from an invite link is kept for the next sign-in.
     func reset() {
         resetCount += 1
+        isWorking = false
+        (isChecking, lastCheck) = (false, nil)
         state = .loading
         store?.erase(Self.file)
         unsavedNeeds = nil
@@ -273,7 +299,8 @@ final class HouseholdModel {
         let generation = resetCount
         isWorking = true
         failure = nil
-        defer { isWorking = false }
+        // Not for the next person, who may be working on something of their own.
+        defer { if generation == resetCount { isWorking = false } }
         do {
             try await work()
         } catch {

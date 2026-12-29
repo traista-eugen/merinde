@@ -17,6 +17,19 @@ final class PantryModelTests: XCTestCase {
         XCTAssertTrue(pantry.items.isEmpty)
     }
 
+    func testAnOlderAnswerDoesntReplaceANewerOne() async {
+        let pantry = pantry, fake = fake
+        fake.saved = [PantryItem(id: UUID(), name: "Lapte", amount: .level(.have), expiresOn: nil, isEstimated: false)]
+        fake.whileWaiting = {
+            fake.whileWaiting = nil
+            fake.saved = []
+            await pantry.load()
+        }
+        let isLoaded = await pantry.load()
+        XCTAssertTrue(isLoaded)
+        XCTAssertTrue(pantry.items.isEmpty)
+    }
+
     func testUsingUpShowsAtOnceAndComesBackWhenItCannotBeSaved() async {
         let id = await stocked()
         let pantry = pantry, fake = fake

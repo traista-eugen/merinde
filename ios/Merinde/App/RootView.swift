@@ -17,13 +17,7 @@ struct RootView: View {
         case .signedOut:
             SignInView()
                 .onAppear {
-                    household.reset()
-                    recipes.reset()
-                    pantry.reset()
-                    plan.reset()
-                    // Ticks that weren't sent wait on the phone, unless the person chose to go.
-                    if auth.choseSignOut { shoppingList.reset() } else { shoppingList.pause() }
-                    toasts.dismiss()
+                    phone.signedOut()
                     Task { await reminders.reset() }
                 }
         case .signedIn(let user):
@@ -36,6 +30,10 @@ struct RootView: View {
         }
     }
 
+    private var phone: PhoneReset {
+        PhoneReset(auth: auth, household: household, recipes: recipes, pantry: pantry, plan: plan, shoppingList: shoppingList, toasts: toasts)
+    }
+
     @ViewBuilder
     private var signedIn: some View {
         switch household.state {
@@ -43,12 +41,8 @@ struct RootView: View {
             progress
         case .none:
             HouseholdSetupView()
-                // Left or removed: what belongs to the old household goes from the phone.
                 .onAppear {
-                    recipes.reset()
-                    pantry.reset()
-                    plan.reset()
-                    shoppingList.reset()
+                    phone.leftHousehold()
                     Task { await reminders.reset() }
                 }
         case .member:

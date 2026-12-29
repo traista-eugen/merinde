@@ -22,7 +22,7 @@ struct AddToPlanSheet: View {
 
     var body: some View {
         let replaced = plan.meal(at: place)
-        let warnings = recipes.check(variant, of: recipe.id, in: household.household).summaries
+        let check = recipes.check(variant, of: recipe.id, in: household.household)
         NavigationStack {
             List {
                 Section {
@@ -42,8 +42,11 @@ struct AddToPlanSheet: View {
                             Label(title.map { String(localized: "Replaces “\($0)”") } ?? String(localized: "Replaces what is planned"),
                                 systemImage: "arrow.triangle.2.circlepath")
                         }
-                        ForEach(warnings, id: \.self) {
+                        ForEach(check.summaries, id: \.self) {
                             Label("It breaks an allergy. \($0)", systemImage: "exclamationmark.triangle").foregroundStyle(Color.beet)
+                        }
+                        if let unsure = check.unsure {
+                            Label(unsure, systemImage: "exclamationmark.triangle").foregroundStyle(Color.saffron)
                         }
                         if didFail {
                             Label("Couldn't save the change", systemImage: "exclamationmark.circle").foregroundStyle(Color.beet)
@@ -61,7 +64,7 @@ struct AddToPlanSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .safeAreaInset(edge: .bottom) {
                 Button { save(replacing: replaced) } label: {
-                    Text(warnings.isEmpty ? "Add to plan" : "Plan it anyway").frame(maxWidth: .infinity)
+                    Text(check.planQuestion == nil ? "Add to plan" : "Plan it anyway").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)

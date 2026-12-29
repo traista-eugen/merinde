@@ -95,6 +95,7 @@ final class PlanModel {
     @ObservationIgnored private var resetCount = 0
     /// Counts local changes, so a load that began before one doesn't undo it on screen.
     @ObservationIgnored private var changeCount = 0
+    @ObservationIgnored private var order = LoadOrder()
 
     private static let setupKey = "plan.setup"
 
@@ -114,19 +115,20 @@ final class PlanModel {
 
     /// A failed refresh keeps the plan on screen.
     func load(today: Day = Day()) async {
-        let (generation, changes) = (resetCount, changeCount)
+        let (generation, changes, number) = (resetCount, changeCount, order.next())
         do {
             let latest = try await service.meals(from: today)
             // Someone else planned a new recipe: with it, the meal shows its name at once.
             if generation == resetCount, latest.contains(where: { $0.variantID.map { !knowsRecipe($0) } ?? false }) { await reloadRecipes() }
-            guard generation == resetCount else { return }
+            guard generation == resetCount, !order.isOld(number) else { return }
             guard changes == changeCount else { return await load(today: today) }
+            order.show(number)
             meals = latest.sorted { $0.place < $1.place }
             state = .loaded
             errorMessage = nil
             if opensSetup { openSetup() }
         } catch {
-            guard !Self.isCancellation(error), generation == resetCount else { return }
+            guard !Self.isCancellation(error), generation == resetCount, !order.isOld(number) else { return }
             let message = AIFailure(error) == .offline
                 ? String(localized: "Needs internet. Check your connection and try again.")
                 : String(localized: "Couldn't load the plan. Try again.")

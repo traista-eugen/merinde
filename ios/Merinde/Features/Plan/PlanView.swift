@@ -249,11 +249,16 @@ struct PlanView: View {
     /// What the warnings on the meals below can't say.
     @ViewBuilder
     private func allergyNotes(_ stock: PlanStock) -> some View {
-        let unchecked = stock.dishes.filter { !$0.meal.isCooked }.map(check).uncheckedAllergies
-        if !plan.meals.isEmpty, recipes.mayBeOutdated || !unchecked.isEmpty {
+        let unsure = AllergyCheck.unsureLines(stock.dishes.filter { !$0.meal.isCooked }.compactMap { dish in
+            dish.recipe.map { ($0.title, check(dish)) }
+        })
+        if !plan.meals.isEmpty, recipes.mayBeOutdated || !unsure.isEmpty {
             Section {
                 OutdatedAllergiesCard()
-                if !unchecked.isEmpty { UncheckedAllergyCard(allergies: unchecked) }
+                if !unsure.isEmpty {
+                    UncheckedAllergyCard(
+                        text: String(localized: "Merinde can't be sure about these. Read the ingredients and the labels."), lines: unsure)
+                }
             }
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)

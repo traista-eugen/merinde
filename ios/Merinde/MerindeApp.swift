@@ -38,7 +38,7 @@ struct MerindeApp: App {
             _auth = State(initialValue: AuthModel(service: APIAuthService(client: api)))
             let household = HouseholdModel(service: APIHouseholdService(client: api), store: PhoneStore())
             // Someone took this person out of it, or they left on another phone.
-            api.session.onNoHousehold = { Task { @MainActor in await household.load() } }
+            api.session.onNoHousehold = { Task { @MainActor in await household.checkHousehold() } }
             _household = State(initialValue: household)
             _recipes = State(initialValue: RecipesModel(service: APIRecipeService(client: api)))
             _pantry = State(initialValue: PantryModel(service: APIPantryService(client: api)))

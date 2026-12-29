@@ -6959,6 +6959,16 @@
           }
         }
       }
+    },
+    "Merinde can't be sure about these. Read the ingredients and the labels.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu poate spune sigur pentru acestea. Citește ingredientele și etichetele."
+          }
+        }
+      }
     }
   }
 }

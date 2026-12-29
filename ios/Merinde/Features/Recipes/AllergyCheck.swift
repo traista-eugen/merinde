@@ -55,7 +55,10 @@ struct AllergyCheck: Equatable {
     init() {}
 
     /// `eaters` is nil for everyone. Nobody is left out for being unknown to this phone: they may have joined just now.
-    init(_ checks: [MemberCheck], eaters: Set<UUID>? = nil, in household: HouseholdInfo?) {
+    /// `name` is how a stored allergy reads. In English that is the code itself, so tests bring their own.
+    init(
+        _ checks: [MemberCheck], eaters: Set<UUID>? = nil, in household: HouseholdInfo?, name: (String) -> String = Allergen.shown
+    ) {
         let known = household?.people ?? []
         let ids = eaters ?? Set(known.map(\.id)).union(checks.map(\.userID))
         eating = known.filter { ids.contains($0.id) }
@@ -65,10 +68,10 @@ struct AllergyCheck: Equatable {
             guard let check = checks.first(where: { $0.userID == person.id }) else {
                 // Their allergies are newer than the check, so nothing of them was looked at.
                 return person.allergies.isEmpty
-                    ? nil : Finding(person: person, conflicts: [], unchecked: person.allergies.map(Allergen.shown))
+                    ? nil : Finding(person: person, conflicts: [], unchecked: person.allergies.map(name))
             }
             guard !check.conflicts.isEmpty || !check.unchecked.isEmpty else { return nil }
-            return Finding(person: person, conflicts: check.conflicts, unchecked: check.unchecked.map(Allergen.shown))
+            return Finding(person: person, conflicts: check.conflicts, unchecked: check.unchecked.map(name))
         }
     }
 
@@ -101,9 +104,32 @@ struct AllergyCheck: Equatable {
     var summaries: [String] { warnings.map { "\($0.person.name): \($0.allergyNames)" } }
 }
 
-extension Sequence<AllergyCheck> {
+extension AllergyCheck {
     /// What nobody could check, each once: "kiwi (Mihai)".
-    var uncheckedAllergies: [String] { flatMap(\.unchecked).map { "\($0.allergy) (\($0.person.name))" }.uniqued() }
+    var uncheckedAllergies: [String] { unchecked.map { "\($0.allergy) (\($0.person.name))" }.uniqued() }
+
+    /// "Merinde can't be sure about: kiwi (Mihai). …" Nil when it can.
+    var unsure: String? {
+        uncheckedAllergies.isEmpty
+            ? nil
+            : String(localized: "Merinde can't be sure about: \(uncheckedAllergies.formatted(.list(type: .and))). Read the ingredients and the labels.")
+    }
+
+    /// What to say before this is planned by hand. Nil when it is safe for everyone who eats.
+    var planQuestion: String? {
+        let conflicts = summaries.isEmpty ? nil : String(localized: "It breaks an allergy. \(summaries.joined(separator: ", "))")
+        let lines = [conflicts, unsure].compactMap(\.self)
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
+
+    /// For several recipes: "Soup and Pie: kiwi (Mihai)". Those with the same allergies share a line.
+    static func unsureLines(_ recipes: [(title: String, check: AllergyCheck)]) -> [String] {
+        let known = recipes.map { (title: $0.title, allergies: $0.check.uncheckedAllergies) }.filter { !$0.allergies.isEmpty }
+        return known.map(\.allergies).uniqued().map { allergies in
+            let titles = known.filter { $0.allergies == allergies }.map(\.title).uniqued()
+            return "\(titles.formatted(.list(type: .and))): \(allergies.formatted(.list(type: .and)))"
+        }
+    }
 }
 
 extension AllergyCheck.Finding {

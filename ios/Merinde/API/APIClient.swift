@@ -105,7 +105,7 @@ struct APIClient: Sendable {
             session.end(token: String(used.dropFirst("Bearer ".count)))
         }
         // Who asks for the household itself finds out from the answer.
-        if problem == .noHousehold, request.url?.path() != "/v1/household" { session.onNoHousehold?() }
+        if problem == .noHousehold, request.url?.path().hasSuffix("/v1/household") != true { session.onNoHousehold?() }
         return problem
     }
 

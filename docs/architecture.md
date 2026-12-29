@@ -187,7 +187,7 @@ Stories [#33](https://github.com/traista-eugen/merinde/issues/33) and [#7](https
 - **Nothing twice:** a food on the list already (same product or name, not ticked) stays one row. Its amount only goes up, to what is needed, and only when the units convert. A lock per household covers two people tapping at once.
 - Returns the rows it added or raised, with the amount now and before. Undo (`POST /v1/list/undo`) deletes the new ones and puts the old amounts back, unless they were ticked or changed since.
 - **A whole plan** ([#12](https://github.com/traista-eugen/merinde/issues/12)): because amounts are raised and not added, the phone first adds up what all planned meals still take (`PlanStock.needs`): per food, minus the pantry once, in one unit, rounded to what shops sell only after adding. Amounts nobody can compare, and spoons or cloves alone, become "some". So a second tap changes nothing. What someone wants for other reasons on top has to be raised by hand.
-- In the app: `ShoppingListModel` (`ios/Merinde/Features/List/`). It sends a food by the name it has on the list ("Ouă" for "ou"), so it stays one row.
+- In the app: `ShoppingListModel` (`ios/Merinde/Features/List/`). It sends a food by the name it has on the list ("Ouă" for "ou"), so it stays one row. Adding and Undo go in parts of 60, Undo from the last part; after a failure only what is left is sent again.
 
 ### Shopping list
 
@@ -202,7 +202,8 @@ Story [#13](https://github.com/traista-eugen/merinde/issues/13); migration `2026
 - **Two taps on one phone** (same session) are compared by `at` itself: the time counted back has the sending in it, which can take 4 s for the first and 0.2 s for its correction. Not when the phone's clock was set in between (more than 2 minutes off from before).
 - **Safe to send twice:** the same tick again changes nothing. If two people tick the same item, the first keeps it.
 - **Deleting** is a plain delete. Clear ticked deletes only the rows it showed that are still ticked.
-- In the app, `ShoppingListModel` keeps the ticks it hasn't sent apart from the rows it read, and draws them on top. So a refresh never takes back a tick, and there is one path for all of them.
+- In the app, `ShoppingListModel` keeps the ticks it hasn't sent apart from the rows it read, and draws them on top. So a refresh never takes back a tick, and there is one path for all of them. A change that fails takes back only itself.
+- **Two reads at once:** an answer never replaces one that was asked for later (`LoadOrder`; also household, pantry, recipes and plan).
 - **Who** ([#29](https://github.com/traista-eugen/merinde/issues/29)): the backend stamps `checked_by` and `created_by`; the phone turns them into names from the household it knows. Rows that are new after a refresh and added by someone else are marked for 5 seconds.
 - **Offline** ([#36](https://github.com/traista-eugen/merinde/issues/36)): the phone keeps the household, the list and the unsent ticks (the last one per item) in files (`PhoneStore`: encrypted until the first unlock, not backed up). So the app opens without signal and a tick survives closing it. Unsent ticks go out when the network is back, when the app opens or comes to the front, with the next tick, and every 20 seconds while a shop's weak signal makes requests fail. Signing out erases the files, unsent ticks too. Adding, amounts and removing need internet; the other tabs aren't kept.
 

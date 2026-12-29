@@ -1,6 +1,7 @@
 // Build settings shared by every configuration. Local values override these.
 //
 // The server's address. Never put anything secret here: anyone can read an app's files.
+// No path after it: the app adds /v1/… itself, and refuses an address with one.
 // "//" starts a comment in xcconfig, so write it as https:/$()/merinde.example
 MERINDE_SERVER =
 

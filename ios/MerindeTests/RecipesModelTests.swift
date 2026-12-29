@@ -13,6 +13,32 @@ final class RecipesModelTests: XCTestCase {
         XCTAssertEqual(model.recipes.map(\.title), ["New", "Old"])
     }
 
+    func testAnOlderAnswerDoesntReplaceANewerOne() async {
+        fake.saved = [FakeRecipeService.recipe("Old")]
+        fake.whileWaiting = { @MainActor [fake, model] in
+            fake.whileWaiting = nil
+            fake.saved = [FakeRecipeService.recipe("New")]
+            await model.load()
+        }
+        await model.load()
+        XCTAssertEqual(model.recipes.map(\.title), ["New"])
+    }
+
+    func testAnOlderAnswerDoesntSayThatTheWarningsAreUpToDate() async {
+        fake.saved = [FakeRecipeService.recipe("Pie")]
+        await model.load()
+        fake.whileWaiting = { @MainActor [fake, model] in
+            fake.whileWaiting = nil
+            fake.loadError = URLError(.timedOut)
+            await model.load()
+            fake.loadError = nil
+        }
+        await model.load()
+        XCTAssertTrue(model.mayBeOutdated)
+        await model.load()
+        XCTAssertFalse(model.mayBeOutdated)
+    }
+
     func testFirstLoadFailureCanBeRetriedAndLaterOnesKeepTheList() async {
         fake.loadError = URLError(.notConnectedToInternet)
         await model.load()

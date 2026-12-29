@@ -10,6 +10,8 @@ final class FakePlanService: PlanService, @unchecked Sendable {
     var answers: [Result<PlanResult, Error>] = []
     /// Runs while a call is "waiting on the network", before it answers.
     var whileWaiting: (@Sendable () async throws -> Void)?
+    /// The same, once, for reading the plan.
+    var whileLoading: (@Sendable () async -> Void)?
     private(set) var requests: [PlanRequest] = []
     private(set) var choices: [[MealChoice]] = []
 
@@ -24,8 +26,12 @@ final class FakePlanService: PlanService, @unchecked Sendable {
     }
 
     func meals(from day: Day) async throws -> [PlannedMeal] {
+        let answer = saved.filter { $0.place.day >= day }
+        let hook = whileLoading
+        whileLoading = nil
+        await hook?()
         if let loadError { throw loadError }
-        return saved.filter { $0.place.day >= day }
+        return answer
     }
 
     func plan(_ request: PlanRequest, _ call: AICall) async throws -> PlanResult {
@@ -76,6 +82,16 @@ final class PlanModelTests: XCTestCase {
     override func tearDown() { UserDefaults().removePersistentDomain(forName: suite) }
 
     private func place(_ offset: Int, _ meal: Meal) -> MealPlace { MealPlace(day: today.adding(days: offset), meal: meal) }
+
+    func testAnOlderAnswerDoesntReplaceANewerOne() async {
+        fake.put(MealSlot(place(0, .dinner)), UUID())
+        fake.whileLoading = { @MainActor [fake, model] in
+            fake.saved = []
+            await model.load()
+        }
+        await model.load()
+        XCTAssertTrue(model.meals.isEmpty)
+    }
 
     func testPlansTheMealsAndLoadsTheirRecipesFirst() async {
         var recipesLoadedWith: [Int] = []

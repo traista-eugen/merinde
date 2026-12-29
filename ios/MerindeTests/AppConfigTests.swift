@@ -17,6 +17,11 @@ final class AppConfigTests: XCTestCase {
         XCTAssertNil(server("http://192.168.1.5:8080"))
     }
 
+    func testNoPath() {
+        XCTAssertNotNil(server("https://merinde.example/"))
+        for path in ["/api", "/v1", "/v1/", "//", "/%20"] { XCTAssertNil(server("https://merinde.example" + path), path) }
+    }
+
     func testMissingOrOddAddressesGiveNil() {
         XCTAssertNil(AppConfig(info: nil))
         XCTAssertNil(AppConfig(info: [:]))

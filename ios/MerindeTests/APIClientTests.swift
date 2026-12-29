@@ -97,11 +97,14 @@ final class APIClientTests: XCTestCase {
         XCTAssertNil(server.store.account)
     }
 
-    func testALateAnswerAboutAnOldTokenSignsNobodyOut() {
+    func testALateAnswerAboutAnOldTokenSignsNobodyOut() async {
         let server = FakeServer()
-        server.session.begin(Account(token: "token-2", userID: UUID(), email: nil))
-        server.session.end(token: "token-1")
+        server.meanwhile = { [session = server.session] in session.begin(Account(token: "token-2", userID: UUID(), email: nil)) }
+        let error = await problem(.problem(401, "not_signed_in"), from: server)
+        XCTAssertEqual(server.requests.map(\.token), ["Bearer token-1"])
+        XCTAssertEqual(error, .signedOut)
         XCTAssertEqual(server.session.token, "token-2")
+        XCTAssertEqual(server.store.account?.token, "token-2")
     }
 
     func testSigningInKeepsTheAccount() async throws {

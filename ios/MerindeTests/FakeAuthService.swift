@@ -6,12 +6,15 @@ final class FakeAuthService: AuthService, @unchecked Sendable {
     var states: [AuthUser?] = []
     var error: Error?
     private(set) var calls: [String] = []
+    /// Goes on after `states`, as the real one does, so signing out arrives there.
+    var staysOpen = false
+    private var listener: AsyncStream<AuthUser?>.Continuation?
 
     func stateChanges() -> AsyncStream<AuthUser?> {
         let states = states
         return AsyncStream { continuation in
             states.forEach { continuation.yield($0) }
-            continuation.finish()
+            if staysOpen { listener = continuation } else { continuation.finish() }
         }
     }
 
@@ -25,5 +28,8 @@ final class FakeAuthService: AuthService, @unchecked Sendable {
         if let error { throw error }
     }
 
-    func signOut() { calls.append("signOut") }
+    func signOut() {
+        calls.append("signOut")
+        listener?.yield(nil)
+    }
 }

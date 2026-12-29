@@ -72,17 +72,21 @@ struct NotEatingRow: View {
 
 /// Allergies the check can't cover, or can't be sure of after an edit. They are always shown, never treated as passed.
 struct UncheckedAllergyCard: View {
-    /// "kiwi (Mihai)"
-    let allergies: [String]
+    let text: String
+    /// On the plan, one for each recipe or a few: "Soup: kiwi (Mihai)".
+    var lines: [String] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Label("Check this yourself", systemImage: "exclamationmark.triangle")
                 .font(.headline)
                 .foregroundStyle(Color.saffron)
-            Text("Merinde can't be sure about: \(allergies.formatted(.list(type: .and))). Read the ingredients and the labels.")
-                .font(.subheadline)
-                .foregroundStyle(Color.ink)
+            Group {
+                Text(verbatim: text)
+                ForEach(lines, id: \.self) { Text(verbatim: $0) }
+            }
+            .font(.subheadline)
+            .foregroundStyle(Color.ink)
         }
         .accessibilityElement(children: .combine)
         .modifier(CautionCard())

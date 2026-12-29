@@ -27,6 +27,8 @@ final class FakeServer: @unchecked Sendable {
     /// What to answer, in order; the last one repeats.
     var replies: [Reply] = [.json(204, "")]
     private(set) var requests: [Request] = []
+    /// Runs while an answer is on its way.
+    var meanwhile: (() -> Void)?
     let session: Session
     let store: FakeAccountStore
     private(set) var client: APIClient!
@@ -34,18 +36,19 @@ final class FakeServer: @unchecked Sendable {
     private let lock = NSLock()
     private let id = UUID().uuidString
 
-    init(account: Account? = Account(token: "token-1", userID: FakeHouseholdService.me, email: "ana@example.test")) {
+    init(address: URL = FakeServer.address, account: Account? = Account(token: "token-1", userID: FakeHouseholdService.me, email: "ana@example.test")) {
         store = FakeAccountStore(account)
         session = Session(store: store)
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [Stub.self]
         configuration.httpAdditionalHeaders = [Stub.header: id]
-        client = APIClient(server: Self.address, session: session, configuration: configuration)
+        client = APIClient(server: address, session: session, configuration: configuration)
         Stub.lock.withLock { Stub.servers[id] = self }
     }
 
     fileprivate func answer(_ request: Request) -> Reply {
-        lock.withLock {
+        meanwhile?()
+        return lock.withLock {
             requests.append(request)
             return replies.count > 1 ? replies.removeFirst() : replies[0]
         }

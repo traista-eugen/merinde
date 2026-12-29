@@ -33,6 +33,8 @@ final class PantryModel {
     /// Counts local changes, so a load that began before one doesn't undo it on screen.
     @ObservationIgnored private var changeCount = 0
 
+    @ObservationIgnored private var order = LoadOrder()
+
     /// Edits that show already and aren't saved yet.
     private struct Unsaved {
         var edit = PantryEdit()
@@ -63,11 +65,13 @@ final class PantryModel {
     /// A failed refresh keeps the items on screen, and answers false.
     @discardableResult
     func load() async -> Bool {
-        let (generation, changes) = (resetCount, changeCount)
+        let (generation, changes, number) = (resetCount, changeCount, order.next())
         do {
             let latest = try await service.items()
             guard generation == resetCount else { return false }
+            if order.isOld(number) { return true }
             guard changes == changeCount else { return await load() }
+            order.show(number)
             items = latest
             for (id, entry) in unsaved {
                 if let item = item(id) { unsaved[id]?.before = item.stock }
@@ -78,6 +82,7 @@ final class PantryModel {
             return true
         } catch {
             guard !Self.isCancellation(error), generation == resetCount else { return false }
+            if order.isOld(number) { return true }
             let message = AIFailure(error) == .offline
                 ? String(localized: "Needs internet. Check your connection and try again.")
                 : String(localized: "Couldn't load your pantry. Try again.")

@@ -65,6 +65,7 @@ final class ShoppingListModel {
     @ObservationIgnored private var resetCount = 0
     /// Counts local changes, so a load that began before one doesn't undo it on screen.
     @ObservationIgnored private var changeCount = 0
+    @ObservationIgnored private var order = LoadOrder()
     /// Sending the ticks, one request at a time.
     @ObservationIgnored private var sending: Task<Void, Never>?
     @ObservationIgnored private var retry: Task<Void, Never>?
@@ -115,19 +116,21 @@ final class ShoppingListModel {
 
     /// Sends what wasn't sent, then reads the list. A failed refresh keeps the list on screen.
     func load() async {
+        let generation = resetCount
         await send()
-        let (generation, changes) = (resetCount, changeCount)
+        guard generation == resetCount else { return }
+        let (changes, number) = (changeCount, order.next())
         do {
             let latest = try await service.items()
-            guard generation == resetCount else { return }
+            guard generation == resetCount, !order.isOld(number) else { return }
             guard changes == changeCount else { return await load() }
             let isFirst = state != .loaded
-            show(latest)
+            show(latest, number)
             state = .loaded
             if isFirst { keep() }
             errorMessage = nil
         } catch {
-            guard !Self.isCancellation(error), generation == resetCount else { return }
+            guard !Self.isCancellation(error), generation == resetCount, !order.isOld(number) else { return }
             let isOffline = AIFailure(error) == .offline
             let message = isOffline
                 ? String(localized: "Needs internet. Check your connection and try again.")
@@ -138,7 +141,8 @@ final class ShoppingListModel {
     }
 
     /// Marks what is new, unless it is the first load.
-    private func show(_ latest: [ListItem]) {
+    private func show(_ latest: [ListItem], _ number: Int) {
+        order.show(number)
         let known = Set(saved.map(\.id))
         let new = state == .loaded ? Set(latest.map(\.id)).subtracting(known) : []
         saved = latest
@@ -163,16 +167,17 @@ final class ShoppingListModel {
     func send() async {
         while let running = sending { await running.value }
         guard !unsent.isEmpty, owner != nil else { return }
-        let task = Task { await sendAll() }
+        let generation = resetCount
+        let task = Task { await sendAll(generation) }
         sending = task
         await task.value
     }
 
-    private func sendAll() async {
-        defer { sending = nil }
-        let generation = resetCount
+    /// For the person of this `generation`. The next one doesn't wait for it, and has their own.
+    private func sendAll(_ generation: Int) async {
+        defer { if generation == resetCount { sending = nil } }
         // More may be ticked while these are on their way.
-        while !unsent.isEmpty {
+        while generation == resetCount, !unsent.isEmpty {
             // The oldest first, as many as the server takes at once.
             let batch = unsent.values.sorted { $0.at < $1.at }.prefix(Self.maxTicks)
             let ticks = Dictionary(uniqueKeysWithValues: batch.map { ($0.item, $0) })
@@ -191,11 +196,14 @@ final class ShoppingListModel {
             guard generation == resetCount else { return }
             isWaiting = false
             // Someone else may have changed the same items later, so the backend has the last word.
+            let number = order.next()
             let latest = try? await service.items()
             guard generation == resetCount else { return }
             changeCount += 1
-            if let latest {
-                show(latest)
+            if order.isOld(number) {
+                // What is on screen was read later, so it has these ticks.
+            } else if let latest {
+                show(latest, number)
                 errorMessage = nil
             } else {
                 for index in saved.indices where !refused.contains(saved[index].id) {
@@ -237,30 +245,58 @@ final class ShoppingListModel {
         }
         let done = ticked, ids = done.map(\.id)
         guard !ids.isEmpty else { return [] }
-        return await change { try await self.service.clear(ids) } locally: { $0.removeAll { ids.contains($0.id) } } ? done : nil
+        let rows = rows(ids)
+        return await change { try await self.service.clear(ids) }
+            locally: { $0.removeAll { ids.contains($0.id) } } back: { Self.putBack(rows, in: &$0) } ? done : nil
     }
 
     // MARK: Changing items
 
     func setAmount(_ id: ListItem.ID, quantity: Double?, unit: PantryUnit?) async {
+        let old = saved.first { $0.id == id }
         await change { try await self.service.setAmount(id, quantity: quantity, unit: unit) } locally: { items in
             guard let index = items.firstIndex(where: { $0.id == id }) else { return }
             (items[index].quantity, items[index].unit) = (quantity, unit)
+        } back: { items in
+            // Unless it was changed again meanwhile.
+            guard let old, let index = items.firstIndex(where: { $0.id == id }), items[index].quantity == quantity, items[index].unit == unit
+            else { return }
+            (items[index].quantity, items[index].unit) = (old.quantity, old.unit)
         }
     }
 
     /// Takes an item off the list and offers Undo.
     func remove(_ item: ListItem, toasts: ToastCenter) async {
-        guard await change({ try await self.service.remove(item.id) }, locally: { $0.removeAll { $0.id == item.id } }) else { return }
-        toasts.show(String(localized: "Removed “\(item.name)”"), actionTitle: String(localized: "Undo")) {
-            Task { await self.change { try await self.service.restore(item) } locally: { $0.append(item) } }
-        }
+        let (generation, rows) = (resetCount, rows([item.id]))
+        guard await change({ try await self.service.remove(item.id) }, locally: { $0.removeAll { $0.id == item.id } }, back: { Self.putBack(rows, in: &$0) }),
+            generation == resetCount
+        else { return }
+        toasts.show(String(localized: "Removed “\(item.name)”"), actionTitle: String(localized: "Undo"), action: button(for: generation) {
+            await self.change { try await self.service.restore(item) } locally: { $0.append(item) } back: { $0.removeAll { $0.id == item.id } }
+        })
     }
 
-    /// Shows a change at once; when it can't be saved, the list goes back to what the backend has.
+    /// What a button on a toast does. The toast may still show when someone else has signed in, and then it does nothing.
+    private func button(for generation: Int, _ work: @escaping @MainActor () async -> Void) -> @MainActor () -> Void {
+        { Task { if generation == self.resetCount { await work() } } }
+    }
+
+    /// These items and where they are, to put them back.
+    private func rows(_ ids: [ListItem.ID]) -> [(index: Int, item: ListItem)] {
+        saved.enumerated().filter { ids.contains($0.element.id) }.map { ($0.offset, $0.element) }
+    }
+
+    private static func putBack(_ rows: [(index: Int, item: ListItem)], in items: inout [ListItem]) {
+        for row in rows where !items.contains(where: { $0.id == row.item.id }) { items.insert(row.item, at: min(row.index, items.count)) }
+    }
+
+    /// Shows a change at once. When it can't be saved, `back` takes it back, and nothing else: more may have been
+    /// saved meanwhile.
     @discardableResult
-    private func change(_ save: () async throws -> Void, locally: (inout [ListItem]) -> Void) async -> Bool {
-        let (generation, before) = (resetCount, saved)
+    private func change(
+        _ save: () async throws -> Void, locally: (inout [ListItem]) -> Void, back: (inout [ListItem]) -> Void
+    ) async -> Bool {
+        let generation = resetCount
         changeCount += 1
         locally(&saved)
         do {
@@ -272,7 +308,7 @@ final class ShoppingListModel {
         } catch {
             guard generation == resetCount else { return false }
             changeCount += 1
-            saved = before
+            back(&saved)
             await load()
             errorMessage = AIFailure(error) == .offline
                 ? String(localized: "Needs internet. Check your connection and try again.")
@@ -344,6 +380,7 @@ final class ShoppingListModel {
                 let additions = try await add(foods)
                 guard generation == resetCount else { return }
                 await load()
+                guard generation == resetCount else { return }
                 dismiss(entry)
                 if additions.isEmpty { toasts.show(String(localized: "Already on the list"), actionTitle: String(localized: "OK")) {} }
             } catch {
@@ -370,14 +407,14 @@ final class ShoppingListModel {
             guard !additions.isEmpty else {
                 return toasts.show(String(localized: "Already on the list"), actionTitle: String(localized: "OK")) {}
             }
-            toasts.show(String(localized: "Added \(additions.count) to the list"), actionTitle: String(localized: "Undo")) {
-                Task { await self.undo(additions, toasts: toasts) }
-            }
+            toasts.show(String(localized: "Added \(additions.count) to the list"), actionTitle: String(localized: "Undo"), action: button(for: generation) {
+                await self.undo(additions, toasts: toasts)
+            })
         } catch {
             guard generation == resetCount else { return }
-            toasts.show(String(localized: "Couldn't add to the list"), actionTitle: String(localized: "Try again")) {
-                Task { await self.add(foods, toasts: toasts) }
-            }
+            toasts.show(String(localized: "Couldn't add to the list"), actionTitle: String(localized: "Try again"), action: button(for: generation) {
+                await self.add(foods, toasts: toasts)
+            })
         }
     }
 
@@ -397,12 +434,22 @@ final class ShoppingListModel {
     }
 
     private func undo(_ additions: [ListAddition], toasts: ToastCenter) async {
+        let generation = resetCount
+        var left = additions
         do {
-            try await service.undo(additions)
-        } catch {
-            toasts.show(String(localized: "Couldn't undo"), actionTitle: String(localized: "Try again")) {
-                Task { await self.undo(additions, toasts: toasts) }
+            // The last part first, as it may have raised an amount that an earlier one added.
+            while !left.isEmpty {
+                let part = Array(left.suffix(Self.batch))
+                try await service.undo(part)
+                guard generation == resetCount else { return }
+                left.removeLast(part.count)
             }
+        } catch {
+            guard generation == resetCount else { return }
+            let rest = left
+            toasts.show(String(localized: "Couldn't undo"), actionTitle: String(localized: "Try again"), action: button(for: generation) {
+                await self.undo(rest, toasts: toasts)
+            })
         }
         changeCount += 1
         await load()
@@ -420,6 +467,8 @@ final class ShoppingListModel {
         resetCount += 1
         owner = nil
         retry?.cancel()
+        // The next person doesn't wait for this one's request.
+        sending = nil
         isWaiting = false
         state = .loading
         saved = []
