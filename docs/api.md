@@ -39,7 +39,7 @@ What the apps call for a household's data ([#94](https://github.com/traista-euge
 | `POST /v1/household`, `join` | `already_in_household` | Read the household |
 | `POST /v1/household/invites` | The same invite, for a minute and while nobody has used it; later a new one | |
 | `POST /v1/variants/{id}/versions` | `changed` | Read the versions |
-| `POST /v1/plan` | `planned: true` where the same recipe, servings and people left out are there by now, also if someone else planned them. A time or a cook sent along is saved | |
+| `POST /v1/plan` | `planned: true` where the same dishes are there by now (recipe, servings, people), also if someone else planned them, and also where an own dish took the place of a shared one nobody would eat. A time or a cook sent along is saved | `changed` can still mean it worked, when the request had an `id` of a dish that got a new one, or someone joined since: read the plan |
 | `POST /v1/list` | No `additions` for what the first try added or raised | Read the list; there is no Undo |
 
 | Limit | |
@@ -50,6 +50,7 @@ What the apps call for a household's data ([#94](https://github.com/traista-euge
 | `ids` (`plan/remove`, `list/clear`) | 1,000 |
 | `items` (list), `additions`, `changes` (pantry) | 1 to 60 |
 | `meals` | 1 to 28 |
+| `own_dishes` of a meal | 2 |
 | `ticks` | 200 |
 | Texts for the AI | 500 characters; a list 4,000. Over it: `text_too_long` |
 
@@ -129,23 +130,29 @@ The rules are only on the server ([architecture.md](architecture.md#allergy-chec
 
 ## Meal plan
 
-`Meal` = `id`, `planned_on`, `meal` (`breakfast`, `lunch`, `dinner`, `snack`), `variant_id` (null: the recipe was deleted), `servings`, `left_out`, `eaters` (null: everyone), `cooked_at`, `ready_at`, `no_ready_time`, `cook_id`.
+`Meal` = one dish of a meal: `id`, `planned_on`, `meal` (`breakfast`, `lunch`, `dinner`, `snack`), `dish` (0: the shared one, 1 and 2: [someone's own](portions.md#6-separate-food-for-some-of-you)), `variant_id` (null: the recipe was deleted), `servings`, `left_out`, `for_people` (null: the shared one), `eaters` (null: everyone), `cooked_at`, `ready_at`, `no_ready_time`, `cook_id`. Most meals have only the shared dish.
 
-- **`left_out`** are the ids of the members left out by name. **`eaters`** are the others at this moment, so also who joined after the meal was planned; for a cooked meal, those who were members then.
+- **`left_out`** are the ids of the members left out of the meal by name; on an own dish it is empty. **`for_people`** are those an own dish is for. **`eaters`** are who eats this dish at this moment: of the shared one everyone else, so also who joined after the meal was planned; of a cooked one, those who were members then. It can be empty for a cooked dish whose people have left.
 - **`ready_at`** is a time at home, `"19:00"`; null means the household's usual time for that meal, unless **`no_ready_time`** is true. **`cook_id`** is whose phone says when to start; null: everyone's.
 
 | Address | Sends | Gets | Codes |
 |---------|-------|------|-------|
-| `GET /v1/plan?from=2026-10-30` | | `meals` from that day on | |
-| `POST /v1/plan` | `meals`: 1 to 28 of `planned_on`, `meal`, `variant_id`, `replaces`, `servings?`, `left_out?`, `ready_at?`, `no_ready_time?`, `cook_id?` | `meals`: for each `planned_on`, `meal`, `planned`, `kept`, `id`, `variant_id` | `gone` |
+| `GET /v1/plan?from=2026-10-30` | | `meals` from that day on, a row for each dish, the shared one first | |
+| `POST /v1/plan` | `meals`: 1 to 28 of `planned_on`, `meal`, `variant_id` or `id`, `replaces`, `servings?`, `left_out?`, `ready_at?`, `no_ready_time?`, `cook_id?`, `own_dishes?`: up to 2 of `variant_id` or `id`, `for_people`, `servings?`, `cook_id?` | `meals`: for each dish that is there now `planned_on`, `meal`, `dish`, `planned`, `kept`, `id`, `variant_id`; one row, without ids, for a meal that isn't planned | `gone` |
 | `PATCH /v1/plan/{id}` | any of `cooked` (true or false), `ready_at`, `no_ready_time`, `cook_id` | `Meal` | `gone` |
 | `POST /v1/plan/remove` | `ids` | 204 | |
 
-- **`replaces` is required:** the id of the meal the phone shows there, or null for an empty place. If something else is there by now, that stays: `planned: false`, `kept: "changed"`. A cooked meal always stays: `kept: "cooked"`.
+- **`replaces` is required:** the ids of all dishes the phone shows there, or null for an empty place. An id alone, as older apps send it, only matches a meal with one dish. If something else is there by now, that stays: `planned: false`, `kept: "changed"`. A cooked dish always stays: `kept: "cooked"`.
+- **A meal is sent whole:** what isn't in the request goes. `id` instead of `variant_id` is a dish that is there already, with its recipe, and its servings and `for_people` unless they are sent too. It's the only way to keep a cooked one. A dish that doesn't change keeps its `id`, and one that does gets a new one.
+- **Who eats what:** nobody can be on two dishes, or on one and in `left_out` (`invalid_request`). Ids in `for_people` that aren't members' are ignored, and an own dish for nobody isn't planned. When nobody would eat the shared dish, an own one takes its place, so read the answer. [All rules](portions.md#6-separate-food-for-some-of-you).
+- **Next to a cooked shared dish,** `left_out` and who isn't on an own dish change nothing about who eats it: whoever loses an own dish is left out by name.
+- **`plan/remove`** takes away the dishes named. Send all of a meal's ids for the whole meal. Without its shared dish, an own dish takes that place, and the others are left out by name. Whoever loses only an own dish is back on the shared one, unless that is cooked.
 - **`left_out?`** in a request: ids that aren't members' are ignored, and leaving out everyone leaves out nobody. Older apps send `eaters?` instead (null: everyone), which leaves out the other members of that moment; both at once is `invalid_request`. The same goes for `POST /v1/ai/plan`.
 - **A meal that replaces another keeps its time and its cook,** also in `POST /v1/ai/plan`. Undo of a removal sends them. Whoever plans a meal in an empty place cooks it, and so does whoever sets the time of one without a cook with `PATCH`, unless `cook_id` is sent. Planning with a `cook_id` that isn't a member's (any more) saves null; in `PATCH` it is `invalid_request`.
+- **One time per meal:** `ready_at` and `no_ready_time` change all its dishes, whichever `id` they are sent to; `cooked` and `cook_id` only that dish. A new own dish has the meal's time.
 - Sending `ready_at` clears `no_ready_time`: null goes back to the usual time. `no_ready_time: false` alone keeps the time that is set. A time together with `no_ready_time: true` is `invalid_request`.
 - Marking twice keeps the first `cooked_at`.
+- **`cooked: false` can end a dish:** one whose people have all left goes, and an own dish takes the place of a shared one. The answer is then the meal's shared dish, so its `id` isn't the one in the address.
 
 ## Shopping list
 
@@ -206,7 +213,7 @@ All `POST`s also `text_too_long`, `ai_refused`, `stopped`, `ai_busy`, `invalid_o
 | `kept` | Means |
 |--------|-------|
 | null | It is `planned`, with `id` and `variant_id` |
-| `changed` | Someone changed the meal, or deleted the recipe meanwhile |
+| `changed` | Someone changed the meal, or deleted the recipe meanwhile. Also a meal with several dishes, until the AI can plan those ([#133](https://github.com/traista-eugen/merinde/issues/133)) |
 | `cooked` | It is cooked already |
 | `allergy` | What the AI wanted goes against someone's; `title` and `checks` say what |
 

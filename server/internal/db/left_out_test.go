@@ -62,16 +62,38 @@ func TestMealsFromBeforeLeftOut(t *testing.T) {
 	if n, err := migrate(t, url, all); n != 1 || err != nil {
 		t.Fatalf("%d, %v", n, err)
 	}
-	for meal, want := range map[string]string{
+	eaters := map[string]string{
 		"breakfast": "everyone",
 		"lunch":     "{00000000-0000-0000-0000-000000000001,00000000-0000-0000-0000-000000000003}",
 		"dinner":    "everyone", // the only one it was for has left
 		"snack":     "everyone",
-	} {
+	}
+	for meal, want := range eaters {
 		got := text(t, url, `select coalesce(private.eaters(household_id, private.left_out(household_id, left_out, created_at), cooked_at)::text, 'everyone')
 			from public.meal_plan_entry where meal = '`+meal+`'`)
 		if got != want {
 			t.Errorf("%s: %s, want %s", meal, got, want)
+		}
+	}
+
+	// The same people eat them after separate food (#133), though it asks as of another moment.
+	for _, name := range names {
+		if all[name] == nil {
+			data, err := migrations.Files.ReadFile(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			all[name] = &fstest.MapFile{Data: data}
+		}
+	}
+	if _, err := migrate(t, url, all); err != nil {
+		t.Fatal(err)
+	}
+	for meal, want := range eaters {
+		got := text(t, url, `select coalesce(p.eaters::text, 'everyone')
+			from public.meal_plan_entry e cross join lateral private.dish_people(e) p where e.meal = '`+meal+`'`)
+		if got != want {
+			t.Errorf("%s, after all migrations: %s, want %s", meal, got, want)
 		}
 	}
 }

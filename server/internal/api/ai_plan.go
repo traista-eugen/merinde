@@ -68,11 +68,12 @@ func checkSlots(meals []slot) error {
 	return nil
 }
 
-// planEntry is a meal in the plan with the recipe behind it.
+// planEntry is a dish of a meal in the plan with the recipe behind it.
 type planEntry struct {
 	ID        pgtype.UUID
 	PlannedOn pgtype.Date
 	Meal      string
+	Dish      int
 	Cooked    bool
 	VariantID pgtype.UUID // of a recipe that is still there
 	Title     *string
@@ -96,7 +97,7 @@ func planAround(ctx context.Context, tx db.Tx, m member, meals []slot, today tim
 		}
 	}
 	list, err := rows[planEntry](ctx, tx, `
-		select e.id, e.planned_on, e.meal, e.cooked_at is not null as cooked, v.id as variant_id, r.title, n.content
+		select e.id, e.planned_on, e.meal, e.dish, e.cooked_at is not null as cooked, v.id as variant_id, r.title, n.content
 		from public.meal_plan_entry e
 		left join public.recipe_variant v on v.id = e.recipe_variant_id
 		left join public.recipe r on r.id = v.recipe_id
@@ -104,8 +105,8 @@ func planAround(ctx context.Context, tx db.Tx, m member, meals []slot, today tim
 			select content from public.recipe_version n where n.recipe_variant_id = v.id order by n.version desc limit 1
 		) n on true
 		where e.household_id = $1 and e.planned_on between $2 and $3
-		order by e.planned_on = any($4) desc, e.planned_on
-		limit 60`, m.household, pgtype.Date{Time: from, Valid: true}, pgtype.Date{Time: to.AddDate(0, 0, 7), Valid: true}, days)
+		order by e.planned_on = any($4) desc, e.planned_on, e.meal, e.dish
+		limit 120`, m.household, pgtype.Date{Time: from, Valid: true}, pgtype.Date{Time: to.AddDate(0, 0, 7), Valid: true}, days)
 	slices.SortStableFunc(list, func(a, b planEntry) int { return a.PlannedOn.Time.Compare(b.PlannedOn.Time) })
 	return list, err
 }
@@ -204,9 +205,9 @@ func (s *api) planWithAI(w http.ResponseWriter, r *http.Request, session auth.Se
 				return err
 			}
 			// Cooked, or changed since the phone looked: these stay, so they aren't paid for either.
-			at := map[mealKey]planEntry{}
+			at := map[mealKey][]planEntry{} // the shared dish first
 			for _, e := range plan {
-				at[e.key()] = e
+				at[e.key()] = append(at[e.key()], e)
 			}
 			asked := map[mealKey]bool{}
 			for _, one := range body.Meals {
@@ -214,10 +215,14 @@ func (s *api) planWithAI(w http.ResponseWriter, r *http.Request, session auth.Se
 				if one.Replaces.Value != nil {
 					replaces = *one.Replaces.Value
 				}
-				switch now := at[one.key()]; {
+				var now planEntry
+				if dishes := at[one.key()]; len(dishes) > 0 {
+					now = dishes[0]
+				}
+				switch {
 				case now.Cooked:
 					kept[one.key()] = "cooked"
-				case now.ID != replaces:
+				case now.ID != replaces || len(at[one.key()]) > 1: // one id is a meal with one dish
 					kept[one.key()] = "changed"
 				default:
 					asked[one.key()] = true

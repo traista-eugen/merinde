@@ -89,6 +89,13 @@ func furnish(s *server) *homes {
 	return h
 }
 
+func (h *homes) exec(sql string) {
+	h.t.Helper()
+	if _, err := h.d.Owner.Exec(h.t.Context(), sql); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
 // enter makes an account and signs in.
 func (s *server) enter(name string) (token, id string) {
 	s.t.Helper()
@@ -530,7 +537,7 @@ func TestRecipes(t *testing.T) {
 func TestPlan(t *testing.T) {
 	t.Parallel()
 	h := newHomes(t)
-	lunch := `{"id": "` + anasLunch + `", "planned_on": "2026-10-30", "meal": "lunch", "variant_id": "` + original + `", "servings": 2, "left_out": [], "eaters": null, "cooked_at": null,
+	lunch := `{"id": "` + anasLunch + `", "planned_on": "2026-10-30", "meal": "lunch", "dish": 0, "variant_id": "` + original + `", "servings": 2, "left_out": [], "for_people": null, "eaters": null, "cooked_at": null,
 		"ready_at": null, "no_ready_time": false, "cook_id": null}`
 	h.is("plan", h.want("GET", "/v1/plan?from=2026-10-30", h.ioana, "", 200), `{"meals": [`+lunch+`]}`)
 	h.is("later", h.want("GET", "/v1/plan?from=2026-10-31", h.ioana, "", 200), `{"meals": []}`)
@@ -544,7 +551,7 @@ func TestPlan(t *testing.T) {
 	answer := h.want("POST", "/v1/plan", h.ioana, `{"meals": [`+meal("lunch", "null", "")+`, `+
 		meal("breakfast", "null", `, "servings": 1, "eaters": ["`+h.anaID+`"]`)+`]}`, 200)
 	h.is("someone else's lunch stays", at(answer, "meals", 0),
-		`{"planned_on": "2026-10-30", "meal": "lunch", "planned": false, "kept": "changed", "id": null, "variant_id": null}`)
+		`{"planned_on": "2026-10-30", "meal": "lunch", "dish": 0, "planned": false, "kept": "changed", "id": null, "variant_id": null}`)
 	h.is("breakfast is planned", at(answer, "meals", 1, "planned"), "true")
 	breakfast := at(answer, "meals", 1, "id").(string)
 	again := h.want("POST", "/v1/plan", h.ioana, `{"meals": [`+meal("breakfast", "null", `, "servings": 1, "eaters": ["`+h.anaID+`"]`)+`]}`, 200)
@@ -553,7 +560,7 @@ func TestPlan(t *testing.T) {
 	h.is("but not with other servings", at(again, "meals", 0, "kept"), `"changed"`)
 	meals := h.want("GET", "/v1/plan?from=2026-10-30", h.ana, "", 200)
 	h.is("in the order of the day", at(meals, "meals", 0),
-		`{"id": "`+breakfast+`", "planned_on": "2026-10-30", "meal": "breakfast", "variant_id": "`+noEggs+`", "servings": 1, "left_out": ["`+h.ioanaID+`"], "eaters": ["`+h.anaID+`"], "cooked_at": null,
+		`{"id": "`+breakfast+`", "planned_on": "2026-10-30", "meal": "breakfast", "dish": 0, "variant_id": "`+noEggs+`", "servings": 1, "left_out": ["`+h.ioanaID+`"], "for_people": null, "eaters": ["`+h.anaID+`"], "cooked_at": null,
 			"ready_at": null, "no_ready_time": false, "cook_id": "`+h.ioanaID+`"}`)
 
 	cooked := h.want("PATCH", "/v1/plan/"+anasLunch, h.ana, `{"cooked": true}`, 200)
@@ -634,13 +641,6 @@ func TestReadyBy(t *testing.T) {
 func TestWhoEatsAPlannedMeal(t *testing.T) {
 	t.Parallel()
 	h := newHomes(t)
-	const acasa = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
-	exec := func(sql string) {
-		t.Helper()
-		if _, err := h.d.Owner.Exec(t.Context(), sql); err != nil {
-			t.Fatal(err)
-		}
-	}
 	ids := func(list ...string) string { return mustJSON(append([]string{}, list...)) }
 	plan := func(meal, who string) any {
 		t.Helper()
@@ -668,7 +668,7 @@ func TestWhoEatsAPlannedMeal(t *testing.T) {
 	who("all of them is nobody", "snack", ids(), "null")
 	h.want("PATCH", "/v1/plan/"+at(older, "id").(string), h.ana, `{"cooked": true}`, 200)
 
-	exec(`insert into public.member (household_id, user_id, role) values ('` + acasa + `', '` + h.danID + `', 'member')`)
+	h.exec(`insert into public.member (household_id, user_id, role) values ('` + acasa + `', '` + h.danID + `', 'member')`)
 	who("Dan joined", "lunch", ids(h.ioanaID), ids(h.anaID, h.danID))
 	who("Dan joined", "breakfast", ids(), "null")
 	who("cooked before", "dinner", ids(h.ioanaID), ids(h.anaID))
@@ -676,17 +676,17 @@ func TestWhoEatsAPlannedMeal(t *testing.T) {
 	h.is("also by an older app", plan("lunch", `"eaters": ["`+h.anaID+`"]`), mustJSON(first))
 	h.is("for other people", at(plan("lunch", `"left_out": []`), "kept"), `"changed"`)
 
-	exec(`delete from public.member where user_id = '` + h.ioanaID + `'`)
+	h.exec(`delete from public.member where user_id = '` + h.ioanaID + `'`)
 	who("Ioana left", "lunch", ids(), "null")
-	exec(`insert into public.member (household_id, user_id, role) values ('` + acasa + `', '` + h.ioanaID + `', 'member')`)
+	h.exec(`insert into public.member (household_id, user_id, role) values ('` + acasa + `', '` + h.ioanaID + `', 'member')`)
 	who("and came back", "lunch", ids(), "null")
 
-	exec(`update public.member set joined_at = '2026-01-01' where user_id = '` + h.ioanaID + `'`)
+	h.exec(`update public.member set joined_at = '2026-01-01' where user_id = '` + h.ioanaID + `'`)
 	who("she was there all along", "lunch", ids(h.ioanaID), ids(h.anaID, h.danID))
-	exec(`delete from public.member where user_id in ('` + h.anaID + `', '` + h.danID + `')`)
+	h.exec(`delete from public.member where user_id in ('` + h.anaID + `', '` + h.danID + `')`)
 	h.ana = h.ioana // who asks
 	who("the only eater left", "lunch", ids(), "null")
-	exec(`insert into public.member (household_id, user_id, role) values ('` + acasa + `', '` + h.danID + `', 'member')`)
+	h.exec(`insert into public.member (household_id, user_id, role) values ('` + acasa + `', '` + h.danID + `', 'member')`)
 	who("then someone joined", "lunch", ids(), "null")
 }
 
