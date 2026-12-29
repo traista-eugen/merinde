@@ -1,0 +1,255 @@
+# Portions and cook-once meals
+
+_2026-12-27. Steps 1 and 2 are in the MVP ([#57](https://github.com/traista-eugen/merinde/issues/57), [#58](https://github.com/traista-eugen/merinde/issues/58)); steps 3 and 4 come after it. Nothing here is built._
+
+Three features around one question, **how much to cook this time**:
+
+1. **Cook once, eat 2–3 days:** a pot of ciorbă, a stew, a tray of lasagne.
+2. **Adapt one cooking to what you bought:** shops don't sell exactly 1 kg of chicken. The saved recipe stays as it is.
+3. **Portion sizes per person:** set by hand, or suggested from sex, age and weight.
+
+## Build order
+
+| Step | What | Needs |
+|------|------|-------|
+| 1 ([#57](https://github.com/traista-eugen/merinde/issues/57)) | Cook once, eat 2–3 days. Everyone counts as 1 portion | [#11](https://github.com/traista-eugen/merinde/issues/11), [#10](https://github.com/traista-eugen/merinde/issues/10), [#30](https://github.com/traista-eugen/merinde/issues/30) |
+| 2 ([#58](https://github.com/traista-eugen/merinde/issues/58)) | Adapt one cooking to the amount you bought | Step 1, [#13](https://github.com/traista-eugen/merinde/issues/13), [#14](https://github.com/traista-eugen/merinde/issues/14), ingredients matched to products |
+| 3 ([#59](https://github.com/traista-eugen/merinde/issues/59), [#60](https://github.com/traista-eugen/merinde/issues/60)) | People without an account (children), and a portion size set by hand per person | [#28](https://github.com/traista-eugen/merinde/issues/28) |
+| 4 ([#62](https://github.com/traista-eugen/merinde/issues/62)) | Suggested portion from sex, age, weight and activity | Step 3, decision record ([#67](https://github.com/traista-eugen/merinde/issues/67)), consent, privacy notice and deletion ([#61](https://github.com/traista-eugen/merinde/issues/61)) |
+
+Each step is useful once the ones it needs are in. Steps 1 to 3 store no body data.
+
+## 1. Cook once, eat 2–3 days
+
+### Rules
+
+- **A pot covers the day it's cooked and up to 2 more days.** The last meal is at most the same meal two days later (cooked Monday dinner → Wednesday dinner), which stays inside the UK Food Standards Agency's 48 hours for leftovers ([source][fsa-cook]).
+- **Every recipe says how long it keeps:** `keeps_days` in the recipe content, 1 (eat the same day) to 3. The AI sets it; code caps it.
+
+| Dish | `keeps_days` |
+|------|--------------|
+| Ciorbă, soups, stews, beans, curry, roasts, lasagne | up to 3 |
+| Anything with cooked rice (pilaf, sarmale, ciorbă de perișoare) | 2, capped in code by keyword; the FSA says 24 hours for rice ([source][fsa-rice]) |
+| Salads, fried food, omelettes, fish (our own cautious choice) | 1 |
+
+- **Counted meal to meal:** the last meal is at most the same meal `keeps_days` − 1 days after cooking. So rice cooked Monday lunch can be planned until Tuesday lunch, not Tuesday dinner.
+- **Recipes without `keeps_days`** (saved earlier) count as 1 until the cook says otherwise.
+- **The app shows on a pot:** "Into the fridge within 1–2 hours. Reheat only what you'll eat, once, until steaming hot."
+
+### What the user sees
+
+| Where | Change |
+|-------|--------|
+| Plan setup | Toggle "Cook once, eat 2–3 days" (remembered) |
+| Plan, cooking day | "Ciorbă de legume · cook for 3 days · 9 servings" |
+| Plan, next days | Same cover tile, "From Monday's pot · day 2 of 3"; no ingredients to buy |
+| Meal row | "Eat again on…" picks the next days by hand; "Plan this meal again" takes one day out of the pot |
+| New recipe, Add to plan | "For 1 / 2 / 3 days", which sets the servings |
+| Cooked it | Subtracts the whole pot once, on the cooking day |
+
+### Data
+
+- **New table `cooking`:** one time you cook a recipe, for one meal or several. `id`, `household_id`, `recipe_variant_id`, `cook_on`, `cook_meal`, `servings` (everything cooked, 1–20), `cooked_at`. `cooked_at` and `recipe_variant_id` move here from `meal_plan_entry`; `plan_meals`, "Cooked it" and its Undo change with them ([#98](https://github.com/traista-eugen/merinde/pull/98)). Same access rules and composite foreign keys as the other household tables. Section 2 adds the adapted amounts here. [Cooking times](cooking-times.md#2-ready-by) add when it should be ready, who cooks and adapted step times.
+- **`meal_plan_entry`:** add `cooking_id`; meals from the same pot share it, and what moved to `cooking` is gone here, so the two can't disagree. `servings` changes from `smallint` to `numeric(4,2)`, because step 3 brings quarter portions.
+- **`recipe_version.content`:** add `keeps_days`. It's JSON, so no migration.
+
+### Changes to `meal-plan`
+
+Today the prompt says "Don't plan the same dish twice" and every meal must carry its own recipe, so a pot can't be expressed.
+
+- **Input:** `batchCooking: boolean`, plus the portions per meal.
+- **Output:** a third kind of meal, `{ meal, uses_pantry, same_as: { date, meal } }`, pointing to an earlier meal in the plan. The "same dish twice" rule then applies only to separately cooked dishes.
+- **Servings:** the prompt gives the exact pot size for each number of meals (for 3 people 3, 6 or 9 servings for 1, 2 or 3 meals; with portion sizes from step 3, 3.25 portions per meal give 4, 7 or 10), so quantities and the missing list cover the whole pot.
+- **Checked in code, not only in the prompt:** `same_as` points to a meal that is really cooked earlier, within `keeps_days`, counted meal to meal, and the 2-day limit; servings match the table. Otherwise `invalid_output`, as today.
+- **Allergies:** a pot is checked against everyone who eats from it on any day.
+
+### Edge cases
+
+| Case | Behaviour |
+|------|-----------|
+| A day is removed before cooking | The pot shrinks and the missing list is recalculated |
+| The cooking day is removed | Cooking moves to the next meal from that pot |
+| A day is removed after cooking | The pot stays; "Portions left: 3" offers another meal inside the limit |
+| Pot over 20 servings | Fewer days; 20 is the current recipe limit |
+| Plan shorter than the pot | The pot covers only the planned days |
+
+Later: freezing portions, and leftovers as pantry items ([brainstorm](brainstorm.md)).
+
+## 2. Adapt one cooking to what you bought
+
+The recipe says 1 kg of chicken, the pack has 1.3 kg. The cook adapts **this cooking only**; the recipe, its versions and other planned meals don't change.
+
+### Choices
+
+Example: ciorbă de pui, 10 servings, with 1 kg chicken, 400 g carrots and 800 g potatoes.
+
+| Bought | Choice | Result | Done by |
+|--------|--------|--------|---------|
+| 1.3 kg | **Make more** | Everything × 1.3: 13 servings, 525 g carrots, 1,050 g potatoes. Says "3 more servings than you need" and lists what else to buy | Code |
+| 1.3 kg | **Same servings, use it all** | 10 servings with 1.3 kg chicken; the rest unchanged | Code |
+| 1.3 kg | **Keep as planned** | 1 kg in the pot, 300 g stays in the pantry | Code |
+| 700 g | **Make less** | Everything × 0.7: 7 servings, enough for 2 dinners instead of 3 | Code |
+| 700 g | **Same servings, with less** | 10 servings with 700 g chicken; the rest unchanged | Code |
+| 700 g | **Buy the rest** | 300 g goes back on the list | Code |
+
+- **"Rebalance the recipe"** (optional, after "Same servings"): the AI adjusts the other amounts, liquid and cooking time around the amount you have.
+- **Preselected:** up to 10% off, the real amount is used without asking. Up to 25% off, "Same servings". Beyond that, "Make more" or "Make less".
+- **Several amounts differ:** each keeps its real amount for "Same servings". For "Make more" or "Make less", the cook picks which ingredient sets the size.
+- **Countable things** (eggs, onions) round to whole pieces, as in [#30](https://github.com/traista-eugen/merinde/issues/30).
+
+### Where the real amount comes from
+
+| Moment | How |
+|--------|-----|
+| In the store | List row → "Got a different amount" → 1.3 kg. A plain tick still means "as listed" |
+| Receipt scan | The line's quantity corrects the ticked item, without counting it twice ([#14](https://github.com/traista-eugen/merinde/issues/14)) |
+| Before cooking | Open the recipe from the plan and tap any amount |
+| Cooked it | Edit the amounts really used before subtracting |
+
+When a bought amount differs by more than 10%, the planned meal shows a card: "You bought 1.3 kg chicken, this uses 1 kg", with the choices. If two planned meals use the same product, the app asks which one to adapt.
+
+### On the recipe
+
+- Opened **from the plan**, it shows the adapted amounts, marked "Adapted for Monday" with the original next to each change, and "Back to the recipe's amounts".
+- Opened **from Recipes**, it shows the saved recipe, unchanged.
+- **"Save as a variant"** keeps an adaptation that turned out well.
+
+### Data
+
+- **`cooking`:** add `content` (the adapted recipe, same shape as `recipe_version.content`; null = the saved recipe scaled to `servings`), `recipe_version_id` (the version it was adapted from) and `change_note`.
+- **Later edits to the recipe** don't touch an adapted cooking. The app says "The recipe changed since" and offers to start again from the new version.
+- **`shopping_list_item`:** add `bought_quantity` and `bought_unit` (null = as listed). The pantry gets the bought amount.
+- **Missing list and Cooked it** read the cooking's amounts, not the recipe's.
+
+### Rebalancing with AI
+
+- Uses the existing `recipe-edit` task with a request the app writes ("Use exactly 1.3 kg chicken, keep 10 servings"). The result goes to `cooking.content`, not to a new recipe version.
+- **Checked in code:** the fixed amounts and the servings come back exactly as asked, otherwise `invalid_output`. Allergies are checked again, as for any edit.
+
+### Limits
+
+- "Make more" stops at 20 servings and doesn't stretch a pot past its 2–3 days: extra servings mean bigger portions or another meal inside the limit.
+- An ingredient not matched to a product can't trigger the card. The cook can still change its amount by hand.
+- After "Cooked it", the cooking is history and can't be adapted.
+
+## 3. People and portion sizes
+
+**Problem:** `member.user_id` must be a real account, so a child without a phone can't be added, and their allergies aren't checked.
+
+- **New table `dependent`:** `id`, `household_id`, `display_name`, `diets`, `allergies`, `managed_by` (the adult who edits it). Visible to the household, like members.
+- **Everywhere that asks "who's eating"** takes members and dependents. When `eaters` is left out it must mean **both**, or a child's allergy would be skipped.
+- **`portion`** on `member` and `dependent`: `numeric(3,2)`, 0.5–2.0 in steps of 0.25, null = not set. Shown as Small ¾, Normal 1, Large 1½, or a stepper.
+
+**Which portion counts:** set by hand → else suggested (step 4) → else 1.
+
+**Pot size** = sum of portions × meals, rounded up to a whole serving.
+
+## 4. Suggested portion
+
+### Formula
+
+1. **Energy at rest** (kcal/day), Henry 2005 "Oxford" equations from weight `W` in kg ([paper][henry], Table 12). EFSA uses the same equations for its energy values ([draft opinion][efsa]).
+
+| Age | Male | Female |
+|-----|------|--------|
+| 3–9 | 23.3 W + 514 | 20.1 W + 507 |
+| 10–17 | 18.4 W + 581 | 11.1 W + 761 |
+| 18–29 | 16.0 W + 545 | 13.1 W + 558 |
+| 30–59 | 14.2 W + 593 | 9.74 W + 694 |
+| 60+ | 13.5 W + 514 | 10.1 W + 569 |
+
+2. **× activity:** low 1.4, moderate 1.6 (default), active 1.8, very active 2.0 (EFSA's four levels).
+3. **÷ 2,000 kcal** (the reference adult on EU food labels) = portion, rounded to 0.25, kept between 0.5 and 2.0.
+
+- **Sex not given:** the average of the two equations.
+- **Why steps of 0.25:** the paper's standard error for men of 30–59 is 0.693 MJ, about 265 kcal a day at moderate activity, or 0.13 of a portion. Finer steps would only look precise.
+- **Height isn't asked:** the weight-only equations are enough for this precision.
+
+### Example
+
+Invented people, moderate activity, ciorbă for dinner on 3 days:
+
+| Who | kcal/day | Portion | From 1.5 l per dinner |
+|-----|----------|---------|------------------------|
+| Man, 40, 85 kg | 2,880 | 1.5 | ~700 ml |
+| Woman, 38, 62 kg | 2,077 | 1 | ~450 ml |
+| Boy, 7, 24 kg | 1,717 | 0.75 | ~350 ml |
+| **Together** | | **3.25** | |
+
+Pot: 3.25 × 3 = 9.75 → **10 servings**.
+
+**Splitting the dish:** shown in portions by default. Grams or millilitres appear only if the cook enters the cooked amount, because water boils off and raw ingredients don't tell the final weight.
+
+### Limits
+
+- **No suggestion under 3 years.** The portion is set by hand.
+- **Pregnancy, breastfeeding and medical diets:** the app doesn't ask. It says the suggestion doesn't cover them and to follow a doctor's advice.
+- **Very high weight:** the estimate runs high; the 2.0 cap and the manual size cover it.
+- **Birthdays:** the equations jump between age bands (a 65 kg boy goes from 1.5 to 1.25 at 18). The manual size wins if that looks wrong.
+- **Not a diet tool:** no targets, no weight history, no praise or warnings. This keeps the non-goal in [vision.md](vision.md).
+
+### Where it runs
+
+- In **Postgres**, as a function the backend calls for a list of people. It returns only `person → portion`.
+- **Nothing about the body goes to any AI provider.** AI prompts get only a number of servings.
+
+## Privacy
+
+Treat weight, together with age, sex and activity, as **health data** (GDPR Art. 9). It may not always qualify, but this is the safe reading. Have the notice and consent text reviewed by a lawyer before opening to other households.
+
+**New table `body_profile`**, separate from `member` because every member can read all of `member`:
+
+| Field | Notes |
+|-------|-------|
+| `user_id` or `dependent_id` | Exactly one |
+| `sex` | `female`, `male` or null |
+| `born` | Month and year only |
+| `weight_kg` | Latest value only, no history |
+| `activity` | Four levels |
+| `consented_at`, `consent_version` | Proof of consent |
+
+| Who | Sees |
+|-----|------|
+| The person, or the `managed_by` adult for a dependent | Everything; can edit and delete |
+| Others in the household, including the owner | Only the portion (1, 1.25…) |
+| The rest of the backend, AI providers, logs, analytics | Never the profile |
+
+- **What a portion reveals:** little. For a man of 30–59 at moderate activity, one step covers about 22 kg. The consent screen still says the household sees the portion.
+- **Consent:** its own screen, only when someone turns suggestions on; never part of sign-up. Everything works without it.
+- **Children:** the age of digital consent in Romania is 16 ([source][ro-age]), so under 16 only a dependent can have a profile, filled in by the `managed_by` adult. A member under 16 with their own account gets no suggestion; their portion is set by hand.
+- **Withdrawal:** "Delete my body data" removes the row at once and the portion goes back to 1 or the manual size. Older backups still hold it until they are deleted, after a fixed number of days that the privacy notice names. After a restore, deletions made since that backup are applied again.
+- **Leaving the household or deleting the account** deletes the profile. If the managing adult leaves, the child's profile is deleted and the household owner takes over the dependent.
+- **Demo household:** invented people only.
+- **Apple Health:** not used.
+- **App Review** ([guidelines][apple]): 1.4.1 asks health measurements to disclose their method and to point to a doctor; 5.1.3 forbids using health data for advertising. "How is this calculated?" links to the formula.
+
+## Tests
+
+- **Database:** another member, the owner and an outsider can't read or infer a `body_profile` through tables, views or errors; deletion works; a pot can't cross households.
+- **Formula:** the example above, each age boundary, sex not given, caps, under 3.
+- **`meal-plan`:** pot within limits, rice cap, `same_as` pointing nowhere or too late, servings mismatch, a child's allergy with `eaters` left out.
+- **Stock:** cooking a 3-day pot subtracts once, with the adapted amounts.
+- **Adapting:** the example above in both directions; the saved recipe and other cookings stay the same; a receipt after a tick doesn't count twice; a rebalance that changes a fixed amount is rejected.
+
+## Open questions
+
+1. **Rice for 2 days, or 3?** The cap follows the FSA, but sarmale and ciorbă de perișoare are often eaten for longer at home.
+2. **Two parents per child?** One `managed_by` adult is simpler; the other parent then can't see or update the weight.
+3. **Is step 4 worth its privacy cost** once manual sizes exist? Try steps 1 to 3 with the family first.
+4. **Are 10% and 25% the right limits** for using a different amount without asking, and for preselecting "Same servings"? They are a first guess.
+
+## Design and docs
+
+| Work | Issue |
+|------|-------|
+| Screens for steps 1 and 2: [plan and list](design/pantry-plan-list.md), [recipes](design/recipes.md), [flows](design/flows.md) | [#63](https://github.com/traista-eugen/merinde/issues/63) |
+| Screens for steps 3 and 4: [Household sheet](design/navigation.md#household-sheet), portions, consent | [#64](https://github.com/traista-eugen/merinde/issues/64) |
+| [Architecture](architecture.md) and [roadmap](roadmap.md) | [#66](https://github.com/traista-eugen/merinde/issues/66) |
+| Decision record for storing body data (hard to reverse once people have entered it) | [#67](https://github.com/traista-eugen/merinde/issues/67) |
+
+[fsa-cook]: https://www.gov.uk/government/publications/cooking-your-food/cooking-your-food
+[fsa-rice]: https://www.gov.uk/government/publications/home-food-fact-checker/home-food-fact-checker
+[henry]: https://doi.org/10.1079/PHN2005801
+[efsa]: https://www.efsa.europa.eu/sites/default/files/consultation/120720.pdf
+[ro-age]: https://www.linklaters.com/en/insights/data-protected/data-protected---romania
+[apple]: https://developer.apple.com/app-store/review/guidelines/

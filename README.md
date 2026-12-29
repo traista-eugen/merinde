@@ -15,6 +15,8 @@
 - [What the iOS app needs from the backend](docs/ios-backend-contract.md): calls, errors and behaviour a new backend must keep
 - [AI models](docs/ai-models.md): which AI providers and models we use, the gateway's rules, and what they cost
 - [Design](docs/design/README.md): navigation, screens, design system and mockups
+- [Portions](docs/portions.md): plan for cook-once meals, adapting to what you bought, and portion sizes per person
+- [Cooking times](docs/cooking-times.md): plan for step times, "ready by" with a start reminder, cooking mode, and timers in the Dynamic Island
 - [Roadmap](docs/roadmap.md): milestones
 - [Decisions](docs/decisions/): why we chose what we chose
 - [Workflow](docs/workflow.md): how work is tracked
