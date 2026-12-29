@@ -151,7 +151,10 @@ begin
     end if;
   end if;
   update public.meal_plan_entry e set left_out = '{}'
-  where e.household_id = p_household_id and e.planned_on = day and e.meal = the_meal and e.dish = 0 and e.left_out <> '{}'
+  where e.household_id = p_household_id and e.planned_on = day and e.meal = the_meal and e.dish = 0
+    and exists (
+      select 1 from public.member m
+      where m.household_id = p_household_id and m.user_id = any (e.left_out) and m.joined_at <= e.named_at)
     and (select p.left_out from private.dish_people(e) p) = '{}';
 end;
 $$;
@@ -471,9 +474,8 @@ begin
 end;
 $$;
 
--- Those from before who nobody was left on, see private.settle_meal.
-update public.meal_plan_entry e set left_out = '{}'
-where e.left_out <> '{}' and (select p.left_out from private.dish_people(e) p) = '{}';
+-- Those from before that are for everyone because nobody was left, stay so too.
+select private.settle_meal(e.household_id, e.planned_on, e.meal) from public.meal_plan_entry e where e.left_out <> '{}';
 
 create trigger leave_dishes after delete on public.member
   for each row execute function private.leave_dishes();
