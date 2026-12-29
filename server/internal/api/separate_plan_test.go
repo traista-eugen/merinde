@@ -138,34 +138,36 @@ func TestASeparateMealIsPlannedWholeOrNotAtAll(t *testing.T) {
 		"a variant's name of spaces":             {[]map[string]any{grouped("dinner", "g2", reuse("r2")), change}, []aitest.Reply{answers(next("  ", []string{"i1"}, ingredient("Mere")))}, "failed", "", 2},
 		"all is well":                            {[]map[string]any{grouped("dinner", "g2", reuse("r2")), change}, []aitest.Reply{good}, "", "", 2},
 	} {
-		c := newBakers(t, append([]aitest.Reply{planOf("2026-11-01", append(x.dinner, grouped("lunch", "g1", freshDish("Orez", spinach)))...)}, x.then...)...)
-		before := c.counted()
-		id := `"request_id": "` + c.id() + `", `
-		asks := id + strings.TrimSuffix(c.ioanaApart(), "]") + `, {"planned_on": "2026-11-01", "meal": "lunch", "replaces": null}]`
-		got := c.ask("plan", asks, 200)
-		c.is(name+": lunch", at(got, "meals", 1, "planned"), "true")
-		if x.kept == "" {
-			c.is(name, at(got, "meals", 0, "planned"), "true")
-			continue
-		}
-		c.is(name, at(got, "meals", 0, "kept"), `"`+x.kept+`"`)
-		c.is(name, at(got, "meals", 0, "planned"), "false")
-		c.is(name, at(got, "meals", 0, "id"), "null")
-		if x.title != "" {
-			c.is(name+": title", at(got, "meals", 0, "title"), `"`+x.title+`"`)
-			if !strings.Contains(mustJSON(at(got, "meals", 0, "checks")), "nuts") && !strings.Contains(mustJSON(at(got, "meals", 0, "checks")), "lactose") {
-				t.Errorf("%s: it doesn't say why: %s", name, mustJSON(at(got, "meals", 0, "checks")))
+		t.Run(name, func(t *testing.T) {
+			c := newBakers(t, append([]aitest.Reply{planOf("2026-11-01", append(x.dinner, grouped("lunch", "g1", freshDish("Orez", spinach)))...)}, x.then...)...)
+			before := c.counted()
+			id := `"request_id": "` + c.id() + `", `
+			asks := id + strings.TrimSuffix(c.ioanaApart(), "]") + `, {"planned_on": "2026-11-01", "meal": "lunch", "replaces": null}]`
+			got := c.ask("plan", asks, 200)
+			c.is(name+": lunch", at(got, "meals", 1, "planned"), "true")
+			if x.kept == "" {
+				c.is(name, at(got, "meals", 0, "planned"), "true")
+				return
 			}
-		}
-		c.exec(`delete from public.recipe where title = 'Orez' and household_id = '` + acasa + `';
+			c.is(name, at(got, "meals", 0, "kept"), `"`+x.kept+`"`)
+			c.is(name, at(got, "meals", 0, "planned"), "false")
+			c.is(name, at(got, "meals", 0, "id"), "null")
+			if x.title != "" {
+				c.is(name+": title", at(got, "meals", 0, "title"), `"`+x.title+`"`)
+				if !strings.Contains(mustJSON(at(got, "meals", 0, "checks")), "nuts") && !strings.Contains(mustJSON(at(got, "meals", 0, "checks")), "lactose") {
+					t.Errorf("%s: it doesn't say why: %s", name, mustJSON(at(got, "meals", 0, "checks")))
+				}
+			}
+			c.exec(`delete from public.recipe where title = 'Orez' and household_id = '` + acasa + `';
 			delete from public.meal_plan_entry where planned_on = '2026-11-01' and meal = 'lunch' and household_id = '` + acasa + `'`)
-		if now := c.counted(); now != before {
-			t.Errorf("%s: something was saved: %s, before %s", name, now, before)
-		}
-		c.is(name+": again", c.ask("plan", asks, 200), mustJSON(got))
-		if n := len(c.fake.Requests()); n != x.requests {
-			t.Errorf("%s: %d requests to the AI, want %d", name, n, x.requests)
-		}
+			if now := c.counted(); now != before {
+				t.Errorf("%s: something was saved: %s, before %s", name, now, before)
+			}
+			c.is(name+": again", c.ask("plan", asks, 200), mustJSON(got))
+			if n := len(c.fake.Requests()); n != x.requests {
+				t.Errorf("%s: %d requests to the AI, want %d", name, n, x.requests)
+			}
+		})
 	}
 }
 
@@ -180,20 +182,22 @@ func TestAnOrdinaryMealThatIsMissing(t *testing.T) {
 		"a change of nothing":       {grouped("lunch", "g1", toChange("Altfel"))},
 		"a shared one that changed": {grouped("lunch", "g1", map[string]any{"shared_changed": next("Altfel", nil, spinach)})},
 	} {
-		c := newPlanners(t, planOf("2026-11-01", append(lunch, grouped("dinner", "g2", freshDish("Mere", ingredient("Mere"))),
-			grouped("dinner", "g3", freshDish("Pere", ingredient("Pere"))))...))
-		body := `"request_id": "` + c.id() + `", ` + strings.TrimSuffix(c.ioanaApart(), "]") + `, {"planned_on": "2026-11-01", "meal": "lunch", "replaces": null}]`
-		got := c.ask("plan", body, 200)
-		c.is(name+": dinner", at(got, "meals", 0, "planned"), "true")
-		c.is(name+": dinner's dishes", float64(len(c.dinner(c.ana))), "2")
-		c.is(name, at(got, "meals", 1), `{"planned_on": "2026-11-01", "meal": "lunch", "planned": false, "kept": "failed", "id": null, "variant_id": null, "title": null, "checks": []}`)
-		c.is(name+": again", c.ask("plan", body, 200), mustJSON(got))
-		if n := len(c.fake.Requests()); n != 1 {
-			t.Errorf("%s: %d requests to the AI", name, n)
-		}
-		if n := c.sql(`select count(*)::text from public.recipe where title = 'Orez'`); n != "0" {
-			t.Errorf("%s: its recipe was saved", name)
-		}
+		t.Run(name, func(t *testing.T) {
+			c := newPlanners(t, planOf("2026-11-01", append(lunch, grouped("dinner", "g2", freshDish("Mere", ingredient("Mere"))),
+				grouped("dinner", "g3", freshDish("Pere", ingredient("Pere"))))...))
+			body := `"request_id": "` + c.id() + `", ` + strings.TrimSuffix(c.ioanaApart(), "]") + `, {"planned_on": "2026-11-01", "meal": "lunch", "replaces": null}]`
+			got := c.ask("plan", body, 200)
+			c.is(name+": dinner", at(got, "meals", 0, "planned"), "true")
+			c.is(name+": dinner's dishes", float64(len(c.dinner(c.ana))), "2")
+			c.is(name, at(got, "meals", 1), `{"planned_on": "2026-11-01", "meal": "lunch", "planned": false, "kept": "failed", "id": null, "variant_id": null, "title": null, "checks": []}`)
+			c.is(name+": again", c.ask("plan", body, 200), mustJSON(got))
+			if n := len(c.fake.Requests()); n != 1 {
+				t.Errorf("%s: %d requests to the AI", name, n)
+			}
+			if n := c.sql(`select count(*)::text from public.recipe where title = 'Orez'`); n != "0" {
+				t.Errorf("%s: its recipe was saved", name)
+			}
+		})
 	}
 }
 
@@ -229,43 +233,45 @@ func TestSeparateFoodWhileOthersAreBusy(t *testing.T) {
 			c.want("DELETE", "/v1/recipes/aaaaaaaa-0000-0000-0000-0000000000f6", c.ioana, "", 204)
 		}, true, "changed", nil},
 	} {
-		started, may := make(chan struct{}, 1), make(chan struct{})
-		shared, change := grouped("dinner", "g1", reuse("r2")), toChange("Fără nuci")
-		then := slowly(started, may, answers(next("Cu mere", []string{"i1"}, ingredient("Mere"))))
-		replies := []aitest.Reply{planOf("2026-11-01", shared, grouped("dinner", "g2", change)), then}
-		if !x.nuts {
-			replies = []aitest.Reply{slowly(started, may, planOf("2026-11-01", grouped("dinner", "g1", freshDish("Orez", spinach)),
-				grouped("dinner", "g2", map[string]any{"shared_changed": next("Cu mere", []string{"i1"}, ingredient("Mere"))})))}
-		}
-		c := newPlanners(t, replies...)
-		answer := make(chan map[string]any)
-		go func() { answer <- c.ask("plan", c.ioanaApart(), 200) }()
-		<-started
-		x.meanwhile(c)
-		before := c.counted()
-		close(may)
-		got := <-answer
-		if x.kept != "" {
-			c.is(name, at(got, "meals", 0, "kept"), `"`+x.kept+`"`)
-			if now := c.counted(); now != before {
-				t.Errorf("%s: something was saved: %s, before %s", name, now, before)
+		t.Run(name, func(t *testing.T) {
+			started, may := make(chan struct{}, 1), make(chan struct{})
+			shared, change := grouped("dinner", "g1", reuse("r2")), toChange("Fără nuci")
+			then := slowly(started, may, answers(next("Cu mere", []string{"i1"}, ingredient("Mere"))))
+			replies := []aitest.Reply{planOf("2026-11-01", shared, grouped("dinner", "g2", change)), then}
+			if !x.nuts {
+				replies = []aitest.Reply{slowly(started, may, planOf("2026-11-01", grouped("dinner", "g1", freshDish("Orez", spinach)),
+					grouped("dinner", "g2", map[string]any{"shared_changed": next("Cu mere", []string{"i1"}, ingredient("Mere"))})))}
 			}
-			continue
-		}
-		c.is(name, at(got, "meals", 0, "planned"), "true")
-		now := c.dinner(c.ana)
-		for i, want := range x.eaters(c) {
-			c.is(name+": the answer", at(got, "meals", 0, "dishes", i, "eaters"), mustJSON(want))
-			if i < len(now) && at(now, i, "eaters") != nil && !slices.Equal(listOf(at(now, i, "eaters")), want) {
-				t.Errorf("%s: dish %d is for %s", name, i, mustJSON(now))
+			c := newPlanners(t, replies...)
+			answer := make(chan map[string]any)
+			go func() { answer <- c.ask("plan", c.ioanaApart(), 200) }()
+			<-started
+			x.meanwhile(c)
+			before := c.counted()
+			close(may)
+			got := <-answer
+			if x.kept != "" {
+				c.is(name, at(got, "meals", 0, "kept"), `"`+x.kept+`"`)
+				if now := c.counted(); now != before {
+					t.Errorf("%s: something was saved: %s, before %s", name, now, before)
+				}
+				return
 			}
-		}
-		if len(now) != len(x.eaters(c)) {
-			t.Errorf("%s: %s", name, mustJSON(now))
-		}
-		if n := c.sql(`select count(*)::text from public.recipe_version where change_note = 'Altfel'`); n != fmt.Sprint(len(now)-1) {
-			t.Errorf("%s: %s changed dishes were saved", name, n)
-		}
+			c.is(name, at(got, "meals", 0, "planned"), "true")
+			now := c.dinner(c.ana)
+			for i, want := range x.eaters(c) {
+				c.is(name+": the answer", at(got, "meals", 0, "dishes", i, "eaters"), mustJSON(want))
+				if i < len(now) && at(now, i, "eaters") != nil && !slices.Equal(listOf(at(now, i, "eaters")), want) {
+					t.Errorf("%s: dish %d is for %s", name, i, mustJSON(now))
+				}
+			}
+			if len(now) != len(x.eaters(c)) {
+				t.Errorf("%s: %s", name, mustJSON(now))
+			}
+			if n := c.sql(`select count(*)::text from public.recipe_version where change_note = 'Altfel'`); n != fmt.Sprint(len(now)-1) {
+				t.Errorf("%s: %s changed dishes were saved", name, n)
+			}
+		})
 	}
 
 	// Ana, the only one on the shared dish, leaves: Ioana's is the shared one now, and still the change of a recipe that is there.
@@ -293,21 +299,23 @@ func TestSeparateFoodWhileOthersAreBusy(t *testing.T) {
 		"a change":    {map[string]any{"shared_changed": next("Cu mere", nil, from("i1", ingredient("Spanac")), ingredient("Mere"))}, "Orez"},
 		"a saved one": {reuse("r1"), ""},
 	} {
-		started, may := make(chan struct{}, 1), make(chan struct{})
-		c := newPlanners(t, slowly(started, may, planOf("2026-11-01", grouped("dinner", "g1", freshDish("Orez", spinach)), grouped("dinner", "g2", x.own))))
-		before := c.sql(`select string_agg(id::text, ',') from public.recipe`)
-		answer := make(chan map[string]any)
-		go func() { answer <- c.want("POST", "/v1/ai/plan", c.ioana, c.body(c.ioanaApart()), 200) }()
-		<-started
-		c.exec(`delete from public.member where user_id = '` + c.anaID + `'`)
-		close(may)
-		got := <-answer
-		c.is(name, at(got, "meals", 0, "planned"), "true")
-		c.is(name+": one dish", float64(len(at(got, "meals", 0, "dishes").([]any))), "1")
-		c.is(name+": hers", at(got, "meals", 0, "dishes", 0, "eaters"), `["`+c.ioanaID+`"]`)
-		if titles := c.sql(`select coalesce(string_agg(title, ','), '') from public.recipe where id <> all ('{` + before + `}')`); titles != x.titles {
-			t.Errorf("%s: kept %q, want %q", name, titles, x.titles)
-		}
+		t.Run(name, func(t *testing.T) {
+			started, may := make(chan struct{}, 1), make(chan struct{})
+			c := newPlanners(t, slowly(started, may, planOf("2026-11-01", grouped("dinner", "g1", freshDish("Orez", spinach)), grouped("dinner", "g2", x.own))))
+			before := c.sql(`select string_agg(id::text, ',') from public.recipe`)
+			answer := make(chan map[string]any)
+			go func() { answer <- c.want("POST", "/v1/ai/plan", c.ioana, c.body(c.ioanaApart()), 200) }()
+			<-started
+			c.exec(`delete from public.member where user_id = '` + c.anaID + `'`)
+			close(may)
+			got := <-answer
+			c.is(name, at(got, "meals", 0, "planned"), "true")
+			c.is(name+": one dish", float64(len(at(got, "meals", 0, "dishes").([]any))), "1")
+			c.is(name+": hers", at(got, "meals", 0, "dishes", 0, "eaters"), `["`+c.ioanaID+`"]`)
+			if titles := c.sql(`select coalesce(string_agg(title, ','), '') from public.recipe where id <> all ('{` + before + `}')`); titles != x.titles {
+				t.Errorf("%s: kept %q, want %q", name, titles, x.titles)
+			}
+		})
 	}
 }
 
@@ -321,34 +329,36 @@ func TestSavingAPlanTakesItsLocksInOrder(t *testing.T) {
 		"another plan": {`select pg_advisory_xact_lock(hashtextextended('meal_plan ` + acasa + `', 0))`,
 			`select from public.recipe where id = 'aaaaaaaa-0000-0000-0000-0000000000f6' for update`, "null"},
 	} {
-		c := newPlanners(t, planOf("2026-11-01", grouped("dinner", "g1", reuse("r2")), grouped("dinner", "g2", toChange("Fără nuci"))),
-			answers(next("Cu mere", []string{"i1"}, ingredient("Mere"))))
-		other, err := c.d.Owner.Begin(t.Context())
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer other.Rollback(t.Context())
-		if _, err := other.Exec(t.Context(), x.first); err != nil {
-			t.Fatal(err)
-		}
-		answer := make(chan map[string]any)
-		go func() { answer <- c.ask("plan", c.ioanaApart(), 200) }()
-		for i := 0; c.sql(`select count(*) from pg_locks l join pg_stat_activity a on a.pid = l.pid where a.datname = current_database() and not l.granted`) == "0"; i++ {
-			if i == 1000 {
-				t.Fatalf("%s: the plan never waited", name)
+		t.Run(name, func(t *testing.T) {
+			c := newPlanners(t, planOf("2026-11-01", grouped("dinner", "g1", reuse("r2")), grouped("dinner", "g2", toChange("Fără nuci"))),
+				answers(next("Cu mere", []string{"i1"}, ingredient("Mere"))))
+			other, err := c.d.Owner.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
 			}
-			time.Sleep(5 * time.Millisecond)
-		}
-		if _, err := other.Exec(t.Context(), x.then); err != nil {
-			t.Errorf("%s: %v", name, err)
-		}
-		if err := other.Commit(t.Context()); err != nil {
-			t.Errorf("%s: %v", name, err)
-		}
-		c.is(name, at(<-answer, "meals", 0, "kept"), x.kept)
-		if strings.Contains(c.log.String(), "couldn't store an AI answer yet") {
-			t.Errorf("%s: it had to be saved again", name)
-		}
+			defer other.Rollback(t.Context())
+			if _, err := other.Exec(t.Context(), x.first); err != nil {
+				t.Fatal(err)
+			}
+			answer := make(chan map[string]any)
+			go func() { answer <- c.ask("plan", c.ioanaApart(), 200) }()
+			for i := 0; c.sql(`select count(*) from pg_locks l join pg_stat_activity a on a.pid = l.pid where a.datname = current_database() and not l.granted`) == "0"; i++ {
+				if i == 1000 {
+					t.Fatalf("%s: the plan never waited", name)
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			if _, err := other.Exec(t.Context(), x.then); err != nil {
+				t.Errorf("%s: %v", name, err)
+			}
+			if err := other.Commit(t.Context()); err != nil {
+				t.Errorf("%s: %v", name, err)
+			}
+			c.is(name, at(<-answer, "meals", 0, "kept"), x.kept)
+			if strings.Contains(c.log.String(), "couldn't store an AI answer yet") {
+				t.Errorf("%s: it had to be saved again", name)
+			}
+		})
 	}
 }
 
