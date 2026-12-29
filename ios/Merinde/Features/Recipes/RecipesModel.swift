@@ -252,16 +252,26 @@ final class RecipesModel {
     /// Empty as long as the household isn't known.
     var knownPeople: Set<UUID> {
         let known = members()
-        return known.isEmpty ? known : known.union(recipes.flatMap(\.variants).flatMap(\.current.checks).map(\.userID))
+        guard !known.isEmpty else { return known }
+        let refused = changes.values.flatMap { change -> [MemberCheck] in
+            if case .conflict(let checks, _) = change.status { checks } else { [] }
+        }
+        return known.union((recipes.flatMap(\.variants).flatMap(\.current.checks) + refused).map(\.userID))
+    }
+
+    /// Nil for everyone. `person` was left out by name, so they don't count even when this phone doesn't know them.
+    func setEaters(_ people: Set<UUID>?, of recipe: Recipe.ID, leavingOut person: UUID? = nil, today: Day = Day()) {
+        var asked = members()
+        if let person, !asked.isEmpty {
+            asked.insert(person)
+            // Those left out before stay out.
+            if let old = eaters[recipe], old.day == today { asked.formUnion(old.members) }
+        }
+        eaters[recipe] = people.map { Eaters(people: $0, members: asked, day: today) }
     }
 
     /// Nil for everyone.
-    func setEaters(_ people: Set<UUID>?, of recipe: Recipe.ID, today: Day = Day()) {
-        eaters[recipe] = people.map { Eaters(people: $0, members: members(), day: today) }
-    }
-
-    /// Nil for everyone.
-    func eaters(of recipe: Recipe.ID, today: Day = Day()) -> Set<UUID>? { eaters(of: recipe, among: members(), today: today) }
+    func eaters(of recipe: Recipe.ID, today: Day = Day()) -> Set<UUID>? { eaters(of: recipe, among: knownPeople, today: today) }
 
     private func eaters(of recipe: Recipe.ID, among members: Set<UUID>, today: Day = Day()) -> Set<UUID>? {
         guard let eaters = eaters[recipe], eaters.day == today else { return nil }
@@ -271,8 +281,8 @@ final class RecipesModel {
 
     /// The variant as it is now, for those who eat it.
     func check(_ variant: RecipeVariant?, of recipe: Recipe.ID, in household: HouseholdInfo?) -> AllergyCheck {
-        let checks = variant?.current.checks ?? [], known = members()
-        // The server may know someone this phone hasn't heard of yet.
+        let checks = variant?.current.checks ?? [], known = knownPeople
+        // The variant may be one that isn't among the recipes.
         let everyone = known.isEmpty ? known : known.union(checks.map(\.userID))
         return AllergyCheck(checks, eaters: eaters(of: recipe, among: everyone), in: household)
     }
@@ -361,11 +371,11 @@ final class RecipesModel {
     }
 
     /// The same change again, for other people: "Mihai isn't eating".
-    func retryChange(of recipe: Recipe.ID, eaters people: Set<UUID>) {
+    func retryChange(of recipe: Recipe.ID, eaters people: Set<UUID>, leavingOut person: UUID) {
         guard let change = changes[recipe], change.status != .running,
             let variant = self.recipe(recipe)?.variants.first(where: { $0.id == change.variantID })
         else { return }
-        setEaters(people, of: recipe)
+        setEaters(people, of: recipe, leavingOut: person)
         self.change(recipe, variant, text: change.text, kind: change.kind)
     }
 

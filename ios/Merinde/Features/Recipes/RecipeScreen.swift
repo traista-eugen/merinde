@@ -105,7 +105,7 @@ struct RecipeScreen: View {
                     guard let variant = recipes.selectedVariant(of: recipe) else { return }
                     recipes.change(recipe.id, variant, text: without(ingredients), kind: .variant)
                 } onNotEating: { person in
-                    recipes.setEaters(check.eaters(without: person), of: recipe.id)
+                    recipes.setEaters(check.eaters(without: person), of: recipe.id, leavingOut: person.id)
                 }
                 .disabled(recipes.changes[recipe.id]?.status == .running)
             }
