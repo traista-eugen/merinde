@@ -2,7 +2,7 @@
 
 UI and UX for the Merinde iOS app. Tracked in [#27](https://github.com/traista-eugen/merinde/issues/27).
 
-**Mockups:** [Merinde iOS design](https://claude.ai/artifact/JEBd6chJmEkSp5KMfzvdJz) (canvas with one artboard per screen; each has a light/dark switch under Tweaks). Private until shared from the canvas's Share menu. Later screens (portions, cook-once meals, web admin, cooking, photos): [Merinde: new screens](https://claude.ai/artifact/AWg3TgLyorFSzqZR6nbZW8), one page per topic.
+**Mockups:** [Merinde iOS design](https://claude.ai/artifact/JEBd6chJmEkSp5KMfzvdJz) (canvas with one artboard per screen; each has a light/dark switch under Tweaks). Private until shared from the canvas's Share menu. Later screens (portions, cook-once meals, web admin, cooking, photos, calories and separate food): [Merinde: new screens](https://claude.ai/artifact/AWg3TgLyorFSzqZR6nbZW8), one page per topic.
 
 ## Direction
 

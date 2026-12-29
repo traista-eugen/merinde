@@ -1,12 +1,14 @@
 # Portions and cook-once meals
 
-_2026-12-27. Steps 1 and 2 are in the MVP ([#57](https://github.com/traista-eugen/merinde/issues/57), [#58](https://github.com/traista-eugen/merinde/issues/58)); steps 3 and 4 come after it. Nothing here is built._
+_2026-12-27, sections 5 and 6 added 2026-12-29. In the MVP: cook once ([#57](https://github.com/traista-eugen/merinde/issues/57)), adapting ([#58](https://github.com/traista-eugen/merinde/issues/58)), portion size by hand ([#60](https://github.com/traista-eugen/merinde/issues/60)), calorie goal ([#132](https://github.com/traista-eugen/merinde/issues/132)) and separate food ([#133](https://github.com/traista-eugen/merinde/issues/133)). The rest comes after it. Nothing here is built._
 
-Three features around one question, **how much to cook this time**:
+Five features around one question, **how much to cook this time, and for whom**:
 
 1. **Cook once, eat 2–3 days:** a pot of ciorbă, a stew, a tray of lasagne.
 2. **Adapt one cooking to what you bought:** shops don't sell exactly 1 kg of chicken. The saved recipe stays as it is.
 3. **Portion sizes per person:** set by hand, or suggested from sex, age and weight.
+4. **Your own calorie goal:** how much of the shared dish is yours.
+5. **Separate food:** another dish for some of you at the same meal.
 
 ## Build order
 
@@ -16,8 +18,10 @@ Three features around one question, **how much to cook this time**:
 | 2 ([#58](https://github.com/traista-eugen/merinde/issues/58)) | Adapt one cooking to the amount you bought | Step 1, [#13](https://github.com/traista-eugen/merinde/issues/13), [#14](https://github.com/traista-eugen/merinde/issues/14), ingredients matched to products |
 | 3 ([#59](https://github.com/traista-eugen/merinde/issues/59), [#60](https://github.com/traista-eugen/merinde/issues/60)) | People without an account (children), and a portion size set by hand per person | [#28](https://github.com/traista-eugen/merinde/issues/28) |
 | 4 ([#62](https://github.com/traista-eugen/merinde/issues/62)) | Suggested portion from sex, age, weight and activity | Step 3, decision record ([#67](https://github.com/traista-eugen/merinde/issues/67)), consent, privacy notice and deletion ([#61](https://github.com/traista-eugen/merinde/issues/61)) |
+| 5 ([#132](https://github.com/traista-eugen/merinde/issues/132)) | Calorie goal, your part of a dish | [#37](https://github.com/traista-eugen/merinde/issues/37) (calories per serving), [#60](https://github.com/traista-eugen/merinde/issues/60), and for the goal its own consent, notice and deletion, as in [#61](https://github.com/traista-eugen/merinde/issues/61). Not step 4. Decision [0013](decisions/0013-calorie-goal.md) |
+| 6 ([#133](https://github.com/traista-eugen/merinde/issues/133)) | Separate food at the same meal | [#128](https://github.com/traista-eugen/merinde/issues/128), [#111](https://github.com/traista-eugen/merinde/issues/111): both change the same table |
 
-Each step is useful once the ones it needs are in. Steps 1 to 3 store no body data.
+Each step is useful once the ones it needs are in; they aren't built in this order. After [#111](https://github.com/traista-eugen/merinde/issues/111): separate food (6), then calories per serving ([#37](https://github.com/traista-eugen/merinde/issues/37)), portions by hand ([#60](https://github.com/traista-eugen/merinde/issues/60), members only until [#59](https://github.com/traista-eugen/merinde/issues/59)) and the calorie goal (5). Steps 1 to 3 and 6 store no body data.
 
 ## 1. Cook once, eat 2–3 days
 
@@ -140,7 +144,7 @@ When a bought amount differs by more than 10%, the planned meal shows a card: "Y
 - **Everywhere that asks "who's eating"** takes members and dependents. When `eaters` is left out it must mean **both**, or a child's allergy would be skipped.
 - **`portion`** on `member` and `dependent`: `numeric(3,2)`, 0.5–2.0 in steps of 0.25, null = not set. Shown as Small ¾, Normal 1, Large 1½, or a stepper.
 
-**Which portion counts:** set by hand → else suggested (step 4) → else 1.
+**Which portion counts:** changed for this meal → else from the calorie goal ([section 5](#5-your-calorie-goal)) → else set by hand → else suggested (step 4) → else 1.
 
 **Pot size** = sum of portions × meals, rounded up to a whole serving.
 
@@ -186,14 +190,111 @@ Pot: 3.25 × 3 = 9.75 → **10 servings**.
 - **Pregnancy, breastfeeding and medical diets:** the app doesn't ask. It says the suggestion doesn't cover them and to follow a doctor's advice.
 - **Very high weight:** the estimate runs high; the 2.0 cap and the manual size cover it.
 - **Birthdays:** the equations jump between age bands (a 65 kg boy goes from 1.5 to 1.25 at 18). The manual size wins if that looks wrong.
-- **Not a diet tool:** no targets, no weight history, no praise or warnings. This keeps the non-goal in [vision.md](vision.md).
+- **Not a diet tool:** this suggestion is a serving size, not a target. No weight history, no praise or warnings. This keeps the non-goal in [vision.md](vision.md).
 
 ### Where it runs
 
 - In **Postgres**, as a function the backend calls for a list of people. It returns only `person → portion`.
-- **Nothing about the body goes to any AI provider.** AI prompts get only a number of servings.
+- **Nothing about the body goes to any AI provider.** AI prompts get only a number of servings, and from section 5 how light or hearty a dish should be.
+
+## 5. Your calorie goal
+
+Decision: [0013](decisions/0013-calorie-goal.md). Everyone eats the same dish; the app says how much of it is yours.
+
+### Rules
+
+- **You type the goal:** 1,200 to 4,500 kcal a day. You say yourself that you're 18 or over; the app stores no age. The app doesn't propose one. For children and people without an account there is none.
+- **The day is split over the meals:** breakfast 25%, lunch 35%, dinner 30%, the other 10% for snacks, planned or not. You can change the split; it always adds up to 100%.
+- **Your part** = goal × the meal's share ÷ calories per serving, rounded to 0.25 and kept between 0.5 and 2 servings.
+- **When it doesn't fit** (a very rich or very light dish), it stays at 0.5 or 2 and says how many calories that is.
+- **You can take more or less** at one meal. The goal and the other meals don't move by themselves; the day's total does.
+- **A recipe without calories:** your portion set by hand counts, else 1.
+- **What to cook:** everyone's portions together, rounded up to a whole serving, as in section 3. Until the dish is cooked, a changed goal or part changes the servings and the missing list too, unless someone set the servings by hand (`servings` is null when worked out, a number only when someone chose it). What is already on the shopping list stays.
+- **Always "about":** quantities, oil left in the pan and estimated foods make it imprecise. Rounded to 10 kcal.
+
+### Example
+
+Invented people. Roast chicken with salad, about 480 kcal per serving, at dinner (30%):
+
+| Who | Goal | For dinner | Part | That is |
+|-----|------|------------|------|---------|
+| Ana | 2,000 | 600 | 1¼ | ~600 kcal |
+| Mihai | none | – | 1 | ~480 kcal |
+| Ioana | 1,600 | 480 | 1 | ~480 kcal |
+| **Together** | | | **3¼** | 4 servings to cook, ¾ left |
+
+**In grams:** weigh the cooked dish once. 1,600 g for 4 servings is 400 g each, so Ana takes 500 g.
+
+### What the AI gets
+
+- **One word per dish:** light (under 450 kcal per serving), medium (450–650) or hearty (over 650), from the average of what the people with a goal have for that meal. No number, no goal, nor who has one.
+- **Only when at least two people eat the dish.** With one, the prompt would put the word next to their name. They can still ask for "something light".
+- **Why not a number:** with a single goal in the household, the number divided by the meal's share is the goal.
+- **Checked in code:** calories are worked out from the ingredients ([#37](https://github.com/traista-eugen/merinde/issues/37)), not taken from the AI's word. Outside the band: the recipe stays, and the parts are worked out from the real number.
+- **Allergies and diets come first,** then the request, then calories.
+
+### Who sees what
+
+| Who | Sees |
+|-----|------|
+| You | Goal, split, calories of your part, your day |
+| The household | Your part of each dish (1¼), to fill the plates. Over several meals the goal can be worked out fairly closely from it; the consent line says so |
+| AI providers | Light, medium or hearty, per dish. Never the goal |
+| Logs, analytics | Nothing of this |
+
+### Data
+
+- **`calorie_goal`:** `user_id`, `kcal`, the share of each meal, `consented_at`, `consent_version`. Only that person reads it. No history. Turning it off or deleting the account deletes the row; backups as under [Privacy](#privacy). It belongs to the person, so it stays when they leave the household.
+- **`meal_portion`:** one row per person and planned dish, only when they changed their part for that meal. The household reads it; each person writes only their own.
+- **`cooked_weight_g`** on the planned dish (on `cooking` once section 1 is in). Any member can set it.
+- **A function in Postgres** returns `person → part`, only for a dish in the plan, and no calories for others. Someone who really wants to can still work out a goal by planning dishes and watching the parts; this is a household, and the consent line says it.
+
+### Limits
+
+- **Not a food diary:** the day adds up what is planned, not what was eaten elsewhere.
+- **Below 1,200 kcal nothing is saved:** "For less than 1,200 kcal, follow a doctor's plan." 1,200 is our own cautious limit, not a published one: check it with a doctor or dietitian before households outside the family use it.
+- **The page says** it isn't for pregnancy, breastfeeding or an eating disorder, and to ask a doctor.
+- **Tone:** no red numbers, no "over", no streaks. "About 1,480 of 1,900 kcal planned", nothing more.
+
+## 6. Separate food for some of you
+
+One meal, up to 3 dishes: **the shared one, and others for people you name.** Everyone has exactly one of them, or isn't eating.
+
+### Rules
+
+- **The shared dish is for everyone else,** including whoever joins the household later.
+- **For someone's own dish** you choose: the same dish, changed for them (a variant); a saved recipe; or a new one.
+- **"Same dish, changed" comes first:** most of the work and the ingredients stay the same.
+- **Who eats the shared dish:** the members, minus who is left out, minus who has an own dish at that meal. Worked out in one place, used by the allergy check, servings and screens.
+- **Someone always eats the shared dish.** When nobody would, an own dish takes its place (the first one), so whoever joins later still has a dish that is checked. "Nobody left, so everyone counts" ([#128](https://github.com/traista-eugen/merinde/issues/128)) never brings back someone who has an own dish.
+- **Removing the shared dish** asks: the whole meal, or only this dish. Only this dish: its people are left out by name, and an own dish takes its place.
+- **The AI plans a meal whole or not at all.** If one dish breaks an allergy, or someone changed the meal meanwhile, none of its dishes is saved. So nobody lands on a shared dish that was checked without them. Picking a recipe by hand still asks "Plan it anyway?".
+- **A cooked dish keeps its people and is never replaced;** only the meal's other dishes can be. Nobody moves to it or off it: when the shared dish is cooked, whoever loses their own dish is left out of the shared one by name.
+- **Diets and allergies count per dish,** only for the people who eat it.
+- **Food on the same table:** when a dish contains something that anyone at that meal is allergic to, though they eat another, the meal says "Keep apart: Mihai is allergic to nuts." It covers every dish, the shared one too. Code decides it, from the same check; where the check can't be sure, it says "Check: may contain…".
+- **Removing someone's own dish** puts them back on the shared one, with the usual warning if it doesn't suit them.
+- **In the setup:** "Eats separately", per person, with the meals and an optional wish ("no meat"). Remembered on this phone, like the rest of the setup.
+- **At most 2 own dishes at a meal:** each person who eats separately gets one, or "the same as Ioana". With 2 taken, a third person can only join one of them.
+
+### What the AI gets
+
+- The groups per meal: who eats together, their diets and allergies, and the wish. It returns one dish per group and shares ingredients and work where it can.
+- **Never a pot, pan, tray, board or oil** shared between a dish and one that someone eating it is allergic to. The prompt says so; code can't check it, so "Keep apart" shows whenever such dishes meet.
+- **Output:** a new kind of dish, "the shared one, changed", with its own full recipe and variant name. It's saved as a variant of the shared dish's recipe, and `plan_meals` takes it as such. It says what became of each ingredient of the shared dish (`from_ref`, `removed`), and code carries the allergens over, as `recipe-variant` does; else a tag the AI forgets would hide an allergy. When the shared dish is a saved recipe, the plan's prompt has only its title and ingredient names, so the change is a second request, to `recipe-variant`. "Don't plan the same dish twice" doesn't count it. `same_as` ([section 1](#changes-to-meal-plan)) also names the dish.
+- **At most 28 dishes in one request,** the most a plan can have today, so plans without own dishes don't change. More than that: fewer days, and the app says so. A first guess; time it against the 120-second limit.
+
+### Data
+
+- **`meal_plan_entry`:** add `dish` (0 the shared one, 1 and 2 someone's own). The unique key becomes household, day, meal and `dish`.
+- **Own dishes name their people** in a new column `for_people`, null on the shared one. The shared one keeps who is left out by name ([#128](https://github.com/traista-eugen/merinde/issues/128)). Who has an own dish isn't stored again as left out, so the two can't disagree.
+- **`plan_meals`** gets all dishes of a meal together, checks that nobody is on two, and changes the meal only if it's the one the caller saw: `replaces` lists the ids of all its dishes, and if they differ from what is there, the meal stays (`changed`). A single id only matches a meal with one dish. A dish that didn't change keeps its row, with its portions, weight and servings. Everything that looks a meal up by day and meal must also look at `dish`.
+- **An own dish whose people all left the household** is removed, unless it's cooked.
+- **One ready-by time per meal:** setting it changes all its dishes, and a new own dish copies it. Each cook gets one reminder per meal, at the earliest start of the dishes they cook that aren't cooked yet.
+- **Per dish:** servings, missing ingredients, "Cooked it", time to start ([#111](https://github.com/traista-eugen/merinde/issues/111)), pot ([section 1](#1-cook-once-eat-23-days)).
 
 ## Privacy
+
+The rules for consent, notice, withdrawal and backups count for the [calorie goal](#5-your-calorie-goal) too; the rest is about body data.
 
 Treat weight, together with age, sex and activity, as **health data** (GDPR Art. 9). It may not always qualify, but this is the safe reading. Have the notice and consent text reviewed by a lawyer before opening to other households.
 
@@ -229,6 +330,8 @@ Treat weight, together with age, sex and activity, as **health data** (GDPR Art.
 - **Formula:** the example above, each age boundary, sex not given, caps, under 3.
 - **`meal-plan`:** pot within limits, rice cap, `same_as` pointing nowhere or too late, servings mismatch, a child's allergy with `eaters` left out.
 - **Stock:** cooking a 3-day pot subtracts once, with the adapted amounts.
+- **Calorie goal:** the example above; limits 0.5 and 2; nobody else can read or infer it through tables, views or errors, other than from the part; the prompt has no goal or number, and no word when one person eats the dish; deletion.
+- **Separate food:** nobody on two dishes; someone who joins is on the shared one, also after it was removed or nobody was left on it; one dish that can't be saved leaves the whole meal unplanned; a changed dish keeps the allergens the AI left out; removing an own dish or planning again when the shared dish is cooked; a dish someone else just added isn't overwritten; each dish checked against its own people; the "keep apart" line; removing a dish.
 - **Adapting:** the example above in both directions; the saved recipe and other cookings stay the same; a receipt after a tick doesn't count twice; a rebalance that changes a fixed amount is rejected.
 
 ## Open questions
@@ -237,6 +340,7 @@ Treat weight, together with age, sex and activity, as **health data** (GDPR Art.
 2. **Two parents per child?** One `managed_by` adult is simpler; the other parent then can't see or update the weight.
 3. **Is step 4 worth its privacy cost** once manual sizes exist? Try steps 1 to 3 with the family first.
 4. **Are 10% and 25% the right limits** for using a different amount without asking, and for preselecting "Same servings"? They are a first guess.
+5. **Is 25 / 35 / 30 / 10 the right first split?** It's our guess, and everyone can change it.
 
 ## Design and docs
 
@@ -244,6 +348,7 @@ Treat weight, together with age, sex and activity, as **health data** (GDPR Art.
 |------|-------|
 | Screens for steps 1 and 2: [plan and list](design/pantry-plan-list.md), [recipes](design/recipes.md), [flows](design/flows.md) | [#63](https://github.com/traista-eugen/merinde/issues/63) |
 | Screens for steps 3 and 4: [Household sheet](design/navigation.md#household-sheet), portions, consent | [#64](https://github.com/traista-eugen/merinde/issues/64) |
+| Screens for sections 5 and 6: [plan and list](design/pantry-plan-list.md#your-part-of-a-dish) | [#132](https://github.com/traista-eugen/merinde/issues/132), [#133](https://github.com/traista-eugen/merinde/issues/133) |
 | [Architecture](architecture.md) and [roadmap](roadmap.md) | [#66](https://github.com/traista-eugen/merinde/issues/66) |
 | Decision record for storing body data (hard to reverse once people have entered it) | [#67](https://github.com/traista-eugen/merinde/issues/67) |
 

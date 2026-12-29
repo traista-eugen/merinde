@@ -55,6 +55,7 @@ Each story becomes one GitHub issue; add the issue number once created.
 | US-11 | As a planner, I want to plan meals and groceries for the next few days, choosing how many, using what expires soonest first, so that food doesn't go bad and I can shop once. | [#11](https://github.com/traista-eugen/merinde/issues/11) |
 | US-12 | As a planner, I want the plan's missing ingredients added to the shopping list so that I don't have to write it myself. | [#12](https://github.com/traista-eugen/merinde/issues/12) |
 | US-35 | As a cook, I want to cook a dish once and plan it for 2 or 3 days, like ciorbă, soup, a stew or a bake, so that I cook less often and still know what we're eating. | [#57](https://github.com/traista-eugen/merinde/issues/57) |
+| US-51 | As a cook, I want to plan separate food for some of us at the same meal, so that one person's diet or taste doesn't change dinner for everyone. | [#133](https://github.com/traista-eugen/merinde/issues/133) |
 | US-44 | As a cook, I want to set the hour a meal should be ready and be told when to start, so that we eat on time. | [#111](https://github.com/traista-eugen/merinde/issues/111) |
 
 #### Shopping list
@@ -90,6 +91,8 @@ Each story becomes one GitHub issue; add the issue number once created.
 | ID | Story | Issue |
 |----|-------|-------|
 | US-30 | As a member, I want to see nutrition per recipe serving and per planned day so that we eat balanced meals. | [#37](https://github.com/traista-eugen/merinde/issues/37) |
+| US-38 | As a cook, I want to set how big each person's portion is, so that we cook the right amount and share it fairly. | [#60](https://github.com/traista-eugen/merinde/issues/60) |
+| US-50 | As a household member, I want to set my own daily calorie goal and see how much of a shared dish is for me, so that I can eat with everyone and keep to it. | [#132](https://github.com/traista-eugen/merinde/issues/132) |
 
 #### Admin
 
@@ -114,7 +117,6 @@ Portions per person; the plan is in [portions.md](portions.md).
 | ID | Story | Issue |
 |----|-------|-------|
 | US-37 | As a parent, I want to add a child who has no phone or account to our household, so that their diet and allergies count and their portions are planned. | [#59](https://github.com/traista-eugen/merinde/issues/59) |
-| US-38 | As a cook, I want to set how big each person's portion is, so that we cook the right amount and share it fairly. | [#60](https://github.com/traista-eugen/merinde/issues/60) |
 | US-39 | As a household member, I want the app to suggest my portion from my sex, age, weight and activity, so that I don't have to guess it. | [#62](https://github.com/traista-eugen/merinde/issues/62) |
 
 ## Out of scope for MVP

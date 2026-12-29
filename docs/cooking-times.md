@@ -82,7 +82,7 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
 - **The cook's phone schedules the notification itself**, as for expiry reminders ([#39](https://github.com/traista-eugen/merinde/issues/39)), and again whenever the plan or recipe changes.
 - **Only its own kind:** today every reschedule clears all pending notifications (`SystemNotifications.replace`). It must clear only the kind it replaces, so running timers and a start put off by 10 minutes stay.
 - **Limit:** a phone learns about a time set, moved or removed on another phone only when Merinde is opened on it; until then the old notification still comes. Sending from the server needs the Apple Developer Program ([#25](https://github.com/traista-eugen/merinde/issues/25)). The app says so when you pick another cook.
-- **iOS keeps 64 pending notifications.** Expiry reminders use up to 28 and a 7-day plan up to 21; timers get the rest.
+- **iOS keeps 64 pending notifications.** Expiry reminders use up to 28 and a 7-day plan up to 21, one per meal even with [several dishes](portions.md#6-separate-food-for-some-of-you); timers get the rest.
 
 ### Edge cases
 
@@ -139,7 +139,7 @@ Sources: [Live Activities][live], [AlarmKit][alarm], [LiveActivityIntent][intent
 
 ## Later
 
-- Two dishes for one meal, ending together.
+- One set of steps for two dishes of the same meal. Until then each dish has its own start for the same ready-by time ([portions.md](portions.md#6-separate-food-for-some-of-you)).
 - Others in the household see "Ioana is cooking, ready at 19:10".
 - "Time to start" as a scheduled Live Activity (iOS 26).
 - Learning how long you really take.

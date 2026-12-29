@@ -68,6 +68,7 @@ flowchart LR
 - `mvp` Plan meals and groceries for the next n days (you choose n), using items that expire soonest first.
 - `mvp` Turn the plan into a shopping list for whatever is missing.
 - `mvp` Cook once, eat 2–3 days (ciorbă, soups, stews, bakes): one pot covers several planned meals ([portions.md](portions.md#1-cook-once-eat-23-days)).
+- `mvp` Separate food for some of you at the same meal ([portions.md](portions.md#6-separate-food-for-some-of-you)).
 - `mvp` Ready by: set when a meal should be ready and be told when to start ([cooking-times.md](cooking-times.md#2-ready-by)).
 - `new` Plan a week in several AI calls (per day, or 2–3 days each) if one call for 7 days of new recipes is too slow for the 120 s gateway limit. Measure first.
 
@@ -102,7 +103,9 @@ flowchart LR
 
 - `mvp` Nutrition per product from barcode data.
 - `mvp` Nutrition per recipe and per day, calculated from ingredients.
-- `later` Portion size per person, set by hand or suggested from sex, age and weight; a suggestion, not a diet target ([portions.md](portions.md#4-suggested-portion)).
+- `mvp` Portion size per person, set by hand ([portions.md](portions.md#3-people-and-portion-sizes)).
+- `mvp` Your own calorie goal, private, and how much of a shared dish is yours ([portions.md](portions.md#5-your-calorie-goal)).
+- `later` Portion suggested from sex, age and weight; a suggestion, not a diet target ([portions.md](portions.md#4-suggested-portion)).
 
 ### Hackathon
 
