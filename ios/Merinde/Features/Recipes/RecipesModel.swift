@@ -31,9 +31,11 @@ struct RecipeJob: Equatable, Identifiable {
     }
 }
 
-/// Where the Recipes tab can go.
+/// Where the Recipes and Plan tabs can go.
 enum RecipeRoute: Hashable {
     case recipe(UUID)
+    /// From a planned meal, with whom it leaves out. That counts only on that screen, not for the recipe elsewhere.
+    case planned(UUID, leavesOut: Set<UUID>)
     case job(UUID)
 }
 
@@ -289,10 +291,19 @@ final class RecipesModel {
         return known.union(named.subtracting(gone))
     }
 
-    func membersLeft(_ people: Set<UUID>) { gone.formUnion(people) }
+    /// Nobody left them out since, so they count if they come back.
+    func membersLeft(_ people: Set<UUID>) {
+        gone.formUnion(people)
+        away = away.mapValues { Away(people: $0.people.subtracting(people), day: $0.day) }
+    }
 
-    func leftOut(of recipe: Recipe.ID, today: Day = Day()) -> Set<UUID> {
-        away[recipe].flatMap { $0.day == today ? $0.people : nil } ?? []
+    func membersJoined(_ people: Set<UUID>) { gone.subtract(people) }
+
+    /// `meal` is whom the planned meal leaves out that the recipe is open for: then only they are. Nil anywhere else,
+    /// where it is who was left out of the recipe by hand.
+    func leftOut(of recipe: Recipe.ID, meal: Set<UUID>? = nil, today: Day = Day()) -> Set<UUID> {
+        if let meal { return meal.subtracting(gone) }
+        return away[recipe].flatMap { $0.day == today ? $0.people : nil } ?? []
     }
 
     /// "Mihai isn't eating". Whoever was left out before stays out.
@@ -300,20 +311,20 @@ final class RecipesModel {
         away[recipe] = Away(people: leftOut(of: recipe, today: today).union([person]), day: today)
     }
 
-    /// Just these, whoever was left out before: a planned meal says who, and nobody after Undo.
-    func leaveOut(only people: Set<UUID>, of recipe: Recipe.ID, today: Day = Day()) {
-        away[recipe] = Away(people: people, day: today)
-    }
+    /// Undoes `leaveOut`.
+    func countEveryone(in recipe: Recipe.ID) { away[recipe] = nil }
 
     /// Nil for everyone.
-    func eaters(of recipe: Recipe.ID, today: Day = Day()) -> Set<UUID>? { knownPeople.without(leftOut(of: recipe, today: today)) }
+    func eaters(of recipe: Recipe.ID, meal: Set<UUID>? = nil, today: Day = Day()) -> Set<UUID>? {
+        knownPeople.without(leftOut(of: recipe, meal: meal, today: today))
+    }
 
     /// The variant as it is now, for those who eat it.
-    func check(_ variant: RecipeVariant?, of recipe: Recipe.ID, in household: HouseholdInfo?) -> AllergyCheck {
+    func check(_ variant: RecipeVariant?, of recipe: Recipe.ID, meal: Set<UUID>? = nil, in household: HouseholdInfo?) -> AllergyCheck {
         let checks = variant?.current.checks ?? [], known = knownPeople
         // The variant may be one that isn't among the recipes.
         let everyone = known.isEmpty ? known : known.union(checks.map(\.userID))
-        return AllergyCheck(checks, eaters: everyone.without(leftOut(of: recipe)), in: household)
+        return AllergyCheck(checks, eaters: everyone.without(leftOut(of: recipe, meal: meal)), in: household)
     }
 
     func versions(of variant: RecipeVariant.ID) async throws -> [RecipeVersion] {
@@ -374,18 +385,18 @@ final class RecipesModel {
 
     /// Asks for a change to a variant, or for a new variant made from it. One at a time per recipe; what is
     /// there stays as it is until it's done.
-    func change(_ recipe: Recipe.ID, _ variant: RecipeVariant, text: String, kind: RecipeChange.Kind = .update) {
-        let old = changes[recipe]
+    func change(_ recipe: Recipe.ID, _ variant: RecipeVariant, text: String, kind: RecipeChange.Kind = .update, meal: Set<UUID>? = nil) {
+        let old = changes[recipe], eaters = eaters(of: recipe, meal: meal)
         guard old?.status != .running else { return }
         if let old, case .failed(let failure) = old.status, failure != .changed, old.kind == kind, old.variantID == variant.id,
-            old.text == text, old.request.eaters == eaters(of: recipe) {
+            old.text == text, old.request.eaters == eaters {
             // The very same request, whatever the recipe looks like now: it may be its own answer that got lost.
             return start(old)
         }
         if let old { giveUp(old) }
         start(RecipeChange(
             recipeID: recipe, kind: kind, before: variant.current,
-            request: RecipeEditRequest(variantID: variant.id, version: variant.current.number, text: text, eaters: eaters(of: recipe)),
+            request: RecipeEditRequest(variantID: variant.id, version: variant.current.number, text: text, eaters: eaters),
             call: AICall()))
     }
 
@@ -400,12 +411,12 @@ final class RecipesModel {
     }
 
     /// The same change again, for everyone else: "Mihai isn't eating".
-    func retryChange(of recipe: Recipe.ID, leavingOut person: UUID) {
+    func retryChange(of recipe: Recipe.ID, leavingOut person: UUID, meal: Set<UUID>? = nil) {
         guard let change = changes[recipe], change.status != .running,
             let variant = self.recipe(recipe)?.variants.first(where: { $0.id == change.variantID })
         else { return }
         leaveOut(person, of: recipe)
-        self.change(recipe, variant, text: change.text, kind: change.kind)
+        self.change(recipe, variant, text: change.text, kind: change.kind, meal: meal?.union([person]))
     }
 
     /// Stops the change. A version that was saved already shows.

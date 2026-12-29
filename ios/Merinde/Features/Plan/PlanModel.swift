@@ -92,6 +92,8 @@ final class PlanModel {
     @ObservationIgnored var gone: () -> Set<UUID> = { [] }
     /// Reads the household again. Throws when that isn't possible.
     @ObservationIgnored var reloadMembers: () async throws -> Void = {}
+    /// The same, and the recipes' checks when they don't fit everyone's allergies any more.
+    @ObservationIgnored var reloadChecks: () async throws -> Void = {}
 
     @ObservationIgnored private let service: any PlanService
     @ObservationIgnored private let store: UserDefaults
@@ -128,6 +130,7 @@ final class PlanModel {
         guard let variant = dish.variant else { return AllergyCheck() }
         return AllergyCheck(variant.current.checks, eaters: eaters(of: dish.meal), in: household)
     }
+    func route(to recipe: Recipe.ID, for meal: PlannedMeal) -> RecipeRoute { .planned(recipe, leavesOut: leftOut(of: meal)) }
     func slot(replacing meal: PlannedMeal) -> MealSlot { MealSlot(meal.place, replaces: meal.id, leftOut: leftOut(of: meal)) }
 
     /// The days to show, with the meals planned and those being planned.
@@ -157,6 +160,13 @@ final class PlanModel {
                 : String(localized: "Couldn't load the plan. Try again.")
             if state == .loaded { errorMessage = message } else { state = .failed(message) }
         }
+    }
+
+    /// They count if they come back: nobody left them out again.
+    func membersLeft(_ people: Set<UUID>) {
+        changeCount += 1
+        for index in meals.indices { meals[index].leftOut.subtract(people) }
+        for index in blocked.indices { blocked[index].away.subtract(people) }
     }
 
     /// So that those who joined aren't taken for people who have left.
@@ -290,15 +300,16 @@ final class PlanModel {
         case asks
     }
 
-    /// Puts one saved recipe in the plan, picked by hand. Someone may have joined whom this phone doesn't know yet, so
-    /// it reads the household first, and saves nothing when it can't. `question` is what to ask before planning this,
-    /// if anything, and `seen` what the person has said yes to.
-    func set(_ choice: MealChoice, seen: String?, question: () -> String?) async -> Saved {
+    /// Puts one saved recipe in the plan, picked by hand. Someone may have joined or added an allergy that this phone
+    /// doesn't know of yet, so it reads that first, and saves nothing when it can't. `question` is what to ask before
+    /// planning this, if anything, and `seen` what the person has said yes to. `choice` is asked for after reading too:
+    /// who just joined gets a serving.
+    func set(seen: String?, question: () -> String?, choice: () -> MealChoice) async -> Saved {
         let generation = resetCount
-        do { try await reloadMembers() } catch { return .failed }
+        do { try await reloadChecks() } catch { return .failed }
         guard generation == resetCount else { return .all }
         if let question = question(), question != seen { return .asks }
-        return await set([choice])
+        return await set([choice()])
     }
 
     /// Puts saved recipes in the plan. `notAll` when someone else changed one of the meals meanwhile; theirs stays.

@@ -24,16 +24,16 @@ final class HouseholdModel {
             case .member(let info) where state != oldValue:
                 store?.write(info, to: Self.file)
                 if case .member(let old) = oldValue, old.id == info.id {
-                    let left = old.memberIDs.subtracting(info.memberIDs)
-                    if !left.isEmpty { onMembersLeft(left) }
+                    let left = old.memberIDs.subtracting(info.memberIDs), joined = info.memberIDs.subtracting(old.memberIDs)
+                    if !left.isEmpty || !joined.isEmpty { onMembersChanged(left, joined) }
                 }
             case .none: store?.erase(Self.file)
             default: break
             }
         }
     }
-    /// These are no longer in the household.
-    @ObservationIgnored var onMembersLeft: (Set<UUID>) -> Void = { _ in }
+    /// These are no longer in the household, and these are new.
+    @ObservationIgnored var onMembersChanged: (_ left: Set<UUID>, _ joined: Set<UUID>) -> Void = { _, _ in }
     /// The owner's newest invite code that still works.
     private(set) var invite: InviteInfo?
     private(set) var isWorking = false

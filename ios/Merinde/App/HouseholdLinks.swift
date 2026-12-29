@@ -5,9 +5,25 @@ extension HouseholdModel {
     func connect(_ recipes: RecipesModel, _ plan: PlanModel) {
         recipes.members = { self.household?.memberIDs ?? [] }
         recipes.allergies = { self.storedAllergies }
-        onMembersLeft = { recipes.membersLeft($0) }
+        onMembersChanged = { left, joined in
+            recipes.membersLeft(left)
+            recipes.membersJoined(joined)
+            if !left.isEmpty { plan.membersLeft(left) }
+            // Who eats a meal hangs on who is there: when the only one it was for has left, it is for everyone.
+            Task { await plan.load() }
+        }
         plan.members = { recipes.knownPeople }
         plan.gone = { recipes.gone }
         plan.reloadMembers = { try await self.read() }
+        plan.reloadChecks = {
+            let before = self.storedAllergies
+            try await self.read()
+            // Nil while the person's own are being saved: no check fits them yet.
+            guard let now = self.storedAllergies else { throw AIFailure.unavailable }
+            if now != before { recipes.allergiesChanged() }
+            if recipes.mayBeOutdated {
+                guard await recipes.load() else { throw AIFailure.unavailable }
+            }
+        }
     }
 }

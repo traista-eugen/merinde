@@ -615,8 +615,12 @@ func TestWhoEatsAPlannedMeal(t *testing.T) {
 	who("and came back", "lunch", ids(), "null")
 
 	exec(`update public.member set joined_at = '2026-01-01' where user_id = '` + h.ioanaID + `'`)
+	who("she was there all along", "lunch", ids(h.ioanaID), ids(h.anaID, h.danID))
 	exec(`delete from public.member where user_id in ('` + h.anaID + `', '` + h.danID + `')`)
-	h.is("the only eater left", at(h.want("GET", "/v1/plan?from=2026-10-31", h.ioana, "", 200), "meals", 1, "left_out"), ids())
+	h.ana = h.ioana // who asks
+	who("the only eater left", "lunch", ids(), "null")
+	exec(`insert into public.member (household_id, user_id, role) values ('` + acasa + `', '` + h.danID + `', 'member')`)
+	who("then someone joined", "lunch", ids(), "null")
 }
 
 func TestShoppingList(t *testing.T) {

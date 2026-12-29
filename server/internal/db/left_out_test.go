@@ -65,7 +65,7 @@ func TestMealsFromBeforeLeftOut(t *testing.T) {
 	for meal, want := range map[string]string{
 		"breakfast": "everyone",
 		"lunch":     "{00000000-0000-0000-0000-000000000001,00000000-0000-0000-0000-000000000003}",
-		"dinner":    "{00000000-0000-0000-0000-000000000003}",
+		"dinner":    "everyone", // the only one it was for has left
 		"snack":     "everyone",
 	} {
 		got := text(t, url, `select coalesce(private.eaters(household_id, private.left_out(household_id, left_out, created_at), cooked_at)::text, 'everyone')

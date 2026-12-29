@@ -119,9 +119,10 @@ struct PickRecipeSheet: View {
     private func pick(_ option: Option) {
         (isSaving, didFail) = (true, false)
         Task {
-            let choice = MealChoice(slot: slot, variantID: option.variant.id, servings: max(eating.count, 1))
             let now = { options(recipes.recipe(option.recipe.id).map { [$0] } ?? []).first { $0.id == option.id } ?? option }
-            switch await plan.set(choice, seen: option.check.planQuestion, question: { now().check.planQuestion }) {
+            switch await plan.set(seen: option.check.planQuestion, question: { now().check.planQuestion }, choice: {
+                MealChoice(slot: slot, variantID: option.variant.id, servings: max(eating.count, 1))
+            }) {
             case .failed: didFail = true
             case .asks: risky = now()
             case .all, .notAll: dismiss()

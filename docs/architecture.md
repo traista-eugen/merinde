@@ -151,12 +151,12 @@ Code checks ingredients and steps against the allergies of everyone eating, befo
 - **Saved recipes** are checked for the whole household each time they are read, because an allergy may have been added since. The app has no rules of its own.
 - **An AI answer that comes again** has the allergy checks from back then, so the app reads the recipes first and keeps their checks. When it can't, "Allergy warnings may be out of date" shows.
 - **Who is checked:** everyone but those left out by name ("Mihai isn't eating", or unticked under "Who's eating"). The app and a planned meal keep who was left out, not who eats. So someone who joins at any moment counts, also while the AI writes a plan: the server works out who eats again when it saves.
-- **Who eats a planned meal** is worked out when it is read: the members minus `left_out` ([#128](https://github.com/traista-eugen/merinde/issues/128)). Its row, its recipe, "Plan this meal again" and Pick a recipe all go by that. When in doubt someone counts:
+- **Who eats a planned meal** is worked out when it is read: the members minus `left_out` ([#128](https://github.com/traista-eugen/merinde/issues/128)). Its row, "Plan this meal again" and Pick a recipe all go by that, and so does its recipe while it is open from the plan. The app reads the plan again when someone joins or leaves. When in doubt someone counts:
   - Who left the household and came back counts, as nobody asked about them again.
-  - When everyone who ate it has left, it is for everyone.
+  - When everyone it was for has left, it is for everyone, also after someone else joins.
   - A cooked meal stays with those who were members when it was cooked.
   - Meals from before `left_out`: only who was a member when it was planned, and not among its eaters, is left out.
-- **A saved recipe added to the plan by hand:** the app reads the household first, and saves nothing when it can't. If that brings a new warning, it asks "Plan it anyway?" before saving. The app also reads the household again when a meal is for someone it doesn't know.
+- **A saved recipe added to the plan by hand:** the app reads the household first, and the recipes when someone's allergies changed, and saves nothing when it can't. If that brings a new warning, it asks "Plan it anyway?" before saving. The app also reads the household again when a meal is for someone it doesn't know.
 
 ### Quick-add pantry by text or voice
 

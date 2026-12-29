@@ -18,17 +18,17 @@ where e.eaters is not null;
 alter table public.meal_plan_entry drop column eaters;
 
 -- Of the members named, those who are left out of a meal planned at `planned_at`, in the order of their ids. Not who
--- has left since, nor who came back after it was planned: nobody asked about them again. Nobody at all when no one
--- would be left to eat. Whenever it isn't sure, someone counts: a warning too many does no harm, a missing one can.
+-- has left since, nor who came back after it was planned: nobody asked about them again. Nobody at all once
+-- everyone it was for has left, also when someone joins after that. Whenever it isn't sure, someone counts: a warning too many does no harm, a missing one can.
 -- Runs as the caller, so only members of the household get anyone.
 create function private.left_out(p_household_id uuid, named uuid[], planned_at timestamptz) returns uuid[]
 language sql
 stable
 set search_path = ''
 as $$
-  select case when bool_and(is_out) then '{}' else coalesce(array_agg(user_id order by user_id) filter (where is_out), '{}') end
+  select case when bool_and(is_out or joined_at > planned_at) then '{}' else coalesce(array_agg(user_id order by user_id) filter (where is_out), '{}') end
   from (
-    select m.user_id, coalesce(m.user_id = any (named), false) and m.joined_at <= planned_at as is_out
+    select m.user_id, m.joined_at, coalesce(m.user_id = any (named), false) and m.joined_at <= planned_at as is_out
     from public.member m
     where m.household_id = p_household_id
   ) as members

@@ -314,21 +314,34 @@ final class PlanModelTests: XCTestCase {
     // MARK: Adding a recipe by hand
 
     func testARecipePickedByHandReadsTheHouseholdFirst() async {
-        let choice = MealChoice(slot: MealSlot(place(0, .dinner), leftOut: [mihai]), variantID: UUID(), servings: 1)
-        var question: String?
+        var question: String?, eating = 1
+        let choice = { [mihai] in
+            MealChoice(slot: MealSlot(self.place(0, .dinner), leftOut: [mihai]), variantID: UUID(), servings: eating)
+        }
         // Someone joined, and can't have it.
-        model.reloadMembers = { question = "It breaks an allergy. Dan: nuts" }
-        var saved = await model.set(choice, seen: nil) { question }
+        model.reloadChecks = { (question, eating) = ("It breaks an allergy. Dan: nuts", 2) }
+        var saved = await model.set(seen: nil, question: { question }, choice: choice)
         XCTAssertEqual(saved, .asks)
         XCTAssertTrue(fake.choices.isEmpty, "Nothing is planned without asking")
-        saved = await model.set(choice, seen: question) { question }
+        saved = await model.set(seen: question, question: { question }, choice: choice)
         XCTAssertEqual(saved, .all, "Plan it anyway")
         XCTAssertEqual(model.meals.map(\.leftOut), [[mihai]])
     }
 
+    func testWhoJustJoinedGetsAServing() async {
+        var eating = 1
+        model.reloadChecks = { eating = 2 }
+        _ = await model.set(seen: nil, question: { nil }, choice: {
+            MealChoice(slot: MealSlot(self.place(0, .dinner)), variantID: UUID(), servings: eating)
+        })
+        XCTAssertEqual(fake.choices.last?.map(\.servings), [2])
+    }
+
     func testNothingIsPlannedByHandWhenTheHouseholdCantBeRead() async {
-        model.reloadMembers = { throw URLError(.notConnectedToInternet) }
-        let saved = await model.set(MealChoice(slot: MealSlot(place(0, .dinner), leftOut: [mihai]), variantID: UUID(), servings: 1), seen: nil) { nil }
+        model.reloadChecks = { throw URLError(.notConnectedToInternet) }
+        let saved = await model.set(seen: nil, question: { nil }, choice: {
+            MealChoice(slot: MealSlot(self.place(0, .dinner)), variantID: UUID(), servings: 1)
+        })
         XCTAssertEqual(saved, .failed)
         XCTAssertTrue(fake.choices.isEmpty)
     }
