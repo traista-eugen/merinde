@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"time"
@@ -15,11 +16,30 @@ import (
 	"github.com/traista-eugen/merinde/server/internal/db"
 )
 
-// slot is a meal to plan, and the entry the phone shows there now.
+// slot is a meal to plan, and the dishes the phone shows there now.
 type slot struct {
-	PlannedOn *day             `json:"planned_on"`
-	Meal      string           `json:"meal"`
-	Replaces  opt[pgtype.UUID] `json:"replaces"`
+	PlannedOn *day         `json:"planned_on"`
+	Meal      string       `json:"meal"`
+	Replaces  opt[entries] `json:"replaces"`
+	// OwnDishes are for those who eat something else at this meal.
+	OwnDishes []ownWish `json:"own_dishes,omitempty"`
+}
+
+type ownWish struct {
+	ForPeople []pgtype.UUID `json:"for_people"`
+	Request   string        `json:"request"` // may be ""
+}
+
+// sees says whether these are the dishes the phone shows.
+func (s slot) sees(now []planEntry) bool {
+	var seen entries
+	if s.Replaces.Value != nil {
+		seen = *s.Replaces.Value
+	}
+	return !slices.ContainsFunc(now, func(e planEntry) bool { return !slices.Contains(seen, e.ID) }) &&
+		!slices.ContainsFunc(seen, func(id pgtype.UUID) bool {
+			return !slices.ContainsFunc(now, func(e planEntry) bool { return e.ID == id })
+		})
 }
 
 type mealKey struct{ date, meal string }
@@ -32,15 +52,28 @@ type aiMeal struct {
 	Meal      string `json:"meal"`
 	Planned   bool   `json:"planned"`
 	// Kept says why not: "changed" by someone else since, "cooked" already, or "allergy": what the model wanted
-	// goes against someone's, so it isn't saved.
+	// goes against someone's, so it isn't saved. With own dishes also "failed": a dish is missing, and "too_many":
+	// more dishes than one request can have.
 	Kept *string `json:"kept"`
-	// ID and VariantID of the new entry.
+	// ID and VariantID of the new entry, the shared one.
 	ID        pgtype.UUID `json:"id"`
 	VariantID pgtype.UUID `json:"variant_id"`
 	// Title of a meal kept for an allergy.
 	Title *string `json:"title"`
 	// Checks of what was planned, or wasn't for an allergy. Empty for a meal that stayed as it was.
 	Checks []memberCheck `json:"checks"`
+	// Dishes are all of a meal that was asked for with own dishes, if it was planned or kept for an allergy.
+	Dishes []aiDish `json:"dishes,omitempty"`
+}
+
+type aiDish struct {
+	Dish int `json:"dish"`
+	// ID and VariantID are null when it wasn't planned.
+	ID        pgtype.UUID   `json:"id"`
+	VariantID pgtype.UUID   `json:"variant_id"`
+	Title     string        `json:"title"`
+	Eaters    []string      `json:"eaters"`
+	Checks    []memberCheck `json:"checks"`
 }
 
 type aiPlan struct {
@@ -48,7 +81,7 @@ type aiPlan struct {
 	Eaters []string `json:"eaters"`
 }
 
-func checkSlots(meals []slot) error {
+func checkSlots(meals []slot, leftOut []pgtype.UUID) error {
 	if len(meals) < 1 || len(meals) > 28 {
 		return invalid("meals must be a list of 1 to 28.")
 	}
@@ -58,7 +91,23 @@ func checkSlots(meals []slot) error {
 			return invalid("Every meal needs planned_on, and a meal that is breakfast, lunch, dinner or snack.")
 		}
 		if !m.Replaces.Sent {
-			return invalid("Every meal needs replaces: the id of the one it replaces, or null for an empty place.")
+			return invalid("Every meal needs replaces: the ids of the dishes it replaces, or null for an empty place.")
+		}
+		if m.Replaces.Value != nil && slices.ContainsFunc(*m.Replaces.Value, isNull) {
+			return invalid("replaces must be a list of ids.")
+		}
+		if len(m.OwnDishes) > tasks.MaxOwn {
+			return invalid("A meal has at most %d own dishes.", tasks.MaxOwn)
+		}
+		for i, own := range m.OwnDishes {
+			if len(own.ForPeople) == 0 || slices.ContainsFunc(own.ForPeople, isNull) {
+				return invalid("Every own dish needs for_people: a list of members' ids.")
+			}
+			for _, id := range own.ForPeople {
+				if slices.Contains(leftOut, id) || slices.ContainsFunc(m.OwnDishes[:i], func(o ownWish) bool { return slices.Contains(o.ForPeople, id) }) {
+					return invalid("Everyone has one dish, or is left out.")
+				}
+			}
 		}
 		if seen[m.key()] {
 			return invalid("%s %s is listed twice.", m.key().date, m.Meal)
@@ -111,22 +160,23 @@ func planAround(ctx context.Context, tx db.Tx, m member, meals []slot, today tim
 	return list, err
 }
 
-// recipesFor lists saved recipes to reuse: favourites first, then the latest. One that goes against an eater's
-// allergy isn't offered at all.
-func recipesFor(ctx context.Context, tx db.Tx, m member, eaters []allergy.Eater, used []pgtype.UUID) ([]tasks.SavedRecipe, error) {
+// recipesFor lists saved recipes to reuse: favourites first, then the latest. One that suits none of the groups who eat
+// together isn't offered at all.
+func recipesFor(ctx context.Context, tx db.Tx, m member, groups [][]allergy.Eater, used []pgtype.UUID) ([]tasks.SavedRecipe, error) {
 	type variant struct {
 		ID          pgtype.UUID
 		Title       string
 		Name        string
 		IsFavourite bool
 		Content     json.RawMessage
+		StepTimes   json.RawMessage
 	}
 	found, err := rows[variant](ctx, tx, `
-		select v.id, r.title, v.name, v.is_favourite, n.content
+		select v.id, r.title, v.name, v.is_favourite, n.content, n.step_times
 		from public.recipe_variant v
 		join public.recipe r on r.id = v.recipe_id
 		cross join lateral (
-			select content from public.recipe_version n where n.recipe_variant_id = v.id order by n.version desc limit 1
+			select content, step_times from public.recipe_version n where n.recipe_variant_id = v.id order by n.version desc limit 1
 		) n
 		where v.household_id = $1 and v.id <> all($2)
 		order by v.is_favourite desc, v.updated_at desc, v.id
@@ -134,14 +184,9 @@ func recipesFor(ctx context.Context, tx db.Tx, m member, eaters []allergy.Eater,
 	if err != nil {
 		return nil, err
 	}
-	checker := allergy.NewChecker(eaters)
-	cantHave := map[allergy.Allergen]bool{}
-	for _, e := range eaters {
-		for _, text := range e.Allergies {
-			for _, a := range allergy.For(text) {
-				cantHave[a] = true
-			}
-		}
+	suits := make([]func(allergy.Dish) bool, len(groups))
+	for i, eaters := range groups {
+		suits[i] = tasks.Suits(eaters)
 	}
 	var list []tasks.SavedRecipe
 	for _, v := range found {
@@ -149,15 +194,18 @@ func recipesFor(ctx context.Context, tx db.Tx, m member, eaters []allergy.Eater,
 		if json.Unmarshal(v.Content, &c) != nil {
 			continue
 		}
-		// Nobody is sure that the unsure ones aren't in it, and the plan has no way to say so.
-		if len(checker.Check(c.Dish()).Conflicts) > 0 || slices.ContainsFunc(c.Unsure, func(a allergy.Allergen) bool { return cantHave[a] }) {
+		if !slices.ContainsFunc(suits, func(for_ func(allergy.Dish) bool) bool { return for_(c.Dish()) }) {
 			continue
 		}
 		title := v.Title
 		if v.Name != "Original" {
 			title += " (" + v.Name + ")"
 		}
-		list = append(list, tasks.SavedRecipe{VariantID: v.ID.String(), Title: title, Favourite: v.IsFavourite, Dish: c.Dish()})
+		from := tasks.Source{Title: v.Title, VariantName: v.Name, Content: c}
+		if t := newTimes(v.StepTimes); t != nil {
+			from.Times = t.Steps
+		}
+		list = append(list, tasks.SavedRecipe{VariantID: v.ID.String(), Title: title, Favourite: v.IsFavourite, Dish: c.Dish(), Source: from})
 	}
 	return list, nil
 }
@@ -181,8 +229,15 @@ func (s *api) planWithAI(w http.ResponseWriter, r *http.Request, session auth.Se
 	if err := checkLeftOut(body.LeftOut, body.Eaters); err != nil {
 		return err
 	}
-	if err := checkSlots(body.Meals); err != nil {
+	var named []pgtype.UUID
+	if body.LeftOut != nil {
+		named = *body.LeftOut
+	}
+	if err := checkSlots(body.Meals, named); err != nil {
 		return err
+	}
+	if body.Eaters != nil && slices.ContainsFunc(body.Meals, func(m slot) bool { return len(m.OwnDishes) > 0 }) {
+		return invalid("Send left_out with own_dishes, not eaters.")
 	}
 	body.leftOut = body.LeftOut
 	return s.askAI(w, r, session, body.ID, body, func(ctx context.Context, m member) (save, error) {
@@ -211,24 +266,34 @@ func (s *api) planWithAI(w http.ResponseWriter, r *http.Request, session auth.Se
 			}
 			asked := map[mealKey]bool{}
 			for _, one := range body.Meals {
-				var replaces pgtype.UUID
-				if one.Replaces.Value != nil {
-					replaces = *one.Replaces.Value
-				}
-				var now planEntry
-				if dishes := at[one.key()]; len(dishes) > 0 {
-					now = dishes[0]
-				}
+				now := at[one.key()]
 				switch {
-				case now.Cooked:
+				case slices.ContainsFunc(now, func(e planEntry) bool { return e.Cooked }):
 					kept[one.key()] = "cooked"
-				case now.ID != replaces || len(at[one.key()]) > 1: // one id is a meal with one dish
+				case !one.sees(now):
 					kept[one.key()] = "changed"
 				default:
 					asked[one.key()] = true
 				}
 			}
+			separate := separateMeals(body.Meals, asked, eaters)
 			in.Days = daysOf(asked)
+			in.Days = fewerDays(in.Days, separate, func(key mealKey) {
+				kept[key] = "too_many"
+				delete(asked, key)
+			})
+			groups := [][]allergy.Eater{eaters}
+			for _, day := range in.Days {
+				for _, meal := range day.Meals {
+					if one, ok := separate[mealKey{day.Date, meal}]; ok {
+						in.Separate = append(in.Separate, one)
+						groups = append(groups, sharing(eaters, one))
+						for _, own := range one.Own {
+							groups = append(groups, own.Eaters)
+						}
+					}
+				}
+			}
 			in.Servings = min(len(eaters), 20)
 			used := []pgtype.UUID{}
 			for _, e := range plan {
@@ -250,7 +315,7 @@ func (s *api) planWithAI(w http.ResponseWriter, r *http.Request, session auth.Se
 				}
 				in.Planned = append(in.Planned, fixed)
 			}
-			in.Saved, err = recipesFor(ctx, tx, m, eaters, used)
+			in.Saved, err = recipesFor(ctx, tx, m, groups, used)
 			return err
 		})
 		if err != nil {
@@ -263,9 +328,61 @@ func (s *api) planWithAI(w http.ResponseWriter, r *http.Request, session auth.Se
 			}
 		}
 		return func(ctx context.Context, tx db.Tx, m member) (any, error) {
-			return savePlan(ctx, tx, m, leftOut, body.Meals, made.Meals, kept)
+			return s.savePlan(ctx, tx, m, leftOut, body.Meals, made.Meals, kept)
 		}, nil
 	})
+}
+
+// separateMeals are the asked meals with own dishes, for the members of this moment. When nobody would eat the shared
+// dish, the first own one is the shared one, as in the plan (private.settle_meal): nobody is paid a dish for nobody.
+func separateMeals(meals []slot, asked map[mealKey]bool, eaters []allergy.Eater) map[mealKey]tasks.SeparateMeal {
+	list := map[mealKey]tasks.SeparateMeal{}
+	for _, m := range meals {
+		if len(m.OwnDishes) == 0 || !asked[m.key()] {
+			continue
+		}
+		one := tasks.SeparateMeal{Date: m.key().date, Meal: m.Meal}
+		for _, own := range m.OwnDishes {
+			if people := pick(eaters, &own.ForPeople); len(people) > 0 {
+				one.Own = append(one.Own, tasks.OwnDish{Eaters: people, Wish: own.Request})
+			}
+		}
+		if len(sharing(eaters, one)) == 0 {
+			one.Wish, one.Own = one.Own[0].Wish, one.Own[1:]
+		}
+		if len(one.Own) > 0 || one.Wish != "" {
+			list[m.key()] = one
+		}
+	}
+	return list
+}
+
+// sharing are the eaters without an own dish.
+func sharing(eaters []allergy.Eater, m tasks.SeparateMeal) []allergy.Eater {
+	return slices.DeleteFunc(slices.Clone(eaters), func(e allergy.Eater) bool {
+		return slices.ContainsFunc(m.Own, func(own tasks.OwnDish) bool {
+			return slices.ContainsFunc(own.Eaters, func(o allergy.Eater) bool { return o.ID == e.ID })
+		})
+	})
+}
+
+// fewerDays keeps the first days, as many as have no more dishes together than one request can.
+func fewerDays(days []tasks.PlanDay, separate map[mealKey]tasks.SeparateMeal, drop func(mealKey)) []tasks.PlanDay {
+	dishes := 0
+	for i, day := range days {
+		for _, meal := range day.Meals {
+			dishes += 1 + len(separate[mealKey{day.Date, meal}].Own)
+		}
+		if dishes > tasks.MaxDishes {
+			for _, late := range days[i:] {
+				for _, meal := range late.Meals {
+					drop(mealKey{late.Date, meal})
+				}
+			}
+			return days[:i]
+		}
+	}
+	return days
 }
 
 // daysOf lists the asked meals by date, and those of a day in the order they are eaten.
@@ -290,23 +407,27 @@ func daysOf(asked map[mealKey]bool) []tasks.PlanDay {
 
 // savePlan saves the meals that nobody's allergy speaks against, with the allergies and saved recipes as they are
 // now.
-func savePlan(ctx context.Context, tx db.Tx, m member, leftOut []pgtype.UUID, asked []slot, meals []tasks.PlannedMeal, kept map[mealKey]string) (any, error) {
+func (s *api) savePlan(ctx context.Context, tx db.Tx, m member, leftOut []pgtype.UUID, asked []slot, meals []tasks.PlannedMeal, kept map[mealKey]string) (any, error) {
+	// First of all, so that nobody leaves while this saves, and two plans don't wait for each other's recipes.
+	if err := lockPlan(ctx, tx, m); err != nil {
+		return nil, err
+	}
 	members, err := everyone(ctx, tx, m)
 	if err != nil {
 		return nil, err
 	}
 	eaters := without(members, leftOut)
-	checker := allergy.NewChecker(eaters)
+	checker, suits := allergy.NewChecker(eaters), tasks.Suits(eaters)
 	answer := aiPlan{Eaters: idsOf(eaters), Meals: make([]aiMeal, len(asked))}
 	place := map[mealKey]*aiMeal{}
-	replaces := map[mealKey]*pgtype.UUID{}
+	replaces, own := map[mealKey]*entries{}, map[mealKey]bool{}
 	for i, one := range asked {
 		key := one.key()
 		answer.Meals[i] = aiMeal{PlannedOn: key.date, Meal: key.meal, Checks: []memberCheck{}}
 		if why, ok := kept[key]; ok {
 			answer.Meals[i].Kept = &why
 		}
-		place[key], replaces[key] = &answer.Meals[i], one.Replaces.Value
+		place[key], replaces[key], own[key] = &answer.Meals[i], one.Replaces.Value, len(one.OwnDishes) > 0
 	}
 
 	dishes, err := dishesOf(ctx, tx, m, meals)
@@ -318,7 +439,7 @@ func savePlan(ctx context.Context, tx db.Tx, m member, leftOut []pgtype.UUID, as
 		Meal      string           `json:"meal"`
 		Servings  int              `json:"servings"`
 		LeftOut   []pgtype.UUID    `json:"left_out"`
-		Replaces  *pgtype.UUID     `json:"replaces"`
+		Replaces  *entries         `json:"replaces"`
 		VariantID string           `json:"variant_id,omitempty"`
 		Title     string           `json:"title,omitempty"`
 		Cover     int              `json:"cover_colour,omitempty"`
@@ -328,6 +449,12 @@ func savePlan(ctx context.Context, tx db.Tx, m member, leftOut []pgtype.UUID, as
 	var list []planning
 	for _, meal := range meals {
 		key := mealKey{meal.Date, meal.Meal}
+		if own[key] {
+			if err := s.saveSeparate(ctx, tx, m, members, leftOut, replaces[key], meal, dishes, place[key]); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		one := planning{PlannedOn: meal.Date, Meal: meal.Meal, Servings: min(max(len(eaters), 1), 20), LeftOut: leftOut, Replaces: replaces[key]}
 		var dish allergy.Dish
 		var title string
@@ -337,14 +464,14 @@ func savePlan(ctx context.Context, tx db.Tx, m member, leftOut []pgtype.UUID, as
 				place[key].Kept = new("changed")
 				continue
 			}
-			one.VariantID, dish, title = meal.Saved.VariantID, now, meal.Saved.Title
+			one.VariantID, dish, title = meal.Saved.VariantID, now.dish, meal.Saved.Title
 		} else {
 			one.Title, one.Cover, one.Content, one.StepTimes = meal.New.Title, meal.New.Cover, &meal.New.Content, meal.New.Times
 			dish, title = meal.New.Content.Dish(), meal.New.Title
 		}
 		result := checker.Check(dish)
 		place[key].Checks = newChecks(eaters, result)
-		if len(result.Conflicts) > 0 {
+		if len(result.Conflicts) > 0 || !suits(dish) {
 			place[key].Kept, place[key].Title = new("allergy"), &title
 			continue
 		}
@@ -379,25 +506,43 @@ func savePlan(ctx context.Context, tx db.Tx, m member, leftOut []pgtype.UUID, as
 	return answer, nil
 }
 
+// savedNow is a saved recipe that a plan reuses, as it is now.
+type savedNow struct {
+	recipe pgtype.UUID
+	dish   allergy.Dish
+}
+
 // dishesOf reads the saved recipes a plan reuses, as they are now, and keeps them from being deleted until it is
 // saved.
-func dishesOf(ctx context.Context, tx db.Tx, m member, meals []tasks.PlannedMeal) (map[string]allergy.Dish, error) {
-	ids := []string{}
+func dishesOf(ctx context.Context, tx db.Tx, m member, meals []tasks.PlannedMeal) (map[string]savedNow, error) {
+	ids, changed := []string{}, []string{}
 	for _, meal := range meals {
-		if meal.Saved != nil {
-			ids = append(ids, meal.Saved.VariantID)
+		for _, dish := range meal.Dishes() {
+			if dish.Saved != nil {
+				ids = append(ids, dish.Saved.VariantID)
+			}
+		}
+		if meal.Saved != nil && slices.ContainsFunc(meal.Own, func(d tasks.PlannedDish) bool { return d.Changed != nil }) {
+			changed = append(changed, meal.Saved.VariantID)
 		}
 	}
-	dishes := map[string]allergy.Dish{}
+	dishes := map[string]savedNow{}
 	if len(ids) == 0 {
 		return dishes, nil
 	}
+	// Recipes that get a variant, before the variants: whoever deletes one starts there too.
+	if _, err := tx.Exec(ctx, `
+		select 1 from public.recipe r
+		where r.household_id = $1 and r.id in (select v.recipe_id from public.recipe_variant v where v.id = any($2::uuid[]))
+		order by r.id for update`, m.household, changed); err != nil {
+		return nil, err
+	}
 	type variant struct {
-		ID      pgtype.UUID
-		Content json.RawMessage
+		ID, RecipeID pgtype.UUID
+		Content      json.RawMessage
 	}
 	found, err := rows[variant](ctx, tx, `
-		select v.id, n.content
+		select v.id, v.recipe_id, n.content
 		from public.recipe_variant v
 		cross join lateral (
 			select content from public.recipe_version n where n.recipe_variant_id = v.id order by n.version desc limit 1
@@ -407,8 +552,183 @@ func dishesOf(ctx context.Context, tx db.Tx, m member, meals []tasks.PlannedMeal
 	for _, v := range found {
 		var c tasks.Content
 		if json.Unmarshal(v.Content, &c) == nil {
-			dishes[v.ID.String()] = c.Dish()
+			dishes[v.ID.String()] = savedNow{v.RecipeID, c.Dish()}
 		}
 	}
 	return dishes, err
+}
+
+// errStays undoes a meal that isn't planned after all, with the recipes it was saved with.
+var errStays = errors.New("the meal stays as it is")
+
+// saveSeparate saves a meal with own dishes whole or not at all. Everyone is checked against the dish the plan says they
+// eat once it is there, not against the one they were to have.
+func (s *api) saveSeparate(
+	ctx context.Context, tx db.Tx, m member, members []allergy.Eater, leftOut []pgtype.UUID, replaces *entries,
+	meal tasks.PlannedMeal, dishes map[string]savedNow, to *aiMeal,
+) error {
+	stays := func(why string) error {
+		to.Kept = &why
+		return errStays
+	}
+	if meal.Failed {
+		_ = stays("failed")
+		return nil
+	}
+	for i, dish := range meal.Dishes() {
+		if dish.Unsuited { // the changes of a shared dish like that weren't even written
+			_ = stays("allergy")
+			title, checks := meal.Title(i), newChecks(dish.Eaters, allergy.Check(dish.Dish(), dish.Eaters))
+			to.Title, to.Checks = &title, checks
+			to.Dishes = []aiDish{{Dish: i, Title: title, Eaters: idsOf(dish.Eaters), Checks: checks}}
+			return nil
+		}
+	}
+	type spec struct {
+		PlannedOn string        `json:"planned_on,omitempty"`
+		Meal      string        `json:"meal,omitempty"`
+		Replaces  *entries      `json:"replaces"`
+		LeftOut   []pgtype.UUID `json:"left_out,omitempty"`
+		VariantID pgtype.UUID   `json:"variant_id"`
+		Servings  int           `json:"servings"`
+		ForPeople []string      `json:"for_people,omitempty"`
+		OwnDishes []spec        `json:"own_dishes,omitempty"`
+	}
+	type saved struct {
+		title string
+		dish  allergy.Dish
+	}
+	err := tx.Try(ctx, func(tx db.Tx) error {
+		byVariant := map[pgtype.UUID]saved{}
+		var shared pgtype.UUID // the recipe of the shared dish
+		store := func(dish *tasks.PlannedDish) (id pgtype.UUID, err error) {
+			switch {
+			case dish.Saved != nil:
+				now, ok := dishes[dish.Saved.VariantID]
+				if !ok { // deleted while the model worked
+					return id, stays("changed")
+				}
+				if err := id.Scan(dish.Saved.VariantID); err != nil {
+					return id, err
+				}
+				if dish == &meal.PlannedDish {
+					shared = now.recipe
+				}
+				byVariant[id] = saved{dish.Saved.Title, now.dish}
+			case dish.New != nil:
+				content, times, err := forStoring(dish.New.Content, dish.New.Times)
+				if err != nil {
+					return id, err
+				}
+				var recipe pgtype.UUID
+				err = tx.QueryRow(ctx, `select recipe_id, variant_id from public.create_recipe($1, $2, $3, $4, p_step_times => $5)`,
+					m.household, dish.New.Title, dish.New.Cover, content, times).Scan(&recipe, &id)
+				if err != nil {
+					return id, err
+				}
+				if dish == &meal.PlannedDish {
+					shared = recipe
+				}
+				byVariant[id] = saved{dish.New.Title, dish.New.Content.Dish()}
+			default:
+				content, times, err := forStoring(dish.Changed.Content, dish.Changed.Times)
+				if err != nil {
+					return id, err
+				}
+				var name string
+				err = tx.QueryRow(ctx, `select variant_id, variant_name from public.create_recipe_variant($1, $2, $3, $4, $5, $6)`,
+					m.household, shared, dish.Changed.Name, content, dish.Changed.ChangeNote, times).Scan(&id, &name)
+				if err != nil {
+					return id, err
+				}
+				byVariant[id] = saved{meal.Title(0) + " (" + name + ")", dish.Changed.Content.Dish()}
+			}
+			return id, nil
+		}
+
+		one := spec{PlannedOn: meal.Date, Meal: meal.Meal, Replaces: replaces, LeftOut: leftOut}
+		var err error
+		if one.VariantID, err = store(&meal.PlannedDish); err != nil {
+			return err
+		}
+		eating := len(without(members, leftOut))
+		for i := range meal.Own {
+			own := spec{ForPeople: []string{}}
+			for _, e := range meal.Own[i].Eaters {
+				if slices.ContainsFunc(members, func(now allergy.Eater) bool { return now.ID == e.ID }) {
+					own.ForPeople = append(own.ForPeople, e.ID)
+				}
+			}
+			if len(own.ForPeople) == 0 {
+				continue // they left while the model worked
+			}
+			if own.VariantID, err = store(&meal.Own[i]); err != nil {
+				return err
+			}
+			own.Servings = min(len(own.ForPeople), 20)
+			eating -= len(own.ForPeople)
+			one.OwnDishes = append(one.OwnDishes, own)
+		}
+		one.Servings = min(max(eating, 1), 20)
+		raw, err := json.Marshal([]spec{one})
+		if err != nil {
+			return err
+		}
+		type result struct {
+			Planned bool
+			Kept    *string
+		}
+		planned, err := rows[result](ctx, tx, `select planned, kept from public.plan_meals($1, $2)`, m.household, raw)
+		if err != nil {
+			return err
+		}
+		if len(planned) == 0 || !planned[0].Planned {
+			why := "changed"
+			if len(planned) > 0 && planned[0].Kept != nil {
+				why = *planned[0].Kept
+			}
+			return stays(why)
+		}
+
+		now, err := rows[plannedMeal](ctx, tx, mealsWhere+`e.planned_on = $2 and e.meal = $3 order by e.dish`,
+			m.household, meal.Date, meal.Meal)
+		if err != nil {
+			return err
+		}
+		blocked := -1
+		for _, entry := range now {
+			eaters := members
+			if entry.Eaters != nil {
+				eaters = pick(members, &entry.Eaters)
+			}
+			recipe, ok := byVariant[entry.VariantID]
+			if !ok {
+				return errors.New("a planned dish isn't one of those asked for")
+			}
+			to.Dishes = append(to.Dishes, aiDish{
+				entry.Dish, entry.ID, entry.VariantID, recipe.title, idsOf(eaters), newChecks(eaters, allergy.Check(recipe.dish, eaters)),
+			})
+			if blocked < 0 && !tasks.Suits(eaters)(recipe.dish) {
+				blocked = len(to.Dishes) - 1
+			}
+		}
+		if blocked >= 0 {
+			to.Title, to.Checks = &to.Dishes[blocked].Title, to.Dishes[blocked].Checks
+			for i := range to.Dishes {
+				to.Dishes[i].ID, to.Dishes[i].VariantID = pgtype.UUID{}, pgtype.UUID{} // gone with the savepoint
+			}
+			return stays("allergy")
+		}
+		to.Planned, to.ID, to.VariantID, to.Checks = true, to.Dishes[0].ID, to.Dishes[0].VariantID, to.Dishes[0].Checks
+		return nil
+	})
+	if err != nil && !errors.Is(err, errStays) && problemFor(err).Code == "invalid_request" {
+		// The model's answer can't be stored, such as a title of spaces only. The other meals can.
+		s.log.ErrorContext(ctx, "the database refused a planned meal", "id", requestID(ctx), "error", db.SafeError(err))
+		err = stays("failed")
+	}
+	if errors.Is(err, errStays) {
+		return nil
+	}
+	return err
 }

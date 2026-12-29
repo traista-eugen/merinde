@@ -45,6 +45,13 @@ func (f *Fake) Add(replies ...Reply) {
 	f.replies = append(f.replies, replies...)
 }
 
+// Forget drops the replies that weren't needed.
+func (f *Fake) Forget() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.replies = nil
+}
+
 // Requests lists what was sent so far.
 func (f *Fake) Requests() []Request {
 	f.mu.Lock()

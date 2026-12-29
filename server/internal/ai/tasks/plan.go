@@ -36,6 +36,8 @@ type SavedRecipe struct {
 	Title     string
 	Favourite bool
 	Dish      allergy.Dish
+	// Source is the same to make a variant from. Only needed for separate food.
+	Source Source
 }
 
 // FixedMeal is a meal that is in the plan already and stays.
@@ -62,18 +64,34 @@ type Plan struct {
 	Avoid []string
 	// Request is a wish, e.g. "light dinners", or "".
 	Request string
+	// Separate are the meals at which some eat something else. Then every dish is for its own number of people, not for
+	// Servings.
+	Separate []SeparateMeal
 }
 
-// PlannedMeal is one meal of the plan: a saved recipe or a new one.
+// PlannedMeal is one meal of the plan: its shared dish, and those that some have instead.
 type PlannedMeal struct {
-	Date  string
-	Meal  string
-	Saved *SavedRecipe
-	New   *Recipe
+	Date string
+	Meal string
+	PlannedDish
+	Own []PlannedDish
+	// Failed: a dish is missing, so the meal must not be saved. Only with separate food.
+	Failed bool
+}
+
+// PlannedDish is a saved recipe, a new one, or the shared dish of the meal changed for others.
+type PlannedDish struct {
+	Saved   *SavedRecipe
+	New     *Recipe
+	Changed *Variant
 	// UsesPantry is the pantry food it uses.
 	UsesPantry []PantryItem
 	// Conflicts: with any, the meal must not be saved.
 	Conflicts []allergy.Conflict
+	// Eaters and Unsuited are only there with separate food. Unsuited: it has conflicts, or an allergen that one of its
+	// eaters can't have may be in it.
+	Eaters   []allergy.Eater
+	Unsuited bool
 }
 
 // Missing is something to buy, only in units a shopping list can hold.
@@ -104,13 +122,18 @@ func planSchema() *ai.Schema {
 			kind,
 		)
 	}
+	return planOf(ai.AnyOf(
+		meal(ai.Prop("saved_recipe_ref", ai.Pattern("^r[0-9]+$"))),
+		meal(ai.Prop("recipe", recipeSchema(ai.Prop("title", titleSchema), ai.Prop("cover", coverSchema)))),
+	), len(Meals))
+}
+
+// planOf is a plan with up to so many of these a day.
+func planOf(meal *ai.Schema, perDay int) *ai.Schema {
 	return ai.Object(
 		ai.Prop("days", ai.Array(ai.Object(
 			ai.Prop("date", ai.Date()),
-			ai.Prop("meals", ai.Array(ai.AnyOf(
-				meal(ai.Prop("saved_recipe_ref", ai.Pattern("^r[0-9]+$"))),
-				meal(ai.Prop("recipe", recipeSchema(ai.Prop("title", titleSchema), ai.Prop("cover", coverSchema)))),
-			), 1, len(Meals))),
+			ai.Prop("meals", ai.Array(meal, 1, perDay)),
 		), 1, maxPlanDays)),
 		ai.Prop("missing", ai.Array(ai.Object(
 			ai.Prop("name", ai.String(1, 80)),
@@ -146,6 +169,11 @@ func (in Plan) check() error {
 }
 
 func (in Plan) prompt() (call ai.Call, pantryRefs map[string]PantryItem, savedRefs map[string]SavedRecipe, err error) {
+	return in.promptFor(nil, nil)
+}
+
+// promptFor is the prompt with the groups of a plan with separate food, or without any.
+func (in Plan) promptFor(tables []table, groups []*group) (call ai.Call, pantryRefs map[string]PantryItem, savedRefs map[string]SavedRecipe, err error) {
 	if err := in.check(); err != nil {
 		return call, nil, nil, err
 	}
@@ -159,8 +187,16 @@ func (in Plan) prompt() (call ai.Call, pantryRefs map[string]PantryItem, savedRe
 	for _, day := range in.Days {
 		days = append(days, "- "+weekday(day.Date)+" "+day.Date+": "+strings.Join(day.Meals, ", "))
 	}
-	list("Plan these meals:", days)
-	parts = append(parts, "Servings per meal: "+strconv.Itoa(in.Servings))
+	if groups == nil {
+		list("Plan these meals:", days)
+		parts = append(parts, "Servings per meal: "+strconv.Itoa(in.Servings))
+	} else {
+		var lines []string
+		for _, t := range tables {
+			lines = append(lines, t.text())
+		}
+		list("Plan these meals, each dish for its group:", lines)
+	}
 	for _, m := range in.Planned {
 		line := "- " + weekday(m.Date) + " " + m.Date + " " + m.Meal + ": " + m.Title
 		if len(m.Ingredients) > 0 {
@@ -180,9 +216,12 @@ func (in Plan) prompt() (call ai.Call, pantryRefs map[string]PantryItem, savedRe
 		parts = append(parts, "Request: "+request)
 	}
 	pantry, pantryRefs := pantryText(in.Pantry, in.Today)
-	parts = append(parts, eatersText(in.Eaters), pantry)
-
 	recipes := slices.Clone(in.Saved)
+	if groups == nil {
+		parts = append(parts, eatersText(in.Eaters), pantry)
+	} else {
+		parts = append(parts, groupsText(groups), pantry)
+	}
 	slices.SortStableFunc(recipes, func(a, b SavedRecipe) int {
 		switch {
 		case a.Favourite == b.Favourite:
@@ -192,6 +231,10 @@ func (in Plan) prompt() (call ai.Call, pantryRefs map[string]PantryItem, savedRe
 		}
 		return 1
 	})
+	notFor := make([]string, len(recipes))
+	if groups != nil {
+		recipes, notFor = offered(recipes, groups)
+	}
 	savedRefs = map[string]SavedRecipe{}
 	var saved []string
 	for i, recipe := range recipes[:min(len(recipes), maxSavedRecipes)] {
@@ -205,7 +248,7 @@ func (in Plan) prompt() (call ai.Call, pantryRefs map[string]PantryItem, savedRe
 		for j, ingredient := range recipe.Dish.Ingredients {
 			names[j] = ingredient.Name
 		}
-		saved = append(saved, fmt.Sprintf("[%s] %s%s: %s", ref, recipe.Title, favourite, strings.Join(names, ", ")))
+		saved = append(saved, fmt.Sprintf("[%s] %s%s: %s", ref, recipe.Title, favourite+notFor[i], strings.Join(names, ", ")))
 	}
 	switch {
 	case saved == nil:
@@ -226,75 +269,96 @@ func weekday(date string) string {
 	return day.Weekday().String()
 }
 
+type modelPlan struct {
+	Days []struct {
+		Date  string      `json:"date"`
+		Meals []modelMeal `json:"meals"`
+	} `json:"days"`
+	Missing []Missing `json:"missing"`
+}
+
+// modelMeal is a meal, or with separate food a dish of one.
 type modelMeal struct {
-	Meal       string   `json:"meal"`
-	UsesPantry []string `json:"uses_pantry"`
-	SavedRef   *string  `json:"saved_recipe_ref"`
-	Recipe     *struct {
-		Title string `json:"title"`
-		Cover int    `json:"cover"`
-		modelContent
-	} `json:"recipe"`
+	Meal       string       `json:"meal"`
+	Group      string       `json:"group"` // "" without separate food
+	UsesPantry []string     `json:"uses_pantry"`
+	SavedRef   *string      `json:"saved_recipe_ref"`
+	Recipe     *modelRecipe `json:"recipe"`
+	// SharedChanged is the new shared dish of the meal for other people, and ChangeSaved what to change when that is a
+	// saved one.
+	SharedChanged *modelVariant `json:"shared_changed"`
+	ChangeSaved   *string       `json:"change_saved"`
+}
+
+func (p modelPlan) find(date, meal, group string) *modelMeal {
+	for _, day := range p.Days {
+		if day.Date != date {
+			continue
+		}
+		for i := range day.Meals {
+			if day.Meals[i].Meal == meal && day.Meals[i].Group == group {
+				return &day.Meals[i]
+			}
+		}
+		return nil
+	}
+	return nil
+}
+
+// pantry is the food behind its references.
+func (m modelMeal) pantry(refs map[string]PantryItem) (list []PantryItem) {
+	for i, ref := range m.UsesPantry {
+		if item, ok := refs[ref]; ok && !slices.Contains(m.UsesPantry[:i], ref) {
+			list = append(list, item)
+		}
+	}
+	return list
 }
 
 // Run plans the meals.
 func (in Plan) Run(ctx context.Context, g *ai.Gateway) (Planned, error) {
-	call, pantryRefs, savedRefs, err := in.prompt()
-	if err != nil {
-		return Planned{}, err
-	}
-	result, err := ai.Run[struct {
-		Days []struct {
-			Date  string      `json:"date"`
-			Meals []modelMeal `json:"meals"`
-		} `json:"days"`
-		Missing []Missing `json:"missing"`
-	}](ctx, g, planTask, call)
-	if err != nil {
-		return Planned{}, err
-	}
-	find := func(date, meal string) *modelMeal {
-		for _, day := range result.Data.Days {
-			if day.Date != date {
-				continue
-			}
-			for i := range day.Meals {
-				if day.Meals[i].Meal == meal {
-					return &day.Meals[i]
-				}
-			}
-			return nil
+	started := time.Now()
+	task := planTask
+	var tables []table
+	var groups []*group
+	if len(in.Separate) > 0 {
+		task = separateTask
+		var err error
+		if tables, groups, err = in.tables(); err != nil {
+			return Planned{}, err
 		}
-		return nil
+	}
+	call, pantryRefs, savedRefs, err := in.promptFor(tables, groups)
+	if err != nil {
+		return Planned{}, err
+	}
+	result, err := ai.Run[modelPlan](ctx, g, task, call)
+	if err != nil {
+		return Planned{}, err
+	}
+	if groups != nil {
+		return in.separately(ctx, g, started, tables, result.Data, pantryRefs, savedRefs), nil
 	}
 	checker := allergy.NewChecker(in.Eaters)
 	out := Planned{Missing: result.Data.Missing, Unchecked: checker.Check(allergy.Dish{}).Unchecked}
 	for _, day := range in.Days {
 		for _, name := range day.Meals {
-			answer := find(day.Date, name)
+			answer := result.Data.find(day.Date, name, "")
 			if answer == nil {
 				return Planned{}, ai.Invalid("meal-plan: the plan has no %s on %s", name, day.Date)
 			}
 			meal := PlannedMeal{Date: day.Date, Meal: name}
-			for i, ref := range answer.UsesPantry {
-				if item, ok := pantryRefs[ref]; ok && !slices.Contains(answer.UsesPantry[:i], ref) {
-					meal.UsesPantry = append(meal.UsesPantry, item)
-				}
-			}
-			var dish allergy.Dish
+			meal.UsesPantry = answer.pantry(pantryRefs)
 			if answer.SavedRef != nil {
 				saved, ok := savedRefs[*answer.SavedRef]
 				if !ok {
 					return Planned{}, ai.Invalid("meal-plan: %s %s reuses unknown saved recipe %s", day.Date, name, *answer.SavedRef)
 				}
-				meal.Saved, dish = &saved, saved.Dish
+				meal.Saved = &saved
 			} else {
-				recipe := answer.Recipe
-				recipe.settle(pantryRefs, Content{})
-				meal.New = &Recipe{Title: recipe.Title, Cover: recipe.Cover, Content: recipe.stored(), Times: recipe.times()}
-				dish = recipe.dish()
+				meal.New = answer.Recipe.recipe(pantryRefs)
 			}
-			meal.Conflicts = checker.Check(dish).Conflicts
+			meal.Conflicts = checker.Check(meal.Dish()).Conflicts
 			out.Meals = append(out.Meals, meal)
 		}
 	}

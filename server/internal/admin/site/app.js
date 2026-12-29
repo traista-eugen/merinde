@@ -769,7 +769,7 @@ function primaryDialog(p) {
       h(
         "p",
         { class: "muted small" },
-        "Made-up data: a recipe, a 3-day plan, a pantry list, a receipt and a food label. These are real calls, billed to this key.",
+        "Made-up data: a recipe, a 3-day plan, a dinner with a separate dish, a pantry list, a receipt and a food label. These are real calls, billed to this key.",
       ),
       h("p", { class: "error", role: "alert" }, problem),
       h("div", {}, run),
