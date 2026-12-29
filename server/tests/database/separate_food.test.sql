@@ -154,12 +154,12 @@ select is(pg_temp.shown(), 'rice: everyone, pasta*: nobody', 'around it');
 
 select pg_temp.start();
 select pg_temp.plan('soup', 'Ana');
+update public.meal_plan_entry set cooked_at = now() - interval '1 hour';
 select pg_temp.leave('Ioana Mihai');
-select is(pg_temp.shown(), 'soup: everyone', 'nobody is left but who was left out: they count');
-select pg_temp.join_later('Ioana Eva');
-update public.member set joined_at = now() where joined_at > now();
+select is(pg_temp.shown(), 'soup*: everyone', 'nobody is left but who was left out: they count');
+insert into public.member (household_id, user_id) select 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', id from pg_temp.persons where name = 'Eva';
 select is(pg_temp.plan('=soup', '', '{"pasta": "Eva"}'), 'planned', 'and then someone gets an own dish');
-select is(pg_temp.shown(), 'soup: Ana Ioana, pasta: Eva', 'they still count, as nobody asked again');
+select is(pg_temp.shown(), 'soup*: Ana, pasta: Eva', 'they still count, as nobody asked again');
 
 -- Cooked dishes
 select pg_temp.start();
