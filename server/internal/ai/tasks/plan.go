@@ -50,6 +50,14 @@ type FixedMeal struct {
 	Ingredients []string
 }
 
+func (m FixedMeal) text() string {
+	line := "- " + weekday(m.Date) + " " + m.Date + " " + m.Meal + ": " + m.Title
+	if len(m.Ingredients) > 0 {
+		line += " (" + strings.Join(m.Ingredients, ", ") + ")"
+	}
+	return line
+}
+
 // Plan is what a meal plan is asked with.
 type Plan struct {
 	Kitchen
@@ -75,8 +83,9 @@ type PlannedMeal struct {
 	Meal string
 	PlannedDish
 	Own []PlannedDish
-	// Failed: a dish is missing, so the meal must not be saved. Only with separate food.
-	Failed bool
+	// Failed: a dish is missing, so the meal must not be saved. Only in a plan with separate food, but there also a meal
+	// at which everyone eats the same. Slow: because there was no time for it.
+	Failed, Slow bool
 }
 
 // PlannedDish is a saved recipe, a new one, or the shared dish of the meal changed for others.
@@ -198,11 +207,7 @@ func (in Plan) promptFor(tables []table, groups []*group) (call ai.Call, pantryR
 		list("Plan these meals, each dish for its group:", lines)
 	}
 	for _, m := range in.Planned {
-		line := "- " + weekday(m.Date) + " " + m.Date + " " + m.Meal + ": " + m.Title
-		if len(m.Ingredients) > 0 {
-			line += " (" + strings.Join(m.Ingredients, ", ") + ")"
-		}
-		planned = append(planned, line)
+		planned = append(planned, m.text())
 	}
 	list("Already planned, not to be changed:", planned)
 	if len(in.Avoid) > 0 {

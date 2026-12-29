@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -168,6 +169,34 @@ func TestASeparateMealIsPlannedWholeOrNotAtAll(t *testing.T) {
 	}
 }
 
+// The lunch that everyone shares is in the same request as a dinner with separate food, and the model gets it wrong. It
+// costs neither the dinner nor the answer.
+func TestAnOrdinaryMealThatIsMissing(t *testing.T) {
+	t.Parallel()
+	for name, lunch := range map[string][]map[string]any{
+		"for another group":         {grouped("lunch", "g2", freshDish("Orez", spinach))},
+		"left out":                  nil,
+		"a recipe it wasn't shown":  {grouped("lunch", "g1", reuse("r9"))},
+		"a change of nothing":       {grouped("lunch", "g1", toChange("Altfel"))},
+		"a shared one that changed": {grouped("lunch", "g1", map[string]any{"shared_changed": next("Altfel", nil, spinach)})},
+	} {
+		c := newPlanners(t, planOf("2026-11-01", append(lunch, grouped("dinner", "g2", freshDish("Mere", ingredient("Mere"))),
+			grouped("dinner", "g3", freshDish("Pere", ingredient("Pere"))))...))
+		body := `"request_id": "` + c.id() + `", ` + strings.TrimSuffix(c.ioanaApart(), "]") + `, {"planned_on": "2026-11-01", "meal": "lunch", "replaces": null}]`
+		got := c.ask("plan", body, 200)
+		c.is(name+": dinner", at(got, "meals", 0, "planned"), "true")
+		c.is(name+": dinner's dishes", float64(len(c.dinner(c.ana))), "2")
+		c.is(name, at(got, "meals", 1), `{"planned_on": "2026-11-01", "meal": "lunch", "planned": false, "kept": "failed", "id": null, "variant_id": null, "title": null, "checks": []}`)
+		c.is(name+": again", c.ask("plan", body, 200), mustJSON(got))
+		if n := len(c.fake.Requests()); n != 1 {
+			t.Errorf("%s: %d requests to the AI", name, n)
+		}
+		if n := c.sql(`select count(*)::text from public.recipe where title = 'Orez'`); n != "0" {
+			t.Errorf("%s: its recipe was saved", name)
+		}
+	}
+}
+
 // What someone else does while the model works.
 func TestSeparateFoodWhileOthersAreBusy(t *testing.T) {
 	t.Parallel()
@@ -254,6 +283,32 @@ func TestSeparateFoodWhileOthersAreBusy(t *testing.T) {
 	c.is("one dish", float64(len(at(got, "meals", 0, "dishes").([]any))), "1")
 	c.is("the shared one", at(got, "meals", 0, "dishes", 0, "dish"), "0")
 	c.is("hers", at(got, "meals", 0, "dishes", 0, "title"), `"Tort (Cu mere)"`)
+
+	// The same with new recipes: the one that was for Ana isn't kept for nobody, unless Ioana's is a change of it.
+	for name, x := range map[string]struct {
+		own    map[string]any
+		titles string
+	}{
+		"her own":     {freshDish("Pere", ingredient("Pere")), "Pere"},
+		"a change":    {map[string]any{"shared_changed": next("Cu mere", nil, from("i1", ingredient("Spanac")), ingredient("Mere"))}, "Orez"},
+		"a saved one": {reuse("r1"), ""},
+	} {
+		started, may := make(chan struct{}, 1), make(chan struct{})
+		c := newPlanners(t, slowly(started, may, planOf("2026-11-01", grouped("dinner", "g1", freshDish("Orez", spinach)), grouped("dinner", "g2", x.own))))
+		before := c.sql(`select string_agg(id::text, ',') from public.recipe`)
+		answer := make(chan map[string]any)
+		go func() { answer <- c.want("POST", "/v1/ai/plan", c.ioana, c.body(c.ioanaApart()), 200) }()
+		<-started
+		c.exec(`delete from public.member where user_id = '` + c.anaID + `'`)
+		close(may)
+		got := <-answer
+		c.is(name, at(got, "meals", 0, "planned"), "true")
+		c.is(name+": one dish", float64(len(at(got, "meals", 0, "dishes").([]any))), "1")
+		c.is(name+": hers", at(got, "meals", 0, "dishes", 0, "eaters"), `["`+c.ioanaID+`"]`)
+		if titles := c.sql(`select coalesce(string_agg(title, ','), '') from public.recipe where id <> all ('{` + before + `}')`); titles != x.titles {
+			t.Errorf("%s: kept %q, want %q", name, titles, x.titles)
+		}
+	}
 }
 
 // Someone else has a lock first, and then wants one that saving the plan needs too. Neither waits for the other for ever:
@@ -369,7 +424,7 @@ func TestWhatSeparateFoodTheAIIsAsked(t *testing.T) {
 	c.is("for everyone after all", at(c.ask("plan", gone, 200), "meals", 0, "planned"), "true")
 }
 
-// Whatever the model answers and whoever comes, goes or gets an allergy meanwhile: a planned meal has everyone on one
+// Three meals, one of them the same for everyone. Whatever the model answers and whoever comes, goes or gets an allergy meanwhile: a planned meal has everyone on one
 // dish at most, and nobody on one they can't have. One that isn't planned leaves nothing behind. The model often
 // forgets tags, and the names say nothing: only the code can know.
 func TestNoSeparateDishBreaksAnAllergy(t *testing.T) {
@@ -437,16 +492,19 @@ func TestNoSeparateDishBreaksAnAllergy(t *testing.T) {
 			}
 			return next("Altfel", removed, append(list, ingredient("Apă"))...)
 		}
-		pickOwn := random.Perm(3)[:1+random.IntN(3)]
-		var own []string
-		for i, p := range pickOwn {
-			if i < 2 {
-				list := []string{people[p]}
-				if i == 1 && len(pickOwn) == 3 {
-					list = append(list, people[pickOwn[2]])
+		pickOwn := func() string {
+			var own []string
+			picked := random.Perm(3)[:1+random.IntN(3)]
+			for i, p := range picked {
+				if i < 2 {
+					list := []string{people[p]}
+					if i == 1 && len(picked) == 3 {
+						list = append(list, people[picked[2]])
+					}
+					own = append(own, `{"for_people": `+mustJSON(list)+`}`)
 				}
-				own = append(own, `{"for_people": `+mustJSON(list)+`}`)
 			}
+			return strings.Join(own, ",")
 		}
 		meanwhile := func() {
 			switch who := people[random.IntN(3)]; random.IntN(6) {
@@ -460,71 +518,70 @@ func TestNoSeparateDishBreaksAnAllergy(t *testing.T) {
 				c.exec(`delete from public.member where user_id = '` + c.ioanaID + `'`)
 			}
 		}
-		var before string
-		var one sync.Mutex // two of these can run at once
+		made := map[string][2]map[string]any{"Ciorbă": {a, b}} // what is in each recipe that can be changed
+		var one sync.Mutex                                     // some of these run at once
 		second := func(ctx context.Context, r aitest.Request) (*http.Response, error) {
 			one.Lock()
 			defer one.Unlock()
 			if random.IntN(6) == 0 {
 				return aitest.Status(500, "{}")(ctx, r)
 			}
-			return answers(changed(a, b))(ctx, r)
+			_, title, _ := strings.Cut(r.Body["messages"].([]any)[1].(map[string]any)["content"].(string), "Recipe: ")
+			title, _, _ = strings.Cut(title, " (variant")
+			return answers(changed(made[title][0], made[title][1]))(ctx, r)
 		}
 		c.fake.Add(func(ctx context.Context, r aitest.Request) (*http.Response, error) {
 			var dishes []map[string]any
-			x, y := mix(true), mix(true)
-			fresh := random.IntN(2) == 0
-			line := r.Body["messages"].([]any)[1].(map[string]any)["content"].(string)
-			line, _, _ = strings.Cut(line[strings.Index(line, "- Sunday 2026-11-01"):], "\n")
-			for i := 1; strings.Contains(line, fmt.Sprintf("for g%d", i)); i++ {
-				g := fmt.Sprintf("g%d", i)
-				switch kind := random.IntN(9); {
-				case kind == 8:
-				case i == 1 && fresh:
-					dishes = append(dishes, grouped("dinner", g, freshDish("Nouă", x, y)))
-				case i == 1:
-					ref := "r1"
-					dishes = append(dishes, grouped("dinner", g, reuse(ref)))
-				case kind < 5 && fresh:
-					dishes = append(dishes, grouped("dinner", g, map[string]any{"shared_changed": changed(x, y)}))
-				case kind < 6:
-					dishes = append(dishes, grouped("dinner", g, toChange("Altfel")))
-				default:
-					dishes = append(dishes, grouped("dinner", g, freshDish("Alta", mix(true))))
+			text := r.Body["messages"].([]any)[1].(map[string]any)["content"].(string)
+			for _, name := range []string{"lunch", "dinner", "snack"} {
+				x, y, title := mix(true), mix(true), "Nouă, "+name
+				made[title] = [2]map[string]any{x, y}
+				_, line, separate := strings.Cut(text, "2026-11-01 "+name+":")
+				if !separate { // everyone eats the same at every meal after all
+					dishes = append(dishes, newMeal(name, title, x, y))
+					continue
 				}
-			}
-			if !strings.Contains(line, "for g1") { // everyone eats the same after all
-				plain := newMeal("dinner", "Nouă", x, y)
-				dishes = append(dishes, plain)
+				line, _, _ = strings.Cut(line, "\n")
+				groups := regexp.MustCompile(`for (g\d)`).FindAllStringSubmatch(line, -1)
+				fresh := random.IntN(2) == 0
+				for i, g := range groups {
+					switch kind := random.IntN(9); {
+					case kind == 8: // it is missing
+					case kind == 7 && len(groups) == 1:
+						dishes = append(dishes, grouped(name, "g9", freshDish(title, x, y)))
+					case kind == 6 && len(groups) == 1:
+						dishes = append(dishes, grouped(name, g[1], reuse("r9")))
+					case kind == 5 && len(groups) == 1:
+						dishes = append(dishes, grouped(name, g[1], toChange("Altfel")))
+					case i == 0 && fresh:
+						dishes = append(dishes, grouped(name, g[1], freshDish(title, x, y)))
+					case i == 0:
+						dishes = append(dishes, grouped(name, g[1], reuse("r1")))
+					case kind < 5 && fresh:
+						dishes = append(dishes, grouped(name, g[1], map[string]any{"shared_changed": changed(x, y)}))
+					case kind < 6:
+						dishes = append(dishes, grouped(name, g[1], toChange("Altfel")))
+					default:
+						dishes = append(dishes, grouped(name, g[1], freshDish("Alta", mix(true))))
+					}
+				}
 			}
 			if len(dishes) == 0 {
 				dishes = append(dishes, grouped("dinner", "g9", freshDish("Alta", mix(true))))
 			}
-			if fresh { // what a second request then starts from
-				a, b = x, y
-			}
 			meanwhile()
-			before = c.counted()
 			return planOf("2026-11-01", dishes...)(ctx, r)
-		}, second, second)
+		}, second, second, second, second)
 
-		status, got, _ := c.do("POST", "/v1/ai/plan", c.ana, c.body(`"meals": [{"planned_on": "2026-11-01", "meal": "dinner", "replaces": null, "own_dishes": [`+strings.Join(own, ",")+`]}]`))
+		status, got, _ := c.do("POST", "/v1/ai/plan", c.ana, c.body(`"meals": [{"planned_on": "2026-11-01", "meal": "lunch", "replaces": null},
+			{"planned_on": "2026-11-01", "meal": "dinner", "replaces": null, "own_dishes": [`+pickOwn()+`]},
+			{"planned_on": "2026-11-01", "meal": "snack", "replaces": null, "own_dishes": [`+pickOwn()+`]}]`))
 		fail := func(format string, args ...any) {
 			t.Fatalf("seed %d, round %d: %s\nanswer %s\nplan %s\ntruth %v\nlog %s", seed, round, fmt.Sprintf(format, args...), mustJSON(got), mustJSON(c.dinner(c.ana)), truth, c.log)
 		}
 		if status != 200 {
 			fail("status %d", status)
 		}
-		meal := at(got, "meals", 0)
-		if at(meal, "planned") != true {
-			stayed[at(meal, "kept").(string)]++
-			if now := c.counted(); now != before {
-				fail("left behind: %s, before %s", now, before)
-			}
-			continue
-		}
-		planned++
-		seen := map[string]bool{}
 		members := map[string][]string{}
 		var list []struct {
 			UserID    string   `json:"user_id"`
@@ -536,29 +593,55 @@ func TestNoSeparateDishBreaksAnAllergy(t *testing.T) {
 		for _, m := range list {
 			members[m.UserID] = m.Allergies
 		}
+		entries := map[string][]any{}
 		for _, entry := range c.dinner(c.ana) {
-			eaters := listOf(at(entry, "eaters"))
-			if at(entry, "eaters") == nil {
-				for id := range members {
-					eaters = append(eaters, id)
+			name := at(entry, "meal").(string)
+			entries[name] = append(entries[name], entry)
+		}
+		for i, name := range []string{"lunch", "dinner", "snack"} {
+			meal := at(got, "meals", i)
+			if at(meal, "planned") != true {
+				stayed[at(meal, "kept").(string)]++
+				if len(entries[name]) > 0 {
+					fail("%s isn't planned, but is there", name)
 				}
+				continue
 			}
-			names := strings.Split(c.sql(`select string_agg(i ->> 'name', ',') from public.recipe_version n, jsonb_array_elements(n.content -> 'ingredients') i
-				where n.recipe_variant_id = '`+at(entry, "variant_id").(string)+`'`), ",")
-			for _, who := range eaters {
-				if seen[who] {
-					fail("%s is on two dishes", who)
+			planned++
+			seen := map[string]bool{}
+			for _, entry := range entries[name] {
+				eaters := listOf(at(entry, "eaters"))
+				if at(entry, "eaters") == nil {
+					for id := range members {
+						eaters = append(eaters, id)
+					}
 				}
-				seen[who] = true
-				for _, name := range names {
-					if a := truth[name]; a != "" && slices.Contains(members[who], a) {
-						fail("%s gets %s, with %s", who, name, a)
+				names := strings.Split(c.sql(`select string_agg(i ->> 'name', ',') from public.recipe_version n, jsonb_array_elements(n.content -> 'ingredients') i
+					where n.recipe_variant_id = '`+at(entry, "variant_id").(string)+`'`), ",")
+				for _, who := range eaters {
+					if seen[who] {
+						fail("%s is on two dishes at %s", who, name)
+					}
+					seen[who] = true
+					for _, food := range names {
+						if a := truth[food]; a != "" && slices.Contains(members[who], a) {
+							fail("%s gets %s at %s, with %s", who, food, name, a)
+						}
 					}
 				}
 			}
+			if len(seen) != len(members) {
+				fail("%d of %d people have a dish at %s", len(seen), len(members), name)
+			}
 		}
-		if len(seen) != len(members) {
-			fail("%d of %d people have a dish", len(seen), len(members))
+		// Nothing is there that nobody asked for: a new recipe is eaten, or a variant of it is, and so is every new variant.
+		if n := c.sql(`select count(*)::text from public.recipe r where r.id <> all ('{` + saved + `}') and not exists (
+			select 1 from public.recipe_variant v join public.meal_plan_entry e on e.recipe_variant_id = v.id where v.recipe_id = r.id)`); n != "0" {
+			fail("%s recipes that nobody eats", n)
+		}
+		if n := c.sql(`select count(*)::text from public.recipe_version n where n.change_note = 'Altfel' and not exists (
+			select 1 from public.meal_plan_entry e where e.recipe_variant_id = n.recipe_variant_id)`); n != "0" {
+			fail("%s variants that nobody eats", n)
 		}
 	}
 	if planned == 0 || stayed["allergy"] == 0 || stayed["failed"] == 0 {

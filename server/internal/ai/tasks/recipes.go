@@ -134,6 +134,7 @@ type modelContent struct {
 
 	products []*string // of each ingredient
 	unsure   []allergy.Allergen
+	kept     [][]int // for each ingredient of the version before, which ones it is now
 }
 
 // texts are the steps as the cook reads them, and as they are stored and checked for allergens.
@@ -170,7 +171,7 @@ func (c modelContent) dish() allergy.Dish {
 func (c *modelContent) settle(refs map[string]PantryItem, before Content) {
 	c.products = make([]*string, len(c.Ingredients))
 	c.unsure = slices.Clone(before.Unsure)
-	found := make([]bool, len(before.Ingredients))
+	c.kept = make([][]int, len(before.Ingredients))
 	isNew, sameName := make([]bool, len(c.Ingredients)), make([]bool, len(c.Ingredients))
 	add := func(i int, allergens []allergy.Allergen) {
 		in := &c.Ingredients[i]
@@ -196,7 +197,7 @@ func (c *modelContent) settle(refs map[string]PantryItem, before Content) {
 				pantry != nil && old.ProductID != nil && *pantry == *old.ProductID) {
 				continue
 			}
-			found[j], isNew[i] = true, false
+			c.kept[j], isNew[i] = append(c.kept[j], i), false
 			sameName[i] = sameName[i] || allergy.Normalize(in.Name) == allergy.Normalize(old.Name)
 			add(i, old.Allergens)
 			if pantry == nil && old.ProductID != nil {
@@ -210,7 +211,7 @@ func (c *modelContent) settle(refs map[string]PantryItem, before Content) {
 		}
 	}
 	for j, old := range before.Ingredients {
-		if found[j] {
+		if c.kept[j] != nil {
 			continue
 		}
 		explained := allergy.InName(old.Name)
@@ -651,6 +652,18 @@ type Variant struct {
 	Content    Content
 	Times      []StepTime
 	Allergy    allergy.Result
+
+	made *modelVariant         // what it was read from
+	refs map[string]PantryItem // the pantry it refers to
+}
+
+// from is the variant when it is made from that recipe.
+func (v *modelVariant) from(before Content, refs map[string]PantryItem, eaters []allergy.Eater) Variant {
+	v.settle(refs, before)
+	return Variant{
+		Name: v.VariantName, ChangeNote: v.ChangeNote, Content: v.stored(), Times: v.times(),
+		Allergy: allergy.Check(v.dish(), eaters), made: v, refs: refs,
+	}
 }
 
 func (in Vary) prompt() (ai.Call, map[string]PantryItem, error) {
@@ -690,10 +703,5 @@ func (in Vary) Run(ctx context.Context, g *ai.Gateway) (Variant, error) {
 	if err != nil {
 		return Variant{}, err
 	}
-	out := result.Data
-	out.settle(refs, in.Recipe.Content)
-	return Variant{
-		Name: out.VariantName, ChangeNote: out.ChangeNote, Content: out.stored(), Times: out.times(),
-		Allergy: allergy.Check(out.dish(), in.Eaters),
-	}, nil
+	return result.Data.from(in.Recipe.Content, refs, in.Eaters), nil
 }

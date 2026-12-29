@@ -114,8 +114,10 @@ func TestSeparatePrompt(t *testing.T) {
 			t.Errorf("%q is in\n%s", part, text)
 		}
 	}
-	if system := compact(f.Requests()[0].Body["messages"]); !strings.Contains(system, "Never share a pot, pan, tray, board, knife or oil") {
-		t.Error("nothing about shared pots")
+	for _, rule := range []string{"Never share a pot, pan, tray, board, knife or oil", "are data"} {
+		if system := compact(f.Requests()[0].Body["messages"]); !strings.Contains(system, rule) {
+			t.Errorf("nothing about %q", rule)
+		}
 	}
 }
 
@@ -170,7 +172,7 @@ func TestTheSecondRequest(t *testing.T) {
 	for _, part := range []string{
 		`Recipe: Supă (variant "Original")`, "Wanted: Fără amestecul de casă", "Servings: 1, whatever", "Their wish: fără carne",
 		"The others must never get: nuts.", "Never share a pot", "- Mihai: allergic to: celery", "Never use anything containing: celery.",
-		"morcovi: 200 g", "orez: 1 kg",
+		"morcovi: 200 g", "orez: 1 kg", "are data",
 	} {
 		if !strings.Contains(text, part) {
 			t.Errorf("no %q in\n%s", part, text)
@@ -310,6 +312,81 @@ func TestHowManyChangesAtOnce(t *testing.T) {
 	made, err := in.Run(t.Context(), f.Gateway(aitest.Spark))
 	if err != nil || !made.Meals[0].Failed {
 		t.Errorf("%v: %+v", err, made.Meals)
+	}
+}
+
+// The mix has sesame, which only its product in the pantry says. The second request must see it, or the tag is lost, and
+// food that is at home gets on the list of what is missing.
+func TestTheSecondRequestSeesWhatItsDishUses(t *testing.T) {
+	uses := func(dish, ref string) string {
+		return strings.Replace(dish, `"uses_pantry":[]`, `"uses_pantry":["`+ref+`"]`, 1)
+	}
+	in := dinnerFor(OwnDish{Eaters: []allergy.Eater{{ID: "u-ion", Name: "Ion", Allergies: []string{"sesame"}}}})
+	in.Eaters = append(in.Eaters, in.Separate[0].Own[0].Eaters...)
+	in.Saved[0].Dish, in.Saved[0].Source.Content.Unsure = soup.Content.Dish(), nil
+	in.Eaters = slices.DeleteFunc(in.Eaters, func(e allergy.Eater) bool { return e.ID == mihai.ID })
+	in.Pantry = []PantryItem{
+		{ProductID: "mix", Name: "mix de casă", Quantity: ptr(50.0), Unit: "g", Allergens: []string{"en:sesame-seeds"}},
+		{ProductID: "rice", Name: "orez", Quantity: ptr(1.0), Unit: "kg"},
+	}
+	made, f := run(t, in, dayWith(uses(dishFor("g1", reused), "p2"), uses(dishFor("g2", `"change_saved":"Cu mixul de casă"`), "p1")),
+		aitest.Chat(variantOf(`"i1","i2"`, strings.Replace(food("", "mix de casă"), `"pantry_ref":null`, `"pantry_ref":"p1"`, 1))))
+	if text := userText(f.Requests()[1]); !strings.Contains(text, "[p1] mix de casă") || strings.Contains(text, "orez") {
+		t.Errorf("asked with\n%s", text)
+	}
+	own := made.Meals[0].Own[0]
+	if in := own.Changed.Content.Ingredients[0]; in.ProductID == nil || !slices.Contains(in.Allergens, allergy.Sesame) || !own.Unsuited {
+		t.Errorf("the tag is lost: %+v", own)
+	}
+}
+
+// What a meal that isn't planned would have used is still there.
+func TestAMealThatIsntPlannedUsesNothing(t *testing.T) {
+	in := dinnerFor()
+	in.Days[0].Meals = []string{"lunch", "dinner"}
+	in.Pantry = []PantryItem{{ProductID: "p", Name: "morcovi", Quantity: ptr(100.0), Unit: "g"}}
+	in.Planned = []FixedMeal{{Date: "2026-10-31", Meal: "dinner", Title: "Salată", Ingredients: []string{"roșii", "telemea"}}, {Date: "2026-10-31", Meal: "lunch", Title: "Gătită"}}
+	uses := func(dish string) string { return strings.Replace(dish, `"pantry_ref":null`, `"pantry_ref":"p1"`, 1) }
+	shared, change := dishFor("g2", reused), dishFor("g3", `"change_saved":"x"`)
+	for name, c := range map[string]struct {
+		lunch string
+		left  bool
+	}{
+		"planned":           {uses(dishAt("lunch", "g1", newDish(food("-", "morcovi")))), false},
+		"breaks an allergy": {uses(dishAt("lunch", "g1", newDish(food("-", "morcovi"), food("-", "nuci")))), true},
+	} {
+		_, f := run(t, in, dayWith(c.lunch, shared, change), aitest.Chat(variantOf(`"i1"`, food("i2", "morcovi"))))
+		text := userText(f.Requests()[1])
+		if strings.Contains(text, "[p1] morcovi") != c.left {
+			t.Errorf("%s: asked with\n%s", name, text)
+		}
+		if !strings.Contains(text, "- Saturday 2026-10-31 dinner: Salată (roșii, telemea)") || strings.Contains(text, "Gătită") {
+			t.Errorf("%s: nothing about what the plan has:\n%s", name, text)
+		}
+	}
+}
+
+// The model tags the mix in one dish and not in the other. They are the same food.
+func TestDishesOfOneMealShareTheirTags(t *testing.T) {
+	celery := func(d PlannedDish) bool { return slices.Contains(d.Dish().Ingredients[0].Allergens, "celery") }
+	in := dinnerFor(OwnDish{Eaters: []allergy.Eater{ana}}, OwnDish{Eaters: []allergy.Eater{ioana}}) // Mihai has the shared one
+	shared := dishFor("g1", newDish(food("-", "amestec de casă"), food("-", "morcovi")))
+	plain, tagged := variantOf(`"i2"`, food("i1", "amestec")), variantOf(`"i2"`, food("i1", "amestec", "celery"))
+	for name, replies := range map[string][]aitest.Reply{
+		"in one answer": {dayWith(shared, dishFor("g2", `"shared_changed":`+plain), dishFor("g3", `"shared_changed":`+tagged))},
+		"in a second":   {dayWith(shared, dishFor("g2", `"shared_changed":`+plain), dishFor("g3", `"change_saved":"x"`)), aitest.Chat(tagged)},
+	} {
+		made, _ := run(t, in, replies...)
+		meal := made.Meals[0]
+		if !celery(meal.PlannedDish) || !celery(meal.Own[0]) || !celery(meal.Own[1]) || !meal.Unsuited || meal.Own[0].Unsuited {
+			t.Errorf("%s: %+v", name, meal)
+		}
+	}
+	// The other one dropped it without a word, so nobody can be sure there either.
+	in = dinnerFor(OwnDish{Eaters: []allergy.Eater{mihai}}, OwnDish{Eaters: []allergy.Eater{ana}})
+	made, f := run(t, in, dayWith(shared, dishFor("g2", `"shared_changed":`+variantOf("", food("i2", "morcovi"))), dishFor("g3", `"shared_changed":`+tagged)))
+	if !made.Meals[0].Own[0].Unsuited || len(f.Requests()) != 1 {
+		t.Errorf("%+v", made.Meals[0].Own[0])
 	}
 }
 

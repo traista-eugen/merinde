@@ -417,7 +417,7 @@ func (s *api) savePlan(ctx context.Context, tx db.Tx, m member, leftOut []pgtype
 		return nil, err
 	}
 	eaters := without(members, leftOut)
-	checker, suits := allergy.NewChecker(eaters), tasks.Suits(eaters)
+	checker := allergy.NewChecker(eaters)
 	answer := aiPlan{Eaters: idsOf(eaters), Meals: make([]aiMeal, len(asked))}
 	place := map[mealKey]*aiMeal{}
 	replaces, own := map[mealKey]*entries{}, map[mealKey]bool{}
@@ -455,6 +455,10 @@ func (s *api) savePlan(ctx context.Context, tx db.Tx, m member, leftOut []pgtype
 			}
 			continue
 		}
+		if meal.Failed {
+			place[key].Kept = new("failed")
+			continue
+		}
 		one := planning{PlannedOn: meal.Date, Meal: meal.Meal, Servings: min(max(len(eaters), 1), 20), LeftOut: leftOut, Replaces: replaces[key]}
 		var dish allergy.Dish
 		var title string
@@ -471,7 +475,7 @@ func (s *api) savePlan(ctx context.Context, tx db.Tx, m member, leftOut []pgtype
 		}
 		result := checker.Check(dish)
 		place[key].Checks = newChecks(eaters, result)
-		if len(result.Conflicts) > 0 || !suits(dish) {
+		if len(result.Conflicts) > 0 { // what nobody is sure about is planned, with a warning
 			place[key].Kept, place[key].Title = new("allergy"), &title
 			continue
 		}
@@ -646,28 +650,43 @@ func (s *api) saveSeparate(
 			return id, nil
 		}
 
-		one := spec{PlannedOn: meal.Date, Meal: meal.Meal, Replaces: replaces, LeftOut: leftOut}
-		var err error
-		if one.VariantID, err = store(&meal.PlannedDish); err != nil {
-			return err
+		// Who left while the model worked needs no dish.
+		type ownDish struct {
+			dish      *tasks.PlannedDish
+			forPeople []string
 		}
+		var owns []ownDish
 		eating := len(without(members, leftOut))
 		for i := range meal.Own {
-			own := spec{ForPeople: []string{}}
-			for _, e := range meal.Own[i].Eaters {
+			own := ownDish{dish: &meal.Own[i]}
+			for _, e := range own.dish.Eaters {
 				if slices.ContainsFunc(members, func(now allergy.Eater) bool { return now.ID == e.ID }) {
-					own.ForPeople = append(own.ForPeople, e.ID)
+					own.forPeople = append(own.forPeople, e.ID)
 				}
 			}
-			if len(own.ForPeople) == 0 {
-				continue // they left while the model worked
+			if own.forPeople != nil {
+				owns = append(owns, own)
+				eating -= len(own.forPeople)
 			}
-			if own.VariantID, err = store(&meal.Own[i]); err != nil {
+		}
+		first := &meal.PlannedDish
+		if eating <= 0 && len(owns) > 0 && !slices.ContainsFunc(owns, func(own ownDish) bool { return own.dish.Changed != nil }) {
+			// Nobody is left for the shared dish, and no other is made from it. The plan would put the first own dish in its
+			// place, and leave its recipe behind.
+			first, eating, owns = owns[0].dish, len(owns[0].forPeople), owns[1:]
+		}
+
+		one := spec{PlannedOn: meal.Date, Meal: meal.Meal, Replaces: replaces, LeftOut: leftOut}
+		var err error
+		if one.VariantID, err = store(first); err != nil {
+			return err
+		}
+		for _, own := range owns {
+			id, err := store(own.dish)
+			if err != nil {
 				return err
 			}
-			own.Servings = min(len(own.ForPeople), 20)
-			eating -= len(own.ForPeople)
-			one.OwnDishes = append(one.OwnDishes, own)
+			one.OwnDishes = append(one.OwnDishes, spec{ForPeople: own.forPeople, VariantID: id, Servings: min(len(own.forPeople), 20)})
 		}
 		one.Servings = min(max(eating, 1), 20)
 		raw, err := json.Marshal([]spec{one})

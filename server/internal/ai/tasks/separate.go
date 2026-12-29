@@ -202,8 +202,8 @@ type change struct {
 	what      string
 }
 
-// separately reads the answer for a plan with groups. A meal that can't be planned whole has Failed, and costs none
-// of the others. started is when the plan was asked for: everything together has the time of one task.
+// separately reads the answer for a plan with groups. A meal that can't be planned whole has Failed, also one without own
+// dishes, and costs none of the others. started is when the plan was asked for: everything together has the time of one task.
 func (in Plan) separately(ctx context.Context, g *ai.Gateway, started time.Time, tables []table, answer modelPlan, pantry map[string]PantryItem, saved map[string]SavedRecipe) Planned {
 	out := Planned{Missing: answer.Missing, Unchecked: allergy.NewChecker(in.Eaters).Check(allergy.Dish{}).Unchecked}
 	var changes []change
@@ -235,9 +235,8 @@ func (in Plan) separately(ctx context.Context, g *ai.Gateway, started time.Time,
 			case i == 0: // there is nothing it could be a change of
 				meal.Failed = true
 			case made.SharedChanged != nil && meal.New != nil:
-				v := made.SharedChanged
-				v.settle(pantry, meal.New.Content)
-				to.Changed = &Variant{Name: v.VariantName, ChangeNote: v.ChangeNote, Content: v.stored(), Times: v.times()}
+				v := made.SharedChanged.from(meal.New.Content, pantry, group.eaters)
+				to.Changed = &v
 			case made.SharedChanged != nil:
 				// The model saw only the names of a saved recipe's ingredients, so what it made of it isn't used.
 				later = append(later, change{at, i - 1, wanted(made.SharedChanged.ChangeNote)})
@@ -249,8 +248,8 @@ func (in Plan) separately(ctx context.Context, g *ai.Gateway, started time.Time,
 			if meal.Failed {
 				break
 			}
-			to.check(group)
 		}
+		meal.check(t)
 		// Nothing is paid for a meal that can't be saved.
 		if !meal.Failed && !meal.breaksAnAllergy() {
 			changes = append(changes, later...)
@@ -266,9 +265,42 @@ func wanted(text string) string {
 	return cmp.Or(tidy(text), "Make it suit everyone eating.")
 }
 
-func (d *PlannedDish) check(g *group) {
-	dish := d.Dish()
-	d.Conflicts, d.Unsuited = allergy.Check(dish, g.eaters).Conflicts, !g.suits(dish)
+// check looks for what an eater can't have, once the dishes agree on what is in them.
+func (m *PlannedMeal) check(t table) {
+	m.shareTags()
+	for i, d := range m.Dishes() {
+		dish := d.Dish()
+		d.Conflicts, d.Unsuited = allergy.Check(dish, t.groups[i].eaters).Conflicts, !t.groups[i].suits(dish)
+	}
+}
+
+// shareTags gives a new shared dish the allergens that the model tagged only in a change of it, for an ingredient that is
+// in both. Then the changes are read again, as another one may have that ingredient too, or have lost it.
+func (m *PlannedMeal) shareTags() {
+	if m.New == nil {
+		return
+	}
+	shared := m.New.Content.Ingredients
+	for _, own := range m.Own {
+		if own.Changed == nil {
+			continue
+		}
+		for j, places := range own.Changed.made.kept {
+			for _, i := range places {
+				for _, a := range own.Changed.Content.Ingredients[i].Allergens {
+					if !slices.Contains(shared[j].Allergens, a) {
+						shared[j].Allergens = append(shared[j].Allergens, a)
+					}
+				}
+			}
+		}
+	}
+	for i := range m.Own {
+		if own := &m.Own[i]; own.Changed != nil {
+			v := own.Changed.made.from(m.New.Content, own.Changed.refs, own.Eaters)
+			own.Changed = &v
+		}
+	}
 }
 
 // Dish is what the allergy check reads.
@@ -317,7 +349,7 @@ func (in Plan) writeChanges(ctx context.Context, g *ai.Gateway, started time.Tim
 	}
 	left := in.pantryLeft(out.Meals)
 	failed := make([]bool, len(out.Meals))
-	made := make([]*Variant, len(changes))
+	made, slow := make([]*Variant, len(changes)), make([]bool, len(changes))
 	var mu sync.Mutex // for failed
 	var running sync.WaitGroup
 	free := make(chan struct{}, atOnce)
@@ -345,13 +377,14 @@ func (in Plan) writeChanges(ctx context.Context, g *ai.Gateway, started time.Tim
 			time := g.Limit() - time.Since(started)
 			if time < min(leastTime, g.Limit()/8) {
 				g.Log.WarnContext(ctx, "ai: no time left for a changed dish", "task", variantTask.Name)
+				slow[i] = true
 				return
 			}
 			v, err := in.vary(tables[c.meal], c, &out.Meals[c.meal], left).Run(ctx, g.Within(time))
 			if err != nil {
 				text := "unknown"
 				if failure, ok := errors.AsType[*ai.Error](err); ok {
-					text = failure.LogText()
+					text, slow[i] = failure.LogText(), failure.Code == ai.Timeout
 				}
 				g.Log.WarnContext(ctx, "ai: a changed dish failed", "task", variantTask.Name, "error", text)
 				return
@@ -362,13 +395,11 @@ func (in Plan) writeChanges(ctx context.Context, g *ai.Gateway, started time.Tim
 	running.Wait()
 	for i, c := range changes {
 		meal := &out.Meals[c.meal]
-		if made[i] == nil {
-			meal.Failed = true
-			continue
-		}
-		dish := &meal.Own[c.own]
-		dish.Changed = made[i]
-		dish.check(tables[c.meal].groups[c.own+1])
+		meal.Own[c.own].Changed = made[i]
+		meal.Failed, meal.Slow = meal.Failed || made[i] == nil, meal.Slow || slow[i]
+	}
+	for i := range out.Meals {
+		out.Meals[i].check(tables[i])
 	}
 }
 
@@ -378,6 +409,11 @@ func (in Plan) vary(t table, c change, meal *PlannedMeal, pantry []PantryItem) V
 	kitchen := in.Kitchen
 	kitchen.Eaters, kitchen.Pantry = mine.eaters, pantry
 	v := Vary{Kitchen: kitchen, Request: c.what, Beside: &Beside{Servings: mine.servings(), Wish: t.wishes[c.own+1]}}
+	for _, m := range in.Planned {
+		if len(m.Ingredients) > 0 {
+			v.Beside.Planned = append(v.Beside.Planned, m)
+		}
+	}
 	for _, other := range t.groups {
 		if other != mine {
 			v.Beside.Others = append(v.Beside.Others, other.eaters...)
@@ -397,6 +433,8 @@ type Beside struct {
 	Wish     string
 	// Others are who eats something else at that meal.
 	Others []allergy.Eater
+	// Planned are meals that use the same pantry.
+	Planned []FixedMeal
 }
 
 func (b Beside) text() string {
@@ -409,11 +447,19 @@ func (b Beside) text() string {
 	if avoid := avoidOf(b.Others); avoid != nil {
 		text += " The others must never get: " + strings.Join(avoid, ", ") + "."
 	}
-	return text + "\nDon't write anyone's name in the variant."
+	text += "\nDon't write anyone's name in the variant.\n" + asData
+	if b.Planned != nil {
+		text += "\n\nAlready planned. The food these meals use isn't there for this one:"
+		for _, m := range b.Planned {
+			text += "\n" + m.text()
+		}
+	}
+	return text
 }
 
 // pantryLeft is the pantry without what the plan's dishes use, so that a change doesn't count on it again. What nobody
-// can work out counts as used up, other than a staple there is enough of.
+// can work out counts as used up, other than a staple there is enough of. A dish that still has to be written must see
+// what it was meant to use, and a meal that won't be saved uses nothing.
 func (in Plan) pantryLeft(meals []PlannedMeal) []PantryItem {
 	type use struct {
 		amount  float64 // in g, ml or pieces
@@ -437,6 +483,9 @@ func (in Plan) pantryLeft(meals []PlannedMeal) []PantryItem {
 		u.amount, u.unit = u.amount+amount, cmp.Or(u.unit, base)
 	}
 	for i := range meals {
+		if meals[i].Failed || meals[i].breaksAnAllergy() {
+			continue
+		}
 		for _, dish := range meals[i].Dishes() {
 			var c Content
 			times := 1.0
@@ -449,6 +498,8 @@ func (in Plan) pantryLeft(meals []PlannedMeal) []PantryItem {
 				c = dish.New.Content
 			case dish.Changed != nil:
 				c = dish.Changed.Content
+			default:
+				continue
 			}
 			counted := map[string]bool{}
 			for _, ingredient := range c.Ingredients {

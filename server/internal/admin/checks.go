@@ -155,6 +155,9 @@ func testOnSamples(ctx context.Context, g *ai.Gateway, target ai.Target, now tim
 			made, err := separateSample(kitchen, today).Run(ctx, g)
 			conflicts := 0
 			for _, meal := range made.Meals {
+				if meal.Failed && meal.Slow {
+					return false, "too slow", err
+				}
 				if meal.Failed {
 					return false, "a dish is missing", err
 				}

@@ -1023,8 +1023,8 @@ func TestPlanLeavesOutWhatBreaksAnAllergy(t *testing.T) {
 	}
 }
 
-// While the AI plans, the stew gets a version in which nobody knows what became of the nuts.
-func TestPlanLeavesOutWhatMayBreakAnAllergy(t *testing.T) {
+// While the AI plans, the stew gets a version in which nobody knows what became of the nuts. It is planned, with a warning.
+func TestPlanWarnsOfWhatMayBreakAnAllergy(t *testing.T) {
 	t.Parallel()
 	started, may := make(chan struct{}, 1), make(chan struct{})
 	c := newPlanners(t, slowly(started, may, planOf("2026-10-31", oldMeal("lunch", "r1"), newMeal("dinner", "Omletă", spinach))))
@@ -1035,9 +1035,9 @@ func TestPlanLeavesOutWhatMayBreakAnAllergy(t *testing.T) {
 	close(may)
 	got := <-answer
 	c.is("dinner", at(got, "meals", 0, "planned"), "true")
-	c.is("lunch", at(got, "meals", 1, "kept"), `"allergy"`)
-	c.has("why", mustJSON(at(got, "meals", 1, "checks")), `"unchecked":["nuts"]`)
-	if e := c.entry("2026-10-31", "lunch"); e != "null" {
+	c.is("lunch", at(got, "meals", 1, "planned"), "true")
+	c.has("the warning", mustJSON(at(got, "meals", 1, "checks")), `"unchecked":["nuts"]`)
+	if e := c.entry("2026-10-31", "lunch"); !strings.HasPrefix(e, stew) {
 		t.Errorf("lunch: %s", e)
 	}
 }
