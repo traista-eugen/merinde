@@ -187,11 +187,11 @@ final class PlanModel {
                 ? String(localized: "Needs internet. Check your connection and try again.")
                 : String(localized: "Couldn't load the plan. Try again.")
             if state == .loaded { errorMessage = message } else { state = .failed(message) }
-            forgetMealToOpen()
         }
     }
 
-    /// A reminder may be about a meal that isn't in the plan any more.
+    /// A reminder may be about a meal that isn't in the plan any more. Only a plan that was read can tell: after a failed
+    /// load the meal still opens once the next one works.
     private func forgetMealToOpen() {
         if !meals.contains(where: { $0.id == opensMeal }) { opensMeal = nil }
     }

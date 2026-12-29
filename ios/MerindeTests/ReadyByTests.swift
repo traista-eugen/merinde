@@ -409,6 +409,30 @@ final class MealTimingTests: XCTestCase {
         XCTAssertEqual(toOpen, meal.id)
     }
 
+    func testAMealStillOpensWhenOnlyTheSecondLoadWorks() async {
+        let id = meal.id
+        plan.reset()
+        plan.opensMeal = id
+        for error in [AIFailure.offline, .unavailable] {
+            fake.loadError = error
+            await plan.load()
+            XCTAssertNotEqual(plan.state, .loaded)
+            XCTAssertEqual(plan.opensMeal, id, "It may well be in the plan")
+        }
+        fake.loadError = nil
+        await plan.load()
+        XCTAssertEqual(toOpen, id)
+        // The same when the plan is there already, but without the meal, which someone else just planned.
+        fake.put(MealSlot(MealPlace(day: dinner.day, meal: .lunch)), roast.variants[0].id)
+        let lunch = fake.saved.last!.id
+        plan.opensMeal = lunch
+        fake.loadError = AIFailure.offline
+        await plan.load()
+        fake.loadError = nil
+        await plan.load()
+        XCTAssertEqual(toOpen, lunch)
+    }
+
     func testAMealThatIsGoneDoesntOpen() async {
         let id = meal.id
         plan.opensMeal = id
