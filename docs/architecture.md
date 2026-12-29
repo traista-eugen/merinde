@@ -150,8 +150,13 @@ Code checks ingredients and steps against the allergies of everyone eating, befo
 - **Fails safe:** an allergy, or any part of one, that no EU allergen accounts for (the text under "Other", e.g. "kiwi") is still matched by its own words, but always comes back in `unchecked`, and the app must tell the cook to check it themselves.
 - **Saved recipes** are checked for the whole household each time they are read, because an allergy may have been added since. The app has no rules of its own.
 - **An AI answer that comes again** has the allergy checks from back then, so the app reads the recipes first and keeps their checks. When it can't, "Allergy warnings may be out of date" shows.
-- **Who is checked:** everyone but those left out by name ("Mihai isn't eating", or unticked under "Who's eating"). The app keeps who was left out, not who eats, and works out who eats when it asks. So someone who joins at any moment counts, also when only the server knows them yet: before meals are planned for chosen people, the app reads the household again, and plans nothing when it can't.
-- **Who eats a planned meal** is stored with the meal, so someone who joins later isn't in it, also when that meal is planned again. Opening its recipe leaves nobody out. The app leaves out those who are no longer in the household, but never someone the checks name, as they may have joined since the phone last read the household. It reads the household again when a meal is for someone it doesn't know.
+- **Who is checked:** everyone but those left out by name ("Mihai isn't eating", or unticked under "Who's eating"). The app and a planned meal keep who was left out, not who eats. So someone who joins at any moment counts, also while the AI writes a plan: the server works out who eats again when it saves.
+- **Who eats a planned meal** is worked out when it is read: the members minus `left_out` ([#128](https://github.com/traista-eugen/merinde/issues/128)). Its row, its recipe, "Plan this meal again" and Pick a recipe all go by that. When in doubt someone counts:
+  - Who left the household and came back counts, as nobody asked about them again.
+  - When everyone who ate it has left, it is for everyone.
+  - A cooked meal stays with those who were members when it was cooked.
+  - Meals from before `left_out`: only who was a member when it was planned, and not among its eaters, is left out.
+- **A saved recipe added to the plan by hand:** the app reads the household first, and saves nothing when it can't. If that brings a new warning, it asks "Plan it anyway?" before saving. The app also reads the household again when a meal is for someone it doesn't know.
 
 ### Quick-add pantry by text or voice
 
@@ -291,7 +296,7 @@ Migrations live in `server/migrations/`; the tests that prove the access rules a
 | `category_shelf_life` | product category → typical shelf life in days, for expiry estimates; read-only for members |
 | `pantry_event` | item, product, change, amount before, reason (bought, cooked, used, thrown away, corrected), batch (for Undo), list item it was ticked as, receipt line, member, time; feeds waste stats |
 | `recipe` → `recipe_variant` → `recipe_version` | recipe title, cover colour; variant name ("Original", "No eggs") and favourite flag; version content (servings, ingredients, steps), step times (null in older ones) and change note |
-| `meal_plan_entry` | date, meal (one entry each), recipe variant, servings, eaters (none = everyone), cooked_at |
+| `meal_plan_entry` | date, meal (one entry each), recipe variant, servings, `left_out` (members left out by name), cooked_at |
 | `shopping_list_item` | name, product (once matched), category, whether it is food (when someone said), quantity, checked, checked_by, checked_at, when the tick last changed (by our clock, and by which phone's clock and session), the pantry item the tick made |
 | `receipt` → `receipt_line` | shop, date, total, currency, photo, when its prices were recorded; line: raw text, product, quantity, unit, unit price, discount, loyalty-card discount |
 | `ai_usage` | function, provider, model, whether the answer was usable, duration, prompt and completion tokens per AI call; household when known. Members can't read the provider, model, result or duration |
