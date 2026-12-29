@@ -10,5 +10,6 @@ protocol PlanService: AIService {
     /// Puts saved recipes in the plan. A meal that someone else changed or cooked meanwhile stays.
     func set(_ choices: [MealChoice]) async throws -> SavedChoices
     func remove(_ ids: [PlannedMeal.ID]) async throws
+    func setTiming(_ change: TimingChange, _ id: PlannedMeal.ID) async throws
     func setCooked(_ isCooked: Bool, _ id: PlannedMeal.ID) async throws
 }

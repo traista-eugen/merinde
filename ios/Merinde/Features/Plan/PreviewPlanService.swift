@@ -46,19 +46,24 @@ actor PreviewPlanService: PlanService {
 
     func stop(_ call: AICall) async throws -> Bool { true }
 
-    private func put(_ slot: MealSlot, _ variant: RecipeVariant.ID, _ servings: Int) {
+    private func put(_ slot: MealSlot, _ variant: RecipeVariant.ID, _ servings: Int, _ timing: MealTiming? = nil) {
+        let timing = timing ?? saved.first { $0.place == slot.place }?.timing ?? MealTiming(cook: PreviewHouseholdService.me)
         saved.removeAll { $0.place == slot.place }
-        saved.append(PlannedMeal(id: UUID(), place: slot.place, variantID: variant, servings: servings, leftOut: slot.leftOut))
+        saved.append(PlannedMeal(id: UUID(), place: slot.place, variantID: variant, servings: servings, leftOut: slot.leftOut, timing: timing))
     }
 
     func set(_ choices: [MealChoice]) async throws -> SavedChoices {
         try await Task.sleep(for: .milliseconds(300))
-        for choice in choices { put(choice.slot, choice.variantID, choice.servings) }
+        for choice in choices { put(choice.slot, choice.variantID, choice.servings, choice.timing) }
         let places = Set(choices.map(\.slot.place))
         return saved.filter { places.contains($0.place) }.reduce(into: SavedChoices()) { $0.ids[$1.place] = $1.id }
     }
 
     func remove(_ ids: [PlannedMeal.ID]) async throws { saved.removeAll { ids.contains($0.id) } }
+
+    func setTiming(_ change: TimingChange, _ id: PlannedMeal.ID) async throws {
+        if let index = saved.firstIndex(where: { $0.id == id }) { saved[index].timing.apply(change) }
+    }
 
     func setCooked(_ isCooked: Bool, _ id: PlannedMeal.ID) async throws {
         if let index = saved.firstIndex(where: { $0.id == id }) { saved[index].isCooked = isCooked }

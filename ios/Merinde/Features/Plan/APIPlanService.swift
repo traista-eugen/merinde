@@ -30,6 +30,10 @@ struct APIPlanService: PlanService {
         try await client.run(.post, "v1/plan/remove", body: ["ids": ids])
     }
 
+    func setTiming(_ change: TimingChange, _ id: PlannedMeal.ID) async throws {
+        let _: PlannedMealRow = try await client.call(.patch, "v1/plan/\(id)", body: TimingBody(ready: change.ready, cook: change.cook, sendsCook: change.cook != nil))
+    }
+
     func setCooked(_ isCooked: Bool, _ id: PlannedMeal.ID) async throws {
         let _: PlannedMealRow = try await client.call(.patch, "v1/plan/\(id)", body: ["cooked": isCooked])
     }
@@ -45,11 +49,20 @@ struct PlannedMealRow: Decodable {
     /// Nil for everyone.
     let eaters: [UUID]?
     let cooked_at: Date?
+    /// Nil for the household's usual time.
+    let ready_at: TimeOfDay?
+    let no_ready_time: Bool
+    /// Nil for anyone.
+    let cook_id: UUID?
+
+    private var timing: MealTiming {
+        MealTiming(ready: no_ready_time ? .never : ready_at.map(ReadyTime.at) ?? .usual, cook: cook_id)
+    }
 
     var planned: PlannedMeal {
         PlannedMeal(
             id: id, place: MealPlace(day: planned_on, meal: meal), variantID: variant_id, servings: servings,
-            leftOut: Set(left_out), eaters: eaters.map(Set.init), isCooked: cooked_at != nil)
+            leftOut: Set(left_out), eaters: eaters.map(Set.init), isCooked: cooked_at != nil, timing: timing)
     }
 }
 
@@ -63,6 +76,25 @@ struct SavedChoiceRow: Decodable {
     let id: UUID?
 }
 
+/// When a meal should be ready and who cooks it. Only what is said changes.
+private struct TimingBody: Encodable {
+    let ready: ReadyTime?
+    let cook: UUID?
+    let sendsCook: Bool
+
+    enum CodingKeys: CodingKey { case ready_at, no_ready_time, cook_id }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        if let ready {
+            // Null is the usual time.
+            try container.encode(ready.time(usual: nil), forKey: .ready_at)
+            try container.encode(ready == .never, forKey: .no_ready_time)
+        }
+        if sendsCook { try container.encode(cook, forKey: .cook_id) }
+    }
+}
+
 struct MealChoiceBody: Encodable {
     let planned_on: Day
     let meal: Meal
@@ -70,6 +102,7 @@ struct MealChoiceBody: Encodable {
     let left_out: [UUID]
     let replaces: UUID?
     let variant_id: UUID
+    private let timing: TimingBody?
 
     enum CodingKeys: CodingKey { case planned_on, meal, servings, left_out, replaces, variant_id }
 
@@ -80,6 +113,7 @@ struct MealChoiceBody: Encodable {
         left_out = choice.slot.leftOut.inOrder
         replaces = choice.slot.replaces
         variant_id = choice.variantID
+        timing = choice.timing.map { TimingBody(ready: $0.ready, cook: $0.cook, sendsCook: true) }
     }
 
     /// `replaces` is always there: null says that the place looked empty.
@@ -91,6 +125,7 @@ struct MealChoiceBody: Encodable {
         try container.encode(left_out, forKey: .left_out)
         try container.encode(replaces, forKey: .replaces)
         try container.encode(variant_id, forKey: .variant_id)
+        try timing?.encode(to: encoder)
     }
 }
 

@@ -9,6 +9,23 @@ struct ReminderSettings: Codable, Equatable, Sendable {
     var minutes = 18 * 60
     var nudges = true
     var nudgeMinutes = 20 * 60
+    /// When to start cooking a planned meal.
+    var starts = true
+}
+
+extension ReminderSettings {
+    /// What is kept on the phone may be from before a setting was there.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let usual = ReminderSettings()
+        self.init(
+            isOn: try values.decodeIfPresent(Bool.self, forKey: .isOn) ?? usual.isOn,
+            daysBefore: try values.decodeIfPresent(Int.self, forKey: .daysBefore) ?? usual.daysBefore,
+            minutes: try values.decodeIfPresent(Int.self, forKey: .minutes) ?? usual.minutes,
+            nudges: try values.decodeIfPresent(Bool.self, forKey: .nudges) ?? usual.nudges,
+            nudgeMinutes: try values.decodeIfPresent(Int.self, forKey: .nudgeMinutes) ?? usual.nudgeMinutes,
+            starts: try values.decodeIfPresent(Bool.self, forKey: .starts) ?? usual.starts)
+    }
 }
 
 /// A food in a reminder, kept with it so "Remind me tomorrow" can say it anew.
@@ -18,7 +35,14 @@ struct ReminderFood: Codable, Equatable, Sendable {
 }
 
 struct Reminder: Equatable, Sendable {
-    enum Kind: String, Sendable { case expiry, nudge }
+    enum Kind: String, CaseIterable, Sendable {
+        case expiry, nudge
+        /// Time to start cooking a planned meal.
+        case start
+
+        /// The ones about the pantry are worked out together.
+        static let pantry: Set<Kind> = [.expiry, .nudge]
+    }
 
     let kind: Kind
     let day: Day
@@ -26,9 +50,13 @@ struct Reminder: Equatable, Sendable {
     let title: String
     let body: String
     var foods: [ReminderFood] = []
+    /// The one to start.
+    var meal: PlannedMeal.ID?
+    /// Comes the evening before a start at night, so there is nothing to put off yet.
+    var isEarly = false
 
-    /// One of each kind a day, so scheduling it again replaces it.
-    var id: String { "\(kind.rawValue)-\(day.iso)" }
+    /// One for each meal, and of the others one of each kind a day, so scheduling it again replaces it.
+    var id: String { "\(kind.rawValue)-\(meal?.uuidString ?? day.iso)" }
 
     static func expiry(_ foods: [ReminderFood], on day: Day, minutes: Int) -> Reminder {
         let text = ReminderText.expiry(foods, on: day)

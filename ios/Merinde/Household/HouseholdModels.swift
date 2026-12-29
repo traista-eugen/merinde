@@ -22,11 +22,13 @@ struct HouseholdMember: Equatable, Codable, Sendable, Identifiable {
 }
 
 /// The signed-in user's household, with everyone in it.
-struct HouseholdInfo: Equatable, Codable, Sendable {
+struct HouseholdInfo: Equatable, Encodable, Sendable {
     let id: UUID
     let name: String
     let members: [HouseholdMember]
     let currentUserID: UUID
+    /// When each meal is usually ready. A meal without a time isn't in it.
+    var mealTimes: [Meal: TimeOfDay] = [:]
 
     var me: HouseholdMember? { members.first { $0.userID == currentUserID } }
     var isOwner: Bool { me?.role == .owner }
@@ -35,7 +37,19 @@ struct HouseholdInfo: Equatable, Codable, Sendable {
     func with(myNeeds needs: MemberNeeds) -> HouseholdInfo {
         var members = members
         for index in members.indices where members[index].userID == currentUserID { members[index].needs = needs }
-        return HouseholdInfo(id: id, name: name, members: members, currentUserID: currentUserID)
+        return HouseholdInfo(id: id, name: name, members: members, currentUserID: currentUserID, mealTimes: mealTimes)
+    }
+}
+
+extension HouseholdInfo: Decodable {
+    /// The phone may have kept one from before there were meal times.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try values.decode(UUID.self, forKey: .id), name: try values.decode(String.self, forKey: .name),
+            members: try values.decode([HouseholdMember].self, forKey: .members),
+            currentUserID: try values.decode(UUID.self, forKey: .currentUserID),
+            mealTimes: try values.decodeIfPresent([Meal: TimeOfDay].self, forKey: .mealTimes) ?? [:])
     }
 }
 

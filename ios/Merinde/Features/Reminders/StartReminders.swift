@@ -1,0 +1,62 @@
+import Foundation
+
+/// A planned meal that this phone says when to start ([Ready by](../../../../docs/cooking-times.md#2-ready-by)).
+struct MealToStart: Equatable, Sendable {
+    let meal: PlannedMeal.ID
+    /// Of its recipe.
+    let title: String
+    /// The name of the first step, if it has one.
+    let first: String?
+    let start: CookingStart
+}
+
+extension PlanModel {
+    /// The meals this person cooks, or nobody in particular does, that have a time. Without those that are cooked.
+    func toStart(_ recipes: RecipesModel, in household: HouseholdInfo) -> [MealToStart] {
+        meals.compactMap { meal in
+            guard !meal.isCooked, cook(of: meal) ?? household.currentUserID == household.currentUserID,
+                let variantID = meal.variantID, let recipe = recipes.recipe(ofVariant: variantID),
+                let version = recipe.variants.first(where: { $0.id == variantID })?.current, let start = start(of: meal, version, in: household)
+            else { return nil }
+            let first = version.times?.steps.first?.name?.trimmingCharacters(in: .whitespaces)
+            return MealToStart(meal: meal.id, title: recipe.title, first: first?.isEmpty == false ? first : nil, start: start)
+        }
+    }
+
+    /// Nil without a time.
+    func start(of meal: PlannedMeal, _ version: RecipeVersion, in household: HouseholdInfo?) -> CookingStart? {
+        meal.timing.ready.time(usual: household?.mealTimes[meal.place.meal]).map { CookingStart($0, on: meal.place.day, version) }
+    }
+}
+
+enum StartReminders {
+    /// iOS keeps 64 pending notifications per app, and expiry reminders are at most 28. This is every meal of a week.
+    static let limit = 21
+    /// "In 10 minutes".
+    static let putOffBy = 10
+
+    /// One for each meal, the soonest first. `putOff` is until when someone put it off.
+    static func make(
+        _ meals: [MealToStart], putOff: [PlannedMeal.ID: Date] = [:], now: Date = Date(), calendar: Calendar = .current
+    ) -> [Reminder] {
+        meals.compactMap { meal -> (at: Date, reminder: Reminder)? in
+            // Only a start that has come can be put off. When the meal was moved since, the new start counts.
+            if let later = putOff[meal.meal], later > now, meal.start.start <= now {
+                return (later, reminder(meal, at: later, isEarly: false, calendar))
+            }
+            return meal.start.reminder(after: now, calendar: calendar).map { ($0.at, reminder(meal, at: $0.at, isEarly: $0.isEarly, calendar)) }
+        }
+        .sorted { ($0.at, $0.reminder.id) < ($1.at, $1.reminder.id) }.prefix(limit).map(\.reminder)
+    }
+
+    private static func reminder(_ meal: MealToStart, at date: Date, isEarly: Bool, _ calendar: Calendar) -> Reminder {
+        let time = ReadyByText.time(meal.start.start, calendar: calendar), ready = ReadyByText.time(meal.start.ready, calendar: calendar)
+        let title = !isEarly ? String(localized: "Time to start: \(meal.title)")
+            : Day(meal.start.start, calendar: calendar) == Day(date, calendar: calendar)
+            ? String(localized: "Start at \(time) tonight: \(meal.title)") : String(localized: "Start at \(time) tomorrow: \(meal.title)")
+        let body = [String(localized: "Ready by \(ready)."), meal.first.map { String(localized: "First: \($0).") }]
+        return Reminder(
+            kind: .start, day: Day(date, calendar: calendar), minutes: TimeOfDay(date, calendar: calendar).minutes, title: title,
+            body: body.compactMap { $0 }.joined(separator: " "), meal: meal.meal, isEarly: isEarly)
+    }
+}

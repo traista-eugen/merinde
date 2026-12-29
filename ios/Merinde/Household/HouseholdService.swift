@@ -12,6 +12,8 @@ protocol HouseholdService: Sendable {
     func setDisplayName(_ name: String) async throws
     /// The caller's own diets and allergies. Throws unless they were really stored.
     func setNeeds(_ needs: MemberNeeds) async throws
+    /// Anyone's to change. Only the named meals change; nil takes a time away.
+    func setMealTimes(_ times: [Meal: TimeOfDay?]) async throws
     /// Owners only. Makes a fresh code, valid for 48 hours and for 5 people.
     func newInvite() async throws -> InviteInfo
     /// The newest code that still works, if there is one. The server lets every member read them;

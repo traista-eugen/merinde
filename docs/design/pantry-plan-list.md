@@ -94,7 +94,7 @@ Plans the next 1–7 days ([#11](https://github.com/traista-eugen/merinde/issues
 | Working | Skeleton meal cards per day; status line from real data: "Planning 3 days… spinach, dill and chicken first. Nothing with nuts for Mihai."; Stop. Planning goes on in other tabs; a toast says when it's ready |
 | Ready | Summary "Uses all 4 items expiring this week"; missing card "11 missing for 3 days" with the first names + Add to list ([#12](https://github.com/traista-eugen/merinde/issues/12)), merged with what's already on the list; then "On the list" until something more is missing; then one section per day |
 | Day section | Day name (Name serif), day totals "~1,850 kcal · 86 g protein" ([#37](https://github.com/traista-eugen/merinde/issues/37)), "Plan this day again" button; meal rows: cover tile, meal label, recipe name, "uses spinach, dill" (Saffron), "May go off before Friday: chicken" (only estimated, so not bought again), pantry pill (not when the meal is over) |
-| When to start ([#111](https://github.com/traista-eugen/merinde/issues/111), not built yet) | Under the recipe's name, in accent: `clock` "Start 17:10 · ready 19:00", with the day if it's an earlier one; grey "No set time" for a meal that turned the usual one off; nothing when there is no usual time. "About" without step times. Leftovers: "From lunch · just reheat". Who cooks stands next to the meal: "DINNER · ANA". In the row's menu: Start cooking, Ready by…, Who cooks |
+| When to start ([#111](https://github.com/traista-eugen/merinde/issues/111)) | Under the recipe's name, in accent: `clock` "Start 17:10 · ready 19:00", with the day if it's an earlier one; grey "No set time" for a meal that turned the usual one off; nothing when there is no usual time. "About" without step times. Leftovers ([#57](https://github.com/traista-eugen/merinde/issues/57)): "From lunch · just reheat". Who cooks stands next to the meal: "DINNER · ANA". Tap the time to change it. Nothing on a cooked meal. In the row's menu: Ready by…, Who cooks, and with [#112](https://github.com/traista-eugen/merinde/issues/112) Start cooking |
 | Meal row | Tap → Recipe (that variant). Swipe or long press: Plan this meal again, Pick a saved recipe (favourites first), Remove (Undo). Only that row becomes a skeleton. Cooked meals show "Cooked" and are never planned again |
 | From a recipe | More → **Add to plan**: day, meal and a servings stepper (starts at the recipe's, not at those of the planned meal it was opened from); says what it replaces. For everyone but those left out of the recipe by hand: "Not eating: Mihai" with Undo. The household is read first; when that fails nothing is saved: "Couldn't save the change" |
 | Someone else changed it | Their meal stays; toast "Someone else changed 1 meal. It stays." One they cooked: "1 meal is cooked already. It stays." |
@@ -104,18 +104,19 @@ Plans the next 1–7 days ([#11](https://github.com/traista-eugen/merinde/issues
 
 ## Ready by (sheet, large)
 
-_Approved 2026-12-29 ([#111](https://github.com/traista-eugen/merinde/issues/111)). Rules: [cooking-times.md](../cooking-times.md#2-ready-by). Not built yet._
+_Approved 2026-12-29 ([#111](https://github.com/traista-eugen/merinde/issues/111)). Rules: [cooking-times.md](../cooking-times.md#2-ready-by). Built, without Start now, which comes with [#112](https://github.com/traista-eugen/merinde/issues/112)._
 
 | | |
 |-|-|
-| Opens | From a meal's menu or its start time in the plan; from a recipe, with day and meal on top ("Add to plan" for the rest) |
+| Opens | From a meal's menu or its start time in the plan; from a recipe, with day and meal on top; what it replaces and whose allergy it breaks stay in sight above the button. The time and the cook of the meal it replaces stay until others are picked. The servings are the recipe's (Add to plan has a stepper). Opened from a planned meal, the recipe changes that meal |
 | Title | "Ready by…", the recipe and day under it, × |
 | Choice | Segmented: Usual time, Another time, No set time. Another time shows the time wheel, in steps of 5 minutes. Without a usual time for that meal, that choice is missing and Another time is selected |
 | Start | Card: "Start at 17:10", "It takes 1 h 40 min; you work for 25 min of it. Plus 10 minutes to spare." An earlier day is named: "Start Thursday at 21:00". At night: "The reminder comes at 20:00 the evening before." or "…at 20:00 that evening." |
-| Too late | "If you start now, it's ready at 19:40", "You chose 19:00. There won't be a reminder." Start now, Another time |
+| Too late | "If you start now, it's ready at 19:40", "You chose 19:00. There won't be a reminder." With another day it says so: "…it's ready Friday at 0:30". Start now |
 | No step times | "Start at about 17:50" and Add step times |
-| Who cooks | Chips with the members. "The cook's phone gets the reminder. If you pick someone else, their phone finds out when they open Merinde." |
-| Action | Save |
+| Who cooks | Chips with the members, not when there is only one; whoever sets the time until someone is picked. "The cook's phone gets the reminder. If you pick someone else, their phone finds out when they open Merinde." |
+| No set time | "Without a time there's no reminder." |
+| Action | Save; from a recipe Add to plan. The first time it asks for notifications |
 | Notifications off | One line in the plan: "The plan shows when to start, but the phone won't remind you." Turn on (opens Settings if it was refused before) |
 
 **Usual meal times** (Household sheet): a row per meal with its time and a switch, all off at first. "Without a time there's no reminder. You can set another time for one meal in the plan." "The times are the same for the whole household, and anyone can change them." Under Reminders: "When to start", on this phone only.

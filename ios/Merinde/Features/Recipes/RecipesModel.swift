@@ -48,10 +48,13 @@ struct OpenMeal: Hashable {
         let written: Int
     }
 
+    /// In the plan.
+    let id: PlannedMeal.ID?
     private(set) var leavesOut: Set<UUID>
     private var servings: [RecipeVariant.ID: Servings] = [:]
 
-    init(leavesOut: Set<UUID>, servings: Int?, of variant: RecipeVariant) {
+    init(leavesOut: Set<UUID>, servings: Int?, of variant: RecipeVariant, id: PlannedMeal.ID? = nil) {
+        self.id = id
         self.leavesOut = leavesOut
         if let servings { setServings(servings, of: variant) }
     }

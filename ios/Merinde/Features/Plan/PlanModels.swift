@@ -1,6 +1,6 @@
 import Foundation
 
-enum Meal: String, Codable, CaseIterable, Comparable, Sendable {
+enum Meal: String, Codable, CodingKeyRepresentable, CaseIterable, Comparable, Sendable {
     case breakfast, lunch, dinner
     /// Never planned by the app, but the backend has it.
     case snack
@@ -43,6 +43,7 @@ struct PlannedMeal: Identifiable, Equatable, Sendable {
     /// Who the others are, when the server was asked. Nil for everyone. Who ate a cooked meal doesn't change any more.
     var eaters: Set<UUID>?
     var isCooked = false
+    var timing = MealTiming()
 }
 
 /// A meal to plan, and what the person sees there now.
@@ -101,6 +102,8 @@ struct MealChoice: Equatable, Sendable {
     let slot: MealSlot
     let variantID: RecipeVariant.ID
     let servings: Int
+    /// Nil keeps those of the meal it replaces.
+    var timing: MealTiming?
 }
 
 /// What became of the meals picked by hand. Those in neither were changed by someone else, and theirs stay.

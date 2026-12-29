@@ -5,6 +5,7 @@ struct RecipeScreen: View {
     @Environment(RecipesModel.self) private var recipes
     @Environment(HouseholdModel.self) private var household
     @Environment(PantryModel.self) private var pantry
+    @Environment(PlanModel.self) private var plan
     @Environment(ShoppingListModel.self) private var shoppingList
     @Environment(ToastCenter.self) private var toasts
     let route: RecipeRoute
@@ -15,6 +16,7 @@ struct RecipeScreen: View {
     @State private var history: HistoryTarget?
     @State private var cooking: RecipeVariant?
     @State private var planning: VariantTarget?
+    @State private var timing: VariantTarget?
     @State private var renaming: VariantTarget?
     @State private var deleting: VariantTarget?
     /// Goes up with each tap on "+ Variant", which puts the cursor in the change bar.
@@ -49,6 +51,13 @@ struct RecipeScreen: View {
         .sheet(item: $planning) { target in
             if let recipe = recipes.recipe(target.recipe) {
                 AddToPlanSheet(recipe: recipe, variant: target.variant) { meal?.count($0) }
+            }
+        }
+        .sheet(item: $timing) { target in
+            if let recipe = recipes.recipe(target.recipe) {
+                // The planned meal it is open for, or a new one.
+                let planned = plan.meals.first { $0.id == meal?.id && $0.variantID == target.variant.id && !$0.isCooked }
+                ReadyBySheet(recipe: recipe, variant: target.variant, meal: planned) { meal?.count($0) }
             }
         }
         .sheet(item: $editing) { job in
@@ -97,6 +106,7 @@ struct RecipeScreen: View {
             newVariant: { variantRequests += 1 },
             cooked: { cooking = $0 },
             plan: { planning = VariantTarget(recipe: recipe.id, variant: $0) },
+            readyBy: { timing = VariantTarget(recipe: recipe.id, variant: $0) },
             favourite: { variant in
                 // Stays on this variant, whichever one would open by default now.
                 recipes.select(variant.id, of: recipe.id)
@@ -197,6 +207,7 @@ struct RecipePageActions {
     let newVariant: () -> Void
     let cooked: (RecipeVariant) -> Void
     let plan: (RecipeVariant) -> Void
+    let readyBy: (RecipeVariant) -> Void
     let favourite: (RecipeVariant) -> Void
     let rename: (RecipeVariant) -> Void
     let delete: (RecipeVariant) -> Void
@@ -291,7 +302,8 @@ struct RecipePage<Cards: View, Bar: View>: View {
                         if let variant { servings(variant) }
                         RecipeBody(
                             content: shown, times: variant?.current.times ?? unsavedTimes, untimed: variant, stock: stock, check: check,
-                            written: content.servings, highlights: variant.map(highlights) ?? RecipeHighlights())
+                            written: content.servings, highlights: variant.map(highlights) ?? RecipeHighlights(),
+                            onReadyBy: variant.flatMap { variant in actions.map { actions in { actions.readyBy(variant) } } })
                         if let variant, let actions {
                             Button { actions.cooked(variant) } label: { Text("Cooked it").frame(maxWidth: .infinity) }
                                 .buttonStyle(.bordered)
@@ -434,6 +446,8 @@ struct RecipeBody: View {
     var written: Int?
     /// What the last change touched.
     var highlights = RecipeHighlights()
+    /// Only for a recipe that can be planned.
+    var onReadyBy: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
@@ -476,6 +490,11 @@ struct RecipeBody: View {
                     .font(.footnote)
                     .foregroundStyle(Color.inkSecondary)
                 }
+            }
+            if let onReadyBy, !content.steps.isEmpty {
+                Button("Ready by…", systemImage: "clock", action: onReadyBy)
+                    .font(.subheadline.weight(.semibold))
+                    .frame(minHeight: 44)
             }
             if times == nil, let untimed, !content.steps.isEmpty { StepTimesCard(variant: untimed) }
             ForEach(Array(content.steps.enumerated()), id: \.offset) { index, step in

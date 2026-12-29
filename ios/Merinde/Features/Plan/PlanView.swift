@@ -8,17 +8,26 @@ struct PlanView: View {
     @Environment(PantryModel.self) private var pantry
     @Environment(ShoppingListModel.self) private var shoppingList
     @Environment(HouseholdModel.self) private var household
+    @Environment(RemindersModel.self) private var reminders
     @Environment(Connectivity.self) private var connectivity
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.selectedTab) private var selectedTab
 
     @State private var picking: PickTarget?
+    @State private var timing: TimingTarget?
     @State private var asksPlanAgain = false
     @State private var asksClear = false
 
     private struct PickTarget: Identifiable {
         let slot: MealSlot
         var id: MealPlace { slot.place }
+    }
+
+    private struct TimingTarget: Identifiable {
+        let recipe: Recipe
+        let variant: RecipeVariant
+        let meal: PlannedMeal
+        var id: PlannedMeal.ID { meal.id }
     }
 
     private var isPlanned: Bool { !plan.meals.isEmpty || plan.isPlanning }
@@ -32,7 +41,13 @@ struct PlanView: View {
                 .navigationDestination(for: RecipeRoute.self) { RecipeScreen(route: $0) }
         }
         .task { await load() }
+        .onChange(of: stock.dishes.first { $0.id == plan.opensMeal && $0.recipe != nil }?.id, initial: true) { _, id in
+            guard let dish = stock.dishes.first(where: { $0.id == id }) else { return }
+            plan.opensMeal = nil
+            show(dish)
+        }
         .sheet(item: $picking) { PickRecipeSheet(slot: $0.slot) }
+        .sheet(item: $timing) { ReadyBySheet(recipe: $0.recipe, variant: $0.variant, meal: $0.meal) }
         .sheet(isPresented: $plan.isChangingDays, onDismiss: { if !plan.isPlanning { plan.foods = [] } }) { PlanSetupSheet() }
         .confirmationDialog("Plan everything again?", isPresented: $asksPlanAgain, titleVisibility: .visible) {
             Button("Plan again") { plan.planAgain(open(plan.meals)) }
@@ -53,6 +68,8 @@ struct PlanView: View {
         async let list: Void = shoppingList.load()
         await plan.load()
         _ = await (members, stock, known, list)
+        // A reminder's meal may not be in the plan any more.
+        if !plan.meals.contains(where: { $0.id == plan.opensMeal }) { plan.opensMeal = nil }
     }
 
     private func open(_ meals: [PlannedMeal]) -> [PlannedMeal] { meals.filter { !$0.isCooked } }
@@ -87,6 +104,9 @@ struct PlanView: View {
             ForEach(plan.blocked) { blocked($0) }
             if !plan.isPlanning, !stock.needs.isEmpty { missing(stock) }
             allergyNotes(stock)
+            if reminders.missesStarts, let home = household.household, plan.toStart(recipes, in: home).contains(where: { $0.start.start > Date() }) {
+                Section { StartRemindersOffNote() }.listRowBackground(Color.card)
+            }
             if isPlanned {
                 days(stock)
             } else if plan.state == .loaded {
@@ -308,10 +328,16 @@ struct PlanView: View {
 
     private func row(_ dish: PlannedDish) -> some View {
         let canPlan = !plan.isPlanning && connectivity.isOnline && !dish.meal.isCooked
-        return Button { show(dish) } label: {
-            MealRow(dish: dish, notices: check(dish).notices)
-        }
-        .buttonStyle(.plain)
+        let home = household.household, members = (home?.members.count ?? 0) > 1 ? home!.members : []
+        let start = dish.meal.isCooked ? nil : dish.variant.flatMap { plan.start(of: dish.meal, $0.current, in: home) }
+        let isWithout = dish.meal.timing.ready == .never && !dish.meal.isCooked && home?.mealTimes[dish.meal.place.meal] != nil
+        let canTime = dish.variant != nil && !dish.meal.isCooked
+        return MealRow(
+            dish: dish, notices: check(dish).notices,
+            time: start.map { ReadyByText.row($0, on: dish.meal.place.day) } ?? (isWithout ? String(localized: "No set time") : nil),
+            hasStart: start != nil, cook: members.first { $0.userID == plan.cook(of: dish.meal) }.flatMap { $0.displayName ?? home?.shownName(of: $0) },
+            onOpen: { show(dish) }, onTime: { time(dish) }
+        )
         .disabled(dish.recipe == nil)
         .swipeActions(edge: .trailing) {
             // Not the destructive role: the row goes when the plan does.
@@ -327,6 +353,18 @@ struct PlanView: View {
         .contextMenu {
             Button("Plan this meal again", systemImage: "arrow.triangle.2.circlepath") { plan.planAgain([dish.meal]) }.disabled(!canPlan)
             Button("Pick a saved recipe", systemImage: "book.closed") { picking = PickTarget(slot: plan.slot(replacing: dish.meal)) }
+            if canTime {
+                Button("Ready by…", systemImage: "clock") { time(dish) }
+                if !members.isEmpty {
+                    Picker(selection: Binding { plan.cook(of: dish.meal) } set: { cooks($0, dish.meal) }) {
+                        ForEach(members) { Text(verbatim: home?.shownName(of: $0) ?? "").tag(UUID?.some($0.userID)) }
+                    } label: {
+                        Label("Who cooks", systemImage: "person")
+                    }
+                    .pickerStyle(.menu)
+                    .disabled(!connectivity.isOnline)
+                }
+            }
             Button("Remove", systemImage: "trash", role: .destructive) { remove([dish.meal]) }
         }
     }
@@ -337,6 +375,20 @@ struct PlanView: View {
         guard let recipe = dish.recipe, let variant = dish.variant else { return }
         recipes.select(variant.id, of: recipe.id)
         plan.path = [plan.route(to: recipe.id, variant, for: dish.meal)]
+    }
+
+    private func time(_ dish: PlannedDish) {
+        guard let recipe = dish.recipe, let variant = dish.variant else { return }
+        timing = TimingTarget(recipe: recipe, variant: variant, meal: dish.meal)
+    }
+
+    private func cooks(_ person: UUID?, _ meal: PlannedMeal) {
+        guard let person, person != plan.cook(of: meal) else { return }
+        Task {
+            if await !plan.setTiming(TimingChange(cook: person), meal.id) {
+                toasts.show(String(localized: "Couldn't save the change"), actionTitle: String(localized: "Try again")) { cooks(person, meal) }
+            }
+        }
     }
 
     private func remove(_ meals: [PlannedMeal]) {
@@ -386,6 +438,13 @@ private struct PlanCard<Lines: View, Actions: View>: View {
 private struct MealRow: View {
     let dish: PlannedDish
     let notices: [AllergyCheck.Notice]
+    /// When to start, or that there is no set time.
+    let time: String?
+    let hasStart: Bool
+    let cook: String?
+    let onOpen: () -> Void
+    let onTime: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -395,13 +454,24 @@ private struct MealRow: View {
         layout {
             if let recipe = dish.recipe { CoverTile(title: recipe.title, cover: recipe.cover) }
             VStack(alignment: .leading, spacing: 2) {
-                MealLabel(meal: dish.meal.place.meal)
+                MealLabel(meal: dish.meal.place.meal, cook: cook)
                 Text(dish.recipe?.title ?? (dish.meal.variantID == nil ? String(localized: "This recipe was deleted") : String(localized: "This recipe couldn't be loaded")))
                     .font(.headline)
                     .fontDesign(.serif)
                     .foregroundStyle(dish.recipe == nil ? Color.inkSecondary : .ink)
                 if let recipe = dish.recipe, let variant = dish.variant, recipe.variants.count > 1 {
                     Text(verbatim: variant.name).font(.footnote).foregroundStyle(Color.inkSecondary)
+                }
+                if let time {
+                    Button(action: onTime) {
+                        Label(time, systemImage: "clock")
+                            .labelStyle(TightLabelStyle())
+                            .font(.footnote.weight(hasStart ? .semibold : .regular))
+                            .foregroundStyle(hasStart ? Color.accentColor : .inkSecondary)
+                            .padding(.vertical, 5)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
                 if !dish.expiring.isEmpty {
                     Text("uses \(dish.expiring.joined(separator: ", "))")
@@ -427,21 +497,38 @@ private struct MealRow: View {
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())
+        // Not a button: the time in it is one.
+        .onTapGesture { if isEnabled { onOpen() } }
         .accessibilityElement(children: .combine)
+        // The time is a button of its own, which the label leaves out.
+        .accessibilityValue(time ?? "")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onOpen() }
+        .accessibilityActions { if time != nil { Button("Ready by…", action: onTime) } }
     }
 }
 
-/// "LUNCH", above a meal's name.
+private struct TightLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            configuration.icon.imageScale(.small)
+            configuration.title
+        }
+    }
+}
+
+/// "LUNCH", above a meal's name, or "LUNCH · ANA".
 private struct MealLabel: View {
     let meal: Meal
+    var cook: String?
 
     var body: some View {
-        Text(meal.title)
+        Text(verbatim: [meal.title, cook].compactMap { $0 }.joined(separator: " · "))
             .textCase(.uppercase)
             .font(.caption2.bold())
             .kerning(0.5)
             .foregroundStyle(Color.inkSecondary)
-            .accessibilityLabel(meal.title)
+            .accessibilityLabel(Text(verbatim: [meal.title, cook].compactMap { $0 }.joined(separator: ", ")))
     }
 }
 

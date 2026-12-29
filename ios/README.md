@@ -84,7 +84,7 @@ Run the unit tests and the check for missing Romanian texts (and post `local/ios
 | `Merinde/Features/<Tab>/` | One folder per tab; each feature builds in its own folder |
 | `Merinde/Features/Recipes/` | `RecipesModel` (list, and the recipes being written), `RecipeService` (protocol) with its real and sample implementations, `AllergyCheck` (shows the server's checks), the list, the New recipe sheet, the recipe page, its history and the change bar |
 | `Merinde/Features/Recipes/RecipeStock.swift` | What the pantry has of a recipe, with `KitchenMeasure` (units), `PantryCard` and the Cooked it sheet |
-| `Merinde/Features/Reminders/` | Expiry reminders as local notifications: `ReminderPlan` (which, when), `RemindersModel`, the settings and the Use soon screen |
+| `Merinde/Features/Reminders/` | Reminders as local notifications: `ReminderPlan` (food that expires), `StartReminders` (when to start cooking), `RemindersModel`, the settings and the Use soon screen |
 | `Merinde/Features/Pantry/` | `PantryModel` (list, edits, corrections, undo) and `QuickAddModel` (one Update pantry sheet), `PantryService` (protocol) with its real and sample implementations, the list, the item page, the Update pantry sheet and the review screen, `PantryMatch` (which food a name means) |
 | `Merinde/Features/List/` | `ShoppingListModel` (rows, unsent ticks, adding), `ShoppingListService` (protocol) with its real and sample implementations, the list |
 | `Merinde/Shared/Dictation/` | Speech to text on the phone: `Dictation` (state), `SpeechListener` (protocol) and the system one, `MicButton` |

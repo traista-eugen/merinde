@@ -62,10 +62,14 @@ final class HouseholdModel {
     private var lastCheck: ContinuousClock.Instant?
     /// At least this long between two such looks.
     private let checkPause: Duration
-    /// Counts changes to the person's own needs, so a load that began before one doesn't undo it on screen.
+    /// Counts changes made here to the person's own needs and the meal times, so a load that began before one doesn't undo it on screen.
     private var needsChanges = 0
     /// Shown on screen but not stored yet.
     private var unsavedNeeds: MemberNeeds?
+    /// The same for the usual meal times.
+    private var unsavedTimes: [Meal: TimeOfDay?] = [:]
+    /// The `resetCount` for which times are being saved, or nil.
+    private var savingTimes: Int?
     /// How the person wants to be called, typed with Create or Join. Kept until it is stored.
     private var unsavedName: String?
     /// The server's limit for names, in Unicode scalars.
@@ -120,7 +124,9 @@ final class HouseholdModel {
                 invite = nil
                 return
             }
-            state = .member(unsavedNeeds.map(info.with(myNeeds:)) ?? info)
+            var shown = unsavedNeeds.map(info.with(myNeeds:)) ?? info
+            for (meal, time) in unsavedTimes { shown.mealTimes[meal] = time }
+            state = .member(shown)
             if pendingInviteCode != nil { ignoredInvite = true }
             pendingInviteCode = nil
             guard info.isOwner else {
@@ -130,10 +136,10 @@ final class HouseholdModel {
             // Assigned only once it is known, so a refresh never flashes "Invite someone". If reading the
             // code fails, the old one stays and no error is shown; the owner can make a new one.
             // A code made while this was waiting is newer than the answer, so it stays.
-            let shown = invite
+            let known = invite
             do {
                 let latest = try await service.activeInvite()
-                if generation == resetCount, order.isShown(number), invite == shown { invite = latest }
+                if generation == resetCount, order.isShown(number), invite == known { invite = latest }
             } catch {}
         } catch {
             guard !Self.isCancellation(error), generation == resetCount else { throw error }
@@ -175,6 +181,7 @@ final class HouseholdModel {
         state = .loading
         store?.erase(Self.file)
         unsavedNeeds = nil
+        unsavedTimes = [:]
         unsavedName = nil
         ignoredInvite = false
         invite = nil
@@ -253,6 +260,45 @@ final class HouseholdModel {
                 needsChanges += 1
                 if let household { state = .member(household.with(myNeeds: stored)) }
                 fail(.needs, error)
+                AccessibilityNotification.Announcement(errorMessage ?? "").post()
+                return
+            }
+        }
+    }
+
+    /// Changes when a meal is usually ready; nil takes the time away. Shows at once, and the latest is saved last, as in
+    /// `setNeeds`. If saving fails, the screen goes back to what is stored.
+    func setMealTime(_ time: TimeOfDay?, for meal: Meal) async {
+        guard var info = household, info.mealTimes[meal] != time else { return }
+        let generation = resetCount, before = info.mealTimes
+        unsavedTimes[meal] = .some(time)
+        needsChanges += 1
+        failure = nil
+        info.mealTimes[meal] = time
+        state = .member(info)
+        // The save that is running picks this one up.
+        guard savingTimes != generation else { return }
+        savingTimes = generation
+        defer { if savingTimes == generation { savingTimes = nil } }
+        var stored = before
+        while !unsavedTimes.isEmpty {
+            let next = unsavedTimes
+            do {
+                try await service.setMealTimes(next)
+                guard generation == resetCount else { return }
+                for (meal, time) in next { stored[meal] = time }
+                needsChanges += 1
+                unsavedTimes = unsavedTimes.filter { next[$0.key] != $0.value }
+            } catch {
+                guard generation == resetCount else { return }
+                let lost = unsavedTimes.keys
+                unsavedTimes = [:]
+                needsChanges += 1
+                if var info = household {
+                    for meal in lost { info.mealTimes[meal] = stored[meal] }
+                    state = .member(info)
+                }
+                fail(.mealTimes, error)
                 AccessibilityNotification.Announcement(errorMessage ?? "").post()
                 return
             }

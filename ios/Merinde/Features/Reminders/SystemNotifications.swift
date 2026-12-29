@@ -4,10 +4,13 @@ import UserNotifications
 /// Notifications the phone schedules itself, so they need no push server and no paid Apple account.
 struct SystemNotifications: NotificationScheduler {
     static let expiryCategory = "expiry"
+    static let startCategory = "start"
     static let snoozeAction = "snooze"
     static let planAction = "plan"
     private static let foodsKey = "foods"
     private static let userKey = "user"
+    private static let kindKey = "kind"
+    private static let mealKey = "meal"
 
     private var center: UNUserNotificationCenter { .current() }
 
@@ -21,8 +24,10 @@ struct SystemNotifications: NotificationScheduler {
 
     func askPermission() async { _ = try? await center.requestAuthorization(options: [.alert, .sound]) }
 
-    func replace(with reminders: [Reminder], for user: UUID) async {
-        center.removeAllPendingNotificationRequests()
+    func replace(_ kinds: Set<Reminder.Kind>, with reminders: [Reminder], for user: UUID) async {
+        // The others stay: a start that was put off doesn't go because someone bought milk.
+        let old = await center.pendingNotificationRequests().map(\.identifier).filter { id in kinds.contains { id.hasPrefix("\($0.rawValue)-") } }
+        center.removePendingNotificationRequests(withIdentifiers: old)
         for reminder in reminders { await add(reminder, for: user) }
     }
 
@@ -41,8 +46,13 @@ struct SystemNotifications: NotificationScheduler {
         content.body = reminder.body
         content.sound = .default
         content.threadIdentifier = reminder.kind.rawValue
-        if reminder.kind == .expiry { content.categoryIdentifier = Self.expiryCategory }
-        content.userInfo = [Self.userKey: user.uuidString]
+        switch reminder.kind {
+        case .expiry: content.categoryIdentifier = Self.expiryCategory
+        case .start: if !reminder.isEarly { content.categoryIdentifier = Self.startCategory }
+        case .nudge: break
+        }
+        content.userInfo = [Self.userKey: user.uuidString, Self.kindKey: reminder.kind.rawValue]
+        if let meal = reminder.meal { content.userInfo[Self.mealKey] = meal.uuidString }
         if let foods = try? JSONEncoder().encode(reminder.foods) { content.userInfo[Self.foodsKey] = String(decoding: foods, as: UTF8.self) }
         let when = DateComponents(
             year: reminder.day.year, month: reminder.day.month, day: reminder.day.day, hour: reminder.minutes / 60, minute: reminder.minutes % 60)
@@ -57,6 +67,13 @@ struct SystemNotifications: NotificationScheduler {
         return (try? JSONDecoder().decode([ReminderFood].self, from: Data(text.utf8))) ?? []
     }
 
+    static func meal(in content: UNNotificationContent) -> PlannedMeal.ID? { (content.userInfo[mealKey] as? String).flatMap(UUID.init) }
+
+    static func kind(of content: UNNotificationContent) -> Reminder.Kind {
+        // One without was scheduled by an older app.
+        (content.userInfo[kindKey] as? String).flatMap(Reminder.Kind.init) ?? (content.categoryIdentifier == expiryCategory ? .expiry : .nudge)
+    }
+
     static func registerActions() {
         UNUserNotificationCenter.current().setNotificationCategories([
             UNNotificationCategory(
@@ -65,13 +82,16 @@ struct SystemNotifications: NotificationScheduler {
                     UNNotificationAction(identifier: planAction, title: String(localized: "Plan a meal"), options: .foreground),
                     UNNotificationAction(identifier: snoozeAction, title: String(localized: "Remind me tomorrow")),
                 ],
-                intentIdentifiers: [])
+                intentIdentifiers: []),
+            UNNotificationCategory(
+                identifier: startCategory,
+                actions: [UNNotificationAction(identifier: snoozeAction, title: String(localized: "In 10 minutes"))], intentIdentifiers: []),
         ])
     }
 }
 
 extension AppDelegate: UNUserNotificationCenterDelegate {
-    /// While the app is open too: the reminder comes once a day.
+    /// While the app is open too: each comes only once.
     func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions { [.banner, .sound] }
@@ -84,9 +104,9 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         guard let action = actions[response.actionIdentifier] else { return }
         let time = (response.notification.request.trigger as? UNCalendarNotificationTrigger)?.dateComponents
         let reminder = Reminder(
-            kind: content.categoryIdentifier == SystemNotifications.expiryCategory ? .expiry : .nudge, day: Day(),
+            kind: SystemNotifications.kind(of: content), day: Day(),
             minutes: (time?.hour ?? 18) * 60 + (time?.minute ?? 0), title: content.title, body: content.body,
-            foods: SystemNotifications.foods(in: content))
+            foods: SystemNotifications.foods(in: content), meal: SystemNotifications.meal(in: content))
         await reminders.respond(action, to: reminder, for: SystemNotifications.user(in: content))
     }
 }

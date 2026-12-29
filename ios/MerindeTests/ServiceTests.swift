@@ -20,13 +20,20 @@ final class ServiceTests: XCTestCase {
     }
 
     func testTheHousehold() async throws {
-        answer(#"{"id":"\#(id)","name":"Popescu","members":[\#(member(#"["nuts"]"#))]}"#)
+        answer(#"{"id":"\#(id)","name":"Popescu","meal_times":{"dinner":"19:00"},"members":[\#(member(#"["nuts"]"#))]}"#)
         let info = try await households.current()
         XCTAssertEqual(last.line, "GET /v1/household")
         XCTAssertEqual(info, HouseholdInfo(
             id: id, name: "Popescu",
             members: [HouseholdMember(userID: me, displayName: nil, role: .owner, needs: MemberNeeds(diets: ["vegan"], allergies: ["nuts"]))],
-            currentUserID: me))
+            currentUserID: me, mealTimes: [.dinner: TimeOfDay("19:00")!]))
+    }
+
+    func testTheUsualMealTimes() async throws {
+        answer(#"{"id":"\#(id)","name":"Popescu","meal_times":{"lunch":"13:05"},"members":[\#(member())]}"#)
+        try await households.setMealTimes([.lunch: TimeOfDay(minutes: 13 * 60 + 5), .dinner: nil])
+        XCTAssertEqual(last.line, "PATCH /v1/household")
+        XCTAssertEqual(last.json, ["meal_times": ["lunch": "13:05", "dinner": NSNull()] as [String: Any]])
     }
 
     func testNoHouseholdIsAnAnswerOnlyWhenAskedForIt() async throws {
@@ -42,7 +49,7 @@ final class ServiceTests: XCTestCase {
     }
 
     func testCreatingAndJoining() async throws {
-        answer(#"{"id":"\#(id)","name":"Popescu","members":[\#(member())]}"#)
+        answer(#"{"id":"\#(id)","name":"Popescu","meal_times":{},"members":[\#(member())]}"#)
         try await households.create(name: "Popescu")
         XCTAssertEqual(last.line, "POST /v1/household")
         XCTAssertEqual(last.json, ["name": "Popescu"])
@@ -180,12 +187,13 @@ final class ServiceTests: XCTestCase {
     func testThePlan() async throws {
         answer(#"""
             {"meals":[{"id":"\#(id)","planned_on":"2026-10-30","meal":"lunch","variant_id":null,"servings":2,"left_out":["\#(id)"],"eaters":["\#(me)"],
-            "cooked_at":"2026-10-30T10:00:00.000Z"}]}
+            "cooked_at":"2026-10-30T10:00:00.000Z","ready_at":"07:05","no_ready_time":false,"cook_id":"\#(me)"}]}
             """#)
         let meals = try await plans.meals(from: Day("2026-10-30")!)
         XCTAssertEqual(last.query, "from=2026-10-30")
         XCTAssertEqual(meals, [PlannedMeal(
-            id: id, place: MealPlace(day: Day("2026-10-30")!, meal: .lunch), variantID: nil, servings: 2, leftOut: [id], eaters: [me], isCooked: true)])
+            id: id, place: MealPlace(day: Day("2026-10-30")!, meal: .lunch), variantID: nil, servings: 2, leftOut: [id], eaters: [me], isCooked: true,
+            timing: MealTiming(ready: .at(TimeOfDay(minutes: 7 * 60 + 5)), cook: me))])
     }
 
     func testPickingMealsSaysWhatWasThere() async throws {
@@ -210,10 +218,33 @@ final class ServiceTests: XCTestCase {
         try await plans.remove([id])
         XCTAssertEqual(last.line, "POST /v1/plan/remove")
         XCTAssertEqual(last.json, ["ids": [id.uuidString]])
-        answer(#"{"id":"\#(id)","planned_on":"2026-10-30","meal":"lunch","variant_id":null,"servings":null,"left_out":[],"eaters":null,"cooked_at":null}"#)
+        answer(#"{"id":"\#(id)","planned_on":"2026-10-30","meal":"lunch","variant_id":null,"servings":null,"left_out":[],"eaters":null,"cooked_at":null,"ready_at":null,"no_ready_time":true,"cook_id":null}"#)
         try await plans.setCooked(false, id)
         XCTAssertEqual(last.line, "PATCH /v1/plan/\(id)")
         XCTAssertEqual(last.json, ["cooked": false])
+        // Only what changes, and null for the usual time.
+        try await plans.setTiming(TimingChange(ready: .at(TimeOfDay(minutes: 19 * 60))), id)
+        XCTAssertEqual(last.line, "PATCH /v1/plan/\(id)")
+        XCTAssertEqual(last.json, ["ready_at": "19:00", "no_ready_time": false])
+        try await plans.setTiming(TimingChange(ready: .never), id)
+        XCTAssertEqual(last.json, ["ready_at": NSNull(), "no_ready_time": true])
+        try await plans.setTiming(TimingChange(ready: .usual, cook: me), id)
+        XCTAssertEqual(last.json, ["ready_at": NSNull(), "no_ready_time": false, "cook_id": me.uuidString])
+        try await plans.setTiming(TimingChange(cook: me), id)
+        XCTAssertEqual(last.json, ["cook_id": me.uuidString])
+    }
+
+    /// As Undo does. Without a timing the server keeps that of the meal it replaces.
+    func testPuttingAMealBackWithItsTime() async throws {
+        let dinner = MealPlace(day: Day("2026-10-30")!, meal: .dinner)
+        answer(#"{"meals":[]}"#)
+        _ = try await plans.set([
+            MealChoice(slot: MealSlot(dinner), variantID: id, servings: 2, timing: MealTiming(ready: .at(TimeOfDay(minutes: 1140)), cook: nil)),
+        ])
+        XCTAssertEqual(last.json, ["meals": [[
+            "planned_on": "2026-10-30", "meal": "dinner", "variant_id": id.uuidString, "servings": 2, "replaces": NSNull(), "left_out": [String](),
+            "ready_at": "19:00", "no_ready_time": false, "cook_id": NSNull(),
+        ] as [String: Any]]])
     }
 
     // MARK: Shopping list
@@ -356,7 +387,7 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(last.line, "POST /v1/ai/step-times")
         XCTAssertEqual(last.json, body(["variant_id": id.uuidString, "version": 2]))
         XCTAssertEqual(version.times, RecipeTimes(totalMinutes: 100, handsOnMinutes: 25, steps: [
-            .init(minutes: 85, handsOff: true, during: nil), .init(minutes: 15, handsOff: false, during: 1),
+            .init(name: "Roast", minutes: 85, handsOff: true, during: nil), .init(name: "Salad", minutes: 15, handsOff: false, during: 1),
         ]))
         XCTAssertEqual(version.totalMinutes, 100, "Not what the recipe said before")
     }

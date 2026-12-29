@@ -84,6 +84,8 @@ final class PlanModel {
     var foods: [String] = []
     /// The Plan tab's navigation.
     var path: [RecipeRoute] = []
+    /// Asked for by a reminder. The tab opens its recipe once both are here.
+    var opensMeal: PlannedMeal.ID?
     /// Shows the setup over a plan that is there already.
     var isChangingDays = false
     /// Asked for before the plan was there, as by a reminder that opens the app.
@@ -148,7 +150,7 @@ final class PlanModel {
     }
     /// Its variant, opened as planned.
     func route(to recipe: Recipe.ID, _ variant: RecipeVariant, for meal: PlannedMeal) -> RecipeRoute {
-        .planned(recipe, OpenMeal(leavesOut: leftOut(of: meal), servings: meal.servings, of: variant))
+        .planned(recipe, OpenMeal(leavesOut: leftOut(of: meal), servings: meal.servings, of: variant, id: meal.id))
     }
     func slot(replacing meal: PlannedMeal) -> MealSlot { MealSlot(meal.place, replaces: meal.id, leftOut: leftOut(of: meal)) }
     /// The same slot with who is left out now, while a sheet is open for it. Nobody when its meal isn't there any more.
@@ -420,7 +422,7 @@ final class PlanModel {
                     done.ids[old.place] = there.id
                     return nil
                 }
-                return MealChoice(slot: MealSlot(old.place, leftOut: leftOut(ofRemoved: old)), variantID: variant, servings: old.servings ?? 1)
+                return MealChoice(slot: MealSlot(old.place, leftOut: leftOut(ofRemoved: old)), variantID: variant, servings: old.servings ?? 1, timing: old.timing)
             }
         }
         do {
@@ -442,6 +444,35 @@ final class PlanModel {
             guard generation == resetCount else { return true }
             changeCount += 1
             await load()
+            return false
+        }
+    }
+
+    /// Nil for anyone, also when who was to cook has left.
+    func cook(of meal: PlannedMeal) -> UUID? { meal.timing.cook.flatMap { gone().contains($0) ? nil : $0 } }
+
+    /// When it should be ready, or who cooks. Shows at once. False when it couldn't be saved; it is as before then.
+    func setTiming(_ change: TimingChange, _ id: PlannedMeal.ID) async -> Bool {
+        guard !change.isEmpty else { return true }
+        // Someone else picked another recipe meanwhile, or removed it.
+        guard let before = meals.first(where: { $0.id == id })?.timing else { return false }
+        let generation = resetCount
+        let edit = { (edit: (inout MealTiming) -> Void) in
+            self.changeCount += 1
+            if let index = self.meals.firstIndex(where: { $0.id == id }) { edit(&self.meals[index].timing) }
+        }
+        edit { $0.apply(change) }
+        do {
+            try await service.setTiming(change, id)
+            // Again: a refresh may have read the old one meanwhile.
+            if generation == resetCount { edit { $0.apply(change) } }
+            return true
+        } catch {
+            guard generation == resetCount else { return true }
+            edit {
+                if change.ready != nil { $0.ready = before.ready }
+                if change.cook != nil { $0.cook = before.cook }
+            }
             return false
         }
     }
@@ -479,6 +510,7 @@ final class PlanModel {
         blocked = []
         foods = []
         path = []
+        opensMeal = nil
         removedAt = [:]
         isChangingDays = false
         opensSetup = false
