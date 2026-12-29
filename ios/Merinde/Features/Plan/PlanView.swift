@@ -86,6 +86,7 @@ struct PlanView: View {
             if let job = plan.job, case .failed(let failure) = job.status { failed(job, failure) }
             ForEach(plan.blocked) { blocked($0) }
             if !plan.isPlanning, !stock.needs.isEmpty { missing(stock) }
+            allergyNotes(stock)
             if isPlanned {
                 days(stock)
             } else if plan.state == .loaded {
@@ -246,7 +247,28 @@ struct PlanView: View {
         }
     }
 
+    /// What the warnings on the meals below can't say.
+    @ViewBuilder
+    private func allergyNotes(_ stock: PlanStock) -> some View {
+        let unchecked = stock.dishes.filter { !$0.meal.isCooked }.map(check).uncheckedAllergies
+        if !plan.meals.isEmpty, recipes.mayBeOutdated || !unchecked.isEmpty {
+            Section {
+                OutdatedAllergiesCard()
+                if !unchecked.isEmpty { UncheckedAllergyCard(allergies: unchecked) }
+            }
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+        }
+    }
+
     // MARK: Days
+
+    /// Nothing for a meal whose recipe isn't here.
+    private func check(_ dish: PlannedDish) -> AllergyCheck {
+        guard let variant = dish.variant else { return AllergyCheck() }
+        return AllergyCheck(variant.current.checks, eaters: dish.meal.eaters, in: household.household)
+    }
 
     private func days(_ stock: PlanStock) -> some View {
         let planning = plan.isPlanning ? plan.job!.places : []
@@ -287,10 +309,9 @@ struct PlanView: View {
     }
 
     private func row(_ dish: PlannedDish) -> some View {
-        let check = AllergyCheck(dish.variant?.current.checks ?? [], eaters: dish.meal.eaters, in: household.household)
         let canPlan = !plan.isPlanning && connectivity.isOnline && !dish.meal.isCooked
         return Button { show(dish) } label: {
-            MealRow(dish: dish, warnings: dish.variant == nil ? [] : check.summaries)
+            MealRow(dish: dish, warnings: check(dish).summaries)
         }
         .buttonStyle(.plain)
         .disabled(dish.recipe == nil)

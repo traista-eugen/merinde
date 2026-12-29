@@ -265,9 +265,10 @@ private struct VersionView: View {
                     .foregroundStyle(Color.inkSecondary)
                     VersionStamp(version: version)
                 }
-                RecipeBody(
-                    content: version.content,
-                    check: AllergyCheck(version.checks, in: household.household))
+                let check = AllergyCheck(version.checks, in: household.household)
+                if !check.conflicts.isEmpty { AllergyCard(check: check, isSaved: true) }
+                if !check.unchecked.isEmpty { UncheckedAllergyCard(allergies: [check].uncheckedAllergies) }
+                RecipeBody(content: version.content, check: check)
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)

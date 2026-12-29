@@ -38,21 +38,27 @@ struct MainTabView: View {
             guard scenePhase == .active else { return }
             async let meals: Void = plan.load()
             async let list: Void = shoppingList.load()
+            // Someone may have added an allergy meanwhile.
+            async let members: Void = household.load()
+            async let checks: Void = recipes.load()
             await pantry.load()
-            _ = await (meals, list)
+            _ = await (meals, list, members, checks)
             await reminders.refresh()
         }
         // What others change shows at once, while the app is open.
         .task(id: LiveID(isActive: scenePhase == .active, isOnline: connectivity.isOnline, household: household.household?.id)) {
             guard scenePhase == .active, connectivity.isOnline, let live, household.household != nil else { return }
             await live.follow { tables in
-                // First, because the warnings on the recipes depend on it.
                 if tables.contains(.household) { await household.load() }
                 if tables.contains(.recipes) { await recipes.load() }
                 if tables.contains(.list) { await shoppingList.load() }
                 if tables.contains(.pantry) { await pantry.load() }
                 if tables.contains(.plan) { await plan.load() }
             }
+        }
+        .onChange(of: household.storedAllergies) { _, stored in
+            recipes.allergiesChanged()
+            if stored != nil { Task { await recipes.load() } }
         }
         .task(id: PantrySnapshot(isLoaded: pantry.state == .loaded, items: pantry.items)) {
             if pantry.state == .loaded { await reminders.pantryChanged(pantry.items) }
@@ -74,6 +80,7 @@ struct MainTabView: View {
             reminders.opened = nil
         }
         .onAppear {
+            recipes.members = { Set(household.household?.members.map(\.userID) ?? []) }
             shoppingList.onTicksSaved = { await pantry.load() }
             plan.reloadRecipes = { await recipes.load() }
             plan.onFinished = { outcome in

@@ -6693,6 +6693,56 @@
           }
         }
       }
+    },
+    "Nothing was added": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a adăugat nimic"
+          }
+        }
+      }
+    },
+    "That's too long. Use a few words for each allergy, with commas between them.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E prea lung. Scrie câteva cuvinte pentru fiecare alergie, cu virgulă între ele."
+          }
+        }
+      }
+    },
+    "Allergy warnings may be out of date": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avertismentele de alergii pot fi depășite"
+          }
+        }
+      }
+    },
+    "Your recipes couldn't be checked again. If someone just added an allergy, it may be missing here.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rețetele tale nu au putut fi verificate din nou. Dacă cineva tocmai a adăugat o alergie, poate lipsi aici."
+          }
+        }
+      }
+    },
+    "Change it": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifică"
+          }
+        }
+      }
     }
   }
 }

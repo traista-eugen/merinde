@@ -97,7 +97,7 @@ Plans the next 1–7 days ([#11](https://github.com/traista-eugen/merinde/issues
 | Meal row | Tap → Recipe (that variant). Swipe or long press: Plan this meal again, Pick a saved recipe (favourites first), Remove (Undo). Only that row becomes a skeleton. Cooked meals show "Cooked" and are never planned again |
 | From a recipe | More → **Add to plan**: day and meal; says what it replaces |
 | Someone else changed it | Their meal stays; toast "Someone else changed 1 meal. It stays." |
-| Diets | Plans respect everyone eating; allergens are checked in code before the plan is shown ([#28](https://github.com/traista-eugen/merinde/issues/28)). A meal that breaks one isn't planned: Beet card "Not planned: Thursday, dinner" with the reason, Plan another, "Mihai isn't eating", Dismiss. Picking such a recipe by hand asks "Plan it anyway?", and its row keeps the warning |
+| Diets | Plans respect everyone eating; allergens are checked in code before the plan is shown ([#28](https://github.com/traista-eugen/merinde/issues/28)). A meal that breaks one isn't planned: Beet card "Not planned: Thursday, dinner" with the reason, Plan another, "Mihai isn't eating", Dismiss. Picking such a recipe by hand asks "Plan it anyway?", and its row keeps the warning. Above the days, one Saffron card names the allergies the app can't check in the planned meals |
 | Toolbar | Household button; More: Change days (the setup as a sheet; planned meals are locked, only empty ones are planned), Plan again (asks first), Clear plan (asks first, Undo) |
 | Failed | Card above the days: "Couldn't plan 6 meals", the reason, "Nothing in the plan changed.", Try again |
 

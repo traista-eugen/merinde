@@ -63,6 +63,13 @@ final class HouseholdModel {
         return nil
     }
 
+    /// Everyone's allergies as they are stored; nil while the person's own are being saved. The checks of the
+    /// recipes hang on these.
+    var storedAllergies: [UUID: [String]]? {
+        guard unsavedNeeds == nil, let household else { return nil }
+        return Dictionary(household.members.map { ($0.userID, $0.needs.allergies) }) { first, _ in first }
+    }
+
     /// Reads the household and, for the owner, the invite code. Run it when the person signs in, whenever the
     /// Household sheet opens or is pulled down (members join and codes expire while the app is open), and to
     /// retry after a failure. A failed refresh keeps what is on screen.

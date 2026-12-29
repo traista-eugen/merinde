@@ -24,7 +24,10 @@ final class RecipesModelTests: XCTestCase {
         fake.loadError = URLError(.badServerResponse)
         await model.load()
         XCTAssertEqual(model.recipes.count, 1)
-        XCTAssertNotNil(model.errorMessage)
+        XCTAssertTrue(model.mayBeOutdated, "Nothing says that the warnings on them are still right")
+        fake.loadError = nil
+        await model.load()
+        XCTAssertFalse(model.mayBeOutdated)
     }
 
     func testWritingShowsProgressThenTheSavedRecipe() async {
@@ -114,6 +117,50 @@ final class RecipesModelTests: XCTestCase {
         await model.waitForJobs()
         XCTAssertTrue(model.recipes.isEmpty)
         XCTAssertEqual(model.openJobs.map(\.id), [id], "It stays in the list until it is dealt with")
+    }
+
+    func testChecksDontCountOnceSomeonesAllergiesChanged() async {
+        fake.saved = [FakeRecipeService.recipe("Pie")]
+        await model.load()
+        // The change arrives while an answer is on its way, which was made before it.
+        let model = model, loads = Counter()
+        fake.whileWaiting = {
+            guard loads.next() == 1 else { return }
+            await model.allergiesChanged()
+        }
+        await model.load()
+        XCTAssertEqual(loads.count, 2, "Read again")
+        XCTAssertFalse(model.mayBeOutdated)
+        fake.whileWaiting = nil
+        fake.loadError = URLError(.notConnectedToInternet)
+        model.allergiesChanged()
+        XCTAssertTrue(model.mayBeOutdated)
+        await model.load()
+        XCTAssertTrue(model.mayBeOutdated)
+    }
+
+    func testNotEatingEndsWithTheDayAndLeavesNobodyElseOut() {
+        let ana = UUID(), mihai = UUID(), ioana = UUID(), pie = UUID()
+        let today = Day("2026-10-30")!, tomorrow = Day("2026-10-31")!
+        var home: Set = [ana, mihai]
+        model.members = { home }
+        model.setEaters([ana], of: pie, today: today)
+        XCTAssertEqual(model.eaters(of: pie, today: today), [ana])
+        home.insert(ioana)
+        XCTAssertEqual(model.eaters(of: pie, today: today), [ana, ioana], "Joined since, and nobody said they aren't eating")
+        XCTAssertNil(model.eaters(of: pie, today: tomorrow), "Everyone again")
+    }
+
+    func testSomeoneWhoJustJoinedCountsBeforeThePhoneKnowsThem() {
+        let ana = UUID(), mihai = UUID(), ioana = UUID()
+        var pie = FakeRecipeService.recipe("Pie")
+        pie.variants[0].current.checks = [FakeRecipeService.nuts(mihai), FakeRecipeService.nuts(ioana)]
+        let home = HouseholdInfo(id: UUID(), name: "P", members: [
+            HouseholdMember(userID: ana, displayName: "Ana", role: .owner), HouseholdMember(userID: mihai, displayName: "Mihai", role: .member),
+        ], currentUserID: ana)
+        model.members = { [ana, mihai] }
+        model.setEaters([ana], of: pie.id)
+        XCTAssertEqual(model.check(pie.original, of: pie.id, in: home).warnings.map(\.id), [ioana])
     }
 
     func testARecipeWrittenForSomeIsCheckedForThem() async {

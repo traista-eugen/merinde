@@ -43,9 +43,20 @@ final class RecipesModel {
     var errorMessage: String?
     /// The Recipes tab's navigation, here so that a toast on another tab can open a recipe.
     var path: [RecipeRoute] = []
-    /// Who eats a recipe, when that isn't everyone: picked in New recipe, or with "isn't eating" on the
-    /// recipe. Kept only while the app runs, so the next time everyone counts again.
-    private(set) var eaters: [Recipe.ID: Set<UUID>] = [:]
+    /// The last look at the server failed, or someone's allergies changed since, so a warning may be missing.
+    private(set) var mayBeOutdated = false
+
+    /// Who eats a recipe, when that isn't everyone: picked in New recipe, in the plan, or with "isn't eating"
+    /// on the recipe. For that day only, so the next time everyone counts again.
+    private struct Eaters {
+        let people: Set<UUID>
+        /// Who was in the household then. Someone who joined later wasn't left out by anyone, so they count.
+        let members: Set<UUID>
+        let day: Day
+    }
+    private var eaters: [Recipe.ID: Eaters] = [:]
+    /// Who is in the household now.
+    @ObservationIgnored var members: () -> Set<UUID> = { [] }
 
     /// The last change asked for on each recipe: running, done or not. Gone once its screen is left.
     private(set) var changes: [Recipe.ID: RecipeChange] = [:]
@@ -124,13 +135,20 @@ final class RecipesModel {
             recipes = Self.sorted(latest + justWritten)
             state = .loaded
             errorMessage = nil
+            mayBeOutdated = false
         } catch {
             guard !Self.isCancellation(error), generation == resetCount else { return }
-            let message = AIFailure(error) == .offline
+            guard state != .loaded else { return mayBeOutdated = true }
+            state = .failed(AIFailure(error) == .offline
                 ? String(localized: "Needs internet. Check your connection and try again.")
-                : String(localized: "Couldn't load your recipes. Try again.")
-            if state == .loaded { errorMessage = message } else { state = .failed(message) }
+                : String(localized: "Couldn't load your recipes. Try again."))
         }
+    }
+
+    /// The checks were made for other allergies: they don't count until the recipes are read again.
+    func allergiesChanged() {
+        changeCount += 1
+        if state == .loaded { mayBeOutdated = true }
     }
 
     /// Best effort: without it, the screens just don't mention the pantry.
@@ -204,11 +222,23 @@ final class RecipesModel {
     }
 
     /// Nil for everyone.
-    func setEaters(_ people: Set<UUID>?, of recipe: Recipe.ID) { eaters[recipe] = people }
+    func setEaters(_ people: Set<UUID>?, of recipe: Recipe.ID, today: Day = Day()) {
+        eaters[recipe] = people.map { Eaters(people: $0, members: members(), day: today) }
+    }
+
+    /// Nil for everyone.
+    func eaters(of recipe: Recipe.ID, today: Day = Day()) -> Set<UUID>? { eaters(of: recipe, among: members(), today: today) }
+
+    private func eaters(of recipe: Recipe.ID, among members: Set<UUID>, today: Day = Day()) -> Set<UUID>? {
+        guard let eaters = eaters[recipe], eaters.day == today else { return nil }
+        return eaters.members.isEmpty ? eaters.people : eaters.people.union(members.subtracting(eaters.members))
+    }
 
     /// The variant as it is now, for those who eat it.
     func check(_ variant: RecipeVariant?, of recipe: Recipe.ID, in household: HouseholdInfo?) -> AllergyCheck {
-        AllergyCheck(variant?.current.checks ?? [], eaters: eaters[recipe], in: household)
+        let checks = variant?.current.checks ?? []
+        // The server may know someone this phone hasn't heard of yet.
+        return AllergyCheck(checks, eaters: eaters(of: recipe, among: members().union(checks.map(\.userID))), in: household)
     }
 
     func versions(of variant: RecipeVariant.ID) async throws -> [RecipeVersion] {
@@ -248,14 +278,14 @@ final class RecipesModel {
         let old = changes[recipe]
         guard old?.status != .running else { return }
         if let old, case .failed(let failure) = old.status, failure != .changed, old.kind == kind, old.variantID == variant.id,
-            old.text == text, old.request.eaters == eaters[recipe] {
+            old.text == text, old.request.eaters == eaters(of: recipe) {
             // The very same request, whatever the recipe looks like now: it may be its own answer that got lost.
             return start(old)
         }
         if let old { giveUp(old) }
         start(RecipeChange(
             recipeID: recipe, kind: kind, before: variant.current,
-            request: RecipeEditRequest(variantID: variant.id, version: variant.current.number, text: text, eaters: eaters[recipe]),
+            request: RecipeEditRequest(variantID: variant.id, version: variant.current.number, text: text, eaters: eaters(of: recipe)),
             call: AICall()))
     }
 
@@ -447,6 +477,7 @@ final class RecipesModel {
         jobs = []
         pantry = nil
         errorMessage = nil
+        mayBeOutdated = false
         path = []
         eaters = [:]
         changes = [:]
@@ -476,7 +507,7 @@ final class RecipesModel {
         jobs[index].status = status
         if case .done(let result) = status, let saved = result.saved {
             recipes = Self.sorted(recipes.filter { $0.id != saved.id } + [saved])
-            eaters[saved.id] = jobs[index].request.eaters
+            setEaters(jobs[index].request.eaters, of: saved.id)
         }
         if visibleJob != id { onFinishedAway?(jobs[index]) }
     }

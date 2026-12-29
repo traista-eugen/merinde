@@ -128,6 +128,12 @@ struct RecipesView: View {
                     .foregroundStyle(Color.beet)
                     .listRowBackground(Color.card)
             }
+            if recipes.mayBeOutdated {
+                OutdatedAllergiesCard()
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
             if !recipes.openJobs.isEmpty, search.isEmpty, !onlyFavourites {
                 Section {
                     ForEach(recipes.openJobs) { job in

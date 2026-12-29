@@ -99,6 +99,7 @@ struct RecipeScreen: View {
         } bar: { variant in
             ChangeBar(recipe: recipe, variant: variant, focusRequests: variantRequests)
         } cards: { check, content, stock in
+            OutdatedAllergiesCard()
             if !check.conflicts.isEmpty {
                 AllergyCard(check: check, isSaved: true) { ingredients in
                     guard let variant = recipes.selectedVariant(of: recipe) else { return }
@@ -108,7 +109,7 @@ struct RecipeScreen: View {
                 }
                 .disabled(recipes.changes[recipe.id]?.status == .running)
             }
-            if !check.unchecked.isEmpty { UncheckedAllergyCard(check: check) }
+            if !check.unchecked.isEmpty { UncheckedAllergyCard(allergies: [check].uncheckedAllergies) }
             let away = (household.household?.people ?? []).filter { !$0.allergies.isEmpty && !check.eating.contains($0) }
             if !away.isEmpty { NotEatingRow(names: away.map(\.name)) { recipes.setEaters(nil, of: recipe.id) } }
             if let stock, stock.missing + stock.notEnough > 0 {
@@ -121,7 +122,8 @@ struct RecipeScreen: View {
                 .disabled(recipes.changes[recipe.id]?.status == .running)
             }
         }
-        // Someone may have cooked or shopped since.
+        // Someone may have added an allergy, or cooked or shopped, since.
+        .task { await recipes.load() }
         .task { await pantry.load() }
         .task { await shoppingList.load() }
         .onAppear { recipes.recipeAppeared(recipe.id) }
@@ -156,7 +158,7 @@ struct RecipeScreen: View {
                 request.eaters = check.eaters(without: person)
                 recipes.retry(job.id, with: request)
             }
-            if !check.unchecked.isEmpty { UncheckedAllergyCard(check: check) }
+            if !check.unchecked.isEmpty { UncheckedAllergyCard(allergies: [check].uncheckedAllergies) }
         }
     }
 

@@ -74,7 +74,7 @@ struct AddToPlanSheet: View {
     }
 
     private func save(replacing replaced: PlannedMeal?) {
-        let slot = MealSlot(place, replaces: replaced?.id, eaters: recipes.eaters[recipe.id])
+        let slot = MealSlot(place, replaces: replaced?.id, eaters: recipes.eaters(of: recipe.id))
         (isSaving, didFail) = (true, false)
         Task {
             let choice = MealChoice(slot: slot, variantID: variant.id, servings: recipes.servings(of: variant))

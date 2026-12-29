@@ -131,3 +131,11 @@ func until(_ condition: () -> Bool) async {
     for _ in 0..<10_000 where !condition() { await Task.yield() }
     XCTAssertTrue(condition())
 }
+
+/// Counts from closures that may run anywhere.
+final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private(set) var count = 0
+
+    func next() -> Int { lock.withLock { count += 1; return count } }
+}

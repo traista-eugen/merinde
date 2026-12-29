@@ -6,8 +6,9 @@ struct AllergyCard: View {
     let check: AllergyCheck
     /// A saved recipe gets a variant; one that isn't saved is written again.
     let isSaved: Bool
-    let onWithout: ([String]) -> Void
-    let onNotEating: (AllergyCheck.Person) -> Void
+    /// Without these it only warns.
+    var onWithout: (([String]) -> Void)?
+    var onNotEating: ((AllergyCheck.Person) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -22,17 +23,19 @@ struct AllergyCard: View {
             .foregroundStyle(Color.ink)
             .accessibilityElement(children: .combine)
 
-            FlowLayout {
-                let list = check.avoid.formatted(.list(type: .and))
-                Button(isSaved ? "Variant without \(list)" : "Write it without \(list)") { onWithout(check.avoid) }
-                    .buttonStyle(.borderedProminent)
-                ForEach(check.canStayAway) { person in
-                    Button(person.notEating) { onNotEating(person) }
-                        .buttonStyle(.bordered)
+            if let onWithout, let onNotEating {
+                FlowLayout {
+                    let list = check.avoid.formatted(.list(type: .and))
+                    Button(isSaved ? "Variant without \(list)" : "Write it without \(list)") { onWithout(check.avoid) }
+                        .buttonStyle(.borderedProminent)
+                    ForEach(check.canStayAway) { person in
+                        Button(person.notEating) { onNotEating(person) }
+                            .buttonStyle(.bordered)
+                    }
                 }
+                .buttonBorderShape(.roundedRectangle(radius: 17))
+                .font(.subheadline.weight(.semibold))
             }
-            .buttonBorderShape(.roundedRectangle(radius: 17))
-            .font(.subheadline.weight(.semibold))
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -69,23 +72,64 @@ struct NotEatingRow: View {
 
 /// Allergies the check can't cover. They are always shown, never treated as passed.
 struct UncheckedAllergyCard: View {
-    let check: AllergyCheck
+    /// "kiwi (Mihai)"
+    let allergies: [String]
 
     var body: some View {
-        let items = check.unchecked.map { "\($0.allergy) (\($0.person.name))" }.uniqued().formatted(.list(type: .and))
         VStack(alignment: .leading, spacing: 4) {
             Label("Check this yourself", systemImage: "exclamationmark.triangle")
                 .font(.headline)
                 .foregroundStyle(Color.saffron)
-            Text("Merinde can't fully check recipes for: \(items). Read the ingredients and the labels.")
+            Text("Merinde can't fully check recipes for: \(allergies.formatted(.list(type: .and))). Read the ingredients and the labels.")
                 .font(.subheadline)
                 .foregroundStyle(Color.ink)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.saffron.opacity(0.10), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .background(Color.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .combine)
+        .modifier(CautionCard())
+    }
+}
+
+/// On what the server couldn't check again: a new allergy may be missing. Shows nothing while all is well.
+struct OutdatedAllergiesCard: View {
+    @Environment(RecipesModel.self) private var recipes
+    @State private var isLoading = false
+
+    var body: some View {
+        if recipes.mayBeOutdated {
+            VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("Allergy warnings may be out of date", systemImage: "exclamationmark.triangle")
+                        .font(.headline)
+                        .foregroundStyle(Color.saffron)
+                    Text("Your recipes couldn't be checked again. If someone just added an allergy, it may be missing here.")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.ink)
+                }
+                .accessibilityElement(children: .combine)
+                Button("Try again") {
+                    Task {
+                        isLoading = true
+                        await recipes.load()
+                        isLoading = false
+                    }
+                }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: 17))
+                .font(.subheadline.weight(.semibold))
+                .disabled(isLoading)
+            }
+            .modifier(CautionCard())
+        }
+    }
+}
+
+private struct CautionCard: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.saffron.opacity(0.10), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(Color.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 

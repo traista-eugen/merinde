@@ -31,17 +31,33 @@ final class MemberNeedsTests: XCTestCase {
 
     func testOther() {
         var needs = MemberNeeds()
-        needs.addAllergy("  ")
+        XCTAssertTrue(needs.addAllergy("  "))
         XCTAssertTrue(needs.isEmpty)
-        needs.addAllergy(" Kiwi ")
-        needs.addAllergy("kiwi")
+        XCTAssertTrue(needs.addAllergy(" Kiwi "))
+        XCTAssertTrue(needs.addAllergy("kiwi"))
         XCTAssertEqual(needs.allergies, ["Kiwi"])
-        needs.addAllergy(AllergyChip.lactose.title.uppercased())
-        needs.addAllergy("lupin")
-        needs.addAllergy(AllergyChip.shellfish.title)
+        XCTAssertTrue(needs.addAllergy(AllergyChip.lactose.title.uppercased()))
+        XCTAssertTrue(needs.addAllergy("lupin"))
+        XCTAssertTrue(needs.addAllergy(AllergyChip.shellfish.title))
         XCTAssertEqual(needs.allergies, ["Kiwi", "milk", "lupin", "crustaceans", "molluscs"], "Names the app knows become codes")
-        needs.addAllergy(String(repeating: "x", count: 200))
-        XCTAssertEqual(needs.allergies.last?.count, MemberNeeds.maxOtherLength)
+    }
+
+    func testAListIsKeptWhole() {
+        var needs = MemberNeeds()
+        let nuts = AllergyChip.nuts.title, sesame = AllergyChip.sesame.title
+        XCTAssertTrue(needs.addAllergy("kiwi, căpșuni, roșii; ananas, mango,\npapaya, banane, avocado (crud, copt), \(nuts), \(sesame), "))
+        XCTAssertEqual(needs.allergies, [
+            "kiwi", "căpșuni", "roșii", "ananas", "mango", "papaya", "banane", "avocado (crud, copt)", "nuts", "sesame",
+        ])
+    }
+
+    func testWhatDoesntFitIsRefusedAndNeverCut() {
+        var needs = MemberNeeds(allergies: ["kiwi"])
+        XCTAssertFalse(needs.addAllergy("mango, " + String(repeating: "x", count: 201)))
+        XCTAssertFalse(needs.addAllergy((1...50).map { "food \($0)" }.joined(separator: ",")))
+        XCTAssertEqual(needs.allergies, ["kiwi"])
+        XCTAssertTrue(needs.addAllergy(String(repeating: "x", count: 200)))
+        XCTAssertEqual(needs.allergies.count, 2)
     }
 }
 
@@ -95,6 +111,16 @@ final class AllergyCheckTests: XCTestCase {
         XCTAssertEqual(check.unchecked.map(\.allergy), [Allergen.nuts.name, "kiwi"])
         XCTAssertTrue(check.warnings.isEmpty)
         XCTAssertTrue(AllergyCheck([], in: household([])).findings.isEmpty)
+    }
+
+    func testWhatNobodyCouldCheckIsSaidOnceForAllMeals() {
+        let kiwi = MemberCheck(userID: mihai, unchecked: ["kiwi"])
+        let meals = [
+            AllergyCheck([kiwi], in: household()), AllergyCheck([kiwi, FakeRecipeService.nuts(ana)], in: household()),
+            AllergyCheck([kiwi], eaters: [ana], in: household()),
+        ]
+        XCTAssertEqual(meals.uncheckedAllergies, ["kiwi (Mihai)"])
+        XCTAssertEqual([meals[2]].uncheckedAllergies, [], "Mihai isn't eating that one")
     }
 
     func testTwoPeopleWithOneNameStayApart() {

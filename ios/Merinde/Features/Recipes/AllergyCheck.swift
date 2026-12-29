@@ -100,6 +100,11 @@ struct AllergyCheck: Equatable {
     var summaries: [String] { warnings.map { "\($0.person.name): \($0.allergyNames)" } }
 }
 
+extension Sequence<AllergyCheck> {
+    /// What nobody could check, each once: "kiwi (Mihai)".
+    var uncheckedAllergies: [String] { flatMap(\.unchecked).map { "\($0.allergy) (\($0.person.name))" }.uniqued() }
+}
+
 extension AllergyCheck.Finding {
     /// "Mihai is allergic to nuts and milk."
     var sentence: String {

@@ -131,7 +131,7 @@ final class RecipeChangeTests: XCTestCase {
         await model.waitForJobs()
         XCTAssertEqual(fake.editRequests.last?.text, "add nuts")
         XCTAssertEqual(fake.editRequests.last?.eaters, [ana])
-        XCTAssertEqual(model.eaters[pie.id], [ana], "The recipe is checked for the same people from now on")
+        XCTAssertEqual(model.eaters(of: pie.id), [ana], "The recipe is checked for the same people from now on")
         XCTAssertEqual(variant.current.number, 2)
     }
 

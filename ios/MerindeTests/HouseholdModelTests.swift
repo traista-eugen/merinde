@@ -134,7 +134,7 @@ final class HouseholdModelTests: XCTestCase {
         fake.invite = InviteInfo(code: try XCTUnwrap(InviteCode("K7M2QX9P")), expiresAt: .distantFuture, uses: 0, maxUses: 5)
         // Reset only while the invite is read, after the household itself came back.
         let calls = Counter()
-        fake.whileWaiting = { if await calls.next() == 2 { await MainActor.run { model.reset() } } }
+        fake.whileWaiting = { if calls.next() == 2 { await MainActor.run { model.reset() } } }
         await model.load()
         XCTAssertNil(model.invite)
     }
@@ -322,7 +322,7 @@ final class HouseholdModelTests: XCTestCase {
         await model.load()
         // The refresh reads the invites (its second call) before the new code exists.
         let calls = Counter()
-        fake.whileWaiting = { if await calls.next() == 2 { await model.createInvite() } }
+        fake.whileWaiting = { if calls.next() == 2 { await model.createInvite() } }
         await model.load()
         XCTAssertEqual(model.invite?.code.rawValue, "ABCDEFGH")
     }
@@ -339,6 +339,17 @@ final class HouseholdModelTests: XCTestCase {
         XCTAssertEqual(fake.savedNeeds, [nuts])
         XCTAssertEqual(model.household?.me?.needs, nuts)
         XCTAssertNil(model.errorMessage)
+    }
+
+    func testRecipesWaitForAllergiesThatAreBeingSaved() async {
+        let (model, fake) = makeModel()
+        await model.create(name: "Popescu")
+        XCTAssertEqual(model.storedAllergies, [FakeHouseholdService.me: []])
+        let seen = Counter()
+        fake.whileWaiting = { if await model.storedAllergies == nil { _ = seen.next() } }
+        await model.setNeeds(MemberNeeds(allergies: ["nuts"]))
+        XCTAssertEqual(seen.count, 1, "The server checks for the old ones until they are stored")
+        XCTAssertEqual(model.storedAllergies, [FakeHouseholdService.me: ["nuts"]])
     }
 
     func testNeedsThatArentStoredAreTakenBackAndSaidSo() async {
@@ -393,11 +404,6 @@ final class HouseholdModelTests: XCTestCase {
         XCTAssertEqual(model.state, .loading)
         XCTAssertNil(model.errorMessage)
     }
-}
-
-private actor Counter {
-    private var count = 0
-    func next() -> Int { count += 1; return count }
 }
 
 @MainActor
