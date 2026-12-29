@@ -51,7 +51,7 @@ Opens from Start cooking on the recipe, the plan's meal menu or the reminder. Th
 
 ## Reminder
 
-"Time to start: Roast chicken with salad", "Ready by 19:00. First: Season." Actions: Start cooking, In 10 minutes. Tap → recipe.
+"Time to start: Roast chicken with salad", "Ready by 19:00. First: Season." Actions: Start cooking (not built yet), In 10 minutes. Tap → recipe.
 
 When the start falls between 22:00 and 7:00, it comes at the 20:00 before: "Start at 6:10 tomorrow: Cozonac" or "Start at 23:00 tonight: Cozonac", "Ready by 10:00. First: Dough." This early one has no actions.
 

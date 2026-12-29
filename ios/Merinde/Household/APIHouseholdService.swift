@@ -33,6 +33,10 @@ struct APIHouseholdService: HouseholdService {
         guard stored.needs == needs else { throw APIError.unreadable }
     }
 
+    func setMealTimes(_ times: [Meal: TimeOfDay?]) async throws {
+        let _: HouseholdRow = try await client.call(.patch, "v1/household", body: ["meal_times": times])
+    }
+
     func newInvite() async throws -> InviteInfo {
         let row: InviteRow = try await client.call(.post, "v1/household/invites")
         guard let invite = row.info else { throw APIError.unreadable }
@@ -64,9 +68,10 @@ struct HouseholdRow: Decodable {
     let id: UUID
     let name: String
     let members: [Member]
+    let meal_times: [Meal: TimeOfDay]
 
     func info(for user: UUID) -> HouseholdInfo {
-        HouseholdInfo(id: id, name: name, members: members.map(\.member), currentUserID: user)
+        HouseholdInfo(id: id, name: name, members: members.map(\.member), currentUserID: user, mealTimes: meal_times)
     }
 }
 

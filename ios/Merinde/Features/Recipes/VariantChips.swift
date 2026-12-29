@@ -92,6 +92,7 @@ struct VariantActions: View {
     var body: some View {
         if isInToolbar {
             Button("Add to plan", systemImage: "calendar.badge.plus") { actions.plan(variant) }
+            Button("Ready by…", systemImage: "clock") { actions.readyBy(variant) }
             Button("Cooked it", systemImage: "fork.knife") { actions.cooked(variant) }
         }
         Button("Rename variant", systemImage: "pencil") { actions.rename(variant) }

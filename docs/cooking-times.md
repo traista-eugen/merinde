@@ -1,6 +1,6 @@
 # Cooking times: ready by, step times, cooking mode and Live Activity
 
-_2026-12-29. In the MVP ([#110](https://github.com/traista-eugen/merinde/issues/110), [#111](https://github.com/traista-eugen/merinde/issues/111), [#112](https://github.com/traista-eugen/merinde/issues/112), [#115](https://github.com/traista-eugen/merinde/issues/115)). Built: step times ([api.md](api.md#recipes), [screens](design/recipes.md#step-times))._
+_2026-12-29. In the MVP ([#110](https://github.com/traista-eugen/merinde/issues/110), [#111](https://github.com/traista-eugen/merinde/issues/111), [#112](https://github.com/traista-eugen/merinde/issues/112), [#115](https://github.com/traista-eugen/merinde/issues/115)). Built: step times ([api.md](api.md#recipes), [screens](design/recipes.md#step-times)) and ready by ([api.md](api.md#meal-plan), [screens](design/pantry-plan-list.md#ready-by-sheet-large))._
 
 You say when the food should be ready; Merinde says when to start, then leads you through the steps with timers.
 
@@ -59,7 +59,8 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
 - **Which time counts:** set on the meal → else the household's usual time for that meal → else none. "No set time" on a meal turns the usual one off for it. No time means no notification.
 - **Usual times** start empty, so nothing notifies until someone chooses. Suggested when choosing: breakfast 8:00, lunch 13:00, dinner 19:00.
 - **Shown before saving:** "Start at 17:10", with the day if it's an earlier one ("Start Sunday at 21:00", for a marinade).
-- **Too late:** "If you start now, it's ready at 19:40". No notification.
+- **Real minutes:** the time is counted back, not read off the clock, so it is right on the night the clocks change.
+- **Too late:** "If you start now, it's ready at 19:40", with the 10 minutes to spare. No notification.
 
 ### What the user sees
 
@@ -80,7 +81,8 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
 - **With cook-once meals** ([#57](https://github.com/traista-eugen/merinde/issues/57)) they move to `cooking`, because a pot is started once. If the pot moves to another meal, its own time is dropped and the usual one counts. A cooking adapted with AI ([#58](https://github.com/traista-eugen/merinde/issues/58)) gets its own `step_times`.
 - **`household.meal_times`:** the usual time for each meal, or none. Any member can change them (`set_meal_times`; the name stays the owner's), and a change sends a live update.
 - **The cook's phone schedules the notification itself**, as for expiry reminders ([#39](https://github.com/traista-eugen/merinde/issues/39)), and again whenever the plan or recipe changes.
-- **Only its own kind:** today every reschedule clears all pending notifications (`SystemNotifications.replace`). It must clear only the kind it replaces, so running timers and a start put off by 10 minutes stay.
+- **Only its own kind:** a reschedule clears only the pending notifications of the kinds it replaces (`SystemNotifications.replace`), so running timers and starts stay when the pantry changes.
+- **In 10 minutes** is kept on the phone by meal, and goes when the meal does, or when it is moved to a later start.
 - **Limit:** a phone learns about a time set, moved or removed on another phone only when Merinde is opened on it; until then the old notification still comes. Sending from the server needs the Apple Developer Program ([#25](https://github.com/traista-eugen/merinde/issues/25)). The app says so when you pick another cook.
 - **iOS keeps 64 pending notifications.** Expiry reminders use up to 28 and a 7-day plan up to 21, one per meal even with [several dishes](portions.md#6-separate-food-for-some-of-you); timers get the rest.
 
@@ -88,7 +90,8 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
 
 | Case | Behaviour |
 |------|-----------|
-| The start falls between 22:00 and 7:00 | Shown before saving. The notification comes at the last 20:00 before the start and says when: "Start at 6:10 tomorrow: …", or "Start at 23:00 tonight: …". It has no actions; a tap opens the recipe. If that 20:00 has passed, it comes at the start |
+| The start falls between 22:00 and 7:00 | Shown before saving. The notification comes at the last 20:00 before the start and says when: "Start at 6:10 tomorrow: …", or "Start at 23:00 tonight: …". It has no actions; a tap opens the recipe. It is the only one: nothing comes at the start itself. If the start moves after that 20:00, or was only set then, the notification comes at the start. The phone remembers which starts it told about the evening before |
+| A notification is still on the Lock Screen and the meal is cooked, moved, removed or someone else's now | It goes once the app has read the plan |
 | The recipe is changed or another variant is picked | Start time and notification move |
 | The meal is removed, or marked as cooked | The notification goes |
 | Leftovers from a pot | No start time; the meal says how to reheat |

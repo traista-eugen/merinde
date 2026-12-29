@@ -236,7 +236,7 @@ actor PreviewRecipeService: RecipeService {
 
     private func add(_ title: String, _ cover: Int, _ ingredients: [Ingredient]) -> RecipeVariant.ID {
         let steps = AppLocale.language == "ro" ? ["Pregătește ingredientele.", "Gătește 20 de minute."] : ["Prepare the ingredients.", "Cook for 20 minutes."]
-        let recipe = Self.recipe(title, cover, RecipeContent(servings: 3, totalMinutes: 30, ingredients: ingredients, steps: steps), Self.times(30, 10, [Self.step(10), Self.step(20, handsOff: true)]))
+        let recipe = Self.recipe(title, cover, RecipeContent(servings: 3, totalMinutes: 30, ingredients: ingredients, steps: steps), Self.times(30, 10, [Self.step(10, AppLocale.language == "ro" ? "Pregătire" : "Prep"), Self.step(20, handsOff: true)]))
         saved.append(recipe)
         return recipe.variants[0].id
     }
@@ -323,8 +323,8 @@ actor PreviewRecipeService: RecipeService {
         RecipeTimes(totalMinutes: total, handsOnMinutes: work, steps: steps)
     }
 
-    private static func step(_ minutes: Int, handsOff: Bool = false, during: Int? = nil) -> RecipeTimes.Step {
-        RecipeTimes.Step(minutes: minutes, handsOff: handsOff, during: during)
+    private static func step(_ minutes: Int, _ name: String? = nil, handsOff: Bool = false, during: Int? = nil) -> RecipeTimes.Step {
+        RecipeTimes.Step(name: name, minutes: minutes, handsOff: handsOff, during: during)
     }
 
     private static func trout(_ language: String) -> RecipeContent {

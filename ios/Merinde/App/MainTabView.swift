@@ -13,6 +13,12 @@ struct MainTabView: View {
     @Environment(\.liveUpdates) private var live
     @SceneStorage("selectedTab") private var selection = AppTab.launchDefault
 
+    /// Nil until the plan, its recipes and the usual times are known, so no reminder goes because of a slow connection.
+    private var toStart: [MealToStart]? {
+        guard plan.state == .loaded, recipes.state == .loaded, let home = household.household else { return nil }
+        return plan.toStart(recipes, in: home)
+    }
+
     var body: some View {
         TabView(selection: $selection) {
             PlanView().tabItem { label(.plan) }.tag(AppTab.plan)
@@ -49,7 +55,7 @@ struct MainTabView: View {
         .task(id: LiveID(isActive: scenePhase == .active, isOnline: connectivity.isOnline, household: household.household?.id)) {
             guard scenePhase == .active, connectivity.isOnline, let live, household.household != nil else { return }
             await live.follow { tables in
-                if tables.contains(.household) { await household.load() }
+                if !tables.isDisjoint(with: [.household, .mealTimes]) { await household.load() }
                 if tables.contains(.recipes) { await recipes.load() }
                 if tables.contains(.list) { await shoppingList.load() }
                 if tables.contains(.pantry) { await pantry.load() }
@@ -71,7 +77,11 @@ struct MainTabView: View {
         .task(id: PlannedDays(isLoaded: plan.state == .loaded, days: Set(plan.meals.map(\.place.day)))) {
             if plan.state == .loaded { await reminders.planChanged(Set(plan.meals.map(\.place.day))) }
         }
-        .onChange(of: reminders.opened, initial: true) { _, destination in
+        .task(id: toStart) {
+            if let toStart { await reminders.startsChanged(toStart) }
+        }
+        // Once the app shows: a stack doesn't push what is set while it still comes back from the background.
+        .onChange(of: scenePhase == .active ? reminders.opened : nil, initial: true) { _, destination in
             switch destination {
             case .useSoon:
                 selection = .pantry
@@ -80,6 +90,9 @@ struct MainTabView: View {
                 selection = .plan
                 plan.path = []
                 if !foods.isEmpty { plan.start(with: foods) }
+            case .meal(let id):
+                selection = .plan
+                plan.opensMeal = id
             case nil: return
             }
             reminders.opened = nil

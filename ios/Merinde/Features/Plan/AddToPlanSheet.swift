@@ -17,8 +17,7 @@ struct AddToPlanSheet: View {
     /// Those who were left out by hand count again.
     let onUndo: (Set<UUID>) -> Void
 
-    @State private var day = Day()
-    @State private var meal = Meal.dinner
+    @State private var place = MealPlace(day: Day(), meal: .dinner)
     /// For this meal only. Nil until it is changed: as many as the recipe shows.
     @State private var servings: Int?
     @State private var isSaving = false
@@ -28,8 +27,6 @@ struct AddToPlanSheet: View {
     private var current: RecipeVariant {
         recipes.recipe(recipe.id)?.variants.first { $0.id == variant.id } ?? variant
     }
-
-    private var place: MealPlace { MealPlace(day: day, meal: meal) }
 
     var body: some View {
         let replaced = plan.meal(at: place)
@@ -43,36 +40,12 @@ struct AddToPlanSheet: View {
                         .listRowSeparator(.hidden)
                 }
                 Section {
-                    Picker("Day", selection: $day) {
-                        ForEach(0..<7, id: \.self) { offset in
-                            let day = Day().adding(days: offset)
-                            Text(verbatim: day.short).tag(day)
-                        }
-                    }
-                    Picker("Meal", selection: $meal) {
-                        ForEach(Meal.planned, id: \.self) { Text($0.title).tag($0) }
-                    }
+                    MealPlacePicker(place: $place)
                     ServingsStepper(
                         written: current.current.content.servings,
                         count: Binding { servings ?? recipes.servings(of: current) } set: { servings = $0 })
                 } footer: {
-                    VStack(alignment: .leading, spacing: 8) {
-                        if let replaced {
-                            let title = replaced.variantID.flatMap(recipes.recipe(ofVariant:))?.title
-                            Label(title.map { String(localized: "Replaces “\($0)”") } ?? String(localized: "Replaces what is planned"),
-                                systemImage: "arrow.triangle.2.circlepath")
-                        }
-                        ForEach(check.notices.filter(\.isConflict), id: \.self) {
-                            Label("It breaks an allergy. \($0.text)", systemImage: "exclamationmark.triangle").foregroundStyle(Color.beet)
-                        }
-                        if let unsure = check.unsure {
-                            Label(unsure, systemImage: "exclamationmark.triangle").foregroundStyle(Color.saffron)
-                        }
-                        if didFail {
-                            Label("Couldn't save the change", systemImage: "exclamationmark.circle").foregroundStyle(Color.beet)
-                        }
-                    }
-                    .font(.footnote)
+                    PlanningNotes(replaced: replaced, check: check, didFail: didFail)
                 }
                 .listRowBackground(Color.card)
                 let away = check.notEating(in: household.household)
@@ -128,19 +101,82 @@ struct AddToPlanSheet: View {
     }
 }
 
+/// Which day and meal to plan a recipe for.
+struct MealPlacePicker: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Binding var place: MealPlace
+
+    var body: some View {
+        let today = Day()
+        row("Day") {
+            Picker("Day", selection: Binding { place.day } set: { place = MealPlace(day: $0, meal: place.meal) }) {
+                // With the day it is on, which may be after them.
+                ForEach(Set((0..<7).map(today.adding(days:)) + [place.day]).sorted(), id: \.self) { Text(verbatim: $0.short).tag($0) }
+            }
+        }
+        row("Meal") {
+            Picker("Meal", selection: Binding { place.meal } set: { place = MealPlace(day: place.day, meal: $0) }) {
+                ForEach(Meal.planned, id: \.self) { Text($0.title).tag($0) }
+            }
+        }
+    }
+
+    private func row(_ name: LocalizedStringKey, @ViewBuilder picker: () -> some View) -> some View {
+        // A menu doesn't grow with a value of several lines, so very large it gets the whole width and stays on one.
+        let isLarge = typeSize.isAccessibilitySize
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout())
+        return layout {
+            Text(name).foregroundStyle(Color.ink).accessibilityHidden(true)
+            if !isLarge { Spacer(minLength: 12) }
+            picker().labelsHidden().dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// What to know before a recipe goes into the plan: what it replaces, and whose allergy it breaks.
+struct PlanningNotes: View {
+    @Environment(RecipesModel.self) private var recipes
+
+    let replaced: PlannedMeal?
+    let check: AllergyCheck
+    let didFail: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let replaced {
+                let title = replaced.variantID.flatMap(recipes.recipe(ofVariant:))?.title
+                Label(title.map { String(localized: "Replaces “\($0)”") } ?? String(localized: "Replaces what is planned"),
+                    systemImage: "arrow.triangle.2.circlepath")
+            }
+            ForEach(check.notices.filter(\.isConflict), id: \.self) {
+                Label("It breaks an allergy. \($0.text)", systemImage: "exclamationmark.triangle").foregroundStyle(Color.beet)
+            }
+            if let unsure = check.unsure {
+                Label(unsure, systemImage: "exclamationmark.triangle").foregroundStyle(Color.saffron)
+            }
+            if didFail {
+                Label("Couldn't save the change", systemImage: "exclamationmark.circle").foregroundStyle(Color.beet)
+            }
+        }
+        .font(.footnote)
+    }
+}
+
 extension PlanModel {
     /// Plans a recipe from its own page. Who is left out of it by hand is asked after the household is read, as `question`
     /// is: when someone has left, everyone counts.
     func add(
-        _ recipe: Recipe.ID, _ variant: RecipeVariant, servings: Int, at place: MealPlace, replacing: PlannedMeal.ID?, seen: String?,
-        _ recipes: RecipesModel, _ household: HouseholdModel
+        _ recipe: Recipe.ID, _ variant: RecipeVariant, servings: Int, at place: MealPlace, replacing: PlannedMeal.ID?, timing: MealTiming? = nil,
+        seen: String?, _ recipes: RecipesModel, _ household: HouseholdModel
     ) async -> Saved {
         await set(seen: seen, question: {
             let current = recipes.recipe(recipe)?.variants.first { $0.id == variant.id } ?? variant
             return recipes.check(current, of: recipe, in: household.household).planQuestion
         }, choice: {
             MealChoice(
-                slot: MealSlot(place, replaces: replacing, leftOut: recipes.leftOut(of: recipe)), variantID: variant.id, servings: servings)
+                slot: MealSlot(place, replaces: replacing, leftOut: recipes.leftOut(of: recipe)), variantID: variant.id, servings: servings,
+                timing: timing)
         })
     }
 }

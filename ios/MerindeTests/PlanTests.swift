@@ -43,9 +43,11 @@ final class FakePlanService: PlanService, @unchecked Sendable {
         return PlanResult(planned: request.slots.map(\.place))
     }
 
-    func put(_ slot: MealSlot, _ variant: UUID) {
+    /// Keeps the time and the cook of what was there, as the server does.
+    func put(_ slot: MealSlot, _ variant: UUID, _ timing: MealTiming? = nil) {
+        let timing = timing ?? saved.first { $0.place == slot.place }?.timing ?? MealTiming()
         saved.removeAll { $0.place == slot.place }
-        saved.append(PlannedMeal(id: UUID(), place: slot.place, variantID: variant, servings: 2, leftOut: slot.leftOut))
+        saved.append(PlannedMeal(id: UUID(), place: slot.place, variantID: variant, servings: 2, leftOut: slot.leftOut, timing: timing))
     }
 
     func set(_ choices: [MealChoice]) async throws -> SavedChoices {
@@ -54,7 +56,7 @@ final class FakePlanService: PlanService, @unchecked Sendable {
         func there(_ choice: MealChoice) -> PlannedMeal? { saved.first { $0.place == choice.slot.place } }
         let cooked = choices.filter { there($0)?.isCooked == true }.map(\.slot.place)
         let open = choices.filter { there($0)?.id == $0.slot.replaces && !cooked.contains($0.slot.place) }
-        for choice in open { put(choice.slot, choice.variantID) }
+        for choice in open { put(choice.slot, choice.variantID, choice.timing) }
         return open.reduce(into: SavedChoices(cooked: Set(cooked))) { $0.ids[$1.slot.place] = there($1)?.id }
     }
 
@@ -62,6 +64,15 @@ final class FakePlanService: PlanService, @unchecked Sendable {
         try await whileWaiting?()
         if let saveError { throw saveError }
         saved.removeAll { ids.contains($0.id) }
+    }
+
+    private(set) var timings: [TimingChange] = []
+
+    func setTiming(_ change: TimingChange, _ id: PlannedMeal.ID) async throws {
+        timings.append(change)
+        try await whileWaiting?()
+        if let saveError { throw saveError }
+        if let index = saved.firstIndex(where: { $0.id == id }) { saved[index].timing.apply(change) }
     }
 
     var cookedError: Error?

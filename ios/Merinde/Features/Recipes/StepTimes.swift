@@ -4,6 +4,8 @@ import SwiftUI
 /// the server's: it works them out from the steps.
 struct RecipeTimes: Decodable, Equatable, Sendable {
     struct Step: Decodable, Equatable, Sendable {
+        /// "Roast". Nil from what was saved without one.
+        var name: String?
         let minutes: Int
         /// It runs on its own: in the oven, or while it rests.
         let handsOff: Bool
@@ -11,7 +13,7 @@ struct RecipeTimes: Decodable, Equatable, Sendable {
         let during: Int?
 
         enum CodingKeys: String, CodingKey {
-            case minutes, during
+            case name, minutes, during
             case handsOff = "hands_off"
         }
     }

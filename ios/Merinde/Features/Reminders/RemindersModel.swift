@@ -6,8 +6,10 @@ protocol NotificationScheduler: Sendable {
     func permission() async -> ReminderPermission
     /// Shows the system's question, once ever.
     func askPermission() async
-    /// These, instead of the ones that are waiting.
-    func replace(with reminders: [Reminder], for user: UUID) async
+    /// These, instead of those of the same kinds that are waiting.
+    func replace(_ kinds: Set<Reminder.Kind>, with reminders: [Reminder], for user: UUID) async
+    /// Takes the starts that show away, but for these ids.
+    func clearStarts(except ids: Set<String>) async
     /// One more, or instead of the one with the same id.
     func add(_ reminder: Reminder, for user: UUID) async
     /// The food in the waiting reminder with this id.
@@ -34,6 +36,8 @@ final class RemindersModel {
         case useSoon
         /// With the food a reminder was about, or none.
         case plan([String])
+        /// The recipe of a planned meal.
+        case meal(PlannedMeal.ID)
     }
 
     private(set) var settings = ReminderSettings()
@@ -48,10 +52,16 @@ final class RemindersModel {
     @ObservationIgnored private var items: [PantryItem]?
     /// Days with meals in the plan. Nil until the plan has loaded: no nudge about what isn't known.
     @ObservationIgnored private var plannedDays: Set<Day>?
+    /// The meals with a start time. Nil until the plan, the recipes and the usual times are known.
+    @ObservationIgnored private var meals: [MealToStart]?
     /// One at a time, so an older plan never lands on top of a newer one.
     @ObservationIgnored private var scheduling: Task<Void, Never>?
 
     private static let snoozeKey = "reminders.snoozedTo"
+    /// Until when starts were put off, by meal.
+    private static let putOffKey = "reminders.putOff"
+    /// Which starts at night have a reminder the evening before, by meal: they get no second one.
+    private static let toldKey = "reminders.told"
     /// Whose reminders this phone shows, known before anything has loaded.
     private static let userKey = "reminders.user"
 
@@ -70,9 +80,10 @@ final class RemindersModel {
     }
 
     /// The permission may have changed in Settings, and days have passed.
-    func refresh() async {
+    func refresh(now: Date = Date()) async {
         permission = await scheduler.permission()
         await reschedule()
+        await rescheduleStarts(now: now)
     }
 
     func pantryChanged(_ items: [PantryItem]) async {
@@ -85,11 +96,18 @@ final class RemindersModel {
         await reschedule()
     }
 
+    func startsChanged(_ meals: [MealToStart], now: Date = Date()) async {
+        self.meals = meals
+        await rescheduleStarts(now: now)
+    }
+
     func change(_ edit: (inout ReminderSettings) -> Void) async {
+        let before = settings
         edit(&settings)
         if let user { store.set(try? JSONEncoder().encode(settings), forKey: key(user)) }
-        if settings.isOn || settings.nudges { await askIfNeeded() }
+        if settings.isOn || settings.nudges || (settings.starts && !before.starts) { await askIfNeeded() }
         await reschedule()
+        await rescheduleStarts()
     }
 
     /// Asks once there is something to be reminded of, not when the app opens.
@@ -98,6 +116,14 @@ final class RemindersModel {
         await scheduler.askPermission()
         await refresh()
     }
+
+    /// Someone has just picked a time for a meal that this phone would tell about.
+    func timePicked() async {
+        if settings.starts { await askIfNeeded() }
+    }
+
+    /// The plan shows starts that this phone won't tell about, though nobody turned that off here.
+    var missesStarts: Bool { settings.starts && permission != .allowed }
 
     /// With the pantry it was added to: `pantryChanged` comes only after the screen has updated.
     func foodAdded(_ items: [PantryItem]) async {
@@ -113,14 +139,41 @@ final class RemindersModel {
     }
 
     /// Nothing happens with a reminder for someone who isn't signed in here any more.
-    func respond(_ action: ReminderAction, to reminder: Reminder, for user: UUID?, today: Day = Day()) async {
+    func respond(_ action: ReminderAction, to reminder: Reminder, for user: UUID?, now: Date = Date()) async {
         guard let user, store.string(forKey: Self.userKey) == user.uuidString else { return }
+        if reminder.kind == .start { return await respondToStart(action, reminder, for: user, now: now) }
+        let today = Day(now)
         switch action {
         case .open: opened = reminder.kind == .expiry ? .useSoon : .plan([])
         // What has expired since is nothing to cook with.
         case .plan: opened = .plan(reminder.foods.filter { $0.expiresOn >= today }.map(\.name))
         case .snooze: await snooze(reminder, for: user, today: today)
         }
+    }
+
+    private func respondToStart(_ action: ReminderAction, _ reminder: Reminder, for user: UUID, now: Date) async {
+        guard let meal = reminder.meal else { return }
+        guard action == .snooze else { return opened = .meal(meal) }
+        let later = now.addingTimeInterval(Double(StartReminders.putOffBy) * 60)
+        var putOff = putOff.filter { $0.value > now }
+        putOff[meal] = later
+        keep(putOff, Self.putOffKey)
+        // With the plan at hand it is worked out anew: the meal may be cooked by now.
+        if meals != nil { return await rescheduleStarts(now: now) }
+        let again = Reminder(
+            kind: .start, day: Day(later), minutes: TimeOfDay(later).minutes, title: reminder.title, body: reminder.body, meal: meal)
+        await enqueue { [scheduler] in await scheduler.add(again, for: user) }
+    }
+
+    private var putOff: [PlannedMeal.ID: Date] { times(Self.putOffKey) }
+
+    private func keep(_ times: [PlannedMeal.ID: Date], _ key: String) {
+        store.set(Dictionary(uniqueKeysWithValues: times.map { ($0.key.uuidString, $0.value) }), forKey: key)
+    }
+
+    private func times(_ key: String) -> [PlannedMeal.ID: Date] {
+        let stored = store.dictionary(forKey: key) as? [String: Date] ?? [:]
+        return stored.reduce(into: [:]) { times, one in if let id = UUID(uuidString: one.key) { times[id] = one.value } }
     }
 
     /// "Remind me tomorrow", at the same time.
@@ -141,7 +194,9 @@ final class RemindersModel {
 
     /// When the person signs out or leaves the household: nobody must hear about this pantry any more.
     func reset() async {
-        (user, items, plannedDays, opened, settings) = (nil, nil, nil, nil, ReminderSettings())
+        (user, items, plannedDays, meals, opened, settings) = (nil, nil, nil, nil, nil, ReminderSettings())
+        store.removeObject(forKey: Self.putOffKey)
+        store.removeObject(forKey: Self.toldKey)
         store.removeObject(forKey: Self.snoozeKey)
         store.removeObject(forKey: Self.userKey)
         await enqueue { [scheduler] in await scheduler.removeAll() }
@@ -152,7 +207,20 @@ final class RemindersModel {
         let snoozed = store.string(forKey: Self.snoozeKey).flatMap(Day.init)
         let reminders = permission == .allowed
             ? ReminderPlan.make(items, settings: settings, snoozedTo: snoozed, plannedDays: plannedDays) : []
-        await enqueue { [scheduler] in await scheduler.replace(with: reminders, for: user) }
+        await enqueue { [scheduler] in await scheduler.replace(Reminder.Kind.pantry, with: reminders, for: user) }
+    }
+
+    private func rescheduleStarts(now: Date = Date()) async {
+        guard let user, let meals else { return }
+        var told = times(Self.toldKey)
+        let reminders = permission == .allowed && settings.starts ? StartReminders.make(meals, putOff: putOff, told: told, now: now) : []
+        told = StartReminders.told(reminders, meals, before: told, now: now)
+        keep(told, Self.toldKey)
+        let current = StartReminders.current(meals, told: told, now: now)
+        await enqueue { [scheduler] in
+            await scheduler.replace([.start], with: reminders, for: user)
+            await scheduler.clearStarts(except: current)
+        }
     }
 
     private func enqueue(_ work: @escaping @Sendable () async -> Void) async {

@@ -23,7 +23,7 @@ actor PreviewHouseholdService: HouseholdService {
             HouseholdMember(userID: UUID(uuidString: "44444444-4444-4444-4444-444444444444")!, displayName: "Mihai", role: .member,
                 needs: MemberNeeds(diets: ["no pork"], allergies: ["nuts"])),
         ],
-        currentUserID: me)
+        currentUserID: me, mealTimes: [.dinner: TimeOfDay(minutes: 19 * 60)])
 
     func current() async throws -> HouseholdInfo? {
         if UserDefaults.standard.bool(forKey: "sampleOffline") { throw URLError(.notConnectedToInternet) }
@@ -46,7 +46,12 @@ actor PreviewHouseholdService: HouseholdService {
             members: old.members.map {
                 $0.userID == Self.me ? HouseholdMember(userID: Self.me, displayName: name, role: $0.role, needs: $0.needs) : $0
             },
-            currentUserID: Self.me)
+            currentUserID: Self.me, mealTimes: old.mealTimes)
+    }
+
+    func setMealTimes(_ times: [Meal: TimeOfDay?]) async throws {
+        try await Task.sleep(for: .milliseconds(300))
+        for (meal, time) in times { household?.mealTimes[meal] = time }
     }
 
     func setNeeds(_ needs: MemberNeeds) async throws {

@@ -9,6 +9,8 @@ enum LiveTable: String, CaseIterable, Sendable {
     case recipes = "recipe"
     /// Who is in it, and their names, diets and allergies.
     case household = "member"
+    /// The usual meal times.
+    case mealTimes = "household"
 }
 
 enum LiveEvent: Equatable, Sendable {

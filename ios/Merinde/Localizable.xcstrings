@@ -7287,6 +7287,386 @@
           }
         }
       }
+    },
+    "The meal times weren't saved. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orele de masă nu s-au salvat. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Usual meal times": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ore obișnuite"
+          }
+        }
+      }
+    },
+    "For every meal in the plan, you'll see when to start cooking.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pentru fiecare masă din plan vezi când să te apuci de gătit."
+          }
+        }
+      }
+    },
+    "On this phone only": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doar pe acest telefon"
+          }
+        }
+      }
+    },
+    "Reminders": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anunțuri"
+          }
+        }
+      }
+    },
+    "The times are the same for the whole household, and anyone can change them.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orele sunt aceleași pentru toată casa și le poate schimba oricine."
+          }
+        }
+      }
+    },
+    "When to start": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Când să mă apuc"
+          }
+        }
+      }
+    },
+    "Without a time there's no reminder. You can set another time for one meal in the plan.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fără oră nu vine niciun anunț. Poți pune altă oră la o anumită masă, direct din plan."
+          }
+        }
+      }
+    },
+    "If you start now, it's ready %@ at %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dacă începi acum, e gata %1$@ la %2$@"
+          }
+        }
+      }
+    },
+    "If you start now, it's ready at %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dacă începi acum, e gata la %@"
+          }
+        }
+      }
+    },
+    "It takes %@; you work for %@ of it. Plus %lld minutes to spare.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durează %1$@, din care tu lucrezi %2$@. Plus %3$lld minute de rezervă."
+          }
+        }
+      }
+    },
+    "It takes about %@. Plus %lld minutes to spare.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durează cam %1$@. Plus %2$lld minute de rezervă."
+          }
+        }
+      }
+    },
+    "Start %@ at %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Începe %1$@ la %2$@"
+          }
+        }
+      }
+    },
+    "Start %@ at about %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Începe %1$@ pe la %2$@"
+          }
+        }
+      }
+    },
+    "Start %@ · ready %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Începe %1$@ · gata %2$@"
+          }
+        }
+      }
+    },
+    "Start about %@ · ready %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Începe cam %1$@ · gata %2$@"
+          }
+        }
+      }
+    },
+    "Start at %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Începe la %@"
+          }
+        }
+      }
+    },
+    "Start at about %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Începe pe la %@"
+          }
+        }
+      }
+    },
+    "The reminder comes at %@ that evening.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anunțul vine la %@, în aceeași seară."
+          }
+        }
+      }
+    },
+    "The reminder comes at %@ the evening before.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anunțul vine la %@, în seara dinainte."
+          }
+        }
+      }
+    },
+    "Another time": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altă oră"
+          }
+        }
+      }
+    },
+    "Close": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Închide"
+          }
+        }
+      }
+    },
+    "No set time": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fără oră"
+          }
+        }
+      }
+    },
+    "Ready by": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gata la"
+          }
+        }
+      }
+    },
+    "Ready by…": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gata la…"
+          }
+        }
+      }
+    },
+    "The cook's phone gets the reminder. If you pick someone else, their phone finds out when they open Merinde.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anunțul vine pe telefonul celui care gătește. Dacă alegi pe altcineva, telefonul acelei persoane află când deschide Merinde."
+          }
+        }
+      }
+    },
+    "The plan shows when to start, but the phone won't remind you.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vezi ora de început în plan, dar telefonul nu te anunță."
+          }
+        }
+      }
+    },
+    "Turn on": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pornește"
+          }
+        }
+      }
+    },
+    "Usual time": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ca de obicei"
+          }
+        }
+      }
+    },
+    "Who cooks": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cine gătește"
+          }
+        }
+      }
+    },
+    "Without a time there's no reminder.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fără oră nu vine niciun anunț."
+          }
+        }
+      }
+    },
+    "You chose %@. There won't be a reminder.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ai ales %@. Nu mai vine anunț."
+          }
+        }
+      }
+    },
+    "First: %@.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Întâi: %@."
+          }
+        }
+      }
+    },
+    "Ready by %@.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gata la %@."
+          }
+        }
+      }
+    },
+    "Start at %@ tomorrow: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Începe mâine la %1$@: %2$@"
+          }
+        }
+      }
+    },
+    "Start at %@ tonight: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Începe diseară la %1$@: %2$@"
+          }
+        }
+      }
+    },
+    "Time to start: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E timpul: %@"
+          }
+        }
+      }
+    },
+    "In 10 minutes": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peste 10 minute"
+          }
+        }
+      }
     }
   }
 }

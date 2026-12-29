@@ -102,10 +102,13 @@ final class FakeScheduler: NotificationScheduler, @unchecked Sendable {
     }
     private(set) var removedAll = 0
     private(set) var users: [UUID] = []
-    func replace(with reminders: [Reminder], for user: UUID) async {
-        scheduled.append(reminders)
+    func replace(_ kinds: Set<Reminder.Kind>, with reminders: [Reminder], for user: UUID) async {
+        scheduled.append((scheduled.last ?? []).filter { !kinds.contains($0.kind) } + reminders)
         users.append(user)
     }
+    /// The ids that could stay on the Lock Screen.
+    private(set) var kept: [Set<String>] = []
+    func clearStarts(except ids: Set<String>) async { kept.append(ids) }
     func add(_ reminder: Reminder, for user: UUID) async {
         scheduled.append((scheduled.last ?? []).filter { $0.id != reminder.id } + [reminder])
         users.append(user)

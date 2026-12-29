@@ -27,6 +27,12 @@ struct HouseholdSheet: View {
                     if info.isOwner {
                         inviteSection
                     }
+                    Section {
+                        NavigationLink { MealTimesView() } label: {
+                            LabeledContent("Usual meal times", value: info.mealTimesSummary)
+                        }
+                        .listRowBackground(Color.card)
+                    }
                 }
                 youSection
                 accountSection
