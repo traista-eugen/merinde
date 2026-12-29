@@ -83,6 +83,8 @@ enum Diet: String, CaseIterable, Identifiable, Sendable {
     case noPork = "no pork"
     case halal
     case lowSalt = "low salt"
+    case lowSaturatedFat = "low saturated fat"
+    case lowGlycemicIndex = "low glycemic index"
 
     var id: Self { self }
 
@@ -94,6 +96,16 @@ enum Diet: String, CaseIterable, Identifiable, Sendable {
         case .noPork: String(localized: "No pork")
         case .halal: String(localized: "Halal")
         case .lowSalt: String(localized: "Low salt")
+        case .lowSaturatedFat: String(localized: "Low saturated fat")
+        case .lowGlycemicIndex: String(localized: "Low glycemic index")
+        }
+    }
+
+    /// A matter of how much, which the AI can only aim for. The page says so.
+    var isGuidance: Bool {
+        switch self {
+        case .lowSalt, .lowSaturatedFat, .lowGlycemicIndex: true
+        case .vegetarian, .vegan, .pescatarian, .noPork, .halal: false
         }
     }
 }

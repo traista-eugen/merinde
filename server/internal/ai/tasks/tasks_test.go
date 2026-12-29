@@ -172,6 +172,25 @@ func TestAnEmojiIsInThePrompt(t *testing.T) {
 	}
 }
 
+// #129: the model is told what these two diets mean, once, and only when someone eating has them.
+func TestLowDietsAreExplained(t *testing.T) {
+	ana := allergy.Eater{Name: "Ana", Diets: []string{"low saturated fat", "low glycemic index"}, Allergies: []string{"nuts"}}
+	mihai := allergy.Eater{Name: "Mihai", Diets: []string{"low glycemic index", "low salt"}}
+	text := eatersText([]allergy.Eater{ana, mihai})
+	for _, want := range []string{"diets: low saturated fat, low glycemic index", "low saturated fat means: ", "low glycemic index means: "} {
+		if strings.Count(text, want) != 1 {
+			t.Errorf("%q isn't there once: %q", want, text)
+		}
+	}
+	// The allergies stay the last word.
+	if !strings.HasSuffix(text, "Never use anything containing: nuts.") {
+		t.Errorf("got %q", text)
+	}
+	if text := eatersText([]allergy.Eater{mihai}); strings.Contains(text, "saturated") {
+		t.Errorf("nobody eating asked for it: %q", text)
+	}
+}
+
 // #87: food that was used up stays in the pantry as a row with 0.
 func TestUsedUpFoodIsNotOffered(t *testing.T) {
 	text, refs := pantryText([]PantryItem{

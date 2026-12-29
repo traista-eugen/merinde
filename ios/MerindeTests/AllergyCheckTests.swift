@@ -15,7 +15,7 @@ final class MemberNeedsTests: XCTestCase {
     func testDietsAreStoredInEnglish() {
         var needs = MemberNeeds()
         Diet.allCases.forEach { needs.toggle($0) }
-        XCTAssertEqual(needs.diets, ["vegetarian", "vegan", "pescatarian", "no pork", "halal", "low salt"])
+        XCTAssertEqual(needs.diets, ["vegetarian", "vegan", "pescatarian", "no pork", "halal", "low salt", "low saturated fat", "low glycemic index"])
     }
 
     func testValuesTheAppDoesntKnowAreKept() {

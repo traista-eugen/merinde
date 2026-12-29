@@ -248,7 +248,7 @@ Story [#14](https://github.com/traista-eugen/merinde/issues/14); migration `2026
 | Mustard | `mustard` |
 | Other | the member's own text, e.g. `kiwi` (never the word "Other") |
 
-- **Diets** go into `member.diets` in English, as the prompt reads them: `vegetarian`, `vegan`, `pescatarian`, `no pork`, `halal`, `low salt`. They are only in the prompt, not checked in code.
+- **Diets** go into `member.diets` in English, as the prompt reads them: `vegetarian`, `vegan`, `pescatarian`, `no pork`, `halal`, `low salt`, `low saturated fat`, `low glycemic index`. They are only in the prompt, not checked in code. What the last two mean is spelled out there (`dietRules`), only when someone eating has them.
 - **In the app:** each member edits only their own (RLS). Every tap is saved at once and checked against the row that comes back; if it isn't stored, the screen goes back to what is and says so. Values the app doesn't know are kept. A text under "Other" that is exactly a chip's or allergen's name is stored as its code.
 - **No chip yet:** `sulphites` and `lupin` are valid codes without a chip.
 - **Other wordings** still work, as a safety net rather than a contract: the backend maps chip labels and common names by keyword ("Lactose intolerance", "lapte de vacă", "Gluten (celiac)", "shellfish"). "alune" alone counts as both `peanuts` and `nuts`.

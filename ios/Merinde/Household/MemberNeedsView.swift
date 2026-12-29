@@ -94,6 +94,11 @@ struct MemberNeedsView: View {
                 NeedChip(title: diet, isOn: true) { change { $0.diets.removeAll { $0 == diet } } }
             }
         }
+        if Diet.allCases.contains(where: { $0.isGuidance && needs.has($0) }) {
+            Text("Low salt, low saturated fat and low glycemic index are guidance for the AI. Merinde doesn't measure them. If a doctor gave you a diet, follow that one.")
+                .font(.footnote)
+                .foregroundStyle(Color.inkSecondary)
+        }
         section("Allergies and intolerances") {
             ForEach(AllergyChip.allCases) { chip in
                 NeedChip(title: chip.title, isOn: needs.has(chip), isAllergy: true) { change { $0.toggle(chip) } }

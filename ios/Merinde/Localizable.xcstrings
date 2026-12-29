@@ -3078,6 +3078,36 @@
         }
       }
     },
+    "Low saturated fat": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puține grăsimi saturate"
+          }
+        }
+      }
+    },
+    "Low glycemic index": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indice glicemic scăzut"
+          }
+        }
+      }
+    },
+    "Low salt, low saturated fat and low glycemic index are guidance for the AI. Merinde doesn't measure them. If a doctor gave you a diet, follow that one.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puțină sare, puține grăsimi saturate și indice glicemic scăzut sunt îndrumări pentru AI. Merinde nu le măsoară. Dacă ai o dietă de la medic, urmeaz-o pe aceea."
+          }
+        }
+      }
+    },
     "Low salt": {
       "localizations": {
         "ro": {
