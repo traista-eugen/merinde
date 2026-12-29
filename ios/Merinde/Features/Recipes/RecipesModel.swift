@@ -291,10 +291,11 @@ final class RecipesModel {
         return known.union(named.subtracting(gone))
     }
 
-    /// Nobody left them out since, so they count if they come back.
+    /// From now on everyone counts again, until someone is left out by hand: those who left if they come back, and
+    /// the others because the only one who was eating may have left.
     func membersLeft(_ people: Set<UUID>) {
         gone.formUnion(people)
-        away = away.mapValues { Away(people: $0.people.subtracting(people), day: $0.day) }
+        away = [:]
     }
 
     func membersJoined(_ people: Set<UUID>) { gone.subtract(people) }

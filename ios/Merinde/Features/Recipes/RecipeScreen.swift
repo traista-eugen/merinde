@@ -40,8 +40,10 @@ struct RecipeScreen: View {
         .toolbar(.hidden, for: .tabBar)
         .onAppear { if case .job(let id) = route { recipes.jobAppeared(id) } }
         .onDisappear { if case .job(let id) = route { recipes.jobDisappeared(id) } }
-        // If they come back, they count.
-        .onChange(of: recipes.gone) { _, gone in mealLeavesOut?.subtract(gone) }
+        // Someone left the household: everyone counts, as in `membersLeft`.
+        .onChange(of: recipes.gone) { old, new in
+            if mealLeavesOut != nil, !new.isSubset(of: old) { mealLeavesOut = [] }
+        }
         .sheet(item: $history) { HistorySheet(target: $0) }
         .sheet(item: $cooking) { CookedSheet(variant: $0, servings: recipes.servings(of: $0)) }
         .sheet(item: $planning) { target in

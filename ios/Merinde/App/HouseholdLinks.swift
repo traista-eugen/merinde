@@ -6,9 +6,11 @@ extension HouseholdModel {
         recipes.members = { self.household?.memberIDs ?? [] }
         recipes.allergies = { self.storedAllergies }
         onMembersChanged = { left, joined in
-            recipes.membersLeft(left)
+            if !left.isEmpty {
+                recipes.membersLeft(left)
+                plan.membersLeft(left)
+            }
             recipes.membersJoined(joined)
-            if !left.isEmpty { plan.membersLeft(left) }
             // Who eats a meal hangs on who is there: when the only one it was for has left, it is for everyone.
             Task { await plan.load() }
         }

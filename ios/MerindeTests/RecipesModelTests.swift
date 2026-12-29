@@ -257,6 +257,18 @@ final class RecipesModelTests: XCTestCase {
         XCTAssertEqual(model.leftOut(of: pie.id), [])
     }
 
+    /// Ana was the only one eating. She leaves, and Dan joins.
+    func testNobodyStaysLeftOutWhenTheOnlyEaterLeaves() {
+        let ana = UUID(), mihai = UUID(), dan = UUID(), pie = UUID()
+        model.members = { [ana, mihai] }
+        model.leaveOut(mihai, of: pie)
+        XCTAssertEqual(model.eaters(of: pie), [ana])
+        model.members = { [mihai, dan] }
+        model.membersLeft([ana])
+        model.membersJoined([dan])
+        XCTAssertNil(model.eaters(of: pie), "Everyone")
+    }
+
     func testWhoComesBackCountsAndIsKnownAgain() async {
         let ana = UUID(), mihai = UUID(), dan = UUID()
         var pie = FakeRecipeService.recipe("Pie")
@@ -446,6 +458,9 @@ final class RecipesModelTests: XCTestCase {
         model.leaveOut(mihai, of: pie.id)
         XCTAssertEqual(model.eaters(of: pie.id), [ana, gone])
         model.membersLeft([gone])
+        XCTAssertEqual(model.knownPeople, [ana, mihai])
+        XCTAssertNil(model.eaters(of: pie.id), "Everyone, until Mihai is left out again")
+        model.leaveOut(mihai, of: pie.id)
         XCTAssertEqual(model.eaters(of: pie.id), [ana])
     }
 
