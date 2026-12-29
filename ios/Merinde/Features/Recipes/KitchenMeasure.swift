@@ -111,8 +111,9 @@ enum FoodName {
         "macaroni": "macaroane", "tomate": "tomato",
     ]
 
-    /// Without their ending they would be another food: apples (măr), pasta (paste), cocoa, wheat (grâu), poppy (mac), ham.
-    private static let whole: Set = ["mare", "pastaie", "cocos", "gris", "mace", "hamei"]
+    /// Without their ending they would be another food: apples (măr), pasta (paste), cocoa, wheat (grâu), poppy (mac), ham. Or it
+    /// would be the start of another: rosé (roșii), maca (mac).
+    private static let whole: Set = ["mare", "pastaie", "cocos", "gris", "mace", "hamei", "rose", "maca"]
 
     /// Without case, diacritics and the usual English and Romanian plural endings. An "o" is never one: pesto isn't
     /// "pește", and orzo isn't "orz".

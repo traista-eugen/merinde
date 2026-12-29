@@ -291,7 +291,7 @@ private struct VersionView: View {
                     VersionStamp(version: version)
                 }
                 OutdatedAllergiesCard()
-                let check = AllergyCheck(version.checks, in: household.household)
+                let check = version.check(in: household.household)
                 if !check.conflicts.isEmpty { AllergyCard(check: check, isSaved: true) }
                 if let unsure = check.unsure { UncheckedAllergyCard(text: unsure) }
                 RecipeBody(content: version.content, check: check)

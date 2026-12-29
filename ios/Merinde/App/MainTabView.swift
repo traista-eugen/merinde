@@ -85,9 +85,8 @@ struct MainTabView: View {
             reminders.opened = nil
         }
         .onAppear {
-            recipes.members = { Set(household.household?.members.map(\.userID) ?? []) }
+            household.connect(recipes, plan)
             shoppingList.onTicksSaved = { await pantry.load() }
-            plan.members = { recipes.knownPeople }
             plan.reloadRecipes = { await recipes.load() }
             plan.knowsRecipe = { recipes.recipe(ofVariant: $0) != nil }
             plan.onFinished = { outcome in

@@ -73,13 +73,15 @@ struct RecipeRequest: Equatable, Sendable {
     var text: String
     var servings = 4
     var usePantry = true
-    /// The members eating; nil for everyone.
+    /// The members who aren't eating.
+    var away: Set<UUID> = []
+    /// Everyone else, as it is sent; nil for everyone. `RecipesModel` fills it in when it asks.
     var eaters: Set<UUID>?
 
     var trimmedText: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     // Unicode scalars, as the server counts them.
     var isTooLong: Bool { trimmedText.unicodeScalars.count > Self.maxLength }
-    var canSubmit: Bool { !trimmedText.isEmpty && !isTooLong && eaters?.isEmpty != true }
+    var canSubmit: Bool { !trimmedText.isEmpty && !isTooLong }
 
     /// The same request, asking to leave some ingredients out. A long request is cut to make room.
     func without(_ ingredients: [String]) -> RecipeRequest {

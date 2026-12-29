@@ -62,6 +62,13 @@ extension Set<UUID> {
         let here = intersection(members)
         return here.isEmpty ? nil : here
     }
+
+    /// Everyone here who wasn't left out. Nil, for everyone, when that is all of them, when nobody would be left, and
+    /// as long as the household isn't known.
+    func without(_ away: Set<UUID>) -> Set<UUID>? {
+        let here = subtracting(away)
+        return here.isEmpty || here == self ? nil : here
+    }
 }
 
 /// What the AI gets. All its meals are for the same people.
@@ -71,6 +78,10 @@ struct PlanRequest: Equatable, Sendable {
     let preferFavourites: Bool
     /// A wish in words, such as the food to use.
     let wish: String?
+
+    func with(eaters: Set<UUID>?) -> PlanRequest {
+        PlanRequest(slots: slots.map { MealSlot($0.place, replaces: $0.replaces, eaters: eaters) }, preferFavourites: preferFavourites, wish: wish)
+    }
 }
 
 /// What became of the meals asked for.
@@ -89,6 +100,8 @@ struct BlockedMeal: Equatable, Sendable, Identifiable {
     let title: String
     let checks: [MemberCheck]
     let eaters: [UUID]
+    /// Who was left out when it was asked for. Whoever joined since wasn't.
+    var away: Set<UUID> = []
 
     var id: MealPlace { place }
 }

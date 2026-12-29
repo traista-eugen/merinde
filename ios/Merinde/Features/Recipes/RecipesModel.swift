@@ -20,7 +20,15 @@ struct RecipeJob: Equatable, Identifiable {
     var request: RecipeRequest
     /// The same as long as the request is.
     var call = AICall()
+    /// Everyone's when it was asked for, to tell whether the check of a recipe that isn't saved is still right.
+    var allergies: [UUID: [String]]?
     var status: Status
+
+    /// Everyone it was asked or checked for.
+    var people: Set<UUID> {
+        guard case .done(let result) = status else { return request.eaters ?? [] }
+        return Set(result.eaters + result.checks.map(\.userID)).union(request.eaters ?? [])
+    }
 }
 
 /// Where the Recipes tab can go.
@@ -46,17 +54,20 @@ final class RecipesModel {
     /// The last look at the server failed, or someone's allergies changed since, so a warning may be missing.
     private(set) var mayBeOutdated = false
 
-    /// Who eats a recipe, when that isn't everyone: picked in New recipe, in the plan, or with "isn't eating"
-    /// on the recipe. For that day only, so the next time everyone counts again.
-    private struct Eaters {
+    /// Who doesn't eat a recipe: left out in New recipe, or with "isn't eating" on the recipe. Only they
+    /// are kept, so that someone who joins at any moment counts: nobody left them out. For that day only, so the
+    /// next time everyone counts again.
+    private struct Away {
         let people: Set<UUID>
-        /// Who was in the household then. Someone who joined later wasn't left out by anyone, so they count.
-        let members: Set<UUID>
         let day: Day
     }
-    private var eaters: [Recipe.ID: Eaters] = [:]
+    private var away: [Recipe.ID: Away] = [:]
     /// Who is in the household now.
     @ObservationIgnored var members: () -> Set<UUID> = { [] }
+    /// Those who have left it since the app was opened. An older answer may still name them.
+    private(set) var gone: Set<UUID> = []
+    /// Everyone's as they are stored; nil while that isn't known.
+    @ObservationIgnored var allergies: () -> [UUID: [String]]? = { [:] }
 
     /// The last change asked for on each recipe: running, done or not. Gone once its screen is left.
     private(set) var changes: [Recipe.ID: RecipeChange] = [:]
@@ -187,7 +198,7 @@ final class RecipesModel {
     /// Starts writing and returns the job, whose screen shows the progress.
     @discardableResult
     func write(_ request: RecipeRequest) -> RecipeJob.ID {
-        let job = RecipeJob(id: UUID(), request: request, status: .writing)
+        let job = RecipeJob(id: UUID(), request: forThoseHere(request), allergies: allergies(), status: .writing)
         jobs.insert(job, at: 0)
         run(job.id)
         return job.id
@@ -196,13 +207,29 @@ final class RecipesModel {
     /// Runs the job again, after a failure or an allergy conflict, with a changed request if given.
     func retry(_ id: RecipeJob.ID, with request: RecipeRequest? = nil) {
         guard let index = jobs.firstIndex(where: { $0.id == id }), jobs[index].status != .writing else { return }
-        if let request, request != jobs[index].request {
+        let request = forThoseHere(request ?? jobs[index].request)
+        // Also when someone joined meanwhile, so it is written for them too.
+        if request != jobs[index].request {
             giveUp(jobs[index])
             jobs[index].request = request
             jobs[index].call = AICall()
+            jobs[index].allergies = allergies()
         }
         jobs[index].status = .writing
         run(id)
+    }
+
+    private func forThoseHere(_ request: RecipeRequest) -> RecipeRequest {
+        var request = request
+        request.eaters = knownPeople.without(request.away)
+        return request
+    }
+
+    /// The check of a recipe that isn't saved is as old as its answer: the server reads only saved ones again.
+    func isOutdated(_ job: RecipeJob) -> Bool {
+        guard case .done(let result) = job.status, result.saved == nil else { return false }
+        let now = allergies()
+        return result.eaters.contains { (now?[$0] ?? []) != (job.allergies?[$0] ?? []) }
     }
 
     /// Stops the request and forgets it. A recipe that was saved already shows in the list.
@@ -248,43 +275,43 @@ final class RecipesModel {
         servings[variant.id] = count == variant.current.content.servings ? nil : count
     }
 
-    /// The members, with those whose allergies the server checked though this phone hasn't heard of them yet.
-    /// Empty as long as the household isn't known.
+    /// The members, with those the server named though this phone hasn't heard of them yet. Empty as long as the
+    /// household isn't known.
     var knownPeople: Set<UUID> {
         let known = members()
         guard !known.isEmpty else { return known }
-        let refused = changes.values.flatMap { change -> [MemberCheck] in
-            if case .conflict(let checks, _) = change.status { checks } else { [] }
-        }
-        return known.union((recipes.flatMap(\.variants).flatMap(\.current.checks) + refused).map(\.userID))
+        var named = Set(recipes.flatMap(\.variants).flatMap(\.current.checks).map(\.userID))
+        for change in changes.values { named.formUnion(change.people) }
+        for job in jobs { named.formUnion(job.people) }
+        return known.union(named.subtracting(gone))
     }
 
-    /// Nil for everyone. `person` was left out by name, so they don't count even when this phone doesn't know them.
-    func setEaters(_ people: Set<UUID>?, of recipe: Recipe.ID, leavingOut person: UUID? = nil, today: Day = Day()) {
-        var asked = members()
-        if let person, !asked.isEmpty {
-            asked.insert(person)
-            // Those left out before stay out.
-            if let old = eaters[recipe], old.day == today { asked.formUnion(old.members) }
-        }
-        eaters[recipe] = people.map { Eaters(people: $0, members: asked, day: today) }
+    func membersLeft(_ people: Set<UUID>) { gone.formUnion(people) }
+
+    private func leftOut(of recipe: Recipe.ID, _ today: Day) -> Set<UUID> {
+        away[recipe].flatMap { $0.day == today ? $0.people : nil } ?? []
+    }
+
+    /// "Mihai isn't eating". Whoever was left out before stays out.
+    func leaveOut(_ person: UUID, of recipe: Recipe.ID, today: Day = Day()) {
+        away[recipe] = Away(people: leftOut(of: recipe, today).union([person]), day: today)
+    }
+
+    /// They eat it, whoever was left out before; nil for everyone. Leaves nobody out: a planned meal names those who
+    /// eat it, and whoever it doesn't name may only have joined since.
+    func countIn(_ people: Set<UUID>?, of recipe: Recipe.ID, today: Day = Day()) {
+        away[recipe] = people.map { Away(people: leftOut(of: recipe, today).subtracting($0), day: today) }
     }
 
     /// Nil for everyone.
-    func eaters(of recipe: Recipe.ID, today: Day = Day()) -> Set<UUID>? { eaters(of: recipe, among: knownPeople, today: today) }
-
-    private func eaters(of recipe: Recipe.ID, among members: Set<UUID>, today: Day = Day()) -> Set<UUID>? {
-        guard let eaters = eaters[recipe], eaters.day == today else { return nil }
-        let people = eaters.members.isEmpty ? eaters.people : eaters.people.union(members.subtracting(eaters.members))
-        return people.still(in: members)
-    }
+    func eaters(of recipe: Recipe.ID, today: Day = Day()) -> Set<UUID>? { knownPeople.without(leftOut(of: recipe, today)) }
 
     /// The variant as it is now, for those who eat it.
     func check(_ variant: RecipeVariant?, of recipe: Recipe.ID, in household: HouseholdInfo?) -> AllergyCheck {
         let checks = variant?.current.checks ?? [], known = knownPeople
         // The variant may be one that isn't among the recipes.
         let everyone = known.isEmpty ? known : known.union(checks.map(\.userID))
-        return AllergyCheck(checks, eaters: eaters(of: recipe, among: everyone), in: household)
+        return AllergyCheck(checks, eaters: everyone.without(leftOut(of: recipe, Day())), in: household)
     }
 
     func versions(of variant: RecipeVariant.ID) async throws -> [RecipeVersion] {
@@ -370,12 +397,12 @@ final class RecipesModel {
         if change.status == .running || change.status == .failed(.interrupted) { giveUp(change.call) }
     }
 
-    /// The same change again, for other people: "Mihai isn't eating".
-    func retryChange(of recipe: Recipe.ID, eaters people: Set<UUID>, leavingOut person: UUID) {
+    /// The same change again, for everyone else: "Mihai isn't eating".
+    func retryChange(of recipe: Recipe.ID, leavingOut person: UUID) {
         guard let change = changes[recipe], change.status != .running,
             let variant = self.recipe(recipe)?.variants.first(where: { $0.id == change.variantID })
         else { return }
-        setEaters(people, of: recipe, leavingOut: person)
+        leaveOut(person, of: recipe)
         self.change(recipe, variant, text: change.text, kind: change.kind)
     }
 
@@ -432,7 +459,9 @@ final class RecipesModel {
             let result = try await service.makeVariant(change.request, change.call)
             guard generation == resetCount else { throw CancellationError() }
             guard let variant = result.variant else { return .conflict(result.checks, eaters: result.eaters) }
-            try await loadBeforeShowing(generation)
+            let isFresh = try await loadBeforeShowing(generation)
+            // It was read after this was saved, so someone has deleted it since: the answer to a repeated request.
+            if isFresh, recipe(ofVariant: variant.id) == nil { throw AIFailure.changed }
             edit(change.recipeID) { recipe in
                 if !recipe.variants.contains(where: { $0.id == variant.id }) { recipe.variants.append(variant) }
             }
@@ -442,10 +471,12 @@ final class RecipesModel {
 
     /// The server gives the answer to a repeated request again as it was, for a day, and allergies can have changed
     /// since. So what it checks now goes first, and when that can't be read, the warnings may be out of date.
-    private func loadBeforeShowing(_ generation: Int) async throws {
+    @discardableResult
+    private func loadBeforeShowing(_ generation: Int) async throws -> Bool {
         let isFresh = await load()
         guard generation == resetCount else { throw CancellationError() }
         if !isFresh { mayBeOutdated = true }
+        return isFresh
     }
 
     private func edit(_ id: Recipe.ID, _ change: (inout Recipe) -> Void) {
@@ -584,7 +615,8 @@ final class RecipesModel {
         errorMessage = nil
         mayBeOutdated = false
         path = []
-        eaters = [:]
+        away = [:]
+        gone = []
         changes = [:]
         selectedVariants = [:]
         shownVariants = [:]
@@ -605,7 +637,10 @@ final class RecipesModel {
                 status = .done(result)
             } catch {
                 if Task.isCancelled || Self.isCancellation(error) { return }
-                status = .failed(AIFailure(error))
+                let failure = AIFailure(error)
+                status = .failed(failure)
+                // It may be in the list already, without us hearing of it.
+                if failure.mayHaveSaved, let self, generation == self.resetCount { await self.load() }
             }
             if !Task.isCancelled { self?.finish(id, status) }
         }
@@ -618,7 +653,7 @@ final class RecipesModel {
         if case .done(let result) = status, let saved = result.saved {
             // The one that was just read has the newest checks.
             if recipe(saved.id) == nil { recipes = Self.sorted(recipes + [saved]) }
-            setEaters(jobs[index].request.eaters, of: saved.id)
+            away[saved.id] = Away(people: jobs[index].request.away, day: Day())
         }
         if visibleJob == id { onFinishedHere?(jobs[index]) } else { onFinishedAway?(jobs[index]) }
     }

@@ -19,6 +19,7 @@ struct NewRecipeSheet: View {
     }
 
     private var members: [HouseholdMember] { household.household?.members ?? [] }
+    private var isNobodyEating: Bool { household.household?.isEmpty(without: request.away) == true }
 
     var body: some View {
         NavigationStack {
@@ -89,7 +90,7 @@ struct NewRecipeSheet: View {
                 .padding(.vertical, 10)
             if members.count > 1 {
                 Divider().overlay(Color.hairline)
-                EatersPicker(eaters: $request.eaters).padding(.vertical, 6)
+                EatersPicker(away: $request.away).padding(.vertical, 6)
             }
             Divider().overlay(Color.hairline)
             Stepper(value: $request.servings, in: RecipeRequest.servingsRange) {
@@ -113,7 +114,7 @@ struct NewRecipeSheet: View {
                     Image(systemName: "clock").foregroundStyle(Color.saffron)
                 }
             }
-            if request.eaters?.isEmpty == true {
+            if isNobodyEating {
                 Label("Pick at least one person.", systemImage: "exclamationmark.circle")
                     .foregroundStyle(Color.beet)
             } else {
@@ -135,7 +136,7 @@ struct NewRecipeSheet: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            .disabled(!request.canSubmit || dictation.isOn || !connectivity.isOnline)
+            .disabled(!request.canSubmit || isNobodyEating || dictation.isOn || !connectivity.isOnline)
             if !connectivity.isOnline {
                 Text("Needs internet")
                     .font(.footnote)

@@ -377,7 +377,8 @@ final class ShoppingListModel {
                 let foods = try await foods()
                 // Signed out or dismissed meanwhile.
                 guard generation == resetCount, entries.contains(where: { $0.id == entry.id }) else { return }
-                let additions = try await add(foods)
+                var left = foods, additions: [ListAddition] = []
+                try await add(&left, to: &additions)
                 guard generation == resetCount else { return }
                 await load()
                 guard generation == resetCount else { return }
@@ -394,56 +395,65 @@ final class ShoppingListModel {
     }
 
     /// Adds the foods and offers Undo, or to try again when they couldn't be saved.
-    func add(_ foods: [NeededFood], toasts: ToastCenter) async {
+    func add(_ foods: [NeededFood], toasts: ToastCenter) async { await add(foods, after: [], toasts: toasts) }
+
+    /// `done` is what an earlier try has added, so that Undo takes it all back.
+    private func add(_ foods: [NeededFood], after done: [ListAddition], toasts: ToastCenter) async {
         guard !isAdding else { return }
         let generation = resetCount
         isAdding = true
-        defer { if generation == resetCount { isAdding = false } }
+        var left = foods, additions = done
         do {
-            let additions = try await add(foods)
+            try await add(&left, to: &additions)
             guard generation == resetCount else { return }
             await load()
             guard generation == resetCount else { return }
+            isAdding = false
             guard !additions.isEmpty else {
                 return toasts.show(String(localized: "Already on the list"), actionTitle: String(localized: "OK")) {}
             }
-            toasts.show(String(localized: "Added \(additions.count) to the list"), actionTitle: String(localized: "Undo"), action: button(for: generation) {
-                await self.undo(additions, toasts: toasts)
+            let all = additions
+            toasts.show(String(localized: "Added \(all.count) to the list"), actionTitle: String(localized: "Undo"), action: button(for: generation) {
+                await self.undo(all, toasts: toasts)
             })
         } catch {
             guard generation == resetCount else { return }
+            // Before the toast: its "Try again" can be tapped while the list loads.
+            isAdding = false
+            let (rest, saved) = (left, additions)
             toasts.show(String(localized: "Couldn't add to the list"), actionTitle: String(localized: "Try again"), action: button(for: generation) {
-                await self.add(foods, toasts: toasts)
+                await self.add(rest, after: saved, toasts: toasts)
             })
+            // What was added before it failed shows.
+            if rest.count < foods.count { await load() }
         }
     }
 
-    private func add(_ foods: [NeededFood]) async throws -> [ListAddition] {
+    /// Takes each part out of `foods` once it is saved.
+    private func add(_ foods: inout [NeededFood], to additions: inout [ListAddition]) async throws {
         // By the name on the list, so that it stays one row.
-        let named = foods.map { food in
-            var food = food
-            if let item = item(for: food.name, productID: food.productID) { food.name = item.name }
-            return food
+        for index in foods.indices {
+            if let item = item(for: foods[index].name, productID: foods[index].productID) { foods[index].name = item.name }
         }
         let generation = resetCount
-        var additions: [ListAddition] = []
-        for start in stride(from: 0, to: named.count, by: Self.batch) {
-            additions += try await service.add(Array(named[start..<min(start + Self.batch, named.count)]))
+        while !foods.isEmpty {
+            let part = Array(foods.prefix(Self.batch))
+            additions += try await service.add(part)
             // Signed out: the rest would go to the next person's household.
             guard generation == resetCount else { throw CancellationError() }
+            foods.removeFirst(part.count)
+            changeCount += 1
         }
-        changeCount += 1
-        return additions
     }
 
     private func undo(_ additions: [ListAddition], toasts: ToastCenter) async {
         let generation = resetCount
         var left = additions
         do {
-            // The last part first, as it may have raised an amount that an earlier one added.
+            // The last one first, as it may have raised an amount that an earlier one added.
             while !left.isEmpty {
                 let part = Array(left.suffix(Self.batch))
-                try await service.undo(part)
+                try await service.undo(part.reversed())
                 guard generation == resetCount else { return }
                 left.removeLast(part.count)
             }

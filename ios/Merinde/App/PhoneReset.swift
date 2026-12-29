@@ -28,5 +28,7 @@ struct PhoneReset {
         pantry.reset()
         plan.reset()
         shoppingList.reset()
+        // Its Undo is for the old household.
+        toasts.dismiss()
     }
 }

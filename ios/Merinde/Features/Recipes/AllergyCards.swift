@@ -98,8 +98,22 @@ struct OutdatedAllergiesCard: View {
     @Environment(RecipesModel.self) private var recipes
     @State private var isLoading = false
 
+    /// For a recipe that isn't saved, whose check is older than someone's allergies. Only writing it again checks it.
+    var isDraftOutdated = false
+
     var body: some View {
-        if recipes.mayBeOutdated {
+        if isDraftOutdated {
+            VStack(alignment: .leading, spacing: 4) {
+                Label("Allergy warnings may be out of date", systemImage: "exclamationmark.triangle")
+                    .font(.headline)
+                    .foregroundStyle(Color.saffron)
+                Text("Someone's allergies have changed since this was written. It is checked again when you have it rewritten.")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.ink)
+            }
+            .accessibilityElement(children: .combine)
+            .modifier(CautionCard())
+        } else if recipes.mayBeOutdated {
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 4) {
                     Label("Allergy warnings may be out of date", systemImage: "exclamationmark.triangle")

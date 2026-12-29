@@ -17,11 +17,19 @@ struct PickRecipeSheet: View {
     /// Picked, though it isn't surely safe for everyone who eats.
     @State private var risky: Option?
 
-    private struct Option: Identifiable {
+    struct Option: Identifiable {
         let recipe: Recipe
         let variant: RecipeVariant
         let check: AllergyCheck
         var id: RecipeVariant.ID { variant.id }
+
+        /// Every variant, favourites first, checked for those who eat the meal.
+        static func all(of recipes: [Recipe], for slot: MealSlot, in household: HouseholdInfo?) -> [Option] {
+            let all = recipes.flatMap { recipe in
+                recipe.variants.map { Option(recipe: recipe, variant: $0, check: AllergyCheck($0.current.checks, eaters: slot.eaters, in: household)) }
+            }
+            return all.filter(\.variant.isFavourite) + all.filter { !$0.variant.isFavourite }
+        }
     }
 
     private var eating: [AllergyCheck.Person] {
@@ -29,12 +37,7 @@ struct PickRecipeSheet: View {
         return slot.eaters.map { eaters in people.filter { eaters.contains($0.id) } } ?? people
     }
 
-    private var options: [Option] {
-        let all = recipes.search(search).flatMap { recipe in
-            recipe.variants.map { Option(recipe: recipe, variant: $0, check: AllergyCheck($0.current.checks, eaters: slot.eaters, in: household.household)) }
-        }
-        return all.filter(\.variant.isFavourite) + all.filter { !$0.variant.isFavourite }
-    }
+    private var options: [Option] { Option.all(of: recipes.search(search), for: slot, in: household.household) }
 
     var body: some View {
         let options = options

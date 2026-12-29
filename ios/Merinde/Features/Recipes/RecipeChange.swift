@@ -64,6 +64,12 @@ struct RecipeChange: Equatable, Identifiable {
     var variantID: RecipeVariant.ID { request.variantID }
     var text: String { request.text }
 
+    /// Everyone it was asked or checked for.
+    var people: Set<UUID> {
+        guard case .conflict(let checks, let eaters) = status else { return request.eaters ?? [] }
+        return Set(eaters + checks.map(\.userID)).union(request.eaters ?? [])
+    }
+
     static let maxLength = RecipeRequest.maxLength
 
     /// Made from this variant, or made it.

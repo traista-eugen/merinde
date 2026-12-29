@@ -44,7 +44,6 @@ final class RecipeRequestTests: XCTestCase {
         XCTAssertFalse(RecipeRequest(text: "  ").canSubmit)
         XCTAssertTrue(RecipeRequest(text: "pie").canSubmit)
         XCTAssertFalse(RecipeRequest(text: String(repeating: "a", count: 501)).canSubmit)
-        XCTAssertFalse(RecipeRequest(text: "pie", eaters: []).canSubmit)
     }
 
     func testWithoutAddsTheIngredientsAndStaysWithinTheLimit() {

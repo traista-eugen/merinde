@@ -194,14 +194,14 @@ final class RecipesModelTests: XCTestCase {
         let today = Day("2026-10-30")!, tomorrow = Day("2026-10-31")!
         var home: Set = [ana, mihai]
         model.members = { home }
-        model.setEaters([ana], of: pie, today: today)
+        model.leaveOut(mihai, of: pie, today: today)
         XCTAssertEqual(model.eaters(of: pie, today: today), [ana])
         home.insert(ioana)
         XCTAssertEqual(model.eaters(of: pie, today: today), [ana, ioana], "Joined since, and nobody said they aren't eating")
         XCTAssertNil(model.eaters(of: pie, today: tomorrow), "Everyone again")
     }
 
-    func testSomeoneWhoJustJoinedCountsBeforeThePhoneKnowsThem() {
+    func testSomeoneWhoJustJoinedCountsBeforeThePhoneKnowsThem() async {
         let ana = UUID(), mihai = UUID(), ioana = UUID()
         var pie = FakeRecipeService.recipe("Pie")
         pie.variants[0].current.checks = [FakeRecipeService.nuts(mihai), FakeRecipeService.nuts(ioana)]
@@ -209,8 +209,38 @@ final class RecipesModelTests: XCTestCase {
             HouseholdMember(userID: ana, displayName: "Ana", role: .owner), HouseholdMember(userID: mihai, displayName: "Mihai", role: .member),
         ], currentUserID: ana)
         model.members = { [ana, mihai] }
-        model.setEaters([ana], of: pie.id)
+        fake.saved = [pie]
+        await model.load()
+        model.leaveOut(mihai, of: pie.id)
         XCTAssertEqual(model.check(pie.original, of: pie.id, in: home).warnings.map(\.id), [ioana])
+        // Opened from a meal that was planned for Ana before Ioana joined.
+        model.countIn([ana], of: pie.id)
+        XCTAssertEqual(model.check(pie.original, of: pie.id, in: home).warnings.map(\.id), [ioana])
+        XCTAssertEqual(model.eaters(of: pie.id), [ana, ioana])
+    }
+
+    /// A meal only says who eats it, so the phone can't tell who was left out from who joined later.
+    func testOpeningAPlannedMealLeavesNobodyOut() async {
+        let ana = UUID(), mihai = UUID(), ioana = UUID()
+        var pie = FakeRecipeService.recipe("Pie")
+        pie.variants[0].current.checks = [FakeRecipeService.nuts(ioana)]
+        fake.saved = [pie]
+        await model.load()
+        model.members = { [ana, mihai, ioana] }
+        model.countIn([ana, mihai], of: pie.id)
+        XCTAssertNil(model.eaters(of: pie.id), "Everyone")
+        XCTAssertEqual(model.check(pie.original, of: pie.id, in: nil).warnings.map(\.id), [ioana])
+        fake.edits = [.success(FakeRecipeService.edited(pie.variants[0]))]
+        model.change(pie.id, pie.variants[0], text: "add nuts")
+        await model.waitForJobs()
+        XCTAssertNil(fake.editRequests.last?.eaters, "Everyone")
+        // Who was left out by name stays out, unless the meal is for them.
+        model.leaveOut(mihai, of: pie.id)
+        model.leaveOut(ioana, of: pie.id)
+        model.countIn([ana, mihai], of: pie.id)
+        XCTAssertEqual(model.eaters(of: pie.id), [ana, mihai])
+        model.countIn(nil, of: pie.id)
+        XCTAssertNil(model.eaters(of: pie.id), "The meal is for everyone")
     }
 
     func testWhatIsSentCountsWhoJustJoinedToo() async throws {
@@ -220,8 +250,8 @@ final class RecipesModelTests: XCTestCase {
         fake.saved = [pie]
         await model.load()
         model.members = { [ana, mihai] }
-        // From a planned meal of theirs. Add to plan sends the same people.
-        model.setEaters([ana, joined], of: pie.id)
+        // Add to plan sends the same people.
+        model.leaveOut(mihai, of: pie.id)
         XCTAssertEqual(model.eaters(of: pie.id), [ana, joined])
         fake.edits = [.success(FakeRecipeService.edited(pie.variants[0]))]
         model.change(pie.id, pie.variants[0], text: "add nuts")
@@ -236,9 +266,9 @@ final class RecipesModelTests: XCTestCase {
         fake.saved = [pie]
         await model.load()
         model.members = { [ana, mihai] }
-        model.setEaters([ana, mihai], of: pie.id, leavingOut: joined)
+        model.leaveOut(joined, of: pie.id)
         XCTAssertEqual(model.eaters(of: pie.id), [ana, mihai])
-        model.setEaters([ana], of: pie.id, leavingOut: mihai)
+        model.leaveOut(mihai, of: pie.id)
         XCTAssertEqual(model.eaters(of: pie.id), [ana])
         XCTAssertTrue(model.check(pie.variants[0], of: pie.id, in: nil).warnings.isEmpty)
     }
@@ -249,17 +279,19 @@ final class RecipesModelTests: XCTestCase {
             HouseholdMember(userID: ana, displayName: "Ana", role: .owner), HouseholdMember(userID: mihai, displayName: "Mihai", role: .member),
         ], currentUserID: ana)
         func eating(_ recipe: Recipe) -> [String] { model.check(recipe.original, of: recipe.id, in: household).eating.map(\.name) }
+        model.members = { [ana, mihai] }
         let pie = FakeRecipeService.recipe("Pie"), soup = FakeRecipeService.recipe("Soup")
         fake.answers = [.success(FakeRecipeService.generated(pie)), .success(FakeRecipeService.generated(soup))]
-        model.write(RecipeRequest(text: "pie", eaters: [ana]))
+        model.write(RecipeRequest(text: "pie", away: [mihai]))
         await model.waitForJobs()
         model.write(RecipeRequest(text: "soup"))
         await model.waitForJobs()
+        XCTAssertEqual(fake.requests[0].eaters, [ana])
         XCTAssertEqual(eating(pie), ["Ana"])
         XCTAssertEqual(eating(soup), ["Ana", "Mihai"])
-        model.setEaters(nil, of: pie.id)
+        model.countIn(nil, of: pie.id)
         XCTAssertEqual(eating(pie), ["Ana", "Mihai"])
-        model.setEaters([ana], of: pie.id)
+        model.leaveOut(mihai, of: pie.id)
         model.reset()
         XCTAssertEqual(eating(pie), ["Ana", "Mihai"])
     }
@@ -366,14 +398,120 @@ final class RecipesModelTests: XCTestCase {
     func testWhoLeftTheHouseholdDoesntEat() {
         let ana = UUID(), gone = UUID(), pie = UUID()
         model.members = { [ana, gone] }
-        model.setEaters([gone], of: pie)
+        model.leaveOut(ana, of: pie)
         XCTAssertEqual(model.eaters(of: pie), [gone])
         model.members = { [ana] }
         XCTAssertNil(model.eaters(of: pie), "Everyone")
-        model.members = { [ana, gone] }
-        model.setEaters([ana, gone], of: pie)
-        model.members = { [ana] }
-        XCTAssertEqual(model.eaters(of: pie), [ana])
+    }
+
+    /// The server refuses someone who has left, and an older check still names them.
+    func testWhoLeftIsNotTakenForSomeoneWhoJustJoined() async {
+        let ana = UUID(), mihai = UUID(), gone = UUID()
+        var pie = FakeRecipeService.recipe("Pie")
+        pie.variants[0].current.checks = [FakeRecipeService.nuts(gone)]
+        fake.saved = [pie]
+        await model.load()
+        model.members = { [ana, mihai] }
+        model.leaveOut(mihai, of: pie.id)
+        XCTAssertEqual(model.eaters(of: pie.id), [ana, gone])
+        model.membersLeft([gone])
+        XCTAssertEqual(model.eaters(of: pie.id), [ana])
+    }
+
+    // MARK: Someone joins while a new recipe is written
+
+    private let ana = UUID(), mihai = UUID(), ioana = UUID()
+
+    private func refused(_ people: [UUID], for eaters: [UUID]) -> Result<GeneratedRecipe, Error> {
+        .success(GeneratedRecipe(
+            title: "Trout", cover: 2, content: FakeRecipeService.content, saved: nil, eaters: eaters, checks: people.map(FakeRecipeService.nuts)))
+    }
+
+    func testWhoJoinsWhileANewRecipeIsWrittenCounts() async {
+        var home: Set = [ana, mihai]
+        model.members = { home }
+        let pie = FakeRecipeService.recipe("Pie")
+        fake.answers = [.success(FakeRecipeService.generated(pie))]
+        model.write(RecipeRequest(text: "pie", away: [mihai]))
+        home.insert(ioana)
+        await model.waitForJobs()
+        XCTAssertEqual(fake.requests.last?.eaters, [ana])
+        XCTAssertEqual(model.eaters(of: pie.id), [ana, ioana])
+    }
+
+    func testWhoJoinsBeforeANewRecipeIsAskedAgainCounts() async {
+        var home: Set = [ana, mihai]
+        model.members = { home }
+        fake.answers = [refused([mihai], for: [ana, mihai])]
+        let id = model.write(RecipeRequest(text: "trout"))
+        await model.waitForJobs()
+        home.insert(ioana)
+        var request = model.job(id)!.request
+        request.away.insert(mihai)
+        model.retry(id, with: request)
+        await model.waitForJobs()
+        XCTAssertEqual(fake.requests.last?.eaters, [ana, ioana])
+        XCTAssertNotEqual(fake.calls[0], fake.calls[1])
+    }
+
+    /// Only the refusal named her: this phone hasn't read the household since.
+    func testTryAgainKeepsWhoOnlyTheRefusalNamedInANewRecipe() async {
+        model.members = { [ana, mihai] in [ana, mihai] }
+        fake.answers = [refused([mihai], for: [ana, mihai, ioana]), .failure(AIFailure.unavailable), .failure(AIFailure.unavailable)]
+        let id = model.write(RecipeRequest(text: "trout"))
+        await model.waitForJobs()
+        var request = model.job(id)!.request
+        request.away.insert(mihai)
+        model.retry(id, with: request)
+        await model.waitForJobs()
+        XCTAssertEqual(model.job(id)?.status, .failed(.unavailable))
+        model.retry(id)
+        await model.waitForJobs()
+        XCTAssertEqual(fake.requests.map(\.eaters), [nil, [ana, ioana], [ana, ioana]])
+        XCTAssertEqual(fake.calls[1], fake.calls[2], "The same request")
+    }
+
+    func testTryAgainAlsoWritesForWhoJoinedSince() async {
+        var home: Set = [ana, mihai]
+        model.members = { home }
+        fake.answers = [.failure(AIFailure.interrupted)]
+        let id = model.write(RecipeRequest(text: "pie", away: [mihai]))
+        await model.waitForJobs()
+        home.insert(ioana)
+        model.retry(id)
+        await model.waitForJobs()
+        XCTAssertEqual(fake.requests.last?.eaters, [ana, ioana])
+        XCTAssertNotEqual(fake.calls[0], fake.calls[1], "Other people are another request")
+    }
+
+    // MARK: A new recipe that isn't in the list
+
+    func testAnUnsavedRecipeSaysThatItsCheckIsOld() async {
+        var allergies = [ana: [], mihai: ["nuts"]]
+        model.allergies = { allergies }
+        fake.answers = [refused([mihai], for: [ana, mihai])]
+        let id = model.write(RecipeRequest(text: "trout"))
+        await model.waitForJobs()
+        XCTAssertFalse(model.isOutdated(model.job(id)!))
+        allergies[ioana] = ["milk"]
+        XCTAssertFalse(model.isOutdated(model.job(id)!), "It isn't for her")
+        allergies[ana] = ["fish"]
+        XCTAssertTrue(model.isOutdated(model.job(id)!))
+        await model.load()
+        XCTAssertTrue(model.isOutdated(model.job(id)!), "Reading the saved ones doesn't check it")
+        model.retry(id, with: RecipeRequest(text: "trout without almonds"))
+        await model.waitForJobs()
+        XCTAssertFalse(model.isOutdated(model.job(id)!))
+    }
+
+    func testANewRecipeNobodyCanReadShowsInTheList() async {
+        let pie = FakeRecipeService.recipe("Pie")
+        fake.saved = [pie]
+        fake.answers = [.failure(AIFailure.unusableAnswer)]
+        let id = model.write(RecipeRequest(text: "pie"))
+        await model.waitForJobs()
+        XCTAssertEqual(model.job(id)?.status, .failed(.unusableAnswer))
+        XCTAssertEqual(model.recipes, [pie])
     }
 
     func testAFailedListNeverCoversARecipe() async {

@@ -6664,6 +6664,16 @@
         }
       }
     },
+    "Someone's allergies have changed since this was written. It is checked again when you have it rewritten.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alergiile cuiva s-au schimbat de când a fost scrisă rețeta. Este verificată din nou când ceri să fie rescrisă."
+          }
+        }
+      }
+    },
     "Your recipes couldn't be checked again. If someone just added an allergy, it may be missing here.": {
       "localizations": {
         "ro": {

@@ -112,8 +112,9 @@ _Approved 2026-12-29 ([#117](https://github.com/traista-eugen/merinde/issues/117
 - Stop in the toolbar. Change bar hidden.
 - A new recipe with an allergy conflict isn't saved yet, so its card says so and the first button is "Write it without almonds": it asks again with that added. "Mihai isn't eating" asks again for the others. Both save the result when nothing conflicts.
 - An allergy the app can't check (free text such as "kiwi"), or can't be sure of after an edit, gets a Saffron card on the recipe: "Merinde can't be sure about: nuts (Mihai)", read the ingredients and the labels. It stays as long as the server's check says so. Every list where a recipe is chosen says it in its row.
-- When the recipes couldn't be checked again (offline, or an allergy was added since), a Saffron card says so on the recipe, its older versions, the list, the plan, Pick a recipe and Add to plan: "Allergy warnings may be out of date", with Try again.
-- "Mihai isn't eating" is for that day; someone who joins later counts as eating.
+- When the recipes couldn't be checked again (offline, or an allergy was added since), a Saffron card says so on the recipe, its older versions, the list, the plan, Pick a recipe and Add to plan: "Allergy warnings may be out of date", with Try again. A new recipe that isn't saved because of an allergy gets the card, without the button, once someone's allergies change: only writing it again checks it.
+- "Mihai isn't eating" is for that day. Nobody else is left out: someone who joins at any moment counts as eating, also between the warning and the tap, and after "Try again".
+- Opened from a planned meal, the recipe counts everyone, also those the meal isn't for: a meal only says who eats it, not who was left out and who joined later. "Mihai isn't eating" is one tap away. The meal's row in the plan warns only for those it is for.
 - An older version in the history shows the same allergy cards, without their buttons.
 - A saved recipe that breaks an allergy has "Mihai isn't eating" on its card; after it, a line says "Not eating: Mihai" with Undo. "Variant without almonds" makes that variant and switches to it. Under the steps: "Allergies are checked by the allergens stored with each ingredient. Still read the labels."
 

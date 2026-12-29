@@ -100,7 +100,7 @@ Plans the next 1–7 days ([#11](https://github.com/traista-eugen/merinde/issues
 | Someone else changed it | Their meal stays; toast "Someone else changed 1 meal. It stays." One they cooked: "1 meal is cooked already. It stays." |
 | Diets | Plans respect everyone eating; allergens are checked in code before the plan is shown ([#28](https://github.com/traista-eugen/merinde/issues/28)). A meal that breaks one isn't planned: Beet card "Not planned: Thursday, dinner" with the reason, Plan another, "Mihai isn't eating", Dismiss. Picking such a recipe by hand asks "Plan it anyway?", and its row keeps the warning. It asks too when the app can't be sure about an allergy of someone eating. Above the days, one Saffron card names those recipes and allergies: "Soup and Pie: kiwi (Mihai)", and each meal has its pill "check: kiwi (Mihai)" |
 | Toolbar | Household button; More: Change days (the setup as a sheet; planned meals are locked, only empty ones are planned), Plan again (asks first), Clear plan (asks first; Undo brings cooked meals back as cooked) |
-| Failed | Card above the days: "Couldn't plan 6 meals", the reason, "Nothing in the plan changed.", Try again |
+| Failed | Card above the days: "Couldn't plan 6 meals", the reason, "Nothing in the plan changed.", Try again. Also when meals are for chosen people and the household couldn't be read: someone may have joined |
 
 ## Ready by (sheet, large)
 
