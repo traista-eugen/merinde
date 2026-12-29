@@ -196,7 +196,7 @@ Providers, order and prompts: [ai-models.md](ai-models.md#gateway). Addresses: [
 
 ## The rest
 
-- **Photos:** a folder per household on disk, read and written only through the API, which checks membership. Built with the receipts ([#16](https://github.com/traista-eugen/merinde/issues/16)), not in the parts below.
+- **Photos:** a folder per household on disk, read and written only through the API, which checks membership. Not built yet: [#116](https://github.com/traista-eugen/merinde/issues/116), for recipes first ([recipe-photos.md](recipe-photos.md#3-storage)), then receipts ([#16](https://github.com/traista-eugen/merinde/issues/16)).
 - **Allergies:** one list of rules, in the backend (`internal/allergy`). The app gets the result with every recipe, instead of keeping a second copy.
 
 ## On a real server
