@@ -60,6 +60,11 @@ struct MainTabView: View {
             recipes.allergiesChanged()
             if stored != nil { Task { await recipes.load() } }
         }
+        .onChange(of: household.ignoredInvite, initial: true) { _, isIgnored in
+            guard isIgnored else { return }
+            toasts.show(String(localized: "You already belong to a household."), actionTitle: String(localized: "OK")) {}
+            household.saidInviteIsIgnored()
+        }
         .task(id: PantrySnapshot(isLoaded: pantry.state == .loaded, items: pantry.items)) {
             if pantry.state == .loaded { await reminders.pantryChanged(pantry.items) }
         }

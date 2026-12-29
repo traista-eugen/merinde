@@ -33,6 +33,8 @@ struct SignInView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
+        .announces(auth.errorMessage)
+        .announces(auth.infoMessage)
         .background(Color.paper.ignoresSafeArea())
     }
 

@@ -8,6 +8,7 @@ struct HouseholdSetupView: View {
     @State private var yourName = ""
     @State private var householdName = ""
     @State private var code = ""
+    @FocusState private var isTyping: Bool
 
     var body: some View {
         NavigationStack {
@@ -15,6 +16,7 @@ struct HouseholdSetupView: View {
                 Section {
                     TextField("Your name", text: $yourName)
                         .textContentType(.name)
+                        .focused($isTyping)
                         .listRowBackground(Color.card)
                 } header: {
                     Text("About you")
@@ -24,12 +26,16 @@ struct HouseholdSetupView: View {
 
                 Section {
                     TextField("Household name", text: $householdName)
+                        .focused($isTyping)
                         .listRowBackground(Color.card)
                     Button("Create household") {
+                        // The keyboard would cover what comes next.
+                        isTyping = false
                         Task { await household.create(name: householdName, yourName: yourName) }
                     }
                     .disabled(household.isWorking || householdName.trimmingCharacters(in: .whitespaces).isEmpty)
                     .listRowBackground(Color.card)
+                    failure(of: .create)
                 } header: {
                     Text("Start a household")
                 } footer: {
@@ -41,24 +47,19 @@ struct HouseholdSetupView: View {
                         .textInputAutocapitalization(.characters)
                         .autocorrectionDisabled()
                         .font(.body.monospaced())
+                        .focused($isTyping)
                         .listRowBackground(Color.card)
                     Button("Join household") {
+                        isTyping = false
                         Task { await household.join(code: code, yourName: yourName) }
                     }
                     .disabled(household.isWorking || code.trimmingCharacters(in: .whitespaces).isEmpty)
                     .listRowBackground(Color.card)
+                    failure(of: .join)
                 } header: {
                     Text("Join your family")
                 } footer: {
                     Text("Ask the household owner for a code or an invite link. A link opens this screen with the code filled in.")
-                }
-
-                if let message = household.errorMessage {
-                    Section {
-                        Label(message, systemImage: "exclamationmark.circle")
-                            .foregroundStyle(Color.beet)
-                            .listRowBackground(Color.card)
-                    }
                 }
 
                 Section {
@@ -71,12 +72,23 @@ struct HouseholdSetupView: View {
             .navigationTitle("Your household")
             .navigationBarTitleDisplayMode(.large)
             .scrollDismissesKeyboard(.interactively)
+            .announces(household.errorMessage)
         }
         .onAppear {
             household.clearError()
             fillCodeFromLink()
         }
         .onChange(of: household.pendingInviteCode) { _, _ in fillCodeFromLink() }
+    }
+
+    /// Under the button that was tapped.
+    @ViewBuilder
+    private func failure(of action: HouseholdAction) -> some View {
+        if let failure = household.failure, failure.action == action {
+            Label(failure.message, systemImage: "exclamationmark.circle")
+                .foregroundStyle(Color.beet)
+                .listRowBackground(Color.card)
+        }
     }
 
     private func fillCodeFromLink() {

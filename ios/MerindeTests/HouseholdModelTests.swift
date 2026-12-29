@@ -206,6 +206,55 @@ final class HouseholdModelTests: XCTestCase {
         await model.join(code: "K7M2QX9P", yourName: "Bogdan")
         XCTAssertNotNil(model.household)
         XCTAssertNil(model.errorMessage)
+        // Kept, and saved as soon as it works.
+        fake.setNameError = nil
+        await model.load()
+        await model.load()
+        XCTAssertEqual(fake.calls.filter { $0 == "setDisplayName Bogdan" }.count, 2)
+    }
+
+    func testTheNameIsSavedWhenTheAnswerToCreateGotLost() async {
+        let (model, fake) = makeModel()
+        fake.error = APIError.refused(.alreadyInHousehold)
+        fake.household = household(role: .owner)
+        await model.create(name: "Popescu", yourName: "Ana")
+        XCTAssertNotNil(model.household)
+        XCTAssertTrue(fake.calls.contains("setDisplayName Ana"))
+    }
+
+    func testTheNameCanBeChanged() async {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .owner)
+        await model.load()
+        await model.setName("  Ana Maria ")
+        XCTAssertEqual(fake.calls.last(where: { $0.hasPrefix("setDisplayName") }), "setDisplayName Ana Maria")
+        XCTAssertNil(model.errorMessage)
+        fake.setNameError = URLError(.badServerResponse)
+        await model.setName("Ana")
+        XCTAssertEqual(model.failure, .init(action: .name, message: String(localized: "Your name wasn't saved. Try again.")))
+    }
+
+    func testANameThatIsTooLongSaysSoBeforeAsking() async {
+        let (model, fake) = makeModel()
+        let long = String(repeating: "ă", count: 81)
+        await model.create(name: long)
+        XCTAssertEqual(model.failure, .init(action: .create, message: String(localized: "A name can have at most \(80) characters.")))
+        await model.join(code: "K7M2QX9P", yourName: long)
+        XCTAssertEqual(model.failure?.action, .join)
+        XCTAssertEqual(fake.calls, [])
+        await model.create(name: String(repeating: "ă", count: 80))
+        XCTAssertNotNil(model.household)
+    }
+
+    func testAFailureKnowsWhichButtonItBelongsTo() async {
+        let (model, fake) = makeModel()
+        fake.error = URLError(.notConnectedToInternet)
+        await model.create(name: "Popescu")
+        XCTAssertEqual(model.failure?.action, .create)
+        await model.join(code: "K7M2QX9P")
+        XCTAssertEqual(model.failure?.action, .join)
+        await model.join(code: "nope")
+        XCTAssertEqual(model.failure?.action, .join)
     }
 
     func testCreateNeedsAName() async {
@@ -282,6 +331,7 @@ final class HouseholdModelTests: XCTestCase {
         XCTAssertEqual(model.pendingInviteCode?.rawValue, "K7M2QX9P")
         await model.join(code: "K7M2QX9P")
         XCTAssertNil(model.pendingInviteCode)
+        XCTAssertFalse(model.ignoredInvite, "It was used")
     }
 
     func testOtherLinksAreIgnored() throws {
@@ -296,6 +346,19 @@ final class HouseholdModelTests: XCTestCase {
         await model.load()
         model.receive(url: try XCTUnwrap(URL(string: "merinde://join?code=K7M2QX9P")))
         XCTAssertNil(model.pendingInviteCode)
+        XCTAssertTrue(model.ignoredInvite, "And they are told")
+        model.saidInviteIsIgnored()
+        XCTAssertFalse(model.ignoredInvite)
+    }
+
+    func testAnInviteLinkThatOpensTheAppIsAnsweredForMembersToo() async throws {
+        let (model, fake) = makeModel()
+        fake.household = household(role: .member)
+        model.receive(url: try XCTUnwrap(URL(string: "merinde://join?code=K7M2QX9P")))
+        XCTAssertFalse(model.ignoredInvite, "Not known yet")
+        await model.load()
+        XCTAssertNil(model.pendingInviteCode)
+        XCTAssertTrue(model.ignoredInvite)
     }
 
     func testSignOutResetsButKeepsALinkedCode() async throws {

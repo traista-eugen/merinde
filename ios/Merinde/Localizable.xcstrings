@@ -6753,6 +6753,72 @@
           }
         }
       }
+    },
+    "Your name wasn't saved. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Numele tău nu s-a salvat. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Not set": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu e setat"
+          }
+        }
+      }
+    },
+    "A name can have at most %lld characters.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "A name can have at most %lld character."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "A name can have at most %lld characters."
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Un nume poate avea cel mult %lld caracter."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Un nume poate avea cel mult %lld caractere."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Un nume poate avea cel mult %lld de caractere."
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }
