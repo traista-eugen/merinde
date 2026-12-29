@@ -19,9 +19,11 @@ struct KeepApart: Hashable {
     static func all(_ table: MealTable, in household: HouseholdInfo?, checks: (PlannedMeal) -> [MemberCheck]?) -> [KeepApart] {
         guard table.seats.count > 1 else { return [] }
         return table.seats.flatMap { seat -> [KeepApart] in
-            guard let eaters = seat.eaters, let checks = checks(seat.dish) else { return [] }
+            guard let checks = checks(seat.dish) else { return [] }
             // Before the household is known, those the server names.
             let everyone = table.members.isEmpty ? table.people.union(checks.map(\.userID)) : table.people
+            let others = table.seats.filter { $0 != seat }.reduce(into: Set()) { $0.formUnion($1.eaters ?? []) }
+            let eaters = seat.eaters ?? everyone.subtracting(others)
             let name = seat.dish.isShared ? String(localized: "The shared dish") : String(localized: "The dish for \(PlanText.names(eaters, in: household))")
             return AllergyCheck(checks, eaters: everyone.subtracting(eaters), in: household).findings.flatMap { finding in
                 let unsure = finding.unchecked.uniqued().formatted(.list(type: .and))

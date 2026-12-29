@@ -221,6 +221,16 @@ final class SeparateFoodTests: XCTestCase {
         XCTAssertEqual(apart.filter { $0.meal == shared.id }.map(\.person), ["Dan"])
     }
 
+    func testItIsSaidBeforeTheHouseholdIsKnown() async {
+        await setChecks([FakeRecipeService.nuts(ioana)], on: roast)
+        let known = household
+        home = []
+        let found = plan.keepApart(at: dinner, recipes, in: known)
+        XCTAssertEqual(Set(found.map(\.sentence)), [
+            "The shared dish has nuts, and Ioana is allergic.", "The dish for Ioana has nuts, and Mihai is allergic.",
+        ])
+    }
+
     func testWhoIsntAtTheMealDoesntCount() async {
         fake.saved[0].leftOut = [mihai]
         await plan.load()
