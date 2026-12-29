@@ -119,4 +119,4 @@ An AI change can reword, add, remove or reorder steps, so a step's number isn't 
 
 - **Is 2048 px enough?** Compare on a real iPhone, zoomed in.
 
-Screens: [#119](https://github.com/traista-eugen/merinde/issues/119).
+Screens: [design/recipes.md](design/recipes.md#photos) ([#119](https://github.com/traista-eugen/merinde/issues/119)).

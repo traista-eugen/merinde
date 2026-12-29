@@ -42,7 +42,7 @@ Top to bottom, in one `ScrollView` on `Paper`:
 6. **Servings** ([#30](https://github.com/traista-eugen/merinde/issues/30)): stepper; all quantities rescale with sensible rounding (whole eggs and pieces, or halves if the recipe has halves; 1 g steps under 10 g, 5 g under 100 g, 25 g above, 50 g from 1 kg; spoons in halves, and in ¼, ⅓, ½, ⅔, ¾ below one; cups in those parts at any size); "Scaled from 4" when changed. Steps aren't rescaled, so a line above them then says "Amounts and times in the steps are for 4 servings." Never saved: the number is kept per variant while the app runs, or until a change gives the recipe another number of servings.
 7. **Nutrition strip** ([#37](https://github.com/traista-eugen/merinde/issues/37)): kcal, protein, carbs, fat per serving; `~` when any ingredient is estimated. Tap → Nutrition section under the steps (per serving, source per ingredient: Open Food Facts or estimate).
 8. **Ingredients:** status symbol, quantity (Figures, semibold), name, note under the name ("You have 100 ml", "Missing", "Running low" for a staple, "Only enough with expired food"), expiry pill on the right for what goes bad within a week. Water, and "to taste" of something the pantry doesn't list, get no symbol. Use a `Grid` so the quantity column fits the widest entry ("1 legătură" in Romanian).
-9. **Steps:** numbered, serif numbers in accent, Body text.
+9. **Steps:** numbered, serif numbers in accent, Body text; with [times](#step-times) and [photos](#photos).
 10. **Cooked it** (`.bordered`, full width) → Cooked it sheet ([#10](https://github.com/traista-eugen/merinde/issues/10)), using the scaled amounts.
 11. **Footer:** "Version 2 of Original · edited by Ioana, 18:42". Tap → History.
 
@@ -52,6 +52,36 @@ Top to bottom, in one `ScrollView` on `Paper`:
 | Tab bar | Hidden on this screen (`.toolbar(.hidden, for: .tabBar)`), so the change bar owns the bottom edge |
 | Change bar | Floating at the bottom (below) |
 | Highlights | After an update, changed ingredients and steps get the `Highlight` background until the next change or leaving the screen |
+
+### Step times
+
+_Approved 2026-12-29 ([#110](https://github.com/traista-eugen/merinde/issues/110), [#111](https://github.com/traista-eugen/merinde/issues/111)). Not built yet._
+
+| | |
+|-|-|
+| Above the steps | "1 h 40 min in total · 25 min of work", **Start cooking** (`.borderedProminent`, full width, [cooking mode](cooking.md)), "Ready by…" as a text button ([sheet](pantry-plan-list.md#ready-by-sheet-large), with day and meal) |
+| Under each step | Hands-on: `clock` "10 min". Runs on its own: `flame` "1 h 20 min · runs on its own". Done alongside: "15 min · during step 2" |
+| Recipe saved earlier | Its total only, and a card: "This recipe only has a total time. It may leave out marinating or resting." Add step times; "Adding times…" while it works; when it fails, the reason and Try again. No new version |
+| Servings changed | "The times are for 4 servings. 8 may take longer." |
+
+### Photos
+
+_Approved 2026-12-29 ([#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://github.com/traista-eugen/merinde/issues/118)). Rules: [recipe-photos.md](../recipe-photos.md). Not built yet._
+
+| | |
+|-|-|
+| Cover | The photo fills the header under a dark gradient; title and meta stay white. A button on the photo: "Add a photo" or "Change". In lists and the plan it replaces the colour tile; without a photo the colour and initial stay |
+| Adding a cover | Sheet: Take a photo, Choose from library, Use a photo from a step. Changing adds "Remove photo". Footnote: "Only your household sees it. Where you took it is removed from the photo, and the AI never gets it." |
+| Placing | Black full screen: drag, pinch to zoom, thirds grid; "Use photo", "Another photo". Cancel closes |
+| On a step | 64 pt tiles under the time, then a camera tile until there are 5 |
+| Full screen | "Step 2 · Roast", "1 of 2 · Ana, 30 Oct"; swipe, zoom, the caption under it; Caption, Move, Cover, Delete |
+| Caption | One line in a sheet, up to 120 characters; empty removes it |
+| Move | The recipe's steps as a list, full ones greyed out, and Other photos |
+| Waiting | `icloud.and.arrow.up` on the tile, "1 photo is waiting for internet" under the step |
+| Couldn't be sent | `exclamationmark.icloud` in Beet on the tile; a tap says why (the server is full, the recipe has 60), with Try again and Remove |
+| After a change | On top: "Changed: in a pan, no oven", "2 photos lost their step. They're below." Then **Other photos** under the steps: "They stay here until you move them to a step or delete them." |
+| Deleting | "Delete the photo?" "It's also in Original. Once deleted, it's gone for the whole household and can't be brought back." Only from this variant, Delete everywhere, Cancel. Used in one place: Delete, Cancel |
+| VoiceOver | "Photo 1 of 2, step 2, Roast" and the caption |
 
 ### Change bar
 

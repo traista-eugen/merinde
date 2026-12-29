@@ -24,12 +24,14 @@ flowchart TB
     subgraph Plan
         P[Plan: next days] -->|push| PR[Recipe]
         P -.->|sheet| PS[Swap meal]
+        P -.->|sheet| PB[Ready by]
     end
     subgraph Recipes
         R[Recipe list] -->|push| RD[Recipe]
         R -.->|sheet| RN[New recipe]
         RD -.->|sheet| RH[History] -->|push| RV[Version]
         RD -.->|sheet| RC[Cooked it]
+        RD -->|full screen| CM[Cooking mode] --> RC
     end
     subgraph List
         L[Shopping list] -.->|sheet| LC[Compare shops]
@@ -50,7 +52,7 @@ flowchart TB
     PI -->|camera| LS[Label scanner]
 ```
 
-Solid arrows push; dotted arrows open a sheet; cameras open full screen.
+Solid arrows push; dotted arrows open a sheet; cameras and cooking mode open full screen. Cooking mode opens from the plan and the "Time to start" reminder too.
 
 ## Where things live
 
@@ -64,6 +66,8 @@ Solid arrows push; dotted arrows open a sheet; cameras open full screen.
 | Price history | Product page, pushed from a pantry item, list item, receipt line or Spending's price changes | Prices belong to products |
 | Cooked it | Recipe: button under the steps, and the More menu | You're on the recipe when you finish cooking |
 | Add to plan | Recipe → More → Add to plan | |
+| Start cooking | Recipe, above the steps; a planned meal's menu; the reminder ([cooking.md](cooking.md), [#112](https://github.com/traista-eugen/merinde/issues/112)) | |
+| Usual meal times | Household sheet → Usual meal times ([#111](https://github.com/traista-eugen/merinde/issues/111)) | They belong to the household; anyone can change them |
 | Diets and allergies | Household sheet → a member → Diets and allergies ([#28](https://github.com/traista-eugen/merinde/issues/28)) | They belong to people, and every member can edit their own |
 | Expiry reminders | Notification → Use soon screen (Pantry tab); settings in Household sheet → You ([#39](https://github.com/traista-eugen/merinde/issues/39)) | |
 | Food waste | Spending → Food waste card ([#34](https://github.com/traista-eugen/merinde/issues/34)) | Waste is money |
@@ -81,6 +85,7 @@ Solid arrows push; dotted arrows open a sheet; cameras open full screen.
 
 - Household name and members (initials, "You"), each with a diet summary ("Vegetarian", "Allergic to nuts" in Beet). Tap → **Diets and allergies**: diet chips (Vegetarian, Vegan, Pescatarian, No pork, Halal, Low salt) and allergy chips (Nuts, Peanuts, Gluten, Lactose, Eggs, Fish, Shellfish, Soy, Sesame, Celery, Mustard, Other); selected allergies are Beet. "Other" asks for the text and says it can't be fully checked. Commas separate several; what is too long isn't added, and it says so. Each tap is saved at once; a failed save is said above the chips. Another member's page only shows theirs: "Only Mihai can change this, on their own phone." Footnote: Merinde checks recipes against the list in code; still read labels. Chips are stored as EU allergen codes and "Other" as the member's own text ([allergy codes](../architecture.md#allergy-codes)); an "Other" allergy can't be fully checked, so recipes and plans say so.
 - Invite (owner only): the 8-character code (shown as `ABCD-EFGH`), when it expires and how many places are used, a `ShareLink` with the code and the `merinde://join?code=…` link, and Make a new code. Members see no invite section.
+- **Usual meal times** ([#111](https://github.com/traista-eugen/merinde/issues/111), not built yet): [the screen](pantry-plan-list.md#ready-by-sheet-large).
 - **You:** Your name (how the others see you; tap to change), Expiry reminders ("Day before, 18:00"; [#39](https://github.com/traista-eugen/merinde/issues/39)), Language ("Follows your iPhone (English)", opens the app's page in Settings), How prices are shared ([0005](../decisions/0005-pooled-price-data.md)).
 - Sign out.
 

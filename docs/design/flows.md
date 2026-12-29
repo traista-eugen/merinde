@@ -60,3 +60,17 @@ Story [#8](https://github.com/traista-eugen/merinde/issues/8).
 | 3 | Update pantry | Taps Read items | `pantry-parse`; skeleton rows |
 | 4 | Review changes | Checks "Eggs · 6 · ~3 weeks", "Rice · 500 g · ~1 year", "Spinach · 1 bag · ~4 days" | Edits a quantity or date inline; "Read date from label" per row |
 | 5 | Review changes | Taps Add 3 items | Saved; the pantry re-sorts by expiry; toast with Undo |
+
+## 5. Cook so it's ready in time
+
+_Approved 2026-12-29. Not built yet._ Stories [#110](https://github.com/traista-eugen/merinde/issues/110), [#111](https://github.com/traista-eugen/merinde/issues/111), [#112](https://github.com/traista-eugen/merinde/issues/112), [#115](https://github.com/traista-eugen/merinde/issues/115), [#118](https://github.com/traista-eugen/merinde/issues/118).
+
+| # | Where | User | App |
+|---|-------|------|-----|
+| 1 | Plan | Opens Ready by… on Thursday's dinner, picks 19:00 and Ana, taps Save | "Start 17:10 · ready 19:00" on the meal; Ana's phone plans the reminder |
+| 2 | Ana's phone, 17:10 | Taps Start cooking on "Time to start" | Cooking mode at step 1; one Live Activity |
+| 3 | Step 2, Roast | Puts the chicken in, starts the timer | Counts down on the Lock Screen and in the Dynamic Island. "Meanwhile: Salad, start by 18:35" |
+| 4 | Step 3, Salad | Makes it, photographs it | The photo goes under step 3, also for next time |
+| 5 | Phone locked | — | "Time's up: Roast"; it rings. +1 min or Done, without opening the app |
+| 6 | Last step | Taps Done, next step | "Enjoy!": a photo of the dish, and what goes from the pantry |
+| 7 | The end | Taps Cooked it | Subtracted, the meal is marked as cooked, the Live Activity goes away |

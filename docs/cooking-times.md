@@ -26,7 +26,13 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
 
 ## 1. Step times
 
-- **Each step gets:** `name` (1–3 words for timers, such as "Roast"), `minutes` (1–1440), `hands_off` (it runs on its own: oven, simmering, resting, marinating) and `during` (the number of the hands-off step it is done alongside, or null).
+- **Each step gets:**
+  - `name`: 1–3 words, such as "Roast". Timers, "meanwhile" and the notification are put together from it.
+  - `minutes`: 1–1440.
+  - `hands_off`: it runs on its own (oven, simmering, resting, marinating).
+  - `during`: the number of the hands-off step it is done alongside, or null.
+  - `uses`: the numbers of the ingredients it needs, for the amounts in cooking mode. A number that doesn't exist is dropped. An ingredient that several steps use shows its whole amount as "of 3 tbsp", because only the step's text says how much goes in when.
+  - `cook_through`: raw meat, fish or eggs are cooked in it, so the app says to check.
 - **Who sets them:** the AI, in every task that writes a recipe (new, change, variant, plan). `during` must point to the nearest earlier step that has no `during` itself, and that step must be hands-off; otherwise `invalid_output`, as today. Looser rules would let the cook be in two places at once, and the start would come too late.
 - **Code works out the schedule:**
   - A step starts when everything before it has ended.
@@ -36,6 +42,7 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
 
 ### Data
 
+- **The AI returns one object per step,** the text with the fields above, so there is always one time per step. The server splits them when saving.
 - **`recipe_version.step_times`:** a new `jsonb` column, null for recipes saved earlier; one entry per step, checked against the number of steps. `content.steps` stays a list of texts, so the allergy check, history and older app versions keep working.
 - **When it's there, the total comes from it,** not from `content.total_minutes`.
 - **Everything that saves a version passes it on:** new recipe, variant, change, plan, restore.
@@ -57,9 +64,9 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
 | Where | Change |
 |-------|--------|
 | Plan, meal row | "Start at 17:10 · ready by 19:00"; tap the time to change it. In the menu: Ready by…, Who cooks |
-| Recipe, More menu | "Ready by…": pick day, meal and time; it goes into the plan |
+| Recipe, above the steps and in More | "Ready by…": pick day, meal and time; it goes into the plan |
 | Household sheet | Usual meal times |
-| Notification | "Time to start: roast chicken", "Ready by 19:00. First: season the chicken." Actions: Start cooking (with part 3), In 10 minutes. Tap → recipe |
+| Notification | "Time to start: Roast chicken with salad", "Ready by 19:00. First: Season." Actions: Start cooking (with part 3), In 10 minutes. Tap → recipe |
 
 ### Data and notifications
 
@@ -95,7 +102,8 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
 - **Ready at:** worked out again at each finished step: "Ready at 19:10 · 10 minutes late".
 - **Coming back** continues where you were. The state stays on this phone, for one recipe at a time.
 - **At the end:** "Cooked it", which subtracts from the pantry.
-- **Safety:** times are estimates. On steps with meat, fish or eggs: "Check that it's cooked through".
+- **Safety:** times are estimates. On steps with `cook_through`: "Check that it's cooked through".
+- **Without step times:** the steps one by one, no timers, and "Add step times".
 
 ## 4. Lock Screen and Dynamic Island
 
@@ -106,7 +114,7 @@ One Live Activity per cooking, not one per timer, so it stays readable next to o
 | Lock Screen | Recipe name on its cover colour; the timer that ends next, large, with a progress bar and its name ("Roast"); a second timer, smaller; "Ready at 19:00"; buttons **+1 min** and **Done**. At most 160 pt high, or iOS cuts it off; with large text the second timer goes first |
 | Dynamic Island, compact | Left the cover tile with its initial, right the countdown |
 | Dynamic Island, minimal (another app is there too) | A countdown ring |
-| Dynamic Island, expanded (touch and hold) | All running timers, "Meanwhile: make the salad", the same buttons |
+| Dynamic Island, expanded (touch and hold) | All running timers, "Meanwhile: Salad", the same buttons |
 | StandBy | The ring at the top; a tap shows the Lock Screen view, full screen |
 | No timer running | "Step 3 of 4", its name, and when the food is ready |
 
@@ -139,6 +147,7 @@ Sources: [Live Activities][live], [AlarmKit][alarm], [LiveActivityIntent][intent
 - **Notifications:** moved, removed, a pantry change while timers run, off, more than 64.
 - **Timers:** the app closed, several at once, the phone's clock changed.
 - **Live Activity:** none, one and two timers; one and two timers that end with the app closed; buttons with the app closed, the phone locked, and after the timer has ended; swiped away; turned off; the alarm refused; iOS 17 and 26; an iPhone without a Dynamic Island.
+- **Ingredients of a step:** a number that doesn't exist, one used by several steps, scaled servings.
 - **Older recipes:** no step times; "Add step times" doesn't make a version.
 
 ## Open questions
@@ -147,7 +156,7 @@ Sources: [Live Activities][live], [AlarmKit][alarm], [LiveActivityIntent][intent
 2. **Does all of this work with a free developer account** on our own iPhones? Try the extension and AlarmKit early.
 3. **How good are the AI's times?** Compare models on this too ([#73](https://github.com/traista-eugen/merinde/issues/73)).
 
-Screens: [#113](https://github.com/traista-eugen/merinde/issues/113).
+Screens: [design/cooking.md](design/cooking.md), [recipes.md](design/recipes.md#step-times), [pantry-plan-list.md](design/pantry-plan-list.md#ready-by-sheet-large) ([#113](https://github.com/traista-eugen/merinde/issues/113)).
 
 [live]: https://developer.apple.com/documentation/activitykit/displaying-live-data-with-live-activities
 [alarm]: https://developer.apple.com/documentation/alarmkit/scheduling-an-alarm-with-alarmkit

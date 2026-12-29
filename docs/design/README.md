@@ -2,7 +2,7 @@
 
 UI and UX for the Merinde iOS app. Tracked in [#27](https://github.com/traista-eugen/merinde/issues/27).
 
-**Mockups:** [Merinde iOS design](https://claude.ai/artifact/JEBd6chJmEkSp5KMfzvdJz) (canvas with one artboard per screen; each has a light/dark switch under Tweaks). Private until shared from the canvas's Share menu.
+**Mockups:** [Merinde iOS design](https://claude.ai/artifact/JEBd6chJmEkSp5KMfzvdJz) (canvas with one artboard per screen; each has a light/dark switch under Tweaks). Private until shared from the canvas's Share menu. Later screens (portions, cook-once meals, web admin, cooking, photos): [Merinde: new screens](https://claude.ai/artifact/AWg3TgLyorFSzqZR6nbZW8), one page per topic.
 
 ## Direction
 
@@ -20,6 +20,7 @@ UI and UX for the Merinde iOS app. Tracked in [#27](https://github.com/traista-e
 | [flows.md](flows.md) | The four key flows, step by step | Approved with the screens |
 | [recipes.md](recipes.md) | Recipe list, new recipe, recipe page, change bar, history | Approved 28 Oct, including the expanded MVP |
 | [pantry-plan-list.md](pantry-plan-list.md) | Pantry, update pantry, review changes, item, cooked it, reminders, plan for 1–7 days, list, compare shops, done shopping | Approved 28 Oct, including the expanded MVP |
+| [cooking.md](cooking.md) | Cooking mode, timers, the reminder, Lock Screen, Dynamic Island | Approved 29 Dec |
 | [scanning-spending.md](scanning-spending.md) | Receipt review, fix match, barcode, expiry label, spending, product price history | Approved 28 Oct, including the expanded MVP |
 | [brand.md](brand.md) | Logo (Steam m), app icon layers, lockups; SVGs in [brand/](brand/) | Approved 28 Oct |
 | [design-system.md](design-system.md) | Colour, type, spacing, components, AI states, language, accessibility | Approved 28 Oct |
@@ -57,6 +58,19 @@ Stories added on 28 Oct and where they're designed.
 | [#40](https://github.com/traista-eugen/merinde/issues/40) Unit prices | Compare shops, Product | CompareShops, ProductPrices |
 | [#41](https://github.com/traista-eugen/merinde/issues/41) Receipt discounts | Receipt review | ReceiptReview |
 | [#42](https://github.com/traista-eugen/merinde/issues/42) Demo household | Welcome link, DEMO badge and sheet | Welcome, DemoMode |
+
+## Cooking and photos
+
+Approved 29 Dec, not built yet. Each artboard also has an English one ("…En").
+
+| Story | Where | Artboards |
+|-------|-------|-----------|
+| [#110](https://github.com/traista-eugen/merinde/issues/110) Step times | Recipe | RecipeTimes, CookStates |
+| [#111](https://github.com/traista-eugen/merinde/issues/111) Ready by | Plan, Household, reminder | PlanReadyBy, ReadyBySheet, UsualTimes, StartNotice, CookStates |
+| [#112](https://github.com/traista-eugen/merinde/issues/112) Cooking mode | Full screen | CookStep, CookTimer, CookLate, CookDone |
+| [#115](https://github.com/traista-eugen/merinde/issues/115) Live Activity | Lock Screen, Dynamic Island | LockLive, LockStates, Island |
+| [#117](https://github.com/traista-eugen/merinde/issues/117) Cover photo | Recipe, lists | RecipePhoto, AddPhoto, CropPhoto, ListPhotos |
+| [#118](https://github.com/traista-eugen/merinde/issues/118) Step photos | Recipe, cooking mode | StepPhotos, PhotoFull, CookPhotos, OtherPhotos, DeletePhoto |
 
 ## For the iOS build
 
