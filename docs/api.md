@@ -17,6 +17,7 @@ What the apps call for a household's data ([#94](https://github.com/traista-euge
 | `no_household` | 403 | The caller isn't in one: show "Create or join" |
 | `gone` | 404 | It, or something the request names, isn't there (any more), or belongs to others |
 | `changed` | 409 | It changed meanwhile, maybe by your own request whose answer got lost: read again |
+| `update_app` | 409 | This version of the app can't show it safely |
 | `already_in_household` | 409 | |
 | `owner_only` | 409 | |
 | `last_variant` | 409 | A recipe keeps one variant: delete the recipe |
@@ -137,11 +138,12 @@ The rules are only on the server ([architecture.md](architecture.md#allergy-chec
 
 | Address | Sends | Gets | Codes |
 |---------|-------|------|-------|
-| `GET /v1/plan?from=2026-10-30` | | `meals` from that day on, a row for each dish, the shared one first | |
+| `GET /v1/plan?from=2026-10-30&dishes=all` | | `meals` from that day on, a row for each dish, the shared one first | `update_app` |
 | `POST /v1/plan` | `meals`: 1 to 28 of `planned_on`, `meal`, `variant_id` or `id`, `replaces`, `servings?`, `left_out?`, `ready_at?`, `no_ready_time?`, `cook_id?`, `own_dishes?`: up to 2 of `variant_id` or `id`, `for_people`, `servings?`, `cook_id?` | `meals`: for each dish that is there now `planned_on`, `meal`, `dish`, `planned`, `kept`, `id`, `variant_id`; one row, without ids, for a meal that isn't planned | `gone` |
-| `PATCH /v1/plan/{id}` | any of `cooked` (true or false), `ready_at`, `no_ready_time`, `cook_id` | `Meal` | `gone` |
-| `POST /v1/plan/remove` | `ids` | 204 | |
+| `PATCH /v1/plan/{id}?dishes=all` | any of `cooked` (true or false), `ready_at`, `no_ready_time`, `cook_id` | `Meal` | `gone`, `update_app` |
+| `POST /v1/plan/remove?dishes=all` | `ids` | 204 | `update_app` |
 
+- **`dishes=all`** says that the app shows every dish of a meal, however many. Without it, the answer is `update_app` as long as someone has an own dish from that day on: an older app would show one dish as everyone's, and hide the others with their allergy warnings. It says that it couldn't load the plan. An app that has the plan open from before can't remove or change a dish of such a meal by its `id` either; it keeps showing that old plan until it is restarted.
 - **`replaces` is required:** the ids of all dishes the phone shows there, or null for an empty place. An id alone, as older apps send it, only matches a meal with one dish. If something else is there by now, that stays: `planned: false`, `kept: "changed"`. A cooked dish always stays: `kept: "cooked"`.
 - **A meal is sent whole:** what isn't in the request goes. `id` instead of `variant_id` is a dish that is there already, with its recipe, and its servings and `for_people` unless they are sent too. It's the only way to keep a cooked one. A dish that doesn't change keeps its `id`, and one that does gets a new one.
 - **Who eats what:** nobody can be on two dishes, or on one and in `left_out` (`invalid_request`). Ids in `for_people` that aren't members' are ignored, and an own dish for nobody isn't planned. When nobody would eat the shared dish, an own one takes its place, so read the answer. [All rules](portions.md#6-separate-food-for-some-of-you).

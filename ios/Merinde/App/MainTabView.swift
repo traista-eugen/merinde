@@ -108,7 +108,9 @@ struct MainTabView: View {
                 } else if let text = outcome.result.staysText {
                     toasts.show(text, actionTitle: String(localized: "OK")) {}
                 } else if selection != .plan {
-                    offerPlan(outcome.result.blocked.isEmpty ? String(localized: "Your plan is ready") : String(localized: "Not all meals are planned: allergy warning"))
+                    let isPartial = !outcome.result.failed.isEmpty || !outcome.result.tooMany.isEmpty
+                    offerPlan(!outcome.result.blocked.isEmpty ? String(localized: "Not all meals are planned: allergy warning")
+                        : isPartial ? String(localized: "Not all meals are planned") : String(localized: "Your plan is ready"))
                 }
             }
             recipes.onFinishedAway = { job in

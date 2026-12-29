@@ -29,7 +29,7 @@ struct AddToPlanSheet: View {
     }
 
     var body: some View {
-        let replaced = plan.meal(at: place)
+        let replaced = plan.dishes(at: place)
         let check = recipes.check(current, of: recipe.id, in: household.household)
         NavigationStack {
             List {
@@ -78,13 +78,13 @@ struct AddToPlanSheet: View {
         .task { await plan.load() }
     }
 
-    private func save(replacing replaced: PlannedMeal?) {
+    private func save(replacing replaced: [PlannedMeal]) {
         let place = place, servings = servings ?? recipes.servings(of: current)
         let seen = recipes.check(current, of: recipe.id, in: household.household).planQuestion
         (isSaving, didFail) = (true, false)
         Task {
             switch await plan.add(
-                recipe.id, variant, servings: servings, at: place, replacing: replaced?.id, seen: seen, recipes, household) {
+                recipe.id, variant, servings: servings, at: place, replacing: replaced.map(\.id), seen: seen, recipes, household) {
             case .failed: didFail = true
             // The sheet shows it now, above the button.
             case .asks: break
@@ -138,15 +138,17 @@ struct MealPlacePicker: View {
 struct PlanningNotes: View {
     @Environment(RecipesModel.self) private var recipes
 
-    let replaced: PlannedMeal?
+    /// The whole meal.
+    let replaced: [PlannedMeal]
     let check: AllergyCheck
     let didFail: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let replaced {
-                let title = replaced.variantID.flatMap(recipes.recipe(ofVariant:))?.title
-                Label(title.map { String(localized: "Replaces “\($0)”") } ?? String(localized: "Replaces what is planned"),
+            if !replaced.isEmpty {
+                let titles = replaced.compactMap { $0.variantID.flatMap(recipes.recipe(ofVariant:))?.title }.map { String(localized: "“\($0)”") }.uniqued()
+                Label(titles.isEmpty
+                    ? String(localized: "Replaces what is planned") : String(localized: "Replaces \(titles.formatted(.list(type: .and)))"),
                     systemImage: "arrow.triangle.2.circlepath")
             }
             ForEach(check.notices.filter(\.isConflict), id: \.self) {
@@ -167,10 +169,10 @@ extension PlanModel {
     /// Plans a recipe from its own page. Who is left out of it by hand is asked after the household is read, as `question`
     /// is: when someone has left, everyone counts.
     func add(
-        _ recipe: Recipe.ID, _ variant: RecipeVariant, servings: Int, at place: MealPlace, replacing: PlannedMeal.ID?, timing: MealTiming? = nil,
+        _ recipe: Recipe.ID, _ variant: RecipeVariant, servings: Int, at place: MealPlace, replacing: [PlannedMeal.ID], timing: MealTiming? = nil,
         seen: String?, _ recipes: RecipesModel, _ household: HouseholdModel
     ) async -> Saved {
-        await set(seen: seen, question: {
+        await set(at: place, seen: seen, question: {
             let current = recipes.recipe(recipe)?.variants.first { $0.id == variant.id } ?? variant
             return recipes.check(current, of: recipe, in: household.household).planQuestion
         }, choice: {

@@ -34,6 +34,16 @@ enum PlanText {
         return first == last ? first.short : "\(first.short) – \(last.short)"
     }
 
+    /// "Ioana and you", for "The dish for Ioana and you". Those this phone doesn't know yet are "Member". In Romanian "you" is
+    /// another word in "Only you", so that asks for it `alone`.
+    static func names(_ people: Set<UUID>, in household: HouseholdInfo?, alone: Bool = false) -> String {
+        let known = household?.people ?? [], me = household?.currentUserID
+        let you = alone ? String(localized: "you (alone)", defaultValue: "you") : String(localized: "you")
+        let names = known.filter { people.contains($0.id) }.map { $0.id == me ? you : $0.name }
+        let others = people.subtracting(known.map(\.id)).map { _ in String(localized: "Member") }
+        return (names + others).formatted(.list(type: .and))
+    }
+
     /// From what is already known: "Planning 3 days… spinach and dill first. Nothing with nuts for Mihai."
     static func working(_ job: PlanJob, expiring: [String], people: [AllergyCheck.Person]) -> String {
         let days = Set(job.places.map(\.day)).count
@@ -56,6 +66,26 @@ extension PlanResult {
             cooked.isEmpty ? nil : String(localized: "\(cooked.count) meals are cooked already. Those stay."),
         ].compactMap(\.self)
         return lines.isEmpty ? nil : lines.joined(separator: " ")
+    }
+}
+
+extension BlockedMeal {
+    /// Why it isn't planned, dish by dish and each for those who would eat it, and whom to offer "isn't eating" for.
+    func found(in household: HouseholdInfo?, name: (String) -> String = Allergen.shown) -> (lines: [String], canStayAway: [AllergyCheck.Person]) {
+        var lines: [String] = [], people: [AllergyCheck.Person] = []
+        for dish in dishes {
+            let check = AllergyCheck(dish.checks, eaters: Set(dish.eaters), in: household, name: name)
+            if !check.warnings.isEmpty {
+                lines.append(String(localized: "“\(dish.title)” contains \(check.avoid.formatted(.list(type: .and)))."))
+                lines += check.warnings.map(\.sentence)
+            }
+            let unsure = check.uncheckedAllergies.formatted(.list(type: .and))
+            if !unsure.isEmpty { lines.append(String(localized: "Merinde can't be sure about “\(dish.title)”: \(unsure).")) }
+            people += check.findings.map(\.person).filter { !people.contains($0) }
+        }
+        // Someone has to be eating.
+        let left = (household?.people ?? []).filter { !away.contains($0.id) }
+        return (lines, left.count > 1 ? people : [])
     }
 }
 

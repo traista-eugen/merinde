@@ -107,7 +107,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "E-mail"
+            "value": "E‑mail"
           }
         }
       }
@@ -177,7 +177,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nu te-am putut autentifica. Verifică e-mailul și parola."
+            "value": "Nu te‑am putut autentifica. Verifică e‑mailul și parola."
           }
         }
       }
@@ -187,7 +187,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nu te-am putut autentifica cu Apple. Încearcă din nou."
+            "value": "Nu te‑am putut autentifica cu Apple. Încearcă din nou."
           }
         }
       }
@@ -337,7 +337,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alătură-te gospodăriei noastre în Merinde. Deschide linkul: %@ sau introdu codul %@ în aplicație."
+            "value": "Alătură‑te gospodăriei noastre în Merinde. Deschide linkul: %@ sau introdu codul %@ în aplicație."
           }
         }
       }
@@ -417,7 +417,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alătură-te familiei"
+            "value": "Alătură‑te familiei"
           }
         }
       }
@@ -437,7 +437,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alătură-te gospodăriei"
+            "value": "Alătură‑te gospodăriei"
           }
         }
       }
@@ -477,7 +477,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Faci deja parte dintr-o gospodărie."
+            "value": "Faci deja parte dintr‑o gospodărie."
           }
         }
       }
@@ -507,7 +507,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nu s-a putut încărca gospodăria. Încearcă din nou."
+            "value": "Nu s‑a putut încărca gospodăria. Încearcă din nou."
           }
         }
       }
@@ -517,7 +517,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nu s-a putut crea gospodăria. Încearcă din nou."
+            "value": "Nu s‑a putut crea gospodăria. Încearcă din nou."
           }
         }
       }
@@ -527,7 +527,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nu te-ai putut alătura gospodăriei. Încearcă din nou."
+            "value": "Nu te‑ai putut alătura gospodăriei. Încearcă din nou."
           }
         }
       }
@@ -537,7 +537,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nu s-a putut genera un cod de invitație. Încearcă din nou."
+            "value": "Nu s‑a putut genera un cod de invitație. Încearcă din nou."
           }
         }
       }
@@ -747,7 +747,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scrie-o fără %@"
+            "value": "Scrie‑o fără %@"
           }
         }
       }
@@ -1017,7 +1017,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Poate a șters-o cineva din gospodărie."
+            "value": "Poate a șters‑o cineva din gospodărie."
           }
         }
       }
@@ -1127,7 +1127,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Merinde nu a putut folosi cererea. Modific-o și încearcă din nou."
+            "value": "Merinde nu a putut folosi cererea. Modific‑o și încearcă din nou."
           }
         }
       }
@@ -1147,7 +1147,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Conexiunea s-a întrerupt înainte să fie gata."
+            "value": "Conexiunea s‑a întrerupt înainte să fie gata."
           }
         }
       }
@@ -1157,7 +1157,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Contul sau gospodăria s-a schimbat. Deconectează-te și intră din nou."
+            "value": "Contul sau gospodăria s‑a schimbat. Deconectează‑te și intră din nou."
           }
         }
       }
@@ -1197,7 +1197,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nu s-a încărcat"
+            "value": "Nu s‑a încărcat"
           }
         }
       }
@@ -1915,7 +1915,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Confirmă întâi adresa de email: deschide linkul pe care ți l-am trimis, apoi intră în cont."
+            "value": "Confirmă întâi adresa de email: deschide linkul pe care ți l‑am trimis, apoi intră în cont."
           }
         }
       }
@@ -1945,7 +1945,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "E prea lung. Adaugă-l în două părți."
+            "value": "E prea lung. Adaugă‑l în două părți."
           }
         }
       }
@@ -2185,7 +2185,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Merinde nu a putut folosi textul. Schimbă-l și încearcă din nou."
+            "value": "Merinde nu a putut folosi textul. Schimbă‑l și încearcă din nou."
           }
         }
       }
@@ -2245,7 +2245,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nu s-a putut anula. Verifică în cămară și încearcă din nou."
+            "value": "Nu s‑a putut anula. Verifică în cămară și încearcă din nou."
           }
         }
       }
@@ -2455,7 +2455,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "iPhone-ul trebuie să descarce întâi limba ta. Conectează-te la internet și încearcă din nou."
+            "value": "iPhone‑ul trebuie să descarce întâi limba ta. Conectează‑te la internet și încearcă din nou."
           }
         }
       }
@@ -2465,7 +2465,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nu s-a putut asculta. Încearcă din nou sau scrie."
+            "value": "Nu s‑a putut asculta. Încearcă din nou sau scrie."
           }
         }
       }
@@ -2871,7 +2871,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Versiunea nu a putut fi readusă. Rețeta nu s-a schimbat."
+            "value": "Versiunea nu a putut fi readusă. Rețeta nu s‑a schimbat."
           }
         }
       }
@@ -2881,7 +2881,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nu s-a putut anula."
+            "value": "Nu s‑a putut anula."
           }
         }
       }
@@ -3103,7 +3103,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Puțină sare, puține grăsimi saturate și indice glicemic scăzut sunt îndrumări pentru AI. Merinde nu le măsoară. Dacă ai o dietă de la medic, urmeaz-o pe aceea."
+            "value": "Puțină sare, puține grăsimi saturate și indice glicemic scăzut sunt îndrumări pentru AI. Merinde nu le măsoară. Dacă ai o dietă de la medic, urmeaz‑o pe aceea."
           }
         }
       }
@@ -3373,7 +3373,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Merinde verifică singură rețetele și planurile pentru alergii, nu doar întrebând AI-ul. La alergii grave, citește totuși etichetele."
+            "value": "Merinde verifică singură rețetele și planurile pentru alergii, nu doar întrebând AI‑ul. La alergii grave, citește totuși etichetele."
           }
         }
       }
@@ -3403,7 +3403,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ultima schimbare la diete și alergii nu s-a salvat. Încearcă din nou."
+            "value": "Ultima schimbare la diete și alergii nu s‑a salvat. Încearcă din nou."
           }
         }
       }
@@ -3493,7 +3493,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cineva a schimbat rețeta între timp. Uită-te la ea, apoi încearcă din nou."
+            "value": "Cineva a schimbat rețeta între timp. Uită‑te la ea, apoi încearcă din nou."
           }
         }
       }
@@ -3503,7 +3503,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nu s-a putut actualiza. Rețeta ta nu s-a schimbat."
+            "value": "Nu s‑a putut actualiza. Rețeta ta nu s‑a schimbat."
           }
         }
       }
@@ -3513,7 +3513,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rețeta ta nu s-a schimbat."
+            "value": "Rețeta ta nu s‑a schimbat."
           }
         }
       }
@@ -3523,7 +3523,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nu s-a putut anula. Încearcă din nou."
+            "value": "Nu s‑a putut anula. Încearcă din nou."
           }
         }
       }
@@ -3543,7 +3543,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nu s-a putut actualiza „%@”"
+            "value": "Nu s‑a putut actualiza „%@”"
           }
         }
       }
@@ -3573,7 +3573,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nu s-a putut face varianta. Rețeta ta nu s-a schimbat."
+            "value": "Nu s‑a putut face varianta. Rețeta ta nu s‑a schimbat."
           }
         }
       }
@@ -3643,7 +3643,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nu s-a putut redenumi"
+            "value": "Nu s‑a putut redenumi"
           }
         }
       }
@@ -3653,7 +3653,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nu s-a putut șterge"
+            "value": "Nu s‑a putut șterge"
           }
         }
       }
@@ -3733,7 +3733,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nu s-a putut salva favorita"
+            "value": "Nu s‑a putut salva favorita"
           }
         }
       }
@@ -3763,7 +3763,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pentru un aliment care n-a fost niciodată acolo."
+            "value": "Pentru un aliment care n‑a fost niciodată acolo."
           }
         }
       }
@@ -3813,7 +3813,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Modificarea nu s-a putut salva. Încearcă din nou."
+            "value": "Modificarea nu s‑a putut salva. Încearcă din nou."
           }
         }
       }
@@ -3823,7 +3823,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nu s-a putut șterge. Încearcă din nou."
+            "value": "Nu s‑a putut șterge. Încearcă din nou."
           }
         }
       }
@@ -4013,7 +4013,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schimbările nu s-au putut salva. Sunt încă aici; încearcă din nou."
+            "value": "Schimbările nu s‑au putut salva. Sunt încă aici; încearcă din nou."
           }
         }
       }
@@ -4093,7 +4093,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schimbarea nu s-a putut salva"
+            "value": "Schimbarea nu s‑a putut salva"
           }
         }
       }
@@ -4123,7 +4123,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce ai și ce s-a terminat?"
+            "value": "Ce ai și ce s‑a terminat?"
           }
         }
       }
@@ -4143,7 +4143,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mergi înapoi și spune ce ai sau ce s-a terminat, de exemplu „6 ouă, nu mai avem lapte”."
+            "value": "Mergi înapoi și spune ce ai sau ce s‑a terminat, de exemplu „6 ouă, nu mai avem lapte”."
           }
         }
       }
@@ -4153,7 +4153,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Atinge o etichetă ca să spui ce s-a întâmplat. Datele cu ~ sunt estimate. Mâncarea aruncată intră în statistica risipei."
+            "value": "Atinge o etichetă ca să spui ce s‑a întâmplat. Datele cu ~ sunt estimate. Mâncarea aruncată intră în statistica risipei."
           }
         }
       }
@@ -4163,7 +4163,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce s-a întâmplat"
+            "value": "Ce s‑a întâmplat"
           }
         }
       }
@@ -4173,7 +4173,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce s-a întâmplat: %@"
+            "value": "Ce s‑a întâmplat: %@"
           }
         }
       }
@@ -4223,7 +4223,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nu e în cămară. Alege-l…"
+            "value": "Nu e în cămară. Alege‑l…"
           }
         }
       }
@@ -4375,7 +4375,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nu s-a putut adăuga pe listă"
+            "value": "Nu s‑a putut adăuga pe listă"
           }
         }
       }
@@ -4385,7 +4385,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nu s-a putut anula"
+            "value": "Nu s‑a putut anula"
           }
         }
       }
@@ -4805,7 +4805,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nu s-a putut salva. Încearcă din nou."
+            "value": "Nu s‑a putut salva. Încearcă din nou."
           }
         }
       }
@@ -4815,7 +4815,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cineva le-a folosit deja"
+            "value": "Cineva le‑a folosit deja"
           }
         }
       }
@@ -4856,19 +4856,19 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "S-a scăzut %lld aliment"
+                  "value": "S‑a scăzut %lld aliment"
                 }
               },
               "few": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "S-au scăzut %lld alimente"
+                  "value": "S‑au scăzut %lld alimente"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "S-au scăzut %lld de alimente"
+                  "value": "S‑au scăzut %lld de alimente"
                 }
               }
             }
@@ -4931,7 +4931,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Amintește-mi mâine"
+            "value": "Amintește‑mi mâine"
           }
         }
       }
@@ -4951,7 +4951,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Amintește-mi înainte să expire"
+            "value": "Amintește‑mi înainte să expire"
           }
         }
       }
@@ -4991,7 +4991,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "O notificare pe zi, cu tot ce expiră în curând. Atinge-o ca să gătești cu ele."
+            "value": "O notificare pe zi, cu tot ce expiră în curând. Atinge‑o ca să gătești cu ele."
           }
         }
       }
@@ -5111,7 +5111,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Poate că le-a folosit deja cineva."
+            "value": "Poate că le‑a folosit deja cineva."
           }
         }
       }
@@ -5254,16 +5254,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Înlocuiește ce e planificat"
-          }
-        }
-      }
-    },
-    "Replaces “%@”": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Înlocuiește „%@”"
           }
         }
       }
@@ -5593,7 +5583,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nimic din plan nu s-a schimbat."
+            "value": "Nimic din plan nu s‑a schimbat."
           }
         }
       }
@@ -6213,7 +6203,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lista nu s-a putut încărca. Încearcă din nou."
+            "value": "Lista nu s‑a putut încărca. Încearcă din nou."
           }
         }
       }
@@ -6223,7 +6213,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bifele nu s-au putut salva."
+            "value": "Bifele nu s‑au putut salva."
           }
         }
       }
@@ -6233,7 +6223,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bifele nu s-au putut salva. Se trimit din nou mai târziu."
+            "value": "Bifele nu s‑au putut salva. Se trimit din nou mai târziu."
           }
         }
       }
@@ -6343,7 +6333,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "„%@” nu s-a putut adăuga"
+            "value": "„%@” nu s‑a putut adăuga"
           }
         }
       }
@@ -6373,7 +6363,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Merinde n-a găsit nimic de cumpărat în text."
+            "value": "Merinde n‑a găsit nimic de cumpărat în text."
           }
         }
       }
@@ -6589,7 +6579,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Conectarea ta a expirat. Conectează-te din nou."
+            "value": "Conectarea ta a expirat. Conectează‑te din nou."
           }
         }
       }
@@ -6609,7 +6599,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Conexiunea s-a întrerupt. Încearcă din nou: nimic nu se face de două ori."
+            "value": "Conexiunea s‑a întrerupt. Încearcă din nou: nimic nu se face de două ori."
           }
         }
       }
@@ -6669,7 +6659,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nu s-a adăugat nimic"
+            "value": "Nu s‑a adăugat nimic"
           }
         }
       }
@@ -6699,7 +6689,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alergiile cuiva s-au schimbat de când a fost scrisă rețeta. Este verificată din nou când ceri să fie rescrisă."
+            "value": "Alergiile cuiva s‑au schimbat de când a fost scrisă rețeta. Este verificată din nou când ceri să fie rescrisă."
           }
         }
       }
@@ -6739,7 +6729,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Numele tău nu s-a salvat. Încearcă din nou."
+            "value": "Numele tău nu s‑a salvat. Încearcă din nou."
           }
         }
       }
@@ -6825,7 +6815,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nu s-a șters: e singura variantă rămasă"
+            "value": "Nu s‑a șters: e singura variantă rămasă"
           }
         }
       }
@@ -6895,7 +6885,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cămara s-a schimbat între timp, așa că încă nu s-a salvat nimic. Verifică lista din nou."
+            "value": "Cămara s‑a schimbat între timp, așa că încă nu s‑a salvat nimic. Verifică lista din nou."
           }
         }
       }
@@ -6935,7 +6925,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "S-ar putea strica până %1$@: %2$@"
+            "value": "S‑ar putea strica până %1$@: %2$@"
           }
         }
       }
@@ -7025,7 +7015,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Merinde nu a putut citi răspunsul primit. Uită-te la rețetă înainte să încerci din nou."
+            "value": "Merinde nu a putut citi răspunsul primit. Uită‑te la rețetă înainte să încerci din nou."
           }
         }
       }
@@ -7223,7 +7213,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rețeta are doar un timp total. S-ar putea să nu cuprindă marinarea sau odihna."
+            "value": "Rețeta are doar un timp total. S‑ar putea să nu cuprindă marinarea sau odihna."
           }
         }
       }
@@ -7293,7 +7283,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Orele de masă nu s-au salvat. Încearcă din nou."
+            "value": "Orele de masă nu s‑au salvat. Încearcă din nou."
           }
         }
       }
@@ -7664,6 +7654,764 @@
           "stringUnit": {
             "state": "translated",
             "value": "Peste 10 minute"
+          }
+        }
+      }
+    },
+    "Replaces %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Înlocuiește %@"
+          }
+        }
+      }
+    },
+    "%@ has %@, and %@ is allergic.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ are %2$@, iar %3$@ are alergie."
+          }
+        }
+      }
+    },
+    "%@ has %@, and you're allergic.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ are %2$@, iar tu ai alergie."
+          }
+        }
+      }
+    },
+    "%@ may contain %@, and %@ is allergic.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ poate conține %2$@, iar %3$@ are alergie."
+          }
+        }
+      }
+    },
+    "%@ may contain %@, and you're allergic.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ poate conține %2$@, iar tu ai alergie."
+          }
+        }
+      }
+    },
+    "Check: may contain %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifică: poate conține %@"
+          }
+        }
+      }
+    },
+    "Keep them apart": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ține‑le separat"
+          }
+        }
+      }
+    },
+    "Read the labels. When in doubt, use other spoons and another board.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Citește etichetele. Când ai dubii, folosește alte linguri și alt tocător."
+          }
+        }
+      }
+    },
+    "The dish for %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mâncarea pentru %@"
+          }
+        }
+      }
+    },
+    "The shared dish": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mâncarea comună"
+          }
+        }
+      }
+    },
+    "Use other spoons and another board.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folosește alte linguri și alt tocător."
+          }
+        }
+      }
+    },
+    "keep apart: %@ (%@)": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ține separat: %1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "maybe keep apart: %@ (%@)": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "poate ține separat: %1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "Not all meals are planned": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu toate mesele sunt planificate"
+          }
+        }
+      }
+    },
+    "Merinde can't be sure about “%@”: %@.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu poate spune sigur pentru „%1$@”: %2$@."
+          }
+        }
+      }
+    },
+    "you": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tine"
+          }
+        }
+      }
+    },
+    "you (alone)": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "you"
+          }
+        }
+      }
+    },
+    "%@ cooks": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gătește %@"
+          }
+        }
+      }
+    },
+    "The shared dish would be for %@ too. %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mâncarea comună ar fi și pentru %1$@. %2$@"
+          }
+        }
+      }
+    },
+    "One of the dishes is missing, so nothing changed there.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lipsește una dintre mâncăruri, așa că acolo nu s‑a schimbat nimic."
+          }
+        }
+      }
+    },
+    "Only %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doar %@"
+          }
+        }
+      }
+    },
+    "Only this dish": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doar mâncarea asta"
+          }
+        }
+      }
+    },
+    "Plan now": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planifică acum"
+          }
+        }
+      }
+    },
+    "Remove it anyway?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O elimini totuși?"
+          }
+        }
+      }
+    },
+    "Remove the whole meal?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elimini toată masa?"
+          }
+        }
+      }
+    },
+    "Same dish": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aceeași mâncare"
+          }
+        }
+      }
+    },
+    "Same dish, %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aceeași mâncare, %@"
+          }
+        }
+      }
+    },
+    "Someone has their own dish at this meal. If you remove only the shared one, those who were to eat it count as not eating at home.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cineva mănâncă altceva la masa asta. Dacă elimini doar mâncarea comună, cei care urmau să o mănânce apar ca și cum nu mănâncă acasă."
+          }
+        }
+      }
+    },
+    "Taken out of the plan": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scos din plan"
+          }
+        }
+      }
+    },
+    "Taken out of the plan: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scos din plan: %@"
+          }
+        }
+      }
+    },
+    "The whole meal": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toată masa"
+          }
+        }
+      }
+    },
+    "These were too many dishes to plan at once.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erau prea multe mâncăruri ca să fie planificate deodată."
+          }
+        }
+      }
+    },
+    "for %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pentru %@"
+          }
+        }
+      }
+    },
+    "The time is for the whole meal. Who cooks is only for this dish.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ora e pentru toată masa. Cine gătește e doar pentru mâncarea asta."
+          }
+        }
+      }
+    },
+    "A new one": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una nouă"
+          }
+        }
+      }
+    },
+    "A saved recipe": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O rețetă salvată"
+          }
+        }
+      }
+    },
+    "Back to the shared dish": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Înapoi la mâncarea comună"
+          }
+        }
+      }
+    },
+    "For example: chickpeas instead of chicken": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De exemplu: năut în loc de pui"
+          }
+        }
+      }
+    },
+    "For example: something with lentils": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De exemplu: ceva cu linte"
+          }
+        }
+      }
+    },
+    "From the household's recipes": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Din rețetele casei"
+          }
+        }
+      }
+    },
+    "Make it fit the diet and allergies of whoever eats it": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Să se potrivească cu dieta și alergiile celui care o mănâncă"
+          }
+        }
+      }
+    },
+    "Not eating at home": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu mănâncă acasă"
+          }
+        }
+      }
+    },
+    "Same dish, changed": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aceeași mâncare, schimbată"
+          }
+        }
+      }
+    },
+    "Something else for %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altceva pentru %@"
+          }
+        }
+      }
+    },
+    "Something simple": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ceva simplu"
+          }
+        }
+      }
+    },
+    "Something simple that goes with “%@”": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ceva simplu care merge cu „%@”"
+          }
+        }
+      }
+    },
+    "That's too long. Make it shorter.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Textul e prea lung. Scurtează‑l."
+          }
+        }
+      }
+    },
+    "The AI writes one just for %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI‑ul scrie una doar pentru %@"
+          }
+        }
+      }
+    },
+    "The least work: cook one base and change a part.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cel mai puțin de lucru: gătești o bază și schimbi o parte."
+          }
+        }
+      }
+    },
+    "The recipe isn't here, so its allergens can't be checked.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rețeta nu e aici, așa că alergenii ei nu pot fi verificați."
+          }
+        }
+      }
+    },
+    "The same as %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La fel ca %@"
+          }
+        }
+      }
+    },
+    "This can't be changed any more.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asta nu se mai poate schimba."
+          }
+        }
+      }
+    },
+    "What should be different": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce să fie diferit"
+          }
+        }
+      }
+    },
+    "What they'd like": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce și‑ar dori"
+          }
+        }
+      }
+    },
+    "Write the variant": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scrie varianta"
+          }
+        }
+      }
+    },
+    "Writing the recipe…": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se scrie rețeta…"
+          }
+        }
+      }
+    },
+    "Writing the variant…": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se scrie varianta…"
+          }
+        }
+      }
+    },
+    "the others: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ceilalți: %@"
+          }
+        }
+      }
+    },
+    "Allergy: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alergie: %@"
+          }
+        }
+      }
+    },
+    "Nothing: it was cooked before they joined": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nimic: s‑a gătit înainte să vină în casă"
+          }
+        }
+      }
+    },
+    "Tap a person to give them other food, or to say they're not eating at home. Whoever joins the household later gets the shared dish.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atinge o persoană ca să‑i dai altă mâncare sau să spui că nu mănâncă acasă. Cine intră mai târziu în casă primește mâncarea comună."
+          }
+        }
+      }
+    },
+    "This meal isn't in the plan any more.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masa asta nu mai e în plan."
+          }
+        }
+      }
+    },
+    "Who eats what": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cine ce mănâncă"
+          }
+        }
+      }
+    },
+    "%lld meals aren't planned": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld meal isn't planned"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld meals aren't planned"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld masă nu e planificată"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld mese nu sunt planificate"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de mese nu sunt planificate"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "This meal has %lld separate dishes already, so %@ can only have one that is there.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "This meal has %1$lld separate dish already, so %2$@ can only have one that is there."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "This meal has %1$lld separate dishes already, so %2$@ can only have one that is there."
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Masa are deja %1$lld mâncare separată, așa că pentru %2$@ rămâne doar una dintre cele care sunt."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Masa are deja %1$lld mâncăruri separate, așa că pentru %2$@ rămâne doar una dintre cele care sunt."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Masa are deja %1$lld de mâncăruri separate, așa că pentru %2$@ rămâne doar una dintre cele care sunt."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "The AI keeps to their diet and allergies.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI‑ul respectă dieta și alergiile."
+          }
+        }
+      }
+    },
+    "Only for %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doar pentru %@"
+          }
+        }
+      }
+    },
+    "%@ can't be checked": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ nu poate fi verificată"
           }
         }
       }

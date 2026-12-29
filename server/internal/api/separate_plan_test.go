@@ -380,7 +380,7 @@ func TestWhatSeparateFoodTheAIIsAsked(t *testing.T) {
 	for _, replaces := range []any{nil, ids[0], ids[:1], append(ids[:1:1], nowhere), append(ids[:2:2], nowhere)} {
 		c.is("replaces "+mustJSON(replaces), at(c.ask("plan", plan(replaces), 200), "meals", 0, "kept"), `"changed"`)
 	}
-	c.want("PATCH", "/v1/plan/"+ids[1], c.ana, `{"cooked": true}`, 200)
+	c.want("PATCH", "/v1/plan/"+ids[1]+"?dishes=all", c.ana, `{"cooked": true}`, 200)
 	c.is("cooked", at(c.ask("plan", plan(ids), 200), "meals", 0, "kept"), `"cooked"`)
 	if n := len(c.fake.Requests()); n != 1 {
 		t.Errorf("%d requests to the AI", n)

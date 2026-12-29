@@ -31,10 +31,16 @@ struct MealPlace: Hashable, Comparable, Sendable {
     static func < (lhs: MealPlace, rhs: MealPlace) -> Bool { (lhs.day, lhs.meal) < (rhs.day, rhs.meal) }
 }
 
-/// A meal in the household's plan. A change to it always makes a new one, so `id` says which one was seen.
+/// A dish of a meal in the household's plan. Most meals have one, the shared one; others can be for people who are named
+/// ([rules](../../../../docs/portions.md#6-separate-food-for-some-of-you)). Another recipe, other people or other servings
+/// always make a new one, so `id` says which one was seen.
 struct PlannedMeal: Identifiable, Equatable, Sendable {
     let id: UUID
     let place: MealPlace
+    /// 0 is the shared one. How many others there can be is up to the server.
+    var dish = 0
+    /// Those an own dish is for. Nil for the shared one, which is for everyone else.
+    var forPeople: Set<UUID>?
     /// Nil when its recipe was deleted.
     let variantID: RecipeVariant.ID?
     let servings: Int?
@@ -43,17 +49,31 @@ struct PlannedMeal: Identifiable, Equatable, Sendable {
     /// Who the others are, when the server was asked. Nil for everyone. Who ate a cooked meal doesn't change any more.
     var eaters: Set<UUID>?
     var isCooked = false
+    /// When it is ready is the same for all dishes of a meal; who cooks isn't.
     var timing = MealTiming()
+
+    var isShared: Bool { dish == 0 }
+}
+
+/// Something else for some of the people at a meal, that the AI plans with the shared dish.
+struct OwnWish: Equatable, Sendable {
+    var people: Set<UUID>
+    /// What they would like, in words.
+    var wish: String?
 }
 
 /// A meal to plan, and what the person sees there now.
 struct MealSlot: Equatable, Sendable {
     let place: MealPlace
-    let replaces: PlannedMeal.ID?
+    /// All its dishes. Empty when the place looks empty.
+    let replaces: [PlannedMeal.ID]
     let leftOut: Set<UUID>
+    let own: [OwnWish]
 
-    init(_ place: MealPlace, replaces: PlannedMeal.ID? = nil, leftOut: Set<UUID> = []) {
+    /// Whoever is left out has no own dish either: the server refuses someone in both.
+    init(_ place: MealPlace, replaces: [PlannedMeal.ID] = [], leftOut: Set<UUID> = [], own: [OwnWish] = []) {
         (self.place, self.replaces, self.leftOut) = (place, replaces, leftOut)
+        self.own = own.map { OwnWish(people: $0.people.subtracting(leftOut), wish: $0.wish) }.filter { !$0.people.isEmpty }
     }
 }
 
@@ -83,32 +103,87 @@ struct PlanResult: Equatable, Sendable {
     /// Cooked already, so they stay.
     var cooked: [MealPlace] = []
     var blocked: [BlockedMeal] = []
+    /// The AI left out one of their dishes, or didn't finish it, so none of them is saved.
+    var failed: [MealPlace] = []
+    /// More dishes than fit in one request.
+    var tooMany: [MealPlace] = []
 }
 
-/// A meal that would break an allergy, so it isn't in the plan.
+/// A meal that would break an allergy, or where nobody can be sure, so it isn't in the plan.
 struct BlockedMeal: Equatable, Sendable, Identifiable {
+    /// A dish that is in the way, checked for those who would eat it.
+    struct Dish: Equatable, Sendable {
+        let title: String
+        let checks: [MemberCheck]
+        let eaters: [UUID]
+    }
+
     let place: MealPlace
-    let title: String
-    let checks: [MemberCheck]
-    let eaters: [UUID]
+    /// Never empty.
+    let dishes: [Dish]
     /// Who was left out when it was asked for. Whoever joined since wasn't.
     var away: Set<UUID> = []
+    /// Who was to have something else.
+    var own: [OwnWish] = []
 
     var id: MealPlace { place }
 }
 
-/// A recipe the person picked for a meal.
+/// Meals that were asked for and aren't planned, for no reason of anyone's.
+struct UnplannedMeals: Equatable, Sendable, Identifiable {
+    enum Reason: Equatable, Sendable { case failed, tooMany }
+
+    let reason: Reason
+    var slots: [MealSlot]
+
+    var id: Reason { reason }
+}
+
+/// A dish the person picked for a meal, or one that is there already.
+struct DishChoice: Equatable, Sendable {
+    enum Food: Equatable, Sendable {
+        case recipe(RecipeVariant.ID)
+        /// As it is in the plan. The only way to keep a cooked one.
+        case stays(PlannedMeal.ID)
+    }
+
+    var food: Food
+    /// Nil keeps those of one that stays.
+    var servings: Int?
+    /// Whom an own dish is for. Nil on the shared one, and for the people of one that stays.
+    var people: Set<UUID>?
+    /// Nil keeps the cook, .some(nil) is anyone.
+    var cook: UUID??
+}
+
+/// What the person picked for a meal: all its dishes. What isn't in it goes.
 struct MealChoice: Equatable, Sendable {
+    /// Its `own` isn't used: that is for the AI.
     let slot: MealSlot
-    let variantID: RecipeVariant.ID
-    let servings: Int
-    /// Nil keeps those of the meal it replaces.
-    var timing: MealTiming?
+    var shared: DishChoice
+    var own: [DishChoice] = []
+    /// Nil keeps that of the meal it replaces.
+    var ready: ReadyTime?
+}
+
+extension MealChoice {
+    /// One recipe for everyone at the meal.
+    init(slot: MealSlot, variantID: RecipeVariant.ID, servings: Int, timing: MealTiming? = nil) {
+        self.init(
+            slot: slot, shared: DishChoice(food: .recipe(variantID), servings: servings, cook: timing.map(\.cook)), ready: timing?.ready)
+    }
 }
 
 /// What became of the meals picked by hand. Those in neither were changed by someone else, and theirs stay.
 struct SavedChoices: Equatable, Sendable {
-    var ids: [MealPlace: PlannedMeal.ID] = [:]
+    struct Dish: Equatable, Sendable {
+        let id: PlannedMeal.ID
+        let dish: Int
+        let variantID: RecipeVariant.ID?
+    }
+
+    /// All dishes that are there now.
+    var dishes: [MealPlace: [Dish]] = [:]
     /// Cooked already, so they stay.
     var cooked: Set<MealPlace> = []
 }

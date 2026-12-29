@@ -74,6 +74,8 @@ func checkLeftOut(leftOut, eaters *[]pgtype.UUID) error {
 	return nil
 }
 
+// plan refuses an app that doesn't say it knows of several dishes at a meal. It would show one of them, as everyone's, and
+// nobody would see whose allergy another one breaks.
 func (s *api) plan(w http.ResponseWriter, r *http.Request, session auth.Session) error {
 	from, err := parseDay(r.URL.Query().Get("from"))
 	if err != nil {
@@ -82,8 +84,29 @@ func (s *api) plan(w http.ResponseWriter, r *http.Request, session auth.Session)
 	return s.asMember(w, r, session, func(ctx context.Context, tx db.Tx, m member) (any, error) {
 		list, err := rows[plannedMeal](ctx, tx, mealsWhere+`e.planned_on >= $2
 			order by e.planned_on, array_position(array['breakfast', 'lunch', 'dinner', 'snack'], e.meal), e.dish`, m.household, from.Date)
+		if err == nil && !showsDishes(r) && slices.ContainsFunc(list, func(m plannedMeal) bool { return m.Dish > 0 }) {
+			return nil, updateApp
+		}
 		return map[string][]plannedMeal{"meals": list}, err
 	})
+}
+
+func showsDishes(r *http.Request) bool { return r.URL.Query().Get("dishes") == "all" }
+
+// refuseOld does the same for an app that changes a meal by the id of a dish. It may have read the plan before there was
+// another dish, and wouldn't show what its change does to that one. Call it with the plan locked.
+func refuseOld(ctx context.Context, tx db.Tx, r *http.Request, m member, ids ...pgtype.UUID) error {
+	if showsDishes(r) {
+		return nil
+	}
+	var hasOwn bool
+	err := tx.QueryRow(ctx, `
+		select exists (select from public.meal_plan_entry e join public.meal_plan_entry own using (household_id, planned_on, meal)
+			where household_id = $1 and e.id = any($2) and own.dish > 0)`, m.household, ids).Scan(&hasOwn)
+	if err == nil && hasOwn {
+		return updateApp
+	}
+	return err
 }
 
 // dishChoice is a recipe for a dish, or ID: one that is there already, as it is.
@@ -225,6 +248,9 @@ func (s *api) editMeal(w http.ResponseWriter, r *http.Request, session auth.Sess
 		if err := lockPlan(ctx, tx, m); err != nil {
 			return nil, err
 		}
+		if err := refuseOld(ctx, tx, r, m, id); err != nil {
+			return nil, err
+		}
 		type place struct {
 			PlannedOn pgtype.Date
 			Meal      string
@@ -270,6 +296,12 @@ func (s *api) removeMeals(w http.ResponseWriter, r *http.Request, session auth.S
 		return err
 	}
 	return s.asMember(w, r, session, func(ctx context.Context, tx db.Tx, m member) (any, error) {
+		if err := lockPlan(ctx, tx, m); err != nil {
+			return nil, err
+		}
+		if err := refuseOld(ctx, tx, r, m, ids...); err != nil {
+			return nil, err
+		}
 		_, err := tx.Exec(ctx, `select public.remove_meals($1, $2)`, m.household, ids)
 		return nil, err
 	})

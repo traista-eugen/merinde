@@ -45,6 +45,8 @@ In the pantry's Update pantry (`PreviewPantryService`), a list is split at its c
 | `fail` | "Couldn't read that" |
 | `nothing` | "No food found" |
 
+Planning works too. `-samplePlan` picks how it ends: `fail`, `nuts` (one meal breaks an allergy), `someone` (changed a meal meanwhile), `half` (two meals aren't planned) or `separate` (Ioana has her own dish at a dinner that is planned already).
+
 The microphone is made up too. `-speech-file <path to an audio file>` plays a recording into the real recogniser instead. The simulator has no speech models, so there it ends in "This iPhone can't turn your language into text"; real dictation needs a device.
 
 Run the unit tests and the check for missing Romanian texts (and post `local/ios` on the pushed commit) with `scripts/check-ios.sh [--post]`.
@@ -64,6 +66,7 @@ Run the unit tests and the check for missing Romanian texts (and post `local/ios
 **Strings**
 
 - `scripts/check-ios-strings.py` reads the strings of the last successful build, so build first. Plurals need `one`, `few` and `other` in Romanian, each with the number.
+- "s‑a" and "să‑i" take the hyphen that doesn't break (U+2011) in Romanian texts, or a line ends in "s-". The same script checks it. It looks the same, and the Romanian voice on the Mac reads it the same.
 
 **Simulator**
 
@@ -85,6 +88,7 @@ Run the unit tests and the check for missing Romanian texts (and post `local/ios
 | `Merinde/Features/Recipes/` | `RecipesModel` (list, and the recipes being written), `RecipeService` (protocol) with its real and sample implementations, `AllergyCheck` (shows the server's checks), the list, the New recipe sheet, the recipe page, its history and the change bar |
 | `Merinde/Features/Recipes/RecipeStock.swift` | What the pantry has of a recipe, with `KitchenMeasure` (units), `PantryCard` and the Cooked it sheet |
 | `Merinde/Features/Reminders/` | Reminders as local notifications: `ReminderPlan` (food that expires), `StartReminders` (when to start cooking), `RemindersModel`, the settings and the Use soon screen |
+| `Merinde/Features/Plan/` | `PlanModel` (the plan, planning with AI, changes and Undo), `MealTable` (who eats what at a meal), `KeepApart` (its warnings), `PlanStock` (missing food per dish), `PlanService` (protocol) with its real and sample implementations, the plan, its setup and sheets |
 | `Merinde/Features/Pantry/` | `PantryModel` (list, edits, corrections, undo) and `QuickAddModel` (one Update pantry sheet), `PantryService` (protocol) with its real and sample implementations, the list, the item page, the Update pantry sheet and the review screen, `PantryMatch` (which food a name means) |
 | `Merinde/Features/List/` | `ShoppingListModel` (rows, unsent ticks, adding), `ShoppingListService` (protocol) with its real and sample implementations, the list |
 | `Merinde/Shared/Dictation/` | Speech to text on the phone: `Dictation` (state), `SpeechListener` (protocol) and the system one, `MicButton` |

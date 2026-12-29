@@ -199,6 +199,17 @@ func TestTheSecondRequest(t *testing.T) {
 	}
 }
 
+// The soup has celery, which only a meal without Mihai can have. With an own dish the meal says why it isn't planned.
+func TestASavedRecipeThatIsntForThem(t *testing.T) {
+	in := dinnerFor()
+	in.Days[0].Meals = []string{"lunch", "dinner"}
+	made, f := run(t, in, dayWith(dishAt("lunch", "g1", reused), dishFor("g2", reused), dishFor("g3", reused)))
+	lunch, dinner := made.Meals[0], made.Meals[1]
+	if !lunch.Failed || lunch.Saved != nil || dinner.Failed || dinner.Unsuited || !dinner.Own[0].Unsuited || len(f.Requests()) != 1 {
+		t.Errorf("%+v", made.Meals)
+	}
+}
+
 // A meal is planned whole or not at all, and costs none of the others.
 func TestAMealThatLacksADish(t *testing.T) {
 	in := dinnerFor()
@@ -382,6 +393,30 @@ func TestDishesOfOneMealShareTheirTags(t *testing.T) {
 			t.Errorf("%s: %+v", name, meal)
 		}
 	}
+	// A name that says it is without it stays so.
+	in = dinnerFor(OwnDish{Eaters: []allergy.Eater{ana}})
+	made, _ := run(t, in, dayWith(dishFor("g1", newDish(food("-", "lapte de cocos"), food("-", "orez"))),
+		dishFor("g2", `"shared_changed":`+variantOf(`"i2"`, food("i1", "smântână", "milk")))))
+	if meal := made.Meals[0]; meal.Own[0].Changed == nil || slices.Contains(meal.New.Content.Ingredients[0].Allergens, "milk") ||
+		!slices.Contains(meal.Own[0].Changed.Content.Ingredients[0].Allergens, "milk") {
+		t.Errorf("%+v", meal)
+	}
+	// But a tag that the other name doesn't explain may be true of both: from a label, or from the model.
+	noMilk := allergy.Eater{ID: "dan", Allergies: []string{"milk"}}
+	fromLabel := strings.Replace(food("i1", "lapte de cocos"), `"pantry_ref":null`, `"pantry_ref":"p1"`, 1)
+	for name, changed := range map[string]string{
+		"a label": fromLabel, "the model": food("i1", "lapte de cocos", "milk"), "another name": food("i1", "amestec", "milk"),
+	} {
+		in = dinnerFor(OwnDish{Eaters: []allergy.Eater{ana}})
+		in.Eaters = []allergy.Eater{noMilk, ana}
+		in.Pantry = []PantryItem{{ProductID: "coconut", Name: "lapte de cocos praf", Level: "have", Allergens: []string{"en:milk"}}}
+		made, _ := run(t, in, dayWith(dishFor("g1", newDish(food("-", "lapte de cocos"), food("-", "orez"))),
+			dishFor("g2", `"shared_changed":`+variantOf(`"i2"`, changed))))
+		meal := made.Meals[0]
+		if meal.New == nil || !slices.Contains(meal.New.Content.Ingredients[0].Allergens, "milk") || len(meal.Conflicts) != 1 || !meal.breaksAnAllergy() {
+			t.Errorf("tagged by %s: %+v", name, meal)
+		}
+	}
 	// The other one dropped it without a word, so nobody can be sure there either.
 	in = dinnerFor(OwnDish{Eaters: []allergy.Eater{mihai}}, OwnDish{Eaters: []allergy.Eater{ana}})
 	made, f := run(t, in, dayWith(shared, dishFor("g2", `"shared_changed":`+variantOf("", food("i2", "morcovi"))), dishFor("g3", `"shared_changed":`+tagged)))
@@ -440,7 +475,7 @@ func TestWhatIsLeftInThePantry(t *testing.T) {
 	in := Plan{Kitchen: Kitchen{Pantry: []PantryItem{
 		item("flour", 200, "g"), item("flour", 1, "kg"), item("milk", 1, "l"), item("eggs", 6, "pc"), item("rice", 500, "g"), item("oil", 1, "l"),
 		{ProductID: "salt", Name: "salt", Level: "have"}, {ProductID: "honey", Name: "honey", Level: "low"}, {ProductID: "tea", Name: "tea", Level: "low"},
-		item("cheese", 300, "g"),
+		item("cheese", 300, "g"), item("butter", 200, "g"), item("cream", 200, "ml"), {ProductID: "jam", Name: "jam", Level: "low"},
 	}}}
 	saved := SavedRecipe{Source: Source{Content: Content{Servings: 4, Ingredients: []Ingredient{uses("rice", 400, "g")}}}}
 	left := in.pantryLeft([]PlannedMeal{{
@@ -448,8 +483,12 @@ func TestWhatIsLeftInThePantry(t *testing.T) {
 		Own: []PlannedDish{{
 			New: &Recipe{Content: Content{Ingredients: []Ingredient{uses("flour", 0.5, "kg"), uses("milk", 200, "ml"), uses("eggs", 6, "pc"), uses("oil", 2, "tbsp"), uses("salt", 1, "pinch"), uses("honey", 1, "tsp")}}},
 			// Only the reference says that it is used, not how much of it.
-			UsesPantry: []PantryItem{item("flour", 0, "g"), item("cheese", 0, "g")},
+			UsesPantry: []PantryItem{item("flour", 0, "g"), item("cheese", 0, "g"), item("butter", 0, "g"), item("cream", 0, "ml"), item("jam", 0, "g")},
+		}, { // Still to be written, with these.
+			UsesPantry: []PantryItem{item("butter", 0, "g"), item("jam", 0, "g"), item("eggs", 0, "pc")},
 		}},
+	}, {
+		Failed: true, Own: []PlannedDish{{UsesPantry: []PantryItem{item("cream", 0, "ml")}}},
 	}})
 	var got []string
 	for _, one := range left {
@@ -459,7 +498,7 @@ func TestWhatIsLeftInThePantry(t *testing.T) {
 		}
 		got = append(got, one.Name+" "+amount)
 	}
-	if want := []string{"flour 0.7 kg", "milk 0.8 l", "rice 300 g", "salt have", "tea low"}; !slices.Equal(got, want) {
+	if want := []string{"flour 0.7 kg", "milk 0.8 l", "rice 300 g", "salt have", "tea low", "butter 200 g", "jam low"}; !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 	if *in.Pantry[1].Quantity != 1 {

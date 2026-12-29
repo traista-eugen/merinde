@@ -1,44 +1,155 @@
 #if DEBUG
 import Foundation
 
+/// The meals of a plan, changed as the server does it, as far as the app can tell. For sample mode and the tests.
+struct SampleMeals {
+    var meals: [PlannedMeal] = []
+    var members: Set<UUID> = []
+
+    func at(_ place: MealPlace) -> [PlannedMeal] { meals.filter { $0.place == place }.sorted { $0.dish < $1.dish } }
+
+    /// Nil when it was saved, else why not.
+    mutating func put(_ choice: MealChoice) -> String? {
+        let place = choice.slot.place, there = at(place)
+        guard Set(there.map(\.id)) == Set(choice.slot.replaces) else { return "changed" }
+        func made(_ dish: DishChoice, _ number: Int) -> PlannedMeal? {
+            var new: PlannedMeal
+            switch dish.food {
+            case .stays(let id):
+                guard let old = there.first(where: { $0.id == id }) else { return nil }
+                let people = old.isCooked ? old.forPeople : dish.people
+                // Other people or servings make another dish of it.
+                let isSame = old.servings == dish.servings ?? old.servings && (old.isShared || people == old.forPeople)
+                new = PlannedMeal(
+                    id: isSame ? id : UUID(), place: place, variantID: old.variantID, servings: dish.servings ?? old.servings,
+                    eaters: old.eaters, isCooked: old.isCooked, timing: old.timing)
+                new.forPeople = number == 0 ? nil : people
+            case .recipe(let variant):
+                let timing = there.first { ($0.dish == 0) == (number == 0) }?.timing ?? there.first?.timing ?? MealTiming()
+                new = PlannedMeal(id: UUID(), place: place, variantID: variant, servings: dish.servings, timing: timing)
+                new.forPeople = number == 0 ? nil : dish.people
+            }
+            new.dish = number
+            if number == 0 { new.leftOut = choice.slot.leftOut }
+            if case .some(let cook) = dish.cook { new.timing.cook = cook }
+            if let ready = choice.ready { new.timing.ready = ready }
+            return new
+        }
+        let new = ([choice.shared] + choice.own).enumerated().map { made($1, $0) }
+        // A cooked dish can't go.
+        guard new.allSatisfy({ $0 != nil }) else { return "changed" }
+        guard there.filter(\.isCooked).allSatisfy({ old in new.contains { $0?.id == old.id } }) else { return "cooked" }
+        meals.removeAll { $0.place == place }
+        meals += withShared(new.compactMap(\.self))
+        return nil
+    }
+
+    mutating func remove(_ ids: [PlannedMeal.ID]) {
+        for place in Set(meals.filter { ids.contains($0.id) }.map(\.place)) {
+            let left = at(place).filter { !ids.contains($0.id) }
+            meals.removeAll { $0.place == place }
+            meals += withShared(left)
+        }
+    }
+
+    /// An own dish takes the place of a shared one that is gone, or that nobody eats.
+    private func withShared(_ dishes: [PlannedMeal]) -> [PlannedMeal] {
+        var dishes = dishes
+        let separate = dishes.reduce(into: Set<UUID>()) { $0.formUnion($1.forPeople ?? []) }
+        if let shared = dishes.firstIndex(where: \.isShared) {
+            guard dishes.count > 1, !dishes[shared].isCooked, !members.isEmpty,
+                members.subtracting(dishes[shared].leftOut).subtracting(separate).isEmpty
+            else { return dishes }
+            dishes.remove(at: shared)
+        }
+        guard let first = dishes.indices.first else { return [] }
+        (dishes[first].dish, dishes[first].forPeople, dishes[first].leftOut) = (0, nil, members.subtracting(separate))
+        return dishes
+    }
+
+    mutating func setTiming(_ change: TimingChange, _ id: PlannedMeal.ID) {
+        guard let place = meals.first(where: { $0.id == id })?.place else { return }
+        for index in meals.indices where meals[index].place == place {
+            meals[index].timing.apply(TimingChange(ready: change.ready, cook: meals[index].id == id ? change.cook : nil))
+        }
+    }
+
+    mutating func setCooked(_ isCooked: Bool, _ id: PlannedMeal.ID) {
+        if let index = meals.firstIndex(where: { $0.id == id }) { meals[index].isCooked = isCooked }
+    }
+
+    func saved(_ places: Set<MealPlace>) -> SavedChoices {
+        SavedChoices(dishes: Dictionary(uniqueKeysWithValues: places.map { place in
+            (place, at(place).map { SavedChoices.Dish(id: $0.id, dish: $0.dish, variantID: $0.variantID) })
+        }))
+    }
+}
+
 /// A made-up plan for SwiftUI previews and sample mode (`SampleMode`). The launch argument `-samplePlan` picks
-/// the outcome: `fail`, `nuts` (the last meal breaks Mihai's allergy) or `someone` (changed the first meal).
-/// Debug builds only.
+/// the outcome: `fail`, `nuts` (the last meal breaks Mihai's allergy), `someone` (changed the first meal), `half` (one is
+/// missing a dish, and one is too many) or `separate` (Ioana has her own dinner there already). Debug builds only.
 actor PreviewPlanService: PlanService {
-    private var saved: [PlannedMeal] = []
+    private var saved = SampleMeals(members: Set(PreviewHouseholdService.sample.members.map(\.userID)))
     private let recipes: PreviewRecipeService
     private let delay: Duration
+    private let outcome = UserDefaults.standard.string(forKey: "samplePlan")
+    private var isNew = true
 
     init(recipes: PreviewRecipeService, delay: Duration = .seconds(3)) {
         self.recipes = recipes
         self.delay = delay
     }
 
-    func meals(from day: Day) async throws -> [PlannedMeal] { saved.filter { $0.place.day >= day } }
+    func meals(from day: Day) async throws -> [PlannedMeal] {
+        if isNew, outcome == "separate" {
+            isNew = false
+            let tomorrow = Day().adding(days: 1), me = MealTiming(cook: PreviewHouseholdService.me)
+            let nuts = await recipes.withNuts()
+            let shared = [await recipes.nextForPlan(), await recipes.nextForPlan()]
+            for (index, variant) in shared.enumerated() {
+                let place = MealPlace(day: tomorrow, meal: index == 0 ? .dinner : .lunch)
+                saved.meals.append(PlannedMeal(id: UUID(), place: place, variantID: variant, servings: index == 0 ? 2 : 3, timing: me))
+                guard index == 0 else { continue }
+                saved.meals.append(PlannedMeal(
+                    id: UUID(), place: place, dish: 1, forPeople: [PreviewRecipeService.ioana], variantID: nuts, servings: 1, timing: me))
+            }
+        }
+        return saved.meals.filter { $0.place.day >= day }
+    }
 
     func plan(_ request: PlanRequest, _ call: AICall) async throws -> PlanResult {
         try await Task.sleep(for: delay)
-        let outcome = UserDefaults.standard.string(forKey: "samplePlan")
         if outcome == "fail" { throw AIFailure.interrupted }
         var result = PlanResult()
-        let people = PreviewHouseholdService.sample.members.filter { !request.leftOut.contains($0.userID) }.count
+        let people = PreviewHouseholdService.sample.members.map(\.userID).filter { !request.leftOut.contains($0) }
         for (index, slot) in request.slots.enumerated() {
             if outcome == "someone", index == 0 {
                 result.kept.append(slot.place)
                 continue
             }
-            if outcome == "nuts", !request.leftOut.contains(PreviewRecipeService.mihai), index == request.slots.count - 1 {
-                result.blocked.append(
-                    BlockedMeal(
-                        place: slot.place, title: call.language == "ro" ? "Prăjitură cu nuci" : "Walnut cake",
-                        checks: [MemberCheck(userID: PreviewRecipeService.mihai, conflicts: [
-                            AllergyConflict(allergy: "nuts", allergen: "nuts", ingredient: 0, step: nil, text: call.language == "ro" ? "nuci" : "walnuts"),
-                        ])],
-                        eaters: PreviewHouseholdService.sample.members.map(\.userID).filter { !request.leftOut.contains($0) }))
+            if outcome == "half", index >= request.slots.count - 2 {
+                if index == request.slots.count - 1 { result.tooMany.append(slot.place) } else { result.failed.append(slot.place) }
                 continue
             }
-            let variant = await recipes.nextForPlan()
-            put(slot, variant, people)
+            if outcome == "nuts", !request.leftOut.contains(PreviewRecipeService.mihai), index == request.slots.count - 1 {
+                let cake = BlockedMeal.Dish(
+                    title: call.language == "ro" ? "Prăjitură cu nuci" : "Walnut cake",
+                    checks: [MemberCheck(userID: PreviewRecipeService.mihai, conflicts: [
+                        AllergyConflict(allergy: "nuts", allergen: "nuts", ingredient: 0, step: nil, text: call.language == "ro" ? "nuci" : "walnuts"),
+                    ])],
+                    eaters: people)
+                result.blocked.append(BlockedMeal(place: slot.place, dishes: [cake]))
+                continue
+            }
+            let eating = people.count - slot.own.reduce(0) { $0 + $1.people.count }
+            var own: [DishChoice] = []
+            let shared = DishChoice(food: .recipe(await recipes.nextForPlan()), servings: max(eating, 1), cook: PreviewHouseholdService.me)
+            for wish in slot.own {
+                own.append(DishChoice(
+                    food: .recipe(await recipes.nextForPlan()), servings: wish.people.count, people: wish.people, cook: PreviewHouseholdService.me))
+            }
+            _ = saved.put(MealChoice(
+                slot: MealSlot(slot.place, replaces: saved.at(slot.place).map(\.id), leftOut: slot.leftOut), shared: shared, own: own))
             result.planned.append(slot.place)
         }
         return result
@@ -46,27 +157,14 @@ actor PreviewPlanService: PlanService {
 
     func stop(_ call: AICall) async throws -> Bool { true }
 
-    private func put(_ slot: MealSlot, _ variant: RecipeVariant.ID, _ servings: Int, _ timing: MealTiming? = nil) {
-        let timing = timing ?? saved.first { $0.place == slot.place }?.timing ?? MealTiming(cook: PreviewHouseholdService.me)
-        saved.removeAll { $0.place == slot.place }
-        saved.append(PlannedMeal(id: UUID(), place: slot.place, variantID: variant, servings: servings, leftOut: slot.leftOut, timing: timing))
-    }
-
     func set(_ choices: [MealChoice]) async throws -> SavedChoices {
         try await Task.sleep(for: .milliseconds(300))
-        for choice in choices { put(choice.slot, choice.variantID, choice.servings, choice.timing) }
-        let places = Set(choices.map(\.slot.place))
-        return saved.filter { places.contains($0.place) }.reduce(into: SavedChoices()) { $0.ids[$1.place] = $1.id }
+        let done = choices.filter { saved.put($0) == nil }
+        return saved.saved(Set(done.map(\.slot.place)))
     }
 
-    func remove(_ ids: [PlannedMeal.ID]) async throws { saved.removeAll { ids.contains($0.id) } }
-
-    func setTiming(_ change: TimingChange, _ id: PlannedMeal.ID) async throws {
-        if let index = saved.firstIndex(where: { $0.id == id }) { saved[index].timing.apply(change) }
-    }
-
-    func setCooked(_ isCooked: Bool, _ id: PlannedMeal.ID) async throws {
-        if let index = saved.firstIndex(where: { $0.id == id }) { saved[index].isCooked = isCooked }
-    }
+    func remove(_ ids: [PlannedMeal.ID]) async throws { saved.remove(ids) }
+    func setTiming(_ change: TimingChange, _ id: PlannedMeal.ID) async throws { saved.setTiming(change, id) }
+    func setCooked(_ isCooked: Bool, _ id: PlannedMeal.ID) async throws { saved.setCooked(isCooked, id) }
 }
 #endif

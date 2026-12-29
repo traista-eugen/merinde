@@ -3,6 +3,7 @@ import Foundation
 /// A planned meal that this phone says when to start ([Ready by](../../../../docs/cooking-times.md#2-ready-by)).
 struct MealToStart: Equatable, Sendable {
     let meal: PlannedMeal.ID
+    let place: MealPlace
     /// Of its recipe.
     let title: String
     /// The name of the first step, if it has one.
@@ -11,7 +12,7 @@ struct MealToStart: Equatable, Sendable {
 }
 
 extension PlanModel {
-    /// The meals this person cooks, or nobody in particular does, that have a time. Without those that are cooked.
+    /// The dishes this person cooks, or nobody in particular does, that have a time. Without those that are cooked.
     func toStart(_ recipes: RecipesModel, in household: HouseholdInfo) -> [MealToStart] {
         meals.compactMap { meal in
             guard !meal.isCooked, cook(of: meal) ?? household.currentUserID == household.currentUserID,
@@ -19,7 +20,7 @@ extension PlanModel {
                 let version = recipe.variants.first(where: { $0.id == variantID })?.current, let start = start(of: meal, version, in: household)
             else { return nil }
             let first = version.times?.steps.first?.name?.trimmingCharacters(in: .whitespaces)
-            return MealToStart(meal: meal.id, title: recipe.title, first: first?.isEmpty == false ? first : nil, start: start)
+            return MealToStart(meal: meal.id, place: meal.place, title: recipe.title, first: first?.isEmpty == false ? first : nil, start: start)
         }
     }
 
@@ -34,6 +35,29 @@ enum StartReminders {
     static let limit = 21
     /// "In 10 minutes".
     static let putOffBy = 10
+
+    /// Of several dishes at a meal, the one to be reminded of: one reminder is enough to be in the kitchen. The first to
+    /// start, unless its start has passed and nobody said so, as when it was planned too late: then the next. `announced`
+    /// are the starts that had a reminder (see `announced`).
+    static func oneForEachMeal(
+        _ dishes: [MealToStart], announced: [PlannedMeal.ID: Date] = [:], now: Date = Date()
+    ) -> [MealToStart] {
+        dishes.map(\.place).uniqued().compactMap { place in
+            let all = dishes.filter { $0.place == place }.sorted { $0.start.start < $1.start.start }
+            let told = all.first { $0.start.start <= now && announced[$0.meal] == $0.start.start }
+            return told ?? all.first { $0.start.start > now } ?? all.first
+        }
+    }
+
+    /// The starts that these reminders tell about, those told the evening before, and those of `before` that have come. One
+    /// that was unscheduled before it came is in none.
+    static func announced(
+        _ reminders: [Reminder], _ meals: [MealToStart], told: [PlannedMeal.ID: Date], before: [PlannedMeal.ID: Date], now: Date = Date()
+    ) -> [PlannedMeal.ID: Date] {
+        let scheduled = Set(reminders.compactMap(\.meal)), yesterday = now.addingTimeInterval(-24 * 3600)
+        let came = before.filter { _, start in start <= now && start > yesterday }.merging(told) { $1 }
+        return meals.filter { scheduled.contains($0.meal) }.reduce(into: came) { $0[$1.meal] = $1.start.start }
+    }
 
     /// One for each meal, the soonest first. `putOff` is until when someone put it off, and `told` which starts got
     /// their reminder the evening before (see `told`).

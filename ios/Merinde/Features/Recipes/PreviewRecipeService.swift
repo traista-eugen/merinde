@@ -165,7 +165,7 @@ actor PreviewRecipeService: RecipeService {
         PreviewHouseholdService.sample.members.map(\.userID).filter { chosen?.contains($0) ?? true }
     }
 
-    private static let ioana = PreviewHouseholdService.sample.members[1].userID
+    static let ioana = PreviewHouseholdService.sample.members[1].userID
     static let mihai = PreviewHouseholdService.sample.members[2].userID
     /// A change that would add nuts.
     private static let nuts = [
@@ -230,6 +230,15 @@ actor PreviewRecipeService: RecipeService {
                 Self.item(ro ? "orez" : "rice", 200, "g"), Self.item(ro ? "lapte" : "milk", 1, "l", "milk"), Self.item(ro ? "zahăr" : "sugar", 3, "tbsp"),
             ])
         }
+    }
+
+    /// For Ioana, who is vegetarian. Mihai can't have it.
+    func withNuts() -> RecipeVariant.ID {
+        let ro = AppLocale.language == "ro"
+        return add(ro ? "Tocăniță de năut cu nuci" : "Chickpea stew with walnuts", 3, [
+            Self.item(ro ? "năut" : "chickpeas", 400, "g"), Self.item(ro ? "roșii" : "tomatoes", 3, "pc"),
+            Self.item(ro ? "nuci" : "walnuts", 50, "g", "nuts"), Self.item(ro ? "ceapă" : "onion", 1, "pc"),
+        ])
     }
 
     private var planned = 0

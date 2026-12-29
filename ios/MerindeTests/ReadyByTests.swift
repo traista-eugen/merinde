@@ -198,12 +198,14 @@ final class MealTimingTests: XCTestCase {
         let timing = MealTiming(ready: .at(TimeOfDay(minutes: 1200)), cook: mihai)
         _ = await plan.setTiming(TimingChange(ready: timing.ready, cook: timing.cook), meal.id)
         _ = await plan.set([MealChoice(slot: plan.slot(replacing: meal), variantID: UUID(), servings: 2)])
-        XCTAssertNil(fake.choices.last?[0].timing, "The server carries it over")
+        XCTAssertEqual(fake.choices.last?[0].ready, nil, "The server carries it over")
+        XCTAssertEqual(fake.choices.last?[0].shared.cook, nil)
         XCTAssertEqual(meal.timing, timing)
         let before = plan.meals
         _ = await plan.remove(before)
         _ = await plan.putBack(before)
-        XCTAssertEqual(fake.choices.last?[0].timing, timing)
+        XCTAssertEqual(fake.choices.last?.map(\.ready), [timing.ready])
+        XCTAssertEqual(fake.choices.last?.map(\.shared.cook), [timing.cook])
         XCTAssertEqual(meal.timing, timing)
     }
 
@@ -409,6 +411,30 @@ final class MealTimingTests: XCTestCase {
         XCTAssertEqual(toOpen, meal.id)
     }
 
+    func testAMealStillOpensWhenOnlyTheSecondLoadWorks() async {
+        let id = meal.id
+        plan.reset()
+        plan.opensMeal = id
+        for error in [AIFailure.offline, .unavailable] {
+            fake.loadError = error
+            await plan.load()
+            XCTAssertNotEqual(plan.state, .loaded)
+            XCTAssertEqual(plan.opensMeal, id, "It may well be in the plan")
+        }
+        fake.loadError = nil
+        await plan.load()
+        XCTAssertEqual(toOpen, id)
+        // The same when the plan is there already, but without the meal, which someone else just planned.
+        fake.put(MealSlot(MealPlace(day: dinner.day, meal: .lunch)), roast.variants[0].id)
+        let lunch = fake.saved.last!.id
+        plan.opensMeal = lunch
+        fake.loadError = AIFailure.offline
+        await plan.load()
+        fake.loadError = nil
+        await plan.load()
+        XCTAssertEqual(toOpen, lunch)
+    }
+
     func testAMealThatIsGoneDoesntOpen() async {
         let id = meal.id
         plan.opensMeal = id
@@ -477,7 +503,7 @@ final class MealTimingTests: XCTestCase {
     /// iOS keeps 64, and drops the rest without a word.
     func testAFullPlanStaysWithinTheLimit() {
         let start = plan.toStart(recipes, in: home)[0].start
-        let many = (0..<80).map { _ in MealToStart(meal: UUID(), title: "Soup", first: nil, start: start) }
+        let many = (0..<80).map { _ in MealToStart(meal: UUID(), place: MealPlace(day: Day(), meal: .dinner), title: "Soup", first: nil, start: start) }
         XCTAssertEqual(StartReminders.make(many).count, StartReminders.limit)
         XCTAssertLessThan(StartReminders.limit + 2 * ReminderPlan.horizon, 64)
         XCTAssertEqual(Set(StartReminders.make(many).map(\.id)).count, StartReminders.limit)

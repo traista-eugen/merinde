@@ -39,11 +39,15 @@ final class CookedModel {
     private var marking: PlannedMeal.ID?
 
     /// Whether saving marks a planned meal, also one that may be marked already, as the plan can show by now.
-    func marksMeal(_ variant: RecipeVariant.ID, in plan: PlanModel) -> Bool { marking != nil || plan.nextToCook(variant) != nil }
+    func marksMeal(_ variant: RecipeVariant.ID, in plan: PlanModel) -> Bool { marking != nil || plan.nextToCook(variant, opened: opened) != nil }
 
-    init(_ content: RecipeContent, servings: Int) {
+    /// The planned dish the recipe was opened from, if it was.
+    private let opened: PlannedMeal.ID?
+
+    init(_ content: RecipeContent, servings: Int, opened: PlannedMeal.ID? = nil) {
         self.content = content
         self.servings = servings
+        self.opened = opened
     }
 
     var ingredients: [Ingredient] { content.scaled(to: servings).ingredients }
@@ -86,9 +90,9 @@ final class CookedModel {
         }
     }
 
-    /// Marks the next planned meal with this recipe, and the same one when it is tried again.
+    /// Marks the planned dish it was opened from, or the next one with this recipe, and the same one when it is tried again.
     private func mark(_ variant: RecipeVariant.ID, in plan: PlanModel) async throws -> PlannedMeal.ID? {
-        guard let meal = marking ?? plan.nextToCook(variant)?.id else { return nil }
+        guard let meal = marking ?? plan.nextToCook(variant, opened: opened)?.id else { return nil }
         marking = meal
         do {
             try await plan.setCooked(true, meal)
@@ -166,9 +170,9 @@ struct CookedSheet: View {
 
     private let variant: RecipeVariant.ID
 
-    init(variant: RecipeVariant, servings: Int) {
+    init(variant: RecipeVariant, servings: Int, opened: PlannedMeal.ID? = nil) {
         self.variant = variant.id
-        _model = State(initialValue: CookedModel(variant.current.content, servings: servings))
+        _model = State(initialValue: CookedModel(variant.current.content, servings: servings, opened: opened))
     }
 
     var body: some View {

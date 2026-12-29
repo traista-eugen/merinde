@@ -60,7 +60,8 @@ struct NotEatingRow: View {
 
     var body: some View {
         HStack {
-            Label("Not eating: \(names.formatted(.list(type: .and)))", systemImage: "person.slash")
+            let list = names.formatted(.list(type: .and))
+            Label("Not eating: \(list)", systemImage: "person.slash")
                 .foregroundStyle(Color.inkSecondary)
             Spacer(minLength: 12)
             Button("Undo", action: onUndo).fontWeight(.semibold)

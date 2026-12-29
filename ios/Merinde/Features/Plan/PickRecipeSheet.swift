@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Puts a saved recipe in place of a planned meal: every variant, favourites first.
+/// Puts a saved recipe in the plan, for a dish that is there or for someone who gets their own: every variant, favourites
+/// first. The rest of the meal stays.
 struct PickRecipeSheet: View {
     @Environment(PlanModel.self) private var plan
     @Environment(RecipesModel.self) private var recipes
@@ -9,8 +10,19 @@ struct PickRecipeSheet: View {
     @Environment(Connectivity.self) private var connectivity
     @Environment(\.dismiss) private var dismiss
 
-    /// As it was when the sheet opened.
-    let slot: MealSlot
+    enum Target {
+        /// In place of this one, as it was when the sheet opened, for the same people.
+        case dish(PlannedMeal)
+        case person(UUID)
+    }
+
+    let place: MealPlace
+    let target: Target
+    /// Not after Cancel.
+    var onDone: (PlanModel.Saved) -> Void = { _ in }
+
+    /// The dishes when the sheet opened: someone else's change stays.
+    @State private var seen: [PlannedMeal.ID]?
 
     @State private var search = ""
     @State private var isSaving = false
@@ -33,15 +45,20 @@ struct PickRecipeSheet: View {
         }
     }
 
-    private var eating: [AllergyCheck.Person] {
-        let people = household.household?.people ?? []
-        return plan.eaters(without: plan.current(slot).leftOut).map { eaters in people.filter { eaters.contains($0.id) } } ?? people
+    /// Nil for everyone, also when the dish isn't there any more.
+    private var eaters: Set<UUID>? {
+        switch target {
+        case .dish(let dish): plan.table(at: place)?.eaters(of: dish.id)
+        case .person(let person): [person]
+        }
     }
+
+    private var servings: Int { max(eaters?.count ?? household.household?.members.count ?? 1, 1) }
 
     private var options: [Option] { options(recipes.search(search)) }
 
     private func options(_ list: [Recipe]) -> [Option] {
-        Option.all(of: list, eatenBy: plan.eaters(without: plan.current(slot).leftOut), in: household.household)
+        Option.all(of: list, eatenBy: eaters, in: household.household)
     }
 
     var body: some View {
@@ -79,7 +96,7 @@ struct PickRecipeSheet: View {
                 }
             }
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search recipes")
-            .navigationTitle(Text(verbatim: slot.place.title))
+            .navigationTitle(Text(verbatim: place.title))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .alert("Plan it anyway?", isPresented: .init(get: { risky != nil }, set: { if !$0 { risky = nil } }), presenting: risky) { option in
@@ -90,6 +107,7 @@ struct PickRecipeSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .onAppear { if seen == nil { seen = plan.dishes(at: place).map(\.id) } }
         .task { await recipes.load() }
     }
 
@@ -107,7 +125,7 @@ struct PickRecipeSheet: View {
                     Text(verbatim: option.variant.name).font(.footnote).foregroundStyle(Color.inkSecondary)
                 }
                 RecipePill(check: option.check, stock: index.map {
-                    RecipeStock(option.variant.current.content.scaled(to: max(eating.count, 1)).ingredients, in: $0)
+                    RecipeStock(option.variant.current.content.scaled(to: servings).ingredients, in: $0)
                 })
             }
             Spacer(minLength: 0)
@@ -121,12 +139,27 @@ struct PickRecipeSheet: View {
         (isSaving, didFail) = (true, false)
         Task {
             let now = { options(recipes.recipe(option.recipe.id).map { [$0] } ?? []).first { $0.id == option.id } ?? option }
-            switch await plan.set(seen: option.check.planQuestion, question: { now().check.planQuestion }, choice: {
-                MealChoice(slot: plan.current(slot), variantID: option.variant.id, servings: max(eating.count, 1))
-            }) {
+            let saved = await plan.change(
+                place, dishes: seen ?? [], seen: option.check.planQuestion, question: { now().check.planQuestion },
+                isThere: { table in
+                    switch target {
+                    case .dish(let dish):
+                        table.dishes.contains { $0.isShared == dish.isShared && $0.forPeople == dish.forPeople && $0.variantID == option.variant.id && $0.servings == servings }
+                    case .person(let person): table.dish(of: person)?.variantID == option.variant.id
+                    }
+                }
+            ) { table in
+                switch target {
+                case .dish(let dish): table.replacing(dish.id, with: option.variant.id, servings: servings)
+                case .person(let person): table.giving(.recipe(option.variant.id), to: person)
+                }
+            }
+            switch saved {
             case .failed: didFail = true
             case .asks: risky = now()
-            case .all, .notAll: dismiss()
+            case .all, .notAll:
+                dismiss()
+                onDone(saved)
             }
             isSaving = false
         }
