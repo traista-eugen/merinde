@@ -27,6 +27,7 @@ flowchart LR
 - `mvp` Sign up, create a household, invite family members with a link or code.
 - `mvp` Pantry, meal plan, shopping list and expenses belong to the household and update live for everyone.
 - `mvp` Per-member dietary needs and allergies that every recipe and plan respects.
+- `mvp` Low saturated fat and low glycemic index as diets, as guidance for the AI ([#129](https://github.com/traista-eugen/merinde/issues/129)). Saturated fat per serving comes with the nutrition ([#37](https://github.com/traista-eugen/merinde/issues/37)); labels don't give the glycemic index.
 - `new` Check diets in code too (meat, fish and pork words for vegetarian, vegan, pescatarian, no pork), shown as a warning. Today diets are only in the prompt; allergies are the only code check.
 - `new` Delete your account and data (Apple requires it for apps with sign-up; GDPR expects it).
 - `new` AI usage limits per household, to protect credits once other households join.

@@ -16,6 +16,7 @@ Each story becomes one GitHub issue; add the issue number once created.
 | US-01 | As a family member, I want to sign in with Apple or email so that my data is safe and synced across devices. | [#1](https://github.com/traista-eugen/merinde/issues/1) |
 | US-02 | As a household owner, I want to create a household and invite family with a code or link so that we share one pantry, plan and list. | [#2](https://github.com/traista-eugen/merinde/issues/2) |
 | US-21 | As a household member, I want to record my dietary needs and allergies so that every recipe and meal plan respects them. | [#28](https://github.com/traista-eugen/merinde/issues/28) |
+| US-49 | As a household member, I want to set low saturated fat or a low glycemic index next to my other diets, so that recipes and plans suit how I eat. | [#129](https://github.com/traista-eugen/merinde/issues/129) |
 
 #### Recipes
 
