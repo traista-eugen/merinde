@@ -74,14 +74,20 @@ func checkLeftOut(leftOut, eaters *[]pgtype.UUID) error {
 	return nil
 }
 
+// plan refuses an app that doesn't say it knows of several dishes at a meal. It would show one of them, as everyone's, and
+// nobody would see whose allergy another one breaks.
 func (s *api) plan(w http.ResponseWriter, r *http.Request, session auth.Session) error {
-	from, err := parseDay(r.URL.Query().Get("from"))
+	query := r.URL.Query()
+	from, err := parseDay(query.Get("from"))
 	if err != nil {
 		return invalid("from must be a day, such as 2026-10-30.")
 	}
 	return s.asMember(w, r, session, func(ctx context.Context, tx db.Tx, m member) (any, error) {
 		list, err := rows[plannedMeal](ctx, tx, mealsWhere+`e.planned_on >= $2
 			order by e.planned_on, array_position(array['breakfast', 'lunch', 'dinner', 'snack'], e.meal), e.dish`, m.household, from.Date)
+		if err == nil && query.Get("dishes") != "all" && slices.ContainsFunc(list, func(m plannedMeal) bool { return m.Dish > 0 }) {
+			return nil, updateApp
+		}
 		return map[string][]plannedMeal{"meals": list}, err
 	})
 }

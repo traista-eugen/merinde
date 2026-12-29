@@ -15,7 +15,7 @@ const acasa = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 // dinner is what the plan shows for the one meal of these tests, the shared dish first.
 func (h *homes) dinner(token string) []any {
 	h.t.Helper()
-	return h.want("GET", "/v1/plan?from=2026-11-01", token, "", 200)["meals"].([]any)
+	return h.want("GET", "/v1/plan?from=2026-11-01&dishes=all", token, "", 200)["meals"].([]any)
 }
 
 func listOf(value any) []string {
@@ -60,6 +60,9 @@ func TestSeparateFood(t *testing.T) {
 		"left_out": [], "for_people": null, "eaters": ["`+h.anaID+`", "`+h.danID+`"], "cooked_at": null, "ready_at": "19:00", "no_ready_time": false, "cook_id": "`+h.anaID+`"}`)
 	h.is("her own", dishes[1], `{"id": "`+ownID+`", "planned_on": "2026-11-01", "meal": "dinner", "dish": 1, "variant_id": "`+noEggs+`", "servings": 1,
 		"left_out": [], "for_people": ["`+h.ioanaID+`"], "eaters": ["`+h.ioanaID+`"], "cooked_at": null, "ready_at": "19:00", "no_ready_time": false, "cook_id": "`+h.ioanaID+`"}`)
+	// An app from before separate food would show the soup as Ioana's too, and hide what is in her dish.
+	h.refused("GET", "/v1/plan?from=2026-11-01", h.ana, "", 409, "update_app")
+	h.is("days without separate food", h.want("GET", "/v1/plan?from=2026-11-02", h.ana, "", 200), `{"meals": []}`)
 	h.is("sent again after a lost answer", plan(nil, soup+`, "ready_at": "19:00", `+forIoana), mustJSON(made))
 
 	// One time for the meal; the rest is per dish.

@@ -56,6 +56,7 @@ var (
 	invalidInvite      = &Problem{Status: http.StatusNotFound, Code: "invalid_invite", Message: "This invite code is wrong, used up or has expired."}
 	gone               = &Problem{Status: http.StatusNotFound, Code: "gone", Message: "This, or something it needs, isn't there any more."}
 	changed            = &Problem{Status: http.StatusConflict, Code: "changed", Message: "Someone else changed this meanwhile. Read it again."}
+	updateApp          = &Problem{Status: http.StatusConflict, Code: "update_app", Message: "Someone eats something else at a meal, which this app can't show. Update it."}
 	lastVariant        = &Problem{Status: http.StatusConflict, Code: "last_variant", Message: "A recipe keeps at least one variant. Delete the recipe instead."}
 
 	authProblems = []struct {
