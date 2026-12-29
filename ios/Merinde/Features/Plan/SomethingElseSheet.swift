@@ -51,10 +51,7 @@ final class SomethingElseModel {
         case .recipe(let id): id
         case .nothing: nil
         }
-        guard let variant else { return nil }
-        // Without its recipe here, nobody can say that it's safe.
-        guard let known = recipes.variant(variant) else { return String(localized: "The recipe isn't here, so its allergens can't be checked.") }
-        return AllergyCheck(known.current.checks, eaters: [person], in: household()).planQuestion
+        return variant.flatMap { recipes.planQuestion($0, for: [person], in: household()) }
     }
 
     /// Has a dish written and plans it. `base` is the dish to change, nil for a new one. Done when it returns something.

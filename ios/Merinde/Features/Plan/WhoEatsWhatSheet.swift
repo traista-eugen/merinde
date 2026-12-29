@@ -135,6 +135,12 @@ struct SheetHeader: View {
 extension RecipesModel {
     func variant(_ id: RecipeVariant.ID) -> RecipeVariant? { recipe(ofVariant: id)?.variants.first { $0.id == id } }
 
+    /// What to ask before they get this. Without its recipe here, nobody can say that it's safe.
+    func planQuestion(_ id: RecipeVariant.ID, for eaters: Set<UUID>?, in household: HouseholdInfo?) -> String? {
+        guard let variant = variant(id) else { return String(localized: "The recipe isn't here, so its allergens can't be checked.") }
+        return AllergyCheck(variant.current.checks, eaters: eaters, in: household).planQuestion
+    }
+
     /// "Bean stew", or "Bean stew · Without sausages" when the recipe has several variants.
     func title(of dish: PlannedMeal) -> String {
         guard let id = dish.variantID else { return String(localized: "This recipe was deleted") }

@@ -461,8 +461,8 @@ struct PlanView: View {
         let table = plan.table(at: dish.place)
         guard let table, table.seats.count > 1 else { return remove([dish]) }
         if dish.isShared { return removing = dish }
-        if let shared = table.shared, !shared.isCooked, !dish.isCooked, let variant = shared.variantID.flatMap(recipes.variant),
-            let question = AllergyCheck(variant.current.checks, eaters: table.eaters(of: dish.id), in: household.household).planQuestion {
+        if let shared = table.shared, !shared.isCooked, !dish.isCooked, let variant = shared.variantID,
+            let question = recipes.planQuestion(variant, for: table.eaters(of: dish.id), in: household.household) {
             return risky = Risky(dish: dish, question: question)
         }
         remove([dish])
