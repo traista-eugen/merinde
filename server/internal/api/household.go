@@ -2,8 +2,10 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -16,9 +18,11 @@ import (
 )
 
 type household struct {
-	ID      pgtype.UUID       `json:"id"`
-	Name    string            `json:"name"`
-	Members []householdMember `json:"members" db:"-"`
+	ID   pgtype.UUID `json:"id"`
+	Name string      `json:"name"`
+	// MealTimes is when a meal is usually ready, such as "dinner": "19:00". Meals without a time aren't in it.
+	MealTimes map[string]string `json:"meal_times"`
+	Members   []householdMember `json:"members" db:"-"`
 }
 
 type householdMember struct {
@@ -69,7 +73,7 @@ func sqlState(err error, code string, meaning *Problem) error {
 }
 
 func readHousehold(ctx context.Context, tx db.Tx, id pgtype.UUID) (*household, error) {
-	h, err := row[household](ctx, tx, `select id, name from public.household where id = $1`, id)
+	h, err := row[household](ctx, tx, `select id, name, meal_times from public.household where id = $1`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -127,17 +131,56 @@ func (s *api) joinHousehold(w http.ResponseWriter, r *http.Request, session auth
 	})
 }
 
-func (s *api) renameHousehold(w http.ResponseWriter, r *http.Request, session auth.Session) error {
-	name, err := readName(w, r)
+// editHousehold changes what is sent: the name, which only the owner may, and the usual times of the meals named in
+// meal_times. Null takes a time away.
+func (s *api) editHousehold(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	var body struct {
+		Name      opt[string]            `json:"name"`
+		MealTimes opt[map[string]*clock] `json:"meal_times"`
+	}
+	err := readJSON(w, r, dataBody, &body)
 	if err != nil {
 		return err
 	}
-	return s.asMember(w, r, session, func(ctx context.Context, tx db.Tx, m member) (any, error) {
-		if !m.owner {
-			return nil, ownerOnly
+	if !body.Name.Sent && !body.MealTimes.Sent {
+		return invalid("Send name or meal_times.")
+	}
+	var name string
+	if body.Name.Sent {
+		if body.Name.Value != nil {
+			name = *body.Name.Value
 		}
-		if _, err := tx.Exec(ctx, `update public.household set name = $2 where id = $1`, m.household, name); err != nil {
-			return nil, err
+		if name, err = text("name", name, 80); err != nil {
+			return err
+		}
+	}
+	var times []byte
+	if body.MealTimes.Sent {
+		if body.MealTimes.Value == nil {
+			return invalid("meal_times must be an object.")
+		}
+		for meal := range *body.MealTimes.Value {
+			if !slices.Contains([]string{"breakfast", "lunch", "dinner", "snack"}, meal) {
+				return invalid("meal_times has times for breakfast, lunch, dinner and snack.")
+			}
+		}
+		if times, err = json.Marshal(body.MealTimes.Value); err != nil {
+			return err
+		}
+	}
+	return s.asMember(w, r, session, func(ctx context.Context, tx db.Tx, m member) (any, error) {
+		if body.Name.Sent {
+			if !m.owner {
+				return nil, ownerOnly
+			}
+			if _, err := tx.Exec(ctx, `update public.household set name = $2 where id = $1`, m.household, name); err != nil {
+				return nil, err
+			}
+		}
+		if times != nil {
+			if _, err := tx.Exec(ctx, `select public.set_meal_times($1)`, times); err != nil {
+				return nil, err
+			}
 		}
 		return readHousehold(ctx, tx, m.household)
 	})

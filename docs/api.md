@@ -39,7 +39,7 @@ What the apps call for a household's data ([#94](https://github.com/traista-euge
 | `POST /v1/household`, `join` | `already_in_household` | Read the household |
 | `POST /v1/household/invites` | The same invite, for a minute and while nobody has used it; later a new one | |
 | `POST /v1/variants/{id}/versions` | `changed` | Read the versions |
-| `POST /v1/plan` | `planned: true` where the same recipe, servings and people left out are there by now, also if someone else planned them | |
+| `POST /v1/plan` | `planned: true` where the same recipe, servings and people left out are there by now, also if someone else planned them. A time or a cook sent along is saved | |
 | `POST /v1/list` | No `additions` for what the first try added or raised | Read the list; there is no Undo |
 
 | Limit | |
@@ -57,20 +57,21 @@ Characters are Unicode code points (`unicodeScalars` in Swift), counted without 
 
 ## Household
 
-`Household` = `id`, `name`, `members`: [`Member`]. `Member` = `user_id`, `display_name`, `role` (`owner`, `member`), `diets`, `allergies`, `allergy_checks`. `Invite` = `id`, `code`, `expires_at`, `uses`, `max_uses`.
+`Household` = `id`, `name`, `meal_times` (when each meal is usually ready, such as `{"dinner": "19:00"}`; a meal without a time isn't in it), `members`: [`Member`]. `Member` = `user_id`, `display_name`, `role` (`owner`, `member`), `diets`, `allergies`, `allergy_checks`. `Invite` = `id`, `code`, `expires_at`, `uses`, `max_uses`.
 
 | Address | Sends | Gets | Codes |
 |---------|-------|------|-------|
 | `GET /v1/household` | | `Household` | |
 | `POST /v1/household` | `name` | `Household` | `already_in_household` |
 | `POST /v1/household/join` | `code` (any case, spaces and dashes are fine) | `Household` | `invalid_invite`, `already_in_household` |
-| `PATCH /v1/household` | `name` | `Household` | `owner_only` |
+| `PATCH /v1/household` | `name` (only the owner) or `meal_times` (anyone), or both | `Household` | `owner_only` |
 | `PATCH /v1/household/me` | any of `display_name`, `diets`, `allergies` | the stored `Member` | |
 | `GET /v1/household/invites` | | `invites`: those that still work, newest first | |
 | `POST /v1/household/invites` | | `Invite` | `owner_only` |
 | `DELETE /v1/household/invites/{id}` | | 204 | `owner_only` |
 
 - `POST /v1/household` and `join` work without a household.
+- `meal_times` changes only the meals it names, `breakfast`, `lunch`, `dinner` or `snack`; null takes a time away.
 - Diets and allergies are stored exactly as sent, or refused. Compare the answer all the same.
 
 ## Pantry
@@ -128,19 +129,22 @@ The rules are only on the server ([architecture.md](architecture.md#allergy-chec
 
 ## Meal plan
 
-`Meal` = `id`, `planned_on`, `meal` (`breakfast`, `lunch`, `dinner`, `snack`), `variant_id` (null: the recipe was deleted), `servings`, `left_out`, `eaters` (null: everyone), `cooked_at`.
+`Meal` = `id`, `planned_on`, `meal` (`breakfast`, `lunch`, `dinner`, `snack`), `variant_id` (null: the recipe was deleted), `servings`, `left_out`, `eaters` (null: everyone), `cooked_at`, `ready_at`, `no_ready_time`, `cook_id`.
 
 - **`left_out`** are the ids of the members left out by name. **`eaters`** are the others at this moment, so also who joined after the meal was planned; for a cooked meal, those who were members then.
+- **`ready_at`** is a time at home, `"19:00"`; null means the household's usual time for that meal, unless **`no_ready_time`** is true. **`cook_id`** is whose phone says when to start; null: everyone's.
 
 | Address | Sends | Gets | Codes |
 |---------|-------|------|-------|
 | `GET /v1/plan?from=2026-10-30` | | `meals` from that day on | |
-| `POST /v1/plan` | `meals`: 1 to 28 of `planned_on`, `meal`, `variant_id`, `replaces`, `servings?`, `left_out?` | `meals`: for each `planned_on`, `meal`, `planned`, `kept`, `id`, `variant_id` | `gone` |
-| `PATCH /v1/plan/{id}` | `cooked`: true or false | `Meal` | `gone` |
+| `POST /v1/plan` | `meals`: 1 to 28 of `planned_on`, `meal`, `variant_id`, `replaces`, `servings?`, `left_out?`, `ready_at?`, `no_ready_time?`, `cook_id?` | `meals`: for each `planned_on`, `meal`, `planned`, `kept`, `id`, `variant_id` | `gone` |
+| `PATCH /v1/plan/{id}` | any of `cooked` (true or false), `ready_at`, `no_ready_time`, `cook_id` | `Meal` | `gone` |
 | `POST /v1/plan/remove` | `ids` | 204 | |
 
 - **`replaces` is required:** the id of the meal the phone shows there, or null for an empty place. If something else is there by now, that stays: `planned: false`, `kept: "changed"`. A cooked meal always stays: `kept: "cooked"`.
 - **`left_out?`** in a request: ids that aren't members' are ignored, and leaving out everyone leaves out nobody. Older apps send `eaters?` instead (null: everyone), which leaves out the other members of that moment; both at once is `invalid_request`. The same goes for `POST /v1/ai/plan`.
+- **A meal that replaces another keeps its time and its cook,** also in `POST /v1/ai/plan`. Undo of a removal sends them. Whoever plans a meal, or sets the time of one without a cook, cooks it unless `cook_id` is sent. Planning with a `cook_id` that isn't a member's (any more) saves null; in `PATCH` it is `invalid_request`.
+- Sending `ready_at` clears `no_ready_time`: null goes back to the usual time. A time together with `no_ready_time: true` is `invalid_request`.
 - Marking twice keeps the first `cooked_at`.
 
 ## Shopping list
@@ -233,6 +237,7 @@ data: {"table":"shopping_list_item"}
 | `shopping_list_item`, `pantry_item`, `meal_plan_entry` | The list, the pantry, the plan |
 | `recipe` | The recipes: one of them, a variant or a version was added, changed or deleted |
 | `member` | The household: someone joined, left, or changed their name, diets or allergies |
+| `household` | The household: someone changed the usual meal times |
 
 - Ignore a `table` you don't know. A new name for the household sends nothing.
 - **When it ends, connect again** after a second, then less often. The answer to that says why: `not_signed_in`, `no_household`, or `unavailable` while the server can't hear of changes.

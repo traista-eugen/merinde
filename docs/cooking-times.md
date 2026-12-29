@@ -76,9 +76,9 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
   - `ready_at`: `time`, no zone, like `planned_on`: 19:00 means 19:00 at home. Null = the usual time.
   - `no_ready_time`: true = none for this meal, even with a usual time. Setting a time clears it.
   - `cook_id`: a member. The server fills in whoever plans the meal or sets its time, unless they pick someone. Null, as after that person leaves = every member's phone.
-- **Replacing a meal:** `plan_meals` replaces the whole row today, so it must carry all three over when another recipe or variant is picked. `PATCH /v1/plan/{id}` sets them. Undo of a removal puts them back.
+- **Replacing a meal:** `plan_meals` replaces the whole row today, so it carries all three over when another recipe or variant is picked. `PATCH /v1/plan/{id}` sets them. Undo of a removal puts them back.
 - **With cook-once meals** ([#57](https://github.com/traista-eugen/merinde/issues/57)) they move to `cooking`, because a pot is started once. If the pot moves to another meal, its own time is dropped and the usual one counts. A cooking adapted with AI ([#58](https://github.com/traista-eugen/merinde/issues/58)) gets its own `step_times`.
-- **`household.meal_times`:** the usual time for each meal, or none. Any member can change them, and a change sends a live update; today only the owner can change `household`, and it sends none.
+- **`household.meal_times`:** the usual time for each meal, or none. Any member can change them (`set_meal_times`; the name stays the owner's), and a change sends a live update.
 - **The cook's phone schedules the notification itself**, as for expiry reminders ([#39](https://github.com/traista-eugen/merinde/issues/39)), and again whenever the plan or recipe changes.
 - **Only its own kind:** today every reschedule clears all pending notifications (`SystemNotifications.replace`). It must clear only the kind it replaces, so running timers and a start put off by 10 minutes stay.
 - **Limit:** a phone learns about a time set, moved or removed on another phone only when Merinde is opened on it; until then the old notification still comes. Sending from the server needs the Apple Developer Program ([#25](https://github.com/traista-eugen/merinde/issues/25)). The app says so when you pick another cook.

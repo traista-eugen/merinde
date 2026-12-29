@@ -159,6 +159,21 @@ func (d *day) UnmarshalJSON(raw []byte) (err error) {
 	return err
 }
 
+// clock is a time of day at home, such as "19:00". Only that, for the same reason.
+type clock string
+
+func (c *clock) UnmarshalJSON(raw []byte) error {
+	var text string
+	if err := json.Unmarshal(raw, &text); err != nil {
+		return err
+	}
+	if _, err := time.Parse("15:04", text); err != nil || len(text) != 5 {
+		return errors.New("not a time of day")
+	}
+	*c = clock(text)
+	return nil
+}
+
 // stamp is a moment, always written the same way: UTC with milliseconds. The app's parser wants to know
 // beforehand whether there is a fraction.
 type stamp time.Time

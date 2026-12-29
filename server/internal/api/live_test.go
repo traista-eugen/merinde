@@ -163,7 +163,13 @@ func TestLiveTellsTheHouseholdWhatChanged(t *testing.T) {
 	}
 	ioana.next(changedEvent("member"))
 	h.refused("POST", "/v1/list", h.ana, `{"items": [{"name": "d"}, {}]}`, 400, "invalid_request")
-	h.want("PATCH", "/v1/household", h.ana, `{"name": "x"}`, 200) // not a table phones follow
+	h.want("PATCH", "/v1/household", h.ana, `{"name": "x"}`, 200) // only the usual meal times are followed
+	ioana.quiet()
+	h.want("PATCH", "/v1/plan/"+anasLunch, h.ana, `{"ready_at": "19:00"}`, 200)
+	ioana.next(changedEvent("meal_plan_entry"))
+	h.want("PATCH", "/v1/household", h.ana, `{"meal_times": {"dinner": "19:00"}}`, 200)
+	ioana.next(changedEvent("household"))
+	h.want("PATCH", "/v1/household", h.ana, `{"meal_times": {"dinner": "19:00"}}`, 200) // as it was
 	ioana.quiet()
 	bogdan.quiet()
 
