@@ -150,6 +150,7 @@ private struct SomethingElsePage: View {
     @Environment(RecipesModel.self) private var recipes
     @Environment(HouseholdModel.self) private var household
     @Environment(Connectivity.self) private var connectivity
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.dismiss) private var dismiss
 
     @State var model: SomethingElseModel
@@ -236,8 +237,10 @@ private struct SomethingElsePage: View {
 
     private func option(_ kind: SomethingElseModel.Kind, _ title: LocalizedStringKey, _ about: Text, _ symbol: String) -> some View {
         let isOn = self.kind == kind, shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
         return Button { picked = kind } label: {
-            HStack(spacing: 12) {
+            layout {
                 Image(systemName: isOn ? "largecircle.fill.circle" : "circle").foregroundStyle(isOn ? Color.accentColor : .inkSecondary)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.body.weight(.semibold)).foregroundStyle(Color.ink)
@@ -245,7 +248,9 @@ private struct SomethingElsePage: View {
                 }
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: symbol).foregroundStyle(isOn ? Color.accentColor : .inkSecondary).accessibilityHidden(true)
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: symbol).foregroundStyle(isOn ? Color.accentColor : .inkSecondary).accessibilityHidden(true)
+                }
             }
             .padding(14)
             .background(Color.card, in: shape)
@@ -309,21 +314,19 @@ private struct SomethingElsePage: View {
     @ViewBuilder
     private func others(_ table: MealTable, _ dish: PlannedMeal?) -> some View {
         let open = table.seats.filter { !$0.dish.isCooked && $0.dish.id != dish?.id }
-        VStack(spacing: 4) {
+        VStack(spacing: 0) {
             ForEach(open, id: \.dish.id) { seat in
                 let people = PlanText.names(seat.eaters ?? [], in: home)
                 Button { run { await model.give(.dish(seat.dish.id)) } } label: {
-                    Text(!seat.dish.isShared ? "The same as \(people)" : dish == nil ? "The shared dish" : "Back to the shared dish").frame(maxWidth: .infinity)
+                    Text(!seat.dish.isShared ? "The same as \(people)" : dish == nil ? "The shared dish" : "Back to the shared dish").modifier(WideLabel())
                 }
             }
             if dish != nil, table.giving(.nothing, to: model.person) != nil {
-                Button { run { await model.give(.nothing) } } label: { Text("Not eating at home").frame(maxWidth: .infinity) }
+                Button { run { await model.give(.nothing) } } label: { Text("Not eating at home").modifier(WideLabel()) }
             }
         }
         .buttonStyle(.borderless)
-        .controlSize(.large)
         .fontWeight(.semibold)
-        .frame(minHeight: 44)
         .disabled(model.isBusy || plan.isPlanning || !connectivity.isOnline)
     }
 
@@ -384,4 +387,9 @@ private struct SomethingElsePage: View {
         model.stop()
         dismiss()
     }
+}
+
+/// The whole width can be tapped, and enough of the height.
+private struct WideLabel: ViewModifier {
+    func body(content: Content) -> some View { content.frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }
 }

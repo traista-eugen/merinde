@@ -7813,7 +7813,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Merinde nu poate fi sigură de „%1$@”: %2$@."
+            "value": "Merinde nu poate spune sigur pentru „%1$@”: %2$@."
           }
         }
       }
@@ -7869,7 +7869,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lipsește una dintre mâncăruri, așa că acolo nu s-a schimbat nimic."
+            "value": "Lipsește una dintre mâncăruri, așa că acolo nu s‑a schimbat nimic."
           }
         }
       }
@@ -7894,12 +7894,12 @@
         }
       }
     },
-    "Plan them now": {
+    "Plan now": {
       "localizations": {
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Planifică-le acum"
+            "value": "Planifică acum"
           }
         }
       }
@@ -7949,7 +7949,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cineva are mâncarea lui la masa asta. Dacă o elimini doar pe cea comună, cei care urmau să o mănânce apar ca și cum nu mănâncă acasă."
+            "value": "Cineva mănâncă altceva la masa asta. Dacă elimini doar mâncarea comună, cei care urmau să o mănânce apar ca și cum nu mănâncă acasă."
           }
         }
       }

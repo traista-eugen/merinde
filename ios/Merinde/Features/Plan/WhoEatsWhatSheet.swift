@@ -48,7 +48,8 @@ struct WhoEatsWhatSheet: View {
                 .padding(16)
                 .background(Color.paper)
         }
-        .presentationDetents([.medium, .large])
+        // Half a screen would hide the warning below the people.
+        .presentationDetents([.large])
         .sheet(item: $changing) { person in
             // What someone else changed shows in the plan, with a message over it.
             SomethingElseSheet(place: place, person: person.id) { if $0 == .notAll { dismiss() } }
@@ -76,9 +77,9 @@ struct WhoEatsWhatSheet: View {
                 .font(.subheadline)
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if canChange {
+                if canChange, !typeSize.isAccessibilitySize {
                     Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(Color.inkSecondary).accessibilityHidden(true)
-                } else {
+                } else if !canChange {
                     Pill(text: String(localized: "Cooked"), color: .herb)
                 }
             }
@@ -103,10 +104,14 @@ struct SheetHeader: View {
     let subtitle: String
     var initials: String?
     let onClose: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            if let initials { InitialsCircle(initials: initials, size: 40, foreground: .white, background: .accentColor).accessibilityHidden(true) }
+            // A very large title needs the width.
+            if let initials, !typeSize.isAccessibilitySize {
+                InitialsCircle(initials: initials, size: 40, foreground: .white, background: .accentColor).accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: title).font(.title2.bold()).fontDesign(.serif).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
                 Text(verbatim: subtitle).font(.subheadline).foregroundStyle(Color.inkSecondary)
@@ -120,6 +125,7 @@ struct SheetHeader: View {
                     .background(Color.fill, in: Circle())
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             }
             .accessibilityLabel("Close")
         }

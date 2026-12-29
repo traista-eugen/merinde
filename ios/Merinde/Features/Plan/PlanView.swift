@@ -307,7 +307,7 @@ struct PlanView: View {
                 Text(meals.reason == .failed
                     ? "One of the dishes is missing, so nothing changed there." : "These were too many dishes to plan at once.")
             } actions: {
-                Button(meals.reason == .failed ? "Try again" : "Plan them now") { plan.planAgain(meals) }.buttonStyle(.borderedProminent)
+                Button(meals.reason == .failed ? "Try again" : "Plan now") { plan.planAgain(meals) }.buttonStyle(.borderedProminent)
                 Button("Dismiss") { plan.dismiss(meals) }.buttonStyle(.bordered)
             }
             .disabled(plan.isPlanning || !connectivity.isOnline)
@@ -617,7 +617,8 @@ private struct TightLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             configuration.icon.imageScale(.small)
-            configuration.title
+            // On two lines rather than without the time it's ready.
+            configuration.title.multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -641,7 +642,7 @@ private struct MealLabel: View {
     }
 }
 
-/// "ONLY IOANA", above her own dish, or "ONLY IOANA · ANA" when Ana cooks it.
+/// "ONLY IOANA", above her own dish, or "ONLY IOANA · ANA COOKS".
 private struct OwnDishLabel: View {
     let meal: Meal
     let eaters: String
@@ -649,24 +650,28 @@ private struct OwnDishLabel: View {
     var cook: String?
     /// When no shared dish above says which meal it is.
     let showsMeal: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let only = String(localized: "Only \(eaters)")
         HStack(spacing: 5) {
-            HStack(spacing: -4) {
-                ForEach(Array(initials.enumerated()), id: \.offset) {
-                    InitialsCircle(initials: $0.element, size: 18, foreground: .white, background: .accentColor)
+            // They don't grow with the text, so next to a very large one they are only a dot.
+            if !typeSize.isAccessibilitySize {
+                HStack(spacing: -4) {
+                    ForEach(Array(initials.enumerated()), id: \.offset) {
+                        InitialsCircle(initials: $0.element, size: 18, foreground: .white, background: .accentColor)
+                    }
                 }
+                .accessibilityHidden(true)
             }
-            .accessibilityHidden(true)
-            Text(verbatim: [showsMeal ? meal.title : nil, only, cook].compactMap { $0 }.joined(separator: " · "))
+            // Another name right after theirs has to say why it is there.
+            let cooks = cook.map { String(localized: "\($0) cooks") }
+            Text(verbatim: [showsMeal ? meal.title : nil, only, cooks].compactMap { $0 }.joined(separator: " · "))
                 .textCase(.uppercase)
                 .font(.caption2.bold())
                 .kerning(0.5)
                 .foregroundStyle(Color.accentColor)
-                .accessibilityLabel(Text(verbatim: [
-                    meal.title, only, cook.map { String(localized: "\($0) cooks") },
-                ].compactMap { $0 }.joined(separator: ", ")))
+                .accessibilityLabel(Text(verbatim: [meal.title, only, cooks].compactMap { $0 }.joined(separator: ", ")))
         }
     }
 }
