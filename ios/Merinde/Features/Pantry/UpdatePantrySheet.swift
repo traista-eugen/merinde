@@ -12,6 +12,7 @@ struct UpdatePantrySheet: View {
 
     @Environment(PantryModel.self) private var pantry
     @Environment(Connectivity.self) private var connectivity
+    @Environment(ToastCenter.self) private var toasts
     @Environment(\.dismiss) private var dismiss
 
     @State private var model = QuickAddModel()
@@ -62,7 +63,10 @@ struct UpdatePantrySheet: View {
         .interactiveDismissDisabled(!path.isEmpty)
         .onAppear { isFieldFocused = true }
         .onChange(of: path) { if path.isEmpty { model.backToText() } }
-        .onDisappear { model.backToText() }
+        .onDisappear {
+            guard let batch = model.abandon() else { return }
+            Task { await pantry.takeBack(batch, isKnown: false, toasts: toasts) }
+        }
     }
 
     private var field: some View {

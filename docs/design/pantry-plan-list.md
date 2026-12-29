@@ -12,7 +12,7 @@ _Approved by the user 2026-10-28. Stories: [#8](https://github.com/traista-eugen
 | Row | Name (Headline), quantity (Meta, Figures: "6", "500 g", "about half"), expiry pill on the right |
 | Expiry pill | Expired → Beet "Expired"; ≤ 2 days → Saffron "Today", "Tomorrow", "2 days"; later → neutral "5 days", "12 Nov". Estimated dates start with `~` and VoiceOver says "estimated" |
 | Swipe ([#32](https://github.com/traista-eugen/merinde/issues/32)) | Leading: Used up (Herb). Trailing: Thrown away (Beet), Amount (sets a new quantity). Every change is saved with its reason: bought, cooked, used, thrown away |
-| Staples ([#33](https://github.com/traista-eugen/merinde/issues/33)) | Items in rough mode show a three-part control instead of a quantity: Have (Herb) / Low (Saffron) / Out (Beet). Section header button "Add 2 to list" puts low and out staples on the list. Cooking never subtracts from them |
+| Staples ([#33](https://github.com/traista-eugen/merinde/issues/33)) | Items in rough mode show a three-part control instead of a quantity, in every section: Have (Herb) / Low (Saffron) / Out (Beet). Section header button "Add 2 to list" puts all rough food that is low or out on the list, unless another row has more of it; without a Staples section the button is on top. Cooking never subtracts from them |
 | Tap | Item |
 | Built so far | The list, sections, pills and search ([#8](https://github.com/traista-eugen/merinde/issues/8)). Swipes, Undo and the collapsed Out section came with [#32](https://github.com/traista-eugen/merinde/issues/32), the item page with [#9](https://github.com/traista-eugen/merinde/issues/9). Food that ran out shows once in Out and goes from there when there is more of it. The Have / Low / Out control and "Add 2 to list" came with [#33](https://github.com/traista-eugen/merinde/issues/33): the button counts low and out staples that aren't on the list yet and goes away when there are none; toast "Added 2 to the list · Undo". From text size xxLarge the control goes under the name. With VoiceOver the levels are actions of the row. Estimates two weeks or more away show as "~3 weeks", "~5 months" |
 | Empty | `ContentUnavailableView`: refrigerator, "Nothing here yet", "Type or say what you have, or scan a receipt after shopping.", Update pantry |
@@ -41,7 +41,7 @@ Built so far: the field, mic and "Read items"; the sheet opens at full height. T
 | Action | "Apply 4 changes" → sheet closes, toast "4 changes · Undo" |
 | Failed | "Couldn't read that. Your text is still here." Try again. Back keeps the text |
 
-Built so far ([#8](https://github.com/traista-eugen/merinde/issues/8), [#32](https://github.com/traista-eugen/merinde/issues/32)): the text on top; each row has its tag (a menu), its amount or "All of it", and for added food its expiry; these open an editor. Corrections show "Had 500 g", or "Which one?" when several foods fit. Food that isn't in the pantry says "It isn't in the pantry. Pick it…" and is left out of the count. A new name drops the match; a picked date is no longer an estimate. Only additions: the button says "Add 3 items". Back stops the reading. The value of wasted food comes with prices ([#20](https://github.com/traista-eugen/merinde/issues/20)).
+Built so far ([#8](https://github.com/traista-eugen/merinde/issues/8), [#32](https://github.com/traista-eugen/merinde/issues/32)): the text on top; each row has its tag (a menu), its amount or "All of it", and for added food its expiry; these open an editor. Corrections show "Had 500 g", or "Which one?" when several foods fit or only one with another name, which shows what was said and offers "Not in the pantry". Part of a food without an amount ("200 ml of milk" and there is "Have") becomes "New amount". Food that isn't in the pantry says "It isn't in the pantry. Pick it…" and is left out of the count. A new name drops the match; a picked date is no longer an estimate. Only additions: the button says "Add 3 items". Back stops the reading and keeps corrections until the text changes. When someone changed the pantry meanwhile, the rows are matched again and nothing is saved until the next tap. The value of wasted food comes with prices ([#20](https://github.com/traista-eugen/merinde/issues/20)).
 
 ## Item (pushed)
 
@@ -49,7 +49,7 @@ Built so far ([#8](https://github.com/traista-eugen/merinde/issues/8), [#32](htt
 |-|-|
 | Header | Name (Title serif), product category |
 | Quantity | Value + unit with a stepper; or Have / Low / Out for staples |
-| Track roughly | Toggle: switches the item to have / low / out ([#33](https://github.com/traista-eugen/merinde/issues/33)). Off asks for the exact amount |
+| Track roughly | Toggle: switches the item to have / low / out ([#33](https://github.com/traista-eugen/merinde/issues/33)). Off asks for the exact amount, starting with the last one, else empty in the unit it had |
 | Expiry | Date; "Estimated from the product type" when estimated; "Read date from label" button ([#18](https://github.com/traista-eugen/merinde/issues/18)) |
 | History | Latest changes with reasons: "Ticked on the list by Ioana · Mon", "Cooked: −200 g · Tue", "Thrown away · Wed" |
 | Product | Nutrition per 100 g (if known), Price history → Product page |

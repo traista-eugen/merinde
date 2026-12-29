@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import Merinde
 
@@ -74,5 +75,28 @@ final class DictationTests: XCTestCase {
         XCTAssertEqual(transcript.add("6 eggs and rice"), "6 eggs and rice")
         XCTAssertEqual(transcript.add("spinach"), "6 eggs and rice, spinach")
         XCTAssertEqual(transcript.add("spinach too"), "6 eggs and rice, spinach too")
+    }
+}
+
+final class AudioInterruptionsTests: XCTestCase {
+    func testACallOrAnotherMicrophoneEndsTheRecording() {
+        let center = NotificationCenter(), ended = Counter(), engine = NSObject()
+        nonisolated(unsafe) var isRunning = true
+        var watch: AudioInterruptions? = AudioInterruptions(center: center, engine: engine, isRunning: { isRunning }, onEnd: { _ = ended.next() })
+        func interrupt(_ type: AVAudioSession.InterruptionType) {
+            center.post(name: AVAudioSession.interruptionNotification, object: nil, userInfo: [AVAudioSessionInterruptionTypeKey: type.rawValue])
+        }
+        interrupt(.ended)
+        center.post(name: .AVAudioEngineConfigurationChange, object: engine)
+        XCTAssertEqual(ended.count, 0)
+        interrupt(.began)
+        XCTAssertEqual(ended.count, 1)
+        isRunning = false
+        center.post(name: .AVAudioEngineConfigurationChange, object: engine)
+        XCTAssertEqual(ended.count, 2)
+        watch = nil
+        interrupt(.began)
+        XCTAssertEqual(ended.count, 2)
+        _ = watch
     }
 }

@@ -66,6 +66,7 @@ extension PantryUnit {
 extension PantryAmount {
     var text: String {
         switch self {
+        case .quantity where isUnreadable: String(localized: "No amount")
         case .quantity(let value, let unit): Amount.text(value, unit.rawValue) ?? ""
         case .level(let level): level.title
         }
@@ -73,6 +74,7 @@ extension PantryAmount {
 
     var spoken: String {
         switch self {
+        case .quantity where isUnreadable: String(localized: "No amount")
         case .quantity(let value, let unit): Amount.spoken(value, unit.rawValue) ?? ""
         case .level(let level): level.title
         }

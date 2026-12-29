@@ -6849,6 +6849,106 @@
           }
         }
       }
+    },
+    "Only enough with expired food": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajunge doar cu ce a expirat"
+          }
+        }
+      }
+    },
+    "Mark as cooked": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marchează ca gătit"
+          }
+        }
+      }
+    },
+    "Marked as cooked": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcat ca gătit"
+          }
+        }
+      }
+    },
+    "To taste, so nothing is subtracted": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "După gust, deci nu se scade nimic"
+          }
+        }
+      }
+    },
+    "Too little to subtract": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prea puțin ca să se scadă"
+          }
+        }
+      }
+    },
+    "Nothing to undo: it was changed again since.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nimic de anulat: a fost schimbat din nou între timp."
+          }
+        }
+      }
+    },
+    "The pantry was changed meanwhile, so nothing is saved yet. Check the list again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cămara s-a schimbat între timp, așa că încă nu s-a salvat nimic. Verifică lista din nou."
+          }
+        }
+      }
+    },
+    "No amount": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fără cantitate"
+          }
+        }
+      }
+    },
+    "The list is ready to check": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lista e gata de verificat"
+          }
+        }
+      }
+    },
+    "You said “%@”.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ai spus „%@”."
+          }
+        }
+      }
     }
   }
 }

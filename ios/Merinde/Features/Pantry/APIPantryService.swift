@@ -27,9 +27,10 @@ struct APIPantryService: PantryService {
         return reply.items.count
     }
 
-    func undo(batch: UUID) async throws {
+    func undo(batch: UUID) async throws -> Int {
         struct Reply: Decodable { let undone: Int }
-        let _: Reply = try await client.call(.delete, "v1/pantry/batches/\(batch)")
+        let reply: Reply = try await client.call(.delete, "v1/pantry/batches/\(batch)")
+        return reply.undone
     }
 
     func history(of id: PantryItem.ID) async throws -> [PantryEvent] {

@@ -40,26 +40,47 @@ final class FakePantryService: PantryService, @unchecked Sendable {
     }
 
     func change(_ changes: [PantryChange], batch: UUID) async throws -> Int {
-        try await whileWaiting?()
-        if let changeError { throw changeError }
         batches.append(batch)
         self.changes.append(changes)
+        try await whileWaiting?()
+        if let changeError, !losesAnswers { throw changeError }
+        // The same batch again changes nothing.
+        if before[batch] == nil {
+            for case .take(let id, _, _) in changes where !saved.contains(where: { $0.id == id }) { throw APIError.refused(.gone) }
+            before[batch] = saved
+            apply(changes)
+        }
+        if let changeError { throw changeError }
+        return changes.count
+    }
+
+    /// With `changeError`: it is saved, and only the answer gets lost.
+    var losesAnswers = false
+    /// The pantry before each batch that was saved.
+    private var before: [UUID: [PantryItem]] = [:]
+
+    private func apply(_ changes: [PantryChange]) {
         for change in changes {
             switch change {
             case .add(let draft):
                 saved.append(PantryItem(
                     id: UUID(), name: draft.title, amount: draft.amount, expiresOn: draft.expiresOn, isEstimated: draft.isEstimated))
             case .take(let id, _, _): saved[saved.firstIndex { $0.id == id }!].stock.amount = .level(.out)
+            case .cook(let id, .quantity(let less, _)):
+                let index = saved.firstIndex { $0.id == id }!
+                if case .quantity(let value, let unit) = saved[index].amount { saved[index].stock.amount = .quantity(max(0, value - less), unit) }
             case .cook: break
             case .set(let id, let amount): saved[saved.firstIndex { $0.id == id }!].stock.amount = amount
             }
         }
-        return changes.count
     }
 
-    func undo(batch: UUID) async throws {
+    func undo(batch: UUID) async throws -> Int {
         if let undoError { throw undoError }
         undone.append(batch)
+        guard let items = before.removeValue(forKey: batch) else { return 0 }
+        saved = items
+        return 1
     }
 
     func history(of id: PantryItem.ID) async throws -> [PantryEvent] { [] }
@@ -71,8 +92,12 @@ final class FakePantryService: PantryService, @unchecked Sendable {
     func edit(_ id: PantryItem.ID, _ change: PantryEdit) async throws -> PantryStock {
         edits.append(change)
         try await whileWaiting?()
-        if let editError { throw editError }
-        let index = saved.firstIndex { $0.id == id }!
+        if let editError, !losesAnswers { throw editError }
+        guard let index = saved.firstIndex(where: { $0.id == id }) else { throw APIError.refused(.gone) }
+        if let editError {
+            saved[index].stock = change.applied(to: saved[index].stock)
+            throw editError
+        }
         saved[index].stock = change.applied(to: saved[index].stock)
         return saved[index].stock
     }

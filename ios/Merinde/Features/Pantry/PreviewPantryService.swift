@@ -81,7 +81,11 @@ actor PreviewPantryService: PantryService {
         }
     }
 
-    func undo(batch: UUID) async throws { saved = undo.removeValue(forKey: batch) ?? saved }
+    func undo(batch: UUID) async throws -> Int {
+        guard let before = undo.removeValue(forKey: batch) else { return 0 }
+        saved = before
+        return 1
+    }
 
     func history(of id: PantryItem.ID) async throws -> [PantryEvent] {
         guard let item = saved.first(where: { $0.id == id }), case .quantity(let value, let unit) = item.amount else { return [] }

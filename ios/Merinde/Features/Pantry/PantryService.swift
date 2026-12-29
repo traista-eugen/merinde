@@ -10,8 +10,9 @@ protocol PantryService: AIService {
     /// so it is safe to retry.
     @discardableResult
     func change(_ changes: [PantryChange], batch: UUID) async throws -> Int
-    /// Takes a batch back; what others changed since stays.
-    func undo(batch: UUID) async throws
+    /// Takes a batch back; what others changed since stays. Returns how many changes it took back.
+    @discardableResult
+    func undo(batch: UUID) async throws -> Int
     /// The latest changes first.
     func history(of id: PantryItem.ID) async throws -> [PantryEvent]
     /// Returns the item's stock as saved.

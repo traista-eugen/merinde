@@ -150,7 +150,7 @@ Story [#8](https://github.com/traista-eugen/merinde/issues/8); flow in [design/f
 2. **`POST /v1/ai/list`** runs the `pantry-parse` task on the text, then matches each item to the catalogue. With `shopping` the text is things to buy, so household goods count too, marked `is_food: false`; otherwise what isn't food is left out. An item's `action` is `add`, `used`, `thrown_away` or `set` (what is left), see [Corrections](#pantry-corrections).
 3. **Matching** is `match_products(names text[])`: trigram similarity on names without case, diacritics or punctuation (`private.normalise_name`; Latin, Greek and Cyrillic letters are kept, so "мляко Dobrogea" and "хляб Dobrogea" differ; emoji-only names normalise to nothing and match only an identical name), best product per name if the score is at least 0.5. At most 60 names of 80 characters. It is security definer and writes the household filter itself (shared products plus the caller's own household's), because with row-level security the planner can't use the trigram index: measured as `authenticated` on 30,000 products, 60 names took about 23 s that way and about 0.3 s now. A failed lookup returns the items unmatched, not an error. It doesn't handle plurals or synonyms ("ou" and "ouă" don't match), so the catalogue's names matter; the review screen lets the user pick another product.
 4. **Review**, then **`add_pantry_items(household_id, items jsonb)`** (RPC): all or nothing, at most 60 items. Per item it uses the given `product_id`, else finds a product by exact normalised name, else creates one **private to the household** (default unit from the item's unit, even when it has no amount; `pc` if none). Only shared products and the household's own are visible to it, so one household's typed names never reach another's matches. A shared product with the same name wins over a private one. Then it adds the `pantry_item` and a `bought` `pantry_event`. Items with no quantity are stored by level, "have" unless given. The function is security definer and checks membership; names are 1 to 80 characters. Promoting a private product to the shared catalogue is a backend job, not built yet. A private product has no price pooling: `record_price_observations` doesn't check for it yet, so the receipt flow should pass only shared products.
-5. **In the app** (`ios/Merinde/Features/Pantry/`): `QuickAddModel` keeps the text and the read items, so a failure or Back loses nothing. Any match with a score under 1 asks "Which one?" with the match preselected. Saving goes through `change_pantry` (below), which calls `add_pantry_items`; after Undo a private product made on the way stays.
+5. **In the app** (`ios/Merinde/Features/Pantry/`): `QuickAddModel` keeps the text and the read items, so a failure or Back loses nothing. After a lost answer the same batch is sent again; after an edit, or on leaving, it is taken back first (also in Cooked it). Any match with a score under 1 asks "Which one?" with the match preselected. Saving goes through `change_pantry` (below), which calls `add_pantry_items`; after Undo a private product made on the way stays.
 
 ### Pantry quantities and expiry
 
@@ -310,14 +310,14 @@ The same food shows up as "2 cloves garlic" (recipe), "GARL 250G" (receipt) and 
 2. Receipt lines are looked up in `product_alias` for that shop chain first; only unknown lines go to the AI.
 3. The AI gets candidate products from the shared catalogue and must pick one or propose a new one.
 4. Units convert through a small table (g/kg, ml/l, pieces), plus per-product rules where needed (1 clove of garlic ≈ 5 g).
-   - In the app: `KitchenMeasure` (spoons and cups, and grams per piece, clove, slice or ml of common foods, by their English and Romanian names). Prepared foods (tomato paste, garlic powder) get no rule.
+   - In the app: `KitchenMeasure` (spoons and cups, and grams per piece, clove, slice or ml of common foods, by their English and Romanian names). Prepared foods (tomato paste, garlic powder) get no rule, and the weight of a piece only counts when the name is the food itself ("red onion", not "cherry tomatoes" or "red cabbage").
    - Units nobody can compare ("1 can" against 400 g) count as have, with "You have 400 g", and cooking subtracts nothing.
 5. When a user corrects a wrong match, it's saved as an alias, so every household benefits.
 
 **Have / not enough / missing** ([#7](https://github.com/traista-eugen/merinde/issues/7)) is worked out on the phone, from the pantry it already has (`RecipeStock`):
 
-- Same product, or same name without case, diacritics and plurals. A looser match ("oil" and "Sunflower oil") only counts for food tracked roughly, which cooking never subtracts from: "milk" must not use up the coconut milk.
-- Several rows of one food add up, soonest to expire first. Two ingredients that need the same food share it.
+- Same product, or same name without case, diacritics and plurals. A looser match ("oil" and "Sunflower oil") only counts for oil, salt, flour, sugar and vinegar that are tracked roughly, and not for another food ("Vanilla sugar").
+- Several rows of one food add up, soonest to expire first. Expired food comes last, and the recipe says when it counts on it. Two ingredients that need the same food share it.
 - Within 2% is enough.
 
 ## External services

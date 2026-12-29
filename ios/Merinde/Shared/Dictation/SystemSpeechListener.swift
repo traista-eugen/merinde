@@ -44,6 +44,9 @@ final class SystemSpeechListener: SpeechListener {
         stopWaiter = nil
     }
 
+    /// Like the person stopping: what was heard stays.
+    private nonisolated func interrupted() { Task { @MainActor in self.finish() } }
+
     private func waitForStop() async {
         if isStopRequested { return }
         await withCheckedContinuation { stopWaiter = $0 }
@@ -87,10 +90,10 @@ final class SystemSpeechListener: SpeechListener {
         do {
             try await analyzer.start(inputSequence: input)
             let converter = BufferConverter(to: format)
-            try source.start { buffer in
+            try source.start({ buffer in
                 updates.yield(.level(AudioLevel.of(buffer)))
                 if let converted = converter.convert(buffer) { feed.yield(AnalyzerInput(buffer: converted)) }
-            }
+            }, onEnd: interrupted)
             updates.yield(.ready)
             await waitForStop()
             source.stop()
@@ -128,10 +131,10 @@ final class SystemSpeechListener: SpeechListener {
             if error != nil || result?.isFinal == true { end.finish() }
         }
         defer { source.stop() }
-        try source.start { buffer in
+        try source.start({ buffer in
             updates.yield(.level(AudioLevel.of(buffer)))
             request.append(buffer)
-        }
+        }, onEnd: interrupted)
         updates.yield(.ready)
         // Whichever comes first: the person stops, or the recognizer gives up by itself.
         let watcher = Task { @MainActor in

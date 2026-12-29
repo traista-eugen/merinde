@@ -80,6 +80,7 @@ final class RecipesModelTests: XCTestCase {
         XCTAssertEqual(model.servings(of: variant), 4)
         model.setServings(6, of: variant)
         XCTAssertEqual(model.servings(of: variant), 6)
+        XCTAssertEqual(model.content(of: variant).servings, 6, "The list's pill counts for the same number")
         XCTAssertEqual(model.servings(of: try XCTUnwrap(soup.original)), 4)
         model.reset()
         XCTAssertEqual(model.servings(of: variant), 4)

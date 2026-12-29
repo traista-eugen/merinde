@@ -15,6 +15,18 @@ struct ReviewItemsView: View {
             .navigationTitle("Review changes")
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden(model.isSaving)
+            .announces(news)
+            .announces(model.saveError)
+    }
+
+    /// For VoiceOver: the list has been read, or not.
+    private var news: String? {
+        switch model.phase {
+        case .typing, .reading: nil
+        case .failed: String(localized: "Couldn't read that")
+        case .checking:
+            model.drafts.isEmpty ? String(localized: "No food found") : String(localized: "The list is ready to check")
+        }
     }
 
     @ViewBuilder
@@ -143,9 +155,17 @@ private struct DraftRow: View {
             }
             if draft.action != .add {
                 if draft.needsChoice {
+                    if draft.isUnsure {
+                        Text("You said “\(draft.name)”.")
+                            .font(.footnote)
+                            .foregroundStyle(Color.inkSecondary)
+                    }
                     FlowLayout {
                         ForEach(draft.candidates) { item in
                             choice(describe(item), isOn: item.id == draft.target?.id) { draft.target = item }
+                        }
+                        if draft.isUnsure {
+                            choice(String(localized: "Not in the pantry"), isOn: draft.target == nil) { draft.target = nil }
                         }
                     }
                 } else if let target = draft.target {
@@ -320,7 +340,7 @@ struct DraftItemEditor: View {
             Section {
                 Toggle("All of it", isOn: takesAll)
                     .tint(Color.accentColor)
-                    .disabled(!canTakePart)
+                    .disabled(!canTakePart && takesAll.wrappedValue)
             }
             .listRowBackground(Color.card)
             if case .quantity = draft.amount { amountSection }
@@ -336,7 +356,7 @@ struct DraftItemEditor: View {
     /// Starts again with another kind of change, which counts another amount.
     private var amountSection: some View {
         AmountSection(amount: $draft.amount, isValid: draft.hasValidAmount, allowsLevels: !draft.action.takesOut)
-            .id(draft.action)
+            .id([draft.action.rawValue, draft.target?.id.uuidString])
     }
 
     /// Food without a number can only go as a whole.

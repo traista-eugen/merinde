@@ -10,6 +10,8 @@ struct PantryItemView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var isEditingAmount = false
+    /// From before "Track roughly", for a change of mind.
+    @State private var lastExact: PantryAmount?
     @State private var isAskingToDelete = false
     @State private var history: [PantryEvent] = []
 
@@ -41,6 +43,7 @@ struct PantryItemView: View {
                     get: { item.amount.isLevel },
                     set: { isOn in
                         if isOn {
+                            if !item.amount.isOut { lastExact = item.amount }
                             pantry.edit(id, PantryEdit(amount: .level(item.amount.isOut ? .out : .have)))
                         } else {
                             isEditingAmount = true
@@ -80,7 +83,10 @@ struct PantryItemView: View {
         // Without a connection the page is still useful without its history.
         .task(id: pantry.revision) { if let latest = try? await pantry.service.history(of: id) { history = latest } }
         .sheet(isPresented: $isEditingAmount) {
-            AmountSheet(item: item, startsExact: item.amount.isLevel) { pantry.edit(id, PantryEdit(amount: $0)) }
+            AmountSheet(
+                item: item,
+                start: item.amount.isLevel ? .exactStart(last: lastExact, history: history, category: item.category) : nil
+            ) { pantry.edit(id, PantryEdit(amount: $0)) }
         }
         .alert("Delete \(item.name)?", isPresented: $isAskingToDelete) {
             Button("Delete", role: .destructive) { Task { if await pantry.delete(id) { dismiss() } } }

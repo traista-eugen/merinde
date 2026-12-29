@@ -67,6 +67,15 @@ struct PlanStock {
     }
 }
 
+extension RecipeStock {
+    /// What to buy, each food once, also when the recipe lists it twice.
+    func needs(of ingredients: [Ingredient]) -> [NeededFood] {
+        var short: [PlanNeed] = []
+        for (ingredient, stock) in zip(ingredients, self.ingredients) where stock.isShort { short.add(ingredient, lacking: stock) }
+        return short.map(\.food)
+    }
+}
+
 /// One food the plan is short of.
 private struct PlanNeed {
     let name: String

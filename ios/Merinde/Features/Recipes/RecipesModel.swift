@@ -300,6 +300,9 @@ final class RecipesModel {
 
     // MARK: Changing a recipe in place
 
+    /// For the number of servings the person picked.
+    func content(of variant: RecipeVariant) -> RecipeContent { variant.current.content.scaled(to: servings(of: variant)) }
+
     /// The change to show on a variant's page: what came of it is only about its own variant.
     func change(on recipe: Recipe.ID, _ variant: RecipeVariant.ID) -> RecipeChange? {
         guard let change = changes[recipe], change.status == .running || change.isAbout(variant) else { return nil }

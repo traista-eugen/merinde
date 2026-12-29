@@ -13,8 +13,25 @@ final class CookedModel {
     private(set) var isSaving = false
     private(set) var didFail = false
 
-    /// Sent last, maybe with a lost answer. The same again is safe; something else first takes it back.
-    @ObservationIgnored private var sent: (batch: UUID, changes: [PantryChange])?
+    /// Sent, and nobody knows whether it was saved: the answer got lost.
+    private struct Sent {
+        let batch = UUID()
+        let changes: [PantryChange]
+        let servings: Int
+        let skipped: Set<Int>
+        /// The pantry it was worked out from. A newer one may have it subtracted already.
+        let items: [PantryItem]
+    }
+
+    private var sent: Sent?
+
+    struct Outcome: Equatable {
+        /// For Undo. Nil when nothing was subtracted.
+        var batch: UUID?
+        var count = 0
+        /// The planned meal that is marked as cooked now.
+        var planned: PlannedMeal.ID?
+    }
 
     init(_ content: RecipeContent, servings: Int) {
         self.content = content
@@ -24,7 +41,7 @@ final class CookedModel {
     var ingredients: [Ingredient] { content.scaled(to: servings).ingredients }
 
     func stock(in items: [PantryItem]) -> RecipeStock {
-        RecipeStock(ingredients, in: PantryIndex(items), leavingOut: skipped)
+        RecipeStock(ingredients, in: PantryIndex(sent?.items ?? items), leavingOut: skipped)
     }
 
     /// One per food, also when two ingredients take from it.
@@ -39,23 +56,49 @@ final class CookedModel {
         return order.map { .cook($0, .quantity(amounts[$0]!.0, amounts[$0]!.1)) }
     }
 
-    /// The batch for Undo and how many foods it changed, or nil when it couldn't be saved.
-    func save(_ changes: [PantryChange], in pantry: PantryModel) async -> (batch: UUID, count: Int)? {
+    /// Nil when it couldn't be saved. Without anything to subtract, it only marks the planned meal.
+    func save(_ variant: RecipeVariant.ID, in pantry: PantryModel, plan: PlanModel) async -> Outcome? {
         guard !isSaving else { return nil }
         (isSaving, didFail) = (true, false)
         defer { isSaving = false }
         do {
-            if let sent, sent.changes != changes {
-                try await pantry.service.undo(batch: sent.batch)
-                self.sent = nil
-            }
-            let batch = sent?.batch ?? UUID()
-            sent = (batch, changes)
-            return (batch, try await pantry.apply(changes, batch: batch))
+            var outcome = try await subtract(from: pantry)
+            // Also when someone used the food already: the meal was eaten.
+            outcome.planned = await plan.cooked(variant)
+            return outcome
         } catch {
             didFail = true
             return nil
         }
+    }
+
+    private func subtract(from pantry: PantryModel) async throws -> Outcome {
+        if let sent, sent.servings != servings || sent.skipped != skipped {
+            // Something else now. Take the first back, and count again from what is there then.
+            try await pantry.service.undo(batch: sent.batch)
+            guard await pantry.load() else { throw AIFailure.unavailable }
+            self.sent = nil
+        }
+        let before = sent
+        let now = before ?? Sent(
+            changes: Self.changes(stock(in: pantry.items)), servings: servings, skipped: skipped, items: pantry.items)
+        guard !now.changes.isEmpty else { return Outcome() }
+        sent = now
+        do {
+            let count = try await pantry.apply(now.changes, batch: now.batch)
+            sent = nil
+            return Outcome(batch: count > 0 ? now.batch : nil, count: count)
+        } catch {
+            // Refused or never sent is certain.
+            if error.isRefusal { sent = nil } else if AIFailure(error) == .offline { sent = before }
+            throw error
+        }
+    }
+
+    /// The person leaves. What may have been saved without them knowing has to be taken back.
+    func abandon() -> UUID? {
+        defer { sent = nil }
+        return isSaving ? nil : sent?.batch
     }
 }
 
@@ -81,37 +124,61 @@ struct CookedSheet: View {
         let stock = model.stock(in: pantry.items)
         let changes = CookedModel.changes(stock)
         NavigationStack {
-            List {
-                Section {
-                    Stepper(value: $model.servings, in: 1...max(RecipeRequest.servingsRange.upperBound, model.content.servings)) {
-                        Text("Serves \(model.servings)").monospacedDigit()
+            Group {
+                switch pantry.state {
+                case .loading: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                case .failed(let message):
+                    ContentUnavailableView {
+                        Label("Couldn't load", systemImage: "exclamationmark.circle")
+                    } description: {
+                        Text(message)
+                    } actions: {
+                        Button("Try again") { Task { await pantry.load() } }.buttonStyle(.borderedProminent)
                     }
+                case .loaded: rows(stock, changes)
                 }
-                .listRowBackground(Color.card)
-                Section {
-                    ForEach(Array(zip(model.ingredients, stock.ingredients).enumerated()), id: \.offset) { index, row in
-                        CookedRow(ingredient: row.0, stock: row.1, isSkipped: model.skipped.contains(index)) {
-                            model.skipped.formSymmetricDifference([index])
-                        }
-                    }
-                } footer: {
-                    if changes.isEmpty, model.skipped.isEmpty { Text("Nothing in this recipe can be subtracted from your pantry.") }
-                }
-                .listRowBackground(Color.card)
             }
-            .disabled(model.isSaving)
-            .scrollContentBackground(.hidden)
             .background(Color.paper.ignoresSafeArea())
             .navigationTitle("Cooked it")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(model.isSaving) } }
-            .safeAreaInset(edge: .bottom) { action(changes) }
+            .safeAreaInset(edge: .bottom) { if pantry.state == .loaded { action(changes) } }
         }
         .presentationDetents([.medium, .large])
         .interactiveDismissDisabled(model.isSaving)
         // Someone may have cooked since the recipe was opened.
         .task { await pantry.load() }
+        .onDisappear {
+            guard let batch = model.abandon() else { return }
+            Task { await pantry.takeBack(batch, isKnown: false, toasts: toasts) }
+        }
     }
+
+    private func rows(_ stock: RecipeStock, _ changes: [PantryChange]) -> some View {
+        List {
+            Section {
+                Stepper(value: $model.servings, in: 1...max(RecipeRequest.servingsRange.upperBound, model.content.servings)) {
+                    Text("Serves \(model.servings)").monospacedDigit()
+                }
+            }
+            .listRowBackground(Color.card)
+            Section {
+                ForEach(Array(zip(model.ingredients, stock.ingredients).enumerated()), id: \.offset) { index, row in
+                    CookedRow(ingredient: row.0, stock: row.1, isSkipped: model.skipped.contains(index)) {
+                        model.skipped.formSymmetricDifference([index])
+                    }
+                }
+            } footer: {
+                if changes.isEmpty, model.skipped.isEmpty { Text("Nothing in this recipe can be subtracted from your pantry.") }
+            }
+            .listRowBackground(Color.card)
+        }
+        .disabled(model.isSaving)
+        .scrollContentBackground(.hidden)
+    }
+
+    /// A planned meal can be marked as cooked although the pantry doesn't list any of it.
+    private var isPlanned: Bool { plan.nextToCook(variant) != nil }
 
     private func action(_ changes: [PantryChange]) -> some View {
         VStack(spacing: 8) {
@@ -120,43 +187,48 @@ struct CookedSheet: View {
                     .font(.footnote)
                     .foregroundStyle(Color.beet)
             }
-            Button { save(changes) } label: {
-                Group { if model.isSaving { ProgressView() } else { Text("Subtract from pantry") } }
+            Button(action: save) {
+                Group { if model.isSaving { ProgressView() } else { Text(changes.isEmpty && isPlanned ? "Mark as cooked" : "Subtract from pantry") } }
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            .disabled(changes.isEmpty || model.isSaving || !connectivity.isOnline)
+            .disabled((changes.isEmpty && !isPlanned) || model.isSaving || !connectivity.isOnline)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(Color.paper)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .announces(model.didFail ? String(localized: "Couldn't save it. Try again.") : nil)
     }
 
-    private func save(_ changes: [PantryChange]) {
+    private func save() {
         Task {
-            guard let saved = await model.save(changes, in: pantry) else { return }
+            guard let saved = await model.save(variant, in: pantry, plan: plan) else { return }
             dismiss()
-            guard saved.count > 0 else {
-                return toasts.show(String(localized: "Someone used these already"), actionTitle: String(localized: "OK")) {}
-            }
-            let planned = await plan.cooked(variant)
-            toasts.show(String(localized: "Subtracted \(saved.count) items"), actionTitle: String(localized: "Undo")) {
+            let undo = {
                 Task {
-                    await pantry.undoCooking(saved.batch, toasts: toasts)
-                    if let planned { await plan.setCooked(false, planned) }
+                    if let batch = saved.batch { await pantry.takeBack(batch, toasts: toasts) }
+                    if let planned = saved.planned { await plan.setCooked(false, planned) }
                 }
+            }
+            if saved.count > 0 {
+                toasts.show(String(localized: "Subtracted \(saved.count) items"), actionTitle: String(localized: "Undo")) { _ = undo() }
+            } else if saved.planned != nil {
+                toasts.show(String(localized: "Marked as cooked"), actionTitle: String(localized: "Undo")) { _ = undo() }
+            } else {
+                toasts.show(String(localized: "Someone used these already"), actionTitle: String(localized: "OK")) {}
             }
         }
     }
 }
 
-private extension PantryModel {
-    func undoCooking(_ batch: UUID, toasts: ToastCenter) async {
-        if await !undo(batch) {
+extension PantryModel {
+    /// Takes a batch back, also after the sheet that sent it is gone.
+    func takeBack(_ batch: UUID, isKnown: Bool = true, toasts: ToastCenter) async {
+        if await !undo(batch, isKnown: isKnown) {
             toasts.show(String(localized: "Couldn't undo"), actionTitle: String(localized: "Try again")) {
-                Task { await self.undoCooking(batch, toasts: toasts) }
+                Task { await self.takeBack(batch, isKnown: isKnown, toasts: toasts) }
             }
         }
     }
@@ -187,8 +259,9 @@ private struct CookedRow: View {
                 .foregroundStyle(isOn ? Color.accentColor : .inkSecondary)
             VStack(alignment: .leading, spacing: 2) {
                 Text(ingredient.name).font(.headline).foregroundStyle(isOn ? Color.ink : .inkSecondary)
-                ForEach(lines, id: \.self) {
-                    Text($0).font(.subheadline).monospacedDigit().foregroundStyle(Color.inkSecondary)
+                // By position: two packs can give the same line.
+                ForEach(Array(lines.enumerated()), id: \.offset) {
+                    Text($0.element).font(.subheadline).monospacedDigit().foregroundStyle(Color.inkSecondary)
                 }
             }
             Spacer(minLength: 0)
@@ -199,18 +272,23 @@ private struct CookedRow: View {
     private var lines: [String] {
         if isSkipped { return [String(localized: "Skipped")] }
         if !stock.uses.isEmpty {
-            return stock.uses.map { use in
+            return stock.uses.map(\.shown).map { use in
                 use.left.isOut ? String(localized: "−\(use.amount.text) → out") : String(localized: "−\(use.amount.text) → \(use.left.text) left")
             }
         }
         if stock.isRough { return [String(localized: "Tracked roughly, so nothing is subtracted")] }
         if let available = stock.available { return [String(localized: "Can't tell how much of \(available.text) this is")] }
+        if RecipeStock.isWater(ingredient.name) { return [] }
+        if stock.state == .have {
+            return [ingredient.quantity == nil
+                ? String(localized: "To taste, so nothing is subtracted") : String(localized: "Too little to subtract")]
+        }
         return [String(localized: "Not in the pantry")]
     }
 
     private var spoken: String {
         guard !stock.uses.isEmpty else { return ([ingredient.name] + lines).joined(separator: ", ") }
-        let uses = stock.uses.map { use in
+        let uses = stock.uses.map(\.shown).map { use in
             use.left.isOut
                 ? String(localized: "takes \(use.amount.spoken), then it's out")
                 : String(localized: "takes \(use.amount.spoken), leaves \(use.left.spoken)")

@@ -48,7 +48,7 @@ struct PlanView: View {
 
     private func load() async {
         async let members: Void = household.load()
-        async let stock: Void = pantry.load()
+        async let stock = pantry.load()
         async let known: Void = recipes.load()
         async let list: Void = shoppingList.load()
         await plan.load()

@@ -80,5 +80,6 @@ struct DictationStatus: View {
         .font(.subheadline)
         .foregroundStyle(Color.inkSecondary)
         .multilineTextAlignment(.center)
+        .announces(dictation.failure?.message)
     }
 }

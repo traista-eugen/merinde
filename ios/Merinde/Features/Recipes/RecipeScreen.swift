@@ -240,8 +240,7 @@ struct RecipePage<Cards: View, Bar: View>: View {
     private var content: RecipeContent? { variant?.current.content ?? unsaved }
     /// For the number of servings the person picked.
     private var shown: RecipeContent? {
-        guard let variant else { return unsaved }
-        return variant.current.content.scaled(to: recipes.servings(of: variant))
+        variant.map(recipes.content) ?? unsaved
     }
 
     /// Only for a saved recipe: one that isn't can't be cooked from.
@@ -351,7 +350,7 @@ struct RecipePage<Cards: View, Bar: View>: View {
 
     private func meta(_ content: RecipeContent, _ stock: RecipeStock?) -> String {
         let today = Day()
-        let expiring = stock?.ingredients.filter { $0.expiresOn.map { $0.days(since: today) <= 2 } ?? false }.count ?? 0
+        let expiring = stock?.ingredients.filter { $0.expiresOn.map { (0...2).contains($0.days(since: today)) } ?? false }.count ?? 0
         let parts = [
             Amount.minutes(content.totalMinutes),
             String(localized: "serves \(content.servings)"),

@@ -270,10 +270,13 @@ final class PlanModel {
     /// Marks the next planned meal with this recipe as cooked, so its food isn't needed again. The mark can
     /// be taken back with the meal's id.
     func cooked(_ variant: RecipeVariant.ID) async -> PlannedMeal.ID? {
-        guard let meal = meals.first(where: { $0.variantID == variant && !$0.isCooked }) else { return nil }
+        guard let meal = nextToCook(variant) else { return nil }
         await setCooked(true, meal.id)
         return meal.id
     }
+
+    /// The planned meal that cooking this now is about.
+    func nextToCook(_ variant: RecipeVariant.ID) -> PlannedMeal? { meals.first { $0.variantID == variant && !$0.isCooked } }
 
     func setCooked(_ isCooked: Bool, _ id: PlannedMeal.ID) async {
         changeCount += 1
