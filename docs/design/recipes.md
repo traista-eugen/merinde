@@ -81,7 +81,7 @@ Top to bottom, in one `ScrollView` on `Paper`:
 - Above it: the request in italics, and one status line from real data: "Using 23 pantry items · 3 expire soon".
 - Stop in the toolbar. Change bar hidden.
 - A new recipe with an allergy conflict isn't saved yet, so its card says so and the first button is "Write it without almonds": it asks again with that added. "Mihai isn't eating" asks again for the others. Both save the result when nothing conflicts.
-- An allergy the app can't check (free text such as "kiwi") gets a Saffron card on the new recipe: check the ingredients yourself. A saved recipe keeps it as long as someone eating has such an allergy.
+- An allergy the app can't check (free text such as "kiwi"), or can't be sure of after an edit, gets a Saffron card on the recipe: "Merinde can't be sure about: nuts (Mihai)", read the ingredients and the labels. It stays as long as the server's check says so.
 - When the recipes couldn't be checked again (offline, or an allergy was added since), a Saffron card says so on the recipe, the list and the plan: "Allergy warnings may be out of date", with Try again.
 - "Mihai isn't eating" is for that day; someone who joins later counts as eating.
 - An older version in the history shows the same allergy cards, without their buttons.

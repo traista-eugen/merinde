@@ -732,16 +732,6 @@
         }
       }
     },
-    "Merinde can't fully check recipes for: %@. Read the ingredients and the labels.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Merinde nu poate verifica complet rețetele pentru: %@. Citește ingredientele și etichetele."
-          }
-        }
-      }
-    },
     "This recipe isn't saved.": {
       "localizations": {
         "ro": {
@@ -6956,6 +6946,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Era: %@"
+          }
+        }
+      }
+    },
+    "Merinde can't be sure about: %@. Read the ingredients and the labels.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu poate spune sigur pentru: %@. Citește ingredientele și etichetele."
           }
         }
       }

@@ -11,7 +11,7 @@ final class RecipeCodingTests: XCTestCase {
         }
     }
 
-    func testPantrySummarySkipsWhatIsOutAndSortsWhatExpires() {
+    func testPantrySummarySkipsWhatIsOutOrPastItsDateAndSortsWhatExpires() {
         let today = Day("2026-10-30")!
         func item(_ name: String, _ amount: PantryAmount, _ day: String?) -> PantryItem {
             PantryItem(id: UUID(), name: name, amount: amount, expiresOn: day.flatMap { Day($0) }, isEstimated: false)
@@ -20,6 +20,6 @@ final class RecipeCodingTests: XCTestCase {
             item("dill", .level(.have), "2026-11-01"), item("spinach", .quantity(500, .g), "2026-10-30"), item("milk", .level(.out), "2026-10-30"),
             item("butter", .quantity(0, .g), "2026-10-30"), item("salt", .level(.have), nil), item("old yogurt", .quantity(1, .pc), "2026-10-29"),
         ]
-        XCTAssertEqual(PantrySummary(of: items, today: today), PantrySummary(itemCount: 4, expiringSoon: ["spinach", "dill"]))
+        XCTAssertEqual(PantrySummary(of: items, today: today), PantrySummary(itemCount: 3, expiringSoon: ["spinach", "dill"]))
     }
 }

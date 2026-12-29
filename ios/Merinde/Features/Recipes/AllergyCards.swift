@@ -70,7 +70,7 @@ struct NotEatingRow: View {
     }
 }
 
-/// Allergies the check can't cover. They are always shown, never treated as passed.
+/// Allergies the check can't cover, or can't be sure of after an edit. They are always shown, never treated as passed.
 struct UncheckedAllergyCard: View {
     /// "kiwi (Mihai)"
     let allergies: [String]
@@ -80,7 +80,7 @@ struct UncheckedAllergyCard: View {
             Label("Check this yourself", systemImage: "exclamationmark.triangle")
                 .font(.headline)
                 .foregroundStyle(Color.saffron)
-            Text("Merinde can't fully check recipes for: \(allergies.formatted(.list(type: .and))). Read the ingredients and the labels.")
+            Text("Merinde can't be sure about: \(allergies.formatted(.list(type: .and))). Read the ingredients and the labels.")
                 .font(.subheadline)
                 .foregroundStyle(Color.ink)
         }

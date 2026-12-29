@@ -108,6 +108,7 @@ struct GeneratedRecipe: Equatable, Sendable {
 
 /// The pantry in one line, for "Using 23 pantry items · 3 expire soon".
 struct PantrySummary: Equatable, Sendable {
+    /// What the AI is offered: neither what is used up nor what is past its date.
     let itemCount: Int
     /// Names of what expires today or in the next two days, soonest first.
     let expiringSoon: [String]
@@ -115,10 +116,10 @@ struct PantrySummary: Equatable, Sendable {
 
 extension PantrySummary {
     init(of items: [PantryItem], today: Day) {
-        let inStock = items.filter { !$0.amount.isOut }
-        let soon = inStock.compactMap { item in item.expiresOn.map { (name: item.name, day: $0) } }
-            .filter { (0...2).contains($0.day.days(since: today)) }
+        let usable = items.filter { item in !item.amount.isOut && item.expiresOn.map { $0 >= today } ?? true }
+        let soon = usable.compactMap { item in item.expiresOn.map { (name: item.name, day: $0) } }
+            .filter { $0.day.days(since: today) <= 2 }
             .sorted { $0.day < $1.day }
-        self.init(itemCount: inStock.count, expiringSoon: soon.map(\.name))
+        self.init(itemCount: usable.count, expiringSoon: soon.map(\.name))
     }
 }

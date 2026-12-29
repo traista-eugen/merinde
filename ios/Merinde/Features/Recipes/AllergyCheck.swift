@@ -5,7 +5,8 @@ import Foundation
 struct MemberCheck: Codable, Equatable, Sendable {
     let userID: UUID
     var conflicts: [AllergyConflict] = []
-    /// Allergies the check can't cover. They must be shown, never treated as passed.
+    /// Allergies the cook must check, as the member wrote them: those no list of words covers, and those an edit
+    /// left unsure. They must be shown, never treated as passed.
     var unchecked: [String] = []
 
     enum CodingKeys: String, CodingKey {
@@ -67,7 +68,7 @@ struct AllergyCheck: Equatable {
                     ? nil : Finding(person: person, conflicts: [], unchecked: person.allergies.map(Allergen.shown))
             }
             guard !check.conflicts.isEmpty || !check.unchecked.isEmpty else { return nil }
-            return Finding(person: person, conflicts: check.conflicts, unchecked: check.unchecked)
+            return Finding(person: person, conflicts: check.conflicts, unchecked: check.unchecked.map(Allergen.shown))
         }
     }
 

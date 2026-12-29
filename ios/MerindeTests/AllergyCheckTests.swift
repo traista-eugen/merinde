@@ -89,6 +89,13 @@ final class AllergyCheckTests: XCTestCase {
         XCTAssertEqual(check.unchecked.map(\.allergy), ["kiwi"])
     }
 
+    /// An edit can leave an allergen unsure, and the server then names the allergy as it is stored: by its code.
+    func testWhatAnEditLeftUnsureHasAName() {
+        let check = AllergyCheck([MemberCheck(userID: mihai, unchecked: ["crustaceans", "kiwi"])], in: household(["crustaceans", "kiwi"]))
+        XCTAssertEqual(check.unchecked.map(\.allergy), [Allergen.crustaceans.name, "kiwi"])
+        XCTAssertTrue(check.warnings.isEmpty)
+    }
+
     func testOnlyThoseWhoEatCount() {
         let checks = [FakeRecipeService.nuts(mihai)]
         XCTAssertTrue(AllergyCheck(checks, eaters: [ana], in: household()).findings.isEmpty)
