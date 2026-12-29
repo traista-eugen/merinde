@@ -1,3 +1,6 @@
 // Copy to Local.xcconfig (git-ignored) and fill in the server's address: https, or http only for this Mac.
 // "//" starts a comment in xcconfig, so write it with the $() trick. This one is for server/ on this Mac.
 MERINDE_SERVER = http:/$()/localhost:8080
+
+// Only for a real iPhone and TestFlight: your own Apple team, not a company's (docs/testflight.md).
+// DEVELOPMENT_TEAM = ABCDE12345

@@ -5,5 +5,8 @@
 // "//" starts a comment in xcconfig, so write it as https:/$()/merinde.example
 MERINDE_SERVER =
 
+// Your Apple team, 10 letters and digits: only for a real iPhone and TestFlight (docs/testflight.md).
+DEVELOPMENT_TEAM =
+
 // Git-ignored; copy Local.xcconfig.example to Local.xcconfig and fill it in.
 #include? "Local.xcconfig"

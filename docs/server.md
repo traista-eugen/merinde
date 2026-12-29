@@ -89,7 +89,7 @@ sudo merinde admin add ana@example.org
 ## 6. The phones
 
 1. In `ios/Config/Local.xcconfig` on the Mac: `MERINDE_SERVER = https:/$()/api.example.org`. Keep the `$()`.
-2. Install the app on both phones from Xcode ([ios/README.md](../ios/README.md)).
+2. Put the app on both phones with [TestFlight](testflight.md).
 3. On the first phone: sign in, make the household, and share its invite code. On the second: sign in and enter the code.
 
 ## 7. Copies of the backups

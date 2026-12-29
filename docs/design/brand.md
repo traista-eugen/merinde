@@ -18,7 +18,8 @@ All in [brand/](brand/), drawn on a 100-unit grid.
 
 ## App icon
 
-- Built in **Icon Composer** (Xcode 26): background = solid fill, group 1 = bowl, group 2 = steam. Liquid Glass adds depth on iOS 26; save as `AppIcon.icon` in the Xcode project. Check that the generated fallback looks right on iOS 17.
+- **In the app now:** `AppIcon` in the asset catalog, three 1024 px pictures drawn from `icon.svg`, `icon-dark.svg` and `icon-tinted.svg`. Change the drawing first, then the picture.
+- **Later,** for the depth of Liquid Glass, build it in **Icon Composer** (Xcode 26): background = solid fill, group 1 = bowl, group 2 = steam. Liquid Glass adds depth on iOS 26; save as `AppIcon.icon` in the Xcode project. Check that the generated fallback looks right on iOS 17.
 - Colours per appearance:
 
 | Appearance | Background | Bowl | Steam |

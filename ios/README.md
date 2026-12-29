@@ -98,4 +98,8 @@ Run the unit tests and the check for missing Romanian texts (and post `local/ios
 - **Sign-up is hidden** while accounts are closed ([backend.md](../docs/backend.md#accounts)).
 - **When the server ends the session** (401 `not_signed_in`), the sign-in screen says so. What isn't sent yet stays on the phone for the same person; a tapped sign-out removes it.
 - **Sign in with Apple** sends Apple's ID token and the raw nonce to the server. It needs the paid Apple Developer Program ([#25](https://github.com/traista-eugen/merinde/issues/25)) and a real team in Signing; until then the button shows but sign-in fails with a message.
-- Bundle ID `app.merinde.ios` is a placeholder until the developer account exists. For a real device, pick a Team under Signing & Capabilities; simulator builds don't need one.
+- For a real iPhone, set `DEVELOPMENT_TEAM` in `Local.xcconfig`; simulator builds don't need one.
+
+## On your phones
+
+[docs/testflight.md](../docs/testflight.md): the Apple account, then `scripts/testflight.sh` for each new version. `PrivacyInfo.xcprivacy` tells Apple what the app keeps; add to it when the app collects something new or uses another API that needs a reason.

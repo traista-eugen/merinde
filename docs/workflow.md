@@ -53,6 +53,7 @@ It posts to the checked-out commit, which must already be pushed.
 - Runs the admin page's own tests (`server/internal/admin/site_test.mjs`) with Node, which needs no packages. Go's tests check its files, headers and API.
 - Uses its own Compose project (`merinde-check-server`), port 54390 and lock (`/tmp/merinde-server-check.lock`), and removes its containers and data afterwards. The local stack from `server/compose.yaml` can keep running.
 - `scripts/check-deploy.sh`, after changing `server/deploy/`, `server/Dockerfile` or `internal/https`: installs the backend on made-up servers in Docker, updates, breaks and restores it. It has seven independent parts and runs two at a time, about 20 minutes in all; while working, run only the one you changed, such as `scripts/check-deploy.sh disk`. It posts nothing.
+- `scripts/testflight.sh --check`, after changing the Xcode project, `ios/Config/` or the app icon: builds the app for a real iPhone, as TestFlight needs it. It posts nothing.
 
 ### Keeping parallel branches apart
 
