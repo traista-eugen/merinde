@@ -225,7 +225,8 @@ func (in Plan) separately(ctx context.Context, g *ai.Gateway, started time.Time,
 			to.UsesPantry = made.pantry(pantry)
 			switch {
 			case made.SavedRef != nil:
-				if recipe, ok := saved[*made.SavedRef]; ok {
+				// Where everyone eats the same, one that isn't for them is no answer: other plans don't even offer it.
+				if recipe, ok := saved[*made.SavedRef]; ok && (len(t.groups) > 1 || group.suits(recipe.Dish)) {
 					to.Saved = &recipe
 				} else {
 					meal.Failed = true
@@ -288,7 +289,8 @@ func (m *PlannedMeal) shareTags() {
 		for j, places := range own.Changed.made.kept {
 			for _, i := range places {
 				for _, a := range own.Changed.Content.Ingredients[i].Allergens {
-					if !slices.Contains(shared[j].Allergens, a) {
+					// Not the milk of the cream that takes its place to "lapte de cocos".
+					if !slices.Contains(shared[j].Allergens, a) && !allergy.IsWithout(shared[j].Name, a) {
 						shared[j].Allergens = append(shared[j].Allergens, a)
 					}
 				}
@@ -458,8 +460,8 @@ func (b Beside) text() string {
 }
 
 // pantryLeft is the pantry without what the plan's dishes use, so that a change doesn't count on it again. What nobody
-// can work out counts as used up, other than a staple there is enough of. A dish that still has to be written must see
-// what it was meant to use, and a meal that won't be saved uses nothing.
+// can work out counts as used up, other than a staple there is enough of, and what a dish that still has to be written
+// was meant to use. A meal that won't be saved uses nothing.
 func (in Plan) pantryLeft(meals []PlannedMeal) []PantryItem {
 	type use struct {
 		amount  float64 // in g, ml or pieces
@@ -467,6 +469,7 @@ func (in Plan) pantryLeft(meals []PlannedMeal) []PantryItem {
 		unknown bool
 	}
 	uses := map[string]*use{}
+	waiting := map[string]bool{}
 	add := func(product string, quantity *float64, unit string, times float64) {
 		u := uses[product]
 		if u == nil {
@@ -499,6 +502,9 @@ func (in Plan) pantryLeft(meals []PlannedMeal) []PantryItem {
 			case dish.Changed != nil:
 				c = dish.Changed.Content
 			default:
+				for _, item := range dish.UsesPantry {
+					waiting[item.ProductID] = true
+				}
 				continue
 			}
 			counted := map[string]bool{}
@@ -526,11 +532,14 @@ func (in Plan) pantryLeft(meals []PlannedMeal) []PantryItem {
 			left = append(left, item)
 			continue
 		}
-		if u.unknown || item.Quantity == nil {
-			continue
+		have, base := 0.0, ""
+		if item.Quantity != nil {
+			have, base = inBase(*item.Quantity, item.Unit)
 		}
-		have, base := inBase(*item.Quantity, item.Unit)
-		if base != u.unit {
+		if u.unknown || base == "" || base != u.unit {
+			if waiting[item.ProductID] {
+				left = append(left, item)
+			}
 			continue
 		}
 		taken := min(have, u.amount)

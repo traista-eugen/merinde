@@ -288,11 +288,11 @@ As built in the server (`server/internal/ai/tasks/separate.go`):
 - **Its own prompt and schema,** only when someone eats separately; other plans are asked for as before. Diets, allergies, servings and saved recipes ("not for g2") count per group.
 - **The second request** has the recipe, the group's diets, allergies, servings and wish, what the others at the table can't have, the meals that are planned already with their ingredients, and the pantry minus what the plan's other dishes use. A meal that won't be saved uses nothing. At most 4 run at once. Two that run at once don't know of each other, so both may count on the same food; what's missing is worked out from the saved plan anyway.
 - **Both requests share the 120 seconds.** With less than 15 left, the second isn't sent. It isn't sent either when the meal can't be saved anyway.
-- **A dish that is missing** from the answer costs only its meal (`failed`), also when that is a meal at which everyone eats the same.
+- **A dish that is missing** from the answer costs only its meal (`failed`), also when that is a meal at which everyone eats the same. So does a saved recipe that isn't for them at such a meal.
 - **If the second fails,** takes too long or breaks an allergy, only that meal stays unplanned (`failed` or `allergy`), with none of its recipes saved. The answer is kept like any other, so the same request again costs nothing.
 - **Checked against who eats it in the end:** the meal is saved, the plan says who eats each dish, and each is checked with the allergies of that moment. One that doesn't suit undoes the meal. So whoever joins, leaves or adds an allergy meanwhile counts.
 - **When nobody can be sure** that an allergen is gone (`unsure_allergens`), a meal with own dishes isn't planned either. That may refuse a good meal, but it is exactly the dish meant to be safe for them. A meal at which everyone eats the same is planned, with the warning, as in any plan.
-- **Dishes of a meal agree on their tags:** an ingredient the AI tags only in the changed dish gets the tag in the new shared dish too, and in the other change of it. A saved recipe isn't changed that way.
+- **Dishes of a meal agree on their tags:** an ingredient the AI tags only in the changed dish gets the tag in the new shared dish too, and in the other change of it, unless its name says it is without ("lapte de cocos"). A saved recipe isn't changed that way.
 - **When everyone eats separately,** the first own dish is asked for as the shared one, with its wish. When whoever had the shared dish leaves while the AI works, its new recipe isn't kept, unless the other dish is a change of it.
 - **What people typed is data** in both prompts: wishes, titles, names.
 
