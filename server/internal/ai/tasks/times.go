@@ -57,9 +57,9 @@ func Schedule(steps []StepTime) (total, handsOn int) {
 
 type modelTime struct {
 	Name        string    `json:"name"`
-	Minutes     int       `json:"minutes"`
+	Minutes     float64   `json:"minutes"` // like during and uses: any whole number, however large
 	HandsOff    bool      `json:"hands_off"`
-	During      *float64  `json:"during"` // this and uses: any whole number, however large
+	During      *float64  `json:"during"`
 	Uses        []float64 `json:"uses"`
 	CookThrough bool      `json:"cook_through"`
 }
@@ -69,10 +69,16 @@ type modelStep struct {
 	modelTime
 }
 
+const (
+	maxName    = 40      // characters
+	maxMinutes = 24 * 60 // for one step
+)
+
+// timeFields have no limits: an answer outside them would be thrown away whole. storedTimes keeps to them instead.
 func timeFields() []ai.Property {
 	return []ai.Property{
-		ai.Prop("name", ai.String(1, 40)),
-		ai.Prop("minutes", ai.Integer(1, 1440)),
+		ai.Prop("name", ai.String(0, 0)),
+		ai.Prop("minutes", ai.Whole()),
 		ai.Prop("hands_off", ai.Bool()),
 		ai.Prop("during", ai.Whole().OrNull()),
 		ai.Prop("uses", ai.Array(ai.Whole(), 0, 0)),
@@ -80,8 +86,9 @@ func timeFields() []ai.Property {
 	}
 }
 
-// storedTimes are the times as they are saved, for the texts of the steps. One wrong number doesn't throw away a whole
-// week's plan: numbers of ingredients that don't exist are dropped, and so is a during that can't be. A step may only be
+// storedTimes are the times as they are saved, for the texts of the steps. One wrong value doesn't throw away a whole
+// week's plan: names and minutes are brought within their limits, numbers of ingredients that don't exist are dropped,
+// and so is a during that can't be. A step may only be
 // done during the nearest one before it that isn't itself done during another, and that one must run on its own. With
 // looser rules the cook would be in two places at once, and the start would come too late. Without its during the dish
 // takes longer on paper, so the start comes earlier.
@@ -100,7 +107,11 @@ func storedTimes(steps []modelTime, texts []string, ingredients int) []StepTime 
 			words := strings.Fields(texts[i])
 			name = strings.Join(words[:min(3, len(words))], " ")
 		}
-		list[i] = StepTime{name, step.Minutes, step.HandsOff, nil, uses, step.CookThrough}
+		if letters := []rune(name); len(letters) > maxName {
+			name = tidy(string(letters[:maxName]))
+		}
+		minutes := int(min(max(step.Minutes, 1), maxMinutes))
+		list[i] = StepTime{name, minutes, step.HandsOff, nil, uses, step.CookThrough}
 		if main >= 0 && list[main].HandsOff && step.During != nil && *step.During == float64(main+1) {
 			during := main + 1
 			list[i].During = &during

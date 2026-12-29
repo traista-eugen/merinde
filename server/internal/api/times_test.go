@@ -22,12 +22,16 @@ func onlyTimes(name string) aitest.Reply {
 	return answers(map[string]any{"steps": []any{one(name, 15, false), one("Fierbere", 25, true)}})
 }
 
-// withSoup gives Ana's recipe a version 3 from before there were step times.
 func withSoup(t *testing.T, replies ...aitest.Reply) *cooks {
 	c := newCooks(t, replies...)
+	c.addSoup()
+	return c
+}
+
+// addSoup gives Ana's recipe a version 3 from before there were step times.
+func (c *cooks) addSoup() {
 	c.exec(`insert into public.recipe_version (household_id, recipe_variant_id, version, content, created_by) values
 		('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '` + original + `', 3, '` + soup + `', '` + c.anaID + `')`)
-	return c
 }
 
 const soupNow = `"variant_id": "` + original + `", "version": 3`

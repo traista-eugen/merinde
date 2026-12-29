@@ -64,7 +64,7 @@ func TestWhatCanBeDoneMeanwhile(t *testing.T) {
 	} {
 		steps := make([]modelTime, len(c.steps))
 		for i, s := range c.steps {
-			steps[i] = modelTime{Name: s.Name, Minutes: s.Minutes, HandsOff: s.HandsOff}
+			steps[i] = modelTime{Name: s.Name, Minutes: float64(s.Minutes), HandsOff: s.HandsOff}
 			if s.During != nil {
 				steps[i].During = ptr(float64(*s.During))
 			}
@@ -133,13 +133,15 @@ var writers = map[string]struct {
 var nutty = Kitchen{Locale: "ro", Eaters: []allergy.Eater{{ID: "u-ioana", Name: "Ioana", Allergies: []string{"nuts"}}}, Today: "2026-10-28"}
 
 // chicken is a writer's reply with the salad during that step.
-func chicken(task, during string) aitest.Reply {
+func chicken(task, during string) aitest.Reply { return chickenWith(task, chickenSteps, during) }
+
+func chickenWith(task, steps, during string) aitest.Reply {
 	w := writers[task]
 	ref, removed := "", ""
 	if w.next {
 		ref, removed = `"from_ref":null,`, `,"removed":["i1","i2"]`
 	}
-	return aitest.Chat(w.before + strings.ReplaceAll(chickenIngredients, "REF", ref) + `,"steps":` + strings.Replace(chickenSteps, "%", during, 1) + removed + w.after)
+	return aitest.Chat(w.before + strings.ReplaceAll(chickenIngredients, "REF", ref) + `,"steps":` + strings.Replace(steps, "%", during, 1) + removed + w.after)
 }
 
 func TestARecipeComesWithTimes(t *testing.T) {
@@ -186,6 +188,27 @@ func TestAnImpossibleDuringCountsAsNull(t *testing.T) {
 	}
 }
 
+// A step like "Serve at once" easily gets 0 minutes, and nothing but the prompt says how long a name may be.
+func TestMinutesAndNamesAreBroughtWithinTheirLimits(t *testing.T) {
+	long := strings.Repeat("ăîșț ", 20)
+	for name, w := range writers {
+		for minutes, want := range map[string]int{"0": 1, "-5": 1, "1e30": 1440} {
+			reply := strings.NewReplacer(`"name":"Salată","minutes":15`, `"name":"`+long+`","minutes":`+minutes).Replace(chickenSteps)
+			f := aitest.New(chickenWith(name, reply, "null"))
+			content, times, _, err := w.run(t, f.Gateway(aitest.Spark))
+			if err != nil || len(f.Requests()) != 1 || len(times) != 4 {
+				t.Fatalf("%s, %s minutes: %+v, %v after %d requests", name, minutes, times, err, len(f.Requests()))
+			}
+			if times[2].Minutes != want || content.TotalMinutes != 100+want {
+				t.Errorf("%s, %s minutes: %d, %d in total", name, minutes, times[2].Minutes, content.TotalMinutes)
+			}
+			if times[2].Name != strings.TrimSpace(long[:len("ăîșț ")*8]) {
+				t.Errorf("%s: the name is %q", name, times[2].Name)
+			}
+		}
+	}
+}
+
 var timedSoup = func() Source {
 	s := soup
 	s.Content.Steps = []string{"Taie morcovii.", "Fierbe totul."}
@@ -214,8 +237,9 @@ func TestTheModelIsToldWhatUsesCounts(t *testing.T) {
 		}
 	}
 	for _, task := range []ai.Task{editTask, variantTask} {
-		if !strings.Contains(task.System, "uses counts places in the list of ingredients you return") {
-			t.Errorf("%s doesn't say whose ingredients uses counts", task.Name)
+		if !strings.Contains(task.System, "uses counts places in the list of ingredients you return") ||
+			!strings.Contains(task.System, "during counts the steps you return") {
+			t.Errorf("%s doesn't say what uses and during count", task.Name)
 		}
 	}
 }
@@ -255,6 +279,11 @@ func TestTimesForASavedRecipe(t *testing.T) {
 	times, _, err = run(one + "," + strings.Replace(two, `"during":null`, `"during":1`, 1))
 	if err != nil || !reflect.DeepEqual(times, timedSoup.Times) {
 		t.Errorf("during work: %+v, %v", times, err)
+	}
+
+	times, f, err = run(strings.Replace(one, ":10,", ":0,", 1) + "," + strings.Replace(two, ":45,", ":1e30,", 1))
+	if err != nil || len(f.Requests()) != 1 || times[0].Minutes != 1 || times[1].Minutes != 1440 {
+		t.Errorf("minutes out of range: %+v, %v", times, err)
 	}
 
 	for name, reply := range map[string]string{"too many": one + "," + two + "," + two, "none": ""} {

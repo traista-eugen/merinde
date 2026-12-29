@@ -28,7 +28,7 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
 
 - **Each step gets:**
   - `name`: 1–3 words, such as "Roast". Timers, "meanwhile" and the notification are put together from it.
-  - `minutes`: 1–1440.
+  - `minutes`: 1–1440. What is outside counts as the nearest, and a name is cut at 40 characters, for the same reason as `during` below.
   - `hands_off`: it runs on its own (oven, simmering, resting, marinating).
   - `during`: the number of the hands-off step it is done alongside, or null.
   - `uses`: the ingredients it needs, for the amounts in cooking mode: places in the ingredient list of the same answer, counted from 1, not the `i…` references of the version before. A number that doesn't exist is dropped. An ingredient that several steps use shows its whole amount as "of 3 tbsp", because only the step's text says how much goes in when.

@@ -23,7 +23,7 @@ const timeRules = `- text of a step: what to do. What runs on its own, such as b
 ` + timeFieldRules
 
 const timeFieldRules = `  - name: 1 to 3 words for its timer, such as "Roast" or "Make the salad". Nothing that its text doesn't say.
-  - minutes: how long it takes a home cook, not a professional, for the given servings. Count peeling and chopping, and waiting for the water to boil or the oven to heat.
+  - minutes: how long it takes a home cook, not a professional, for the given servings: at least 1, also for "serve at once", and at most 1440. Count peeling and chopping, and waiting for the water to boil or the oven to heat.
   - hands_off: true when it runs on its own and the cook can leave it: baking, simmering, resting, rising, chilling, marinating. False when they stir, turn, watch or prepare something.
   - during: null, or the number of the step it is done alongside, when it can be done while that one runs. Steps count from 1. It may only be the nearest step before this one whose own during is null, and that step must be hands_off.
   - uses: the ingredients it needs, each as its place in this recipe's list of ingredients: 1 is the first one. Places, not refs.
@@ -38,6 +38,7 @@ const sameFood = `
 // sameTimes keeps a change from guessing anew.
 const sameTimes = `
 - A step that stays the same keeps its name, minutes and the rest, when the current version has them.
+- during counts the steps you return: renumber it when steps are added, removed or moved.
 - uses counts places in the list of ingredients you return, not in the current version's: its refs (i1, i2) don't belong there.`
 
 const coverRule = `cover: the card colour for the dish's main ingredient: 1 soups, stews, tomato; 2 greens, salads, spinach pies; 3 beans, grains, baking; 4 desserts, fruit, jam; 5 fish, special occasions; 6 mushrooms, meat, roasts.`
