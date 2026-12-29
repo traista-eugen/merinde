@@ -53,8 +53,7 @@ struct PlanSetupSections: View {
         .listRowBackground(Color.card)
         Section {
             Button {
-                let eaters = plan.members().without(away)
-                plan.plan(places.map { MealSlot($0, eaters: eaters) }, foods: plan.foods)
+                plan.plan(places.map { MealSlot($0, leftOut: away) }, foods: plan.foods)
                 onPlan()
             } label: {
                 Text(places.isEmpty ? String(localized: "Pick a meal to plan") : String(localized: "Plan \(places.count) meals"))

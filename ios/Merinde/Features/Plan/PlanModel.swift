@@ -17,31 +17,16 @@ struct PlanJob: Equatable, Identifiable {
     /// Those without an answer yet. The same ones again for "Try again", so nothing is planned twice.
     var asks: [Ask]
     let foods: [String]
-    /// Who was in the household when it was asked for, or last read for it.
-    private(set) var everyone: Set<UUID>
     var status = Status.running
     /// Some of its meals were saved, or may have been.
     var mayHaveSaved = false
 
-    /// The same people eat all meals of a request, so a day can take more than one.
-    init(slots: [MealSlot], preferFavourites: Bool, foods: [String], everyone: Set<UUID>) {
-        (self.foods, self.everyone) = (foods, everyone)
-        asks = slots.map(\.eaters).uniqued().map { eaters in
+    /// The same people are left out of all meals of a request, so a day can take more than one.
+    init(slots: [MealSlot], preferFavourites: Bool, foods: [String]) {
+        self.foods = foods
+        asks = slots.map(\.leftOut).uniqued().map { leftOut in
             Ask(request: PlanRequest(
-                slots: slots.filter { $0.eaters == eaters }, preferFavourites: preferFavourites, wish: Self.wish(for: foods)), call: AICall())
-        }
-    }
-
-    /// Whoever wasn't there when people were chosen counts too, and who has left doesn't.
-    mutating func update(everyone now: Set<UUID>) {
-        guard !now.isEmpty else { return }
-        let new = now.subtracting(everyone)
-        everyone = now
-        asks = asks.map { ask in
-            guard let eaters = ask.request.eaters else { return ask }
-            let here = eaters.union(new).still(in: now)
-            // The server refuses other people under the same id.
-            return here == eaters ? ask : Ask(request: ask.request.with(eaters: here), call: AICall())
+                slots: slots.filter { $0.leftOut == leftOut }, preferFavourites: preferFavourites, wish: Self.wish(for: foods)), call: AICall())
         }
     }
 
@@ -100,13 +85,15 @@ final class PlanModel {
     @ObservationIgnored var reloadRecipes: () async -> Void = {}
     @ObservationIgnored var knowsRecipe: (RecipeVariant.ID) -> Bool = { _ in true }
     @ObservationIgnored var onFinished: (PlanOutcome) -> Void = { _ in }
-    /// Who is in the household now, also those only the server knows yet: a meal must not lose them. Empty until
-    /// that is known.
+    /// Who is in the household now, also those only the server knows yet: a meal's warnings must not miss them. Empty
+    /// until that is known.
     @ObservationIgnored var members: () -> Set<UUID> = { [] }
     /// Those who have left it since the app was opened. An older answer may still name them.
     @ObservationIgnored var gone: () -> Set<UUID> = { [] }
     /// Reads the household again. Throws when that isn't possible.
     @ObservationIgnored var reloadMembers: () async throws -> Void = {}
+    /// The same, and the recipes' checks when they don't fit everyone's allergies any more.
+    @ObservationIgnored var reloadChecks: () async throws -> Void = {}
 
     @ObservationIgnored private let service: any PlanService
     @ObservationIgnored private let store: UserDefaults
@@ -130,14 +117,21 @@ final class PlanModel {
     func meal(at place: MealPlace) -> PlannedMeal? { meals.first { $0.place == place } }
     var isPlanning: Bool { job?.isRunning == true }
 
-    /// Without those who have left the household since. Nil for everyone.
-    func eaters(of meal: PlannedMeal) -> Set<UUID>? { meal.eaters?.still(in: members()) }
+    /// Without those who have left the household since: if they come back, they count.
+    func leftOut(of meal: PlannedMeal) -> Set<UUID> { meal.leftOut.subtracting(gone()) }
+    /// Everyone but them, so also who joined since; for a cooked meal, those who were there. Nil for everyone.
+    func eaters(of meal: PlannedMeal) -> Set<UUID>? {
+        if meal.isCooked, let ate = meal.eaters { return ate }
+        return eaters(without: leftOut(of: meal))
+    }
+    func eaters(without leftOut: Set<UUID>) -> Set<UUID>? { members().without(leftOut) }
     /// Of the recipe as it is now, for those who eat the meal. Nothing for a meal whose recipe isn't here.
     func check(_ dish: PlannedDish, in household: HouseholdInfo?) -> AllergyCheck {
         guard let variant = dish.variant else { return AllergyCheck() }
         return AllergyCheck(variant.current.checks, eaters: eaters(of: dish.meal), in: household)
     }
-    func slot(replacing meal: PlannedMeal) -> MealSlot { MealSlot(meal.place, replaces: meal.id, eaters: eaters(of: meal)) }
+    func route(to recipe: Recipe.ID, for meal: PlannedMeal) -> RecipeRoute { .planned(recipe, leavesOut: leftOut(of: meal)) }
+    func slot(replacing meal: PlannedMeal) -> MealSlot { MealSlot(meal.place, replaces: meal.id, leftOut: leftOut(of: meal)) }
 
     /// The days to show, with the meals planned and those being planned.
     var days: [Day] {
@@ -168,6 +162,13 @@ final class PlanModel {
         }
     }
 
+    /// They count if they come back: nobody left them out again.
+    func membersLeft(_ people: Set<UUID>) {
+        changeCount += 1
+        for index in meals.indices { meals[index].leftOut.subtract(people) }
+        for index in blocked.indices { blocked[index].away.subtract(people) }
+    }
+
     /// So that those who joined aren't taken for people who have left.
     private func meet(_ eaters: [UUID]) async {
         let known = members()
@@ -188,11 +189,11 @@ final class PlanModel {
 
     // MARK: Planning
 
-    /// Plans these meals. The rest of the plan stays as it is. `everyone` is who could be picked, when that isn't
-    /// just the household: anyone else counts as new.
-    func plan(_ slots: [MealSlot], preferFavourites: Bool? = nil, foods: [String] = [], of everyone: Set<UUID>? = nil) {
+    /// Plans these meals. The rest of the plan stays as it is. The server works out who eats: whoever joins before they
+    /// are saved does too.
+    func plan(_ slots: [MealSlot], preferFavourites: Bool? = nil, foods: [String] = []) {
         guard !isPlanning, !slots.isEmpty else { return }
-        let new = PlanJob(slots: slots, preferFavourites: preferFavourites ?? setup.preferFavourites, foods: foods, everyone: everyone ?? members())
+        let new = PlanJob(slots: slots, preferFavourites: preferFavourites ?? setup.preferFavourites, foods: foods)
         blocked.removeAll { new.places.contains($0.place) }
         giveUp()
         start(new)
@@ -234,11 +235,8 @@ final class PlanModel {
 
     /// Tries a meal that broke an allergy again, maybe without someone.
     func planAgain(_ meal: BlockedMeal, leavingOut person: UUID? = nil) {
-        let known = members()
-        // Its checks may name someone who joined since the household and the recipes were read.
-        let here = known.isEmpty ? known : known.union(Set(meal.checks.map(\.userID)).subtracting(gone()))
         let away = meal.away.union(person.map { [$0] } ?? [])
-        plan([MealSlot(meal.place, replaces: self.meal(at: meal.place)?.id, eaters: here.without(away))], of: here)
+        plan([MealSlot(meal.place, replaces: self.meal(at: meal.place)?.id, leftOut: away)])
     }
 
     func dismissBlocked(_ place: MealPlace) { blocked.removeAll { $0.place == place } }
@@ -248,15 +246,6 @@ final class PlanModel {
         var outcome = PlanOutcome()
         var job = started
         while !job.asks.isEmpty {
-            do {
-                // For everyone, the server knows best who that is.
-                if job.asks[0].request.eaters != nil { try await countNewcomers(in: &job) }
-                guard generation == resetCount, !Task.isCancelled else { return }
-            } catch {
-                guard generation == resetCount, !Task.isCancelled else { return }
-                outcome.failure = AIFailure(error)
-                break
-            }
             let ask = job.asks[0]
             asked = ask.call
             do {
@@ -267,10 +256,9 @@ final class PlanModel {
                 if !result.planned.isEmpty, self.job?.id == job.id { self.job?.mayHaveSaved = true }
                 outcome.result.kept += result.kept
                 outcome.result.cooked += result.cooked
-                let away = ask.request.eaters.map(job.everyone.subtracting) ?? []
                 outcome.result.blocked += result.blocked.map { meal in
                     var meal = meal
-                    meal.away = away
+                    meal.away = ask.request.leftOut
                     return meal
                 }
                 job.asks.removeFirst()
@@ -298,19 +286,6 @@ final class PlanModel {
         onFinished(outcome)
     }
 
-    /// The meals are for chosen people, and someone may have joined whom this phone doesn't know yet: planned
-    /// without them, a meal would show no warning for them.
-    private func countNewcomers(in job: inout PlanJob) async throws {
-        let before = job.asks[0].call
-        try await reloadMembers()
-        job.update(everyone: members())
-        guard job.asks[0].call != before, asked == before else { return }
-        // It may still be running from the last try. Stopped first, or both would plan the same meals.
-        asked = nil
-        let isSaved = await Task { [service] in await service.giveUp(before) }.value
-        if isSaved { job.mayHaveSaved = true }
-    }
-
     /// The recipes first, so a planned meal never shows without its recipe.
     private func refresh() async {
         await reloadRecipes()
@@ -319,7 +294,23 @@ final class PlanModel {
 
     // MARK: Changing meals by hand
 
-    enum Saved { case all, notAll, failed }
+    enum Saved {
+        case all, notAll, failed
+        /// Nothing is saved: the question about allergies isn't the one that was shown any more.
+        case asks
+    }
+
+    /// Puts one saved recipe in the plan, picked by hand. Someone may have joined or added an allergy that this phone
+    /// doesn't know of yet, so it reads that first, and saves nothing when it can't. `question` is what to ask before
+    /// planning this, if anything, and `seen` what the person has said yes to. `choice` is asked for after reading too:
+    /// who just joined gets a serving.
+    func set(seen: String?, question: () -> String?, choice: () -> MealChoice) async -> Saved {
+        let generation = resetCount
+        do { try await reloadChecks() } catch { return .failed }
+        guard generation == resetCount else { return .all }
+        if let question = question(), question != seen { return .asks }
+        return await set([choice()])
+    }
 
     /// Puts saved recipes in the plan. `notAll` when someone else changed one of the meals meanwhile; theirs stays.
     func set(_ choices: [MealChoice]) async -> Saved {
@@ -378,7 +369,7 @@ final class PlanModel {
                     done.ids[old.place] = there.id
                     return nil
                 }
-                return MealChoice(slot: MealSlot(old.place, eaters: eaters(of: old)), variantID: variant, servings: old.servings ?? 1)
+                return MealChoice(slot: MealSlot(old.place, leftOut: leftOut(of: old)), variantID: variant, servings: old.servings ?? 1)
             }
         }
         do {

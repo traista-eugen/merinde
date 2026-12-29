@@ -39,7 +39,7 @@ What the apps call for a household's data ([#94](https://github.com/traista-euge
 | `POST /v1/household`, `join` | `already_in_household` | Read the household |
 | `POST /v1/household/invites` | The same invite, for a minute and while nobody has used it; later a new one | |
 | `POST /v1/variants/{id}/versions` | `changed` | Read the versions |
-| `POST /v1/plan` | `planned: true` where the same recipe, servings and eaters are there by now, also if someone else planned them | |
+| `POST /v1/plan` | `planned: true` where the same recipe, servings and people left out are there by now, also if someone else planned them | |
 | `POST /v1/list` | No `additions` for what the first try added or raised | Read the list; there is no Undo |
 
 | Limit | |
@@ -128,16 +128,19 @@ The rules are only on the server ([architecture.md](architecture.md#allergy-chec
 
 ## Meal plan
 
-`Meal` = `id`, `planned_on`, `meal` (`breakfast`, `lunch`, `dinner`, `snack`), `variant_id` (null: the recipe was deleted), `servings`, `eaters` (null: everyone), `cooked_at`.
+`Meal` = `id`, `planned_on`, `meal` (`breakfast`, `lunch`, `dinner`, `snack`), `variant_id` (null: the recipe was deleted), `servings`, `left_out`, `eaters` (null: everyone), `cooked_at`.
+
+- **`left_out`** are the ids of the members left out by name. **`eaters`** are the others at this moment, so also who joined after the meal was planned; for a cooked meal, those who were members then.
 
 | Address | Sends | Gets | Codes |
 |---------|-------|------|-------|
 | `GET /v1/plan?from=2026-10-30` | | `meals` from that day on | |
-| `POST /v1/plan` | `meals`: 1 to 28 of `planned_on`, `meal`, `variant_id`, `replaces`, `servings?`, `eaters?` | `meals`: for each `planned_on`, `meal`, `planned`, `kept`, `id`, `variant_id` | `gone` |
+| `POST /v1/plan` | `meals`: 1 to 28 of `planned_on`, `meal`, `variant_id`, `replaces`, `servings?`, `left_out?` | `meals`: for each `planned_on`, `meal`, `planned`, `kept`, `id`, `variant_id` | `gone` |
 | `PATCH /v1/plan/{id}` | `cooked`: true or false | `Meal` | `gone` |
 | `POST /v1/plan/remove` | `ids` | 204 | |
 
 - **`replaces` is required:** the id of the meal the phone shows there, or null for an empty place. If something else is there by now, that stays: `planned: false`, `kept: "changed"`. A cooked meal always stays: `kept: "cooked"`.
+- **`left_out?`** in a request: ids that aren't members' are ignored, and leaving out everyone leaves out nobody. Older apps send `eaters?` instead (null: everyone), which leaves out the other members of that moment; both at once is `invalid_request`. The same goes for `POST /v1/ai/plan`.
 - Marking twice keeps the first `cooked_at`.
 
 ## Shopping list
@@ -178,7 +181,7 @@ Every address answers within 165 seconds, so let the phone wait a little longer.
 | `POST /v1/ai/edits` | `variant_id`, `version`, `change`, `eaters?`, `use_pantry?` | `saved`, `version`: `Version`, `changes`: places of new or different `ingredients` and `steps`; `eaters`, `checks` | `gone`, `changed` |
 | `POST /v1/ai/variants` | `variant_id`, `version`, `request`, `eaters?`, `use_pantry?` | `saved`, `variant` with its `current`; `eaters`, `checks` | `gone`, `changed` |
 | `POST /v1/ai/step-times` | `variant_id`, `version` | `version`: the same `Version`, now with `times` | `gone`, `changed` |
-| `POST /v1/ai/plan` | `meals`: 1 to 28 of `planned_on`, `meal`, `replaces`, on at most 7 days; `request?`, `prefer_favourites?`, `eaters?`, `use_pantry?` | `meals`, `eaters` | |
+| `POST /v1/ai/plan` | `meals`: 1 to 28 of `planned_on`, `meal`, `replaces`, on at most 7 days; `request?`, `prefer_favourites?`, `left_out?`, `use_pantry?` | `meals`, `eaters` | |
 | `POST /v1/ai/list` | `text`, `shopping?` | `items` | |
 | `DELETE /v1/ai/requests/{request_id}` | | `stopped` | |
 
@@ -187,7 +190,7 @@ All `POST`s also `text_too_long`, `ai_refused`, `stopped`, `ai_busy`, `invalid_o
 - **`request_id`** is a UUID the phone makes for each tap, and keeps until it has an answer. Sent again with the same body it is paid for once: the server waits for the first one, or gives its answer again for a day. After an error it is a new try. With another body it is `invalid_request`.
 - **Hanging up** doesn't stop it: what it made is saved, and is in the lists. Ask again with the same `request_id` for the answer.
 - **Stop:** `stopped: true` means nothing of it is saved, now or later; the id stays `stopped`, so a new try needs a new one. `false`: it was done already and is saved; send the request again for the answer. The provider may still charge for a stopped one.
-- **`today`** is the phone's date. **`eaters`** are member ids, null for everyone; their allergies decide. **`use_pantry`** is true unless sent.
+- **`today`** is the phone's date. **`eaters`** are member ids, null for everyone; their allergies decide. A plan takes [`left_out`](#meal-plan) instead. **`use_pantry`** is true unless sent.
 - **In an answer,** `eaters` are the ids it was made for, and `checks` are only [theirs](#allergies). A saved `Version` has everyone's.
 - **`saved: false`**: it goes against an eater's allergy, so nothing was saved, and what would have been is null. `checks` says why, with the `text`, as the content isn't there to look a place up in. Only a new recipe's is, in `draft`.
 - **`version`** is the number on the phone's screen. When there is a newer one: `changed`, and nothing is paid.

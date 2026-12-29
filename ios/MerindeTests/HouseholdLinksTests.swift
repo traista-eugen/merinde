@@ -43,15 +43,83 @@ final class HouseholdLinksTests: XCTestCase {
         XCTAssertEqual(plan.gone(), [mihai])
     }
 
-    func testAPlanForChosenPeopleReadsTheHousehold() async {
+    private func planByHand(_ pie: Recipe, seen: String?) async -> PlanModel.Saved {
+        await plan.set(seen: seen, question: { self.question(pie) }, choice: {
+            MealChoice(
+                slot: MealSlot(MealPlace(day: Day(), meal: .dinner), leftOut: self.recipes.leftOut(of: pie.id)), variantID: pie.variants[0].id, servings: 1)
+        })
+    }
+
+    private func question(_ pie: Recipe) -> String? {
+        recipes.check(recipes.recipe(pie.id)?.original, of: pie.id, in: household.household).planQuestion
+    }
+
+    private func savedPie(_ checks: [MemberCheck]) async -> Recipe {
+        var pie = FakeRecipeService.recipe("Pie")
+        pie.variants[0].current.checks = checks
+        fakeRecipes.saved = [pie]
+        await recipes.load()
+        return pie
+    }
+
+    /// Ioana joined, and this phone doesn't know yet.
+    func testAddingARecipeByHandAsksWhenWhoJoinedCantHaveIt() async {
+        var pie = await savedPie([MemberCheck(userID: ana), FakeRecipeService.nuts(mihai)])
+        recipes.leaveOut(mihai, of: pie.id)
         live(ana, mihai, ioana)
-        plan.plan([MealSlot(MealPlace(day: Day(), meal: .dinner), eaters: [ana])])
-        await until { !plan.isPlanning }
-        XCTAssertEqual(fakePlan.requests.map(\.eaters), [[ana, ioana]])
+        pie.variants[0].current.checks.append(FakeRecipeService.nuts(ioana))
+        fakeRecipes.saved = [pie]
+        XCTAssertNil(question(pie))
+        let saved = await planByHand(pie, seen: nil)
+        XCTAssertEqual(saved, .asks)
+        XCTAssertTrue(fakePlan.choices.isEmpty)
+        XCTAssertEqual(recipes.check(recipes.recipe(pie.id)?.original, of: pie.id, in: household.household).warnings.map(\.id), [ioana])
+        let anyway = await planByHand(pie, seen: question(pie))
+        XCTAssertEqual(anyway, .all)
+        XCTAssertEqual(fakePlan.choices.first?.map(\.slot.leftOut), [[mihai]])
         fake.currentError = URLError(.notConnectedToInternet)
-        plan.plan([MealSlot(MealPlace(day: Day(), meal: .lunch), eaters: [ana])])
-        await until { !plan.isPlanning }
-        XCTAssertEqual(plan.job?.status, .failed(.offline))
-        XCTAssertEqual(fakePlan.requests.count, 1)
+        let offline = await planByHand(pie, seen: question(pie))
+        XCTAssertEqual(offline, .failed)
+    }
+
+    /// Mihai had an allergy already, so the old check says nothing about the new one.
+    func testAddingARecipeByHandAsksWhenAMemberAddedAnAllergy() async {
+        var pie = await savedPie([MemberCheck(userID: ana), MemberCheck(userID: mihai)])
+        XCTAssertNil(question(pie))
+        fake.household = HouseholdInfo(
+            id: home, name: "P", members: [ana, mihai].map {
+                HouseholdMember(userID: $0, displayName: nil, role: .member, needs: MemberNeeds(allergies: $0 == mihai ? ["nuts", "milk"] : ["nuts"]))
+            }, currentUserID: ana)
+        pie.variants[0].current.checks[1] = FakeRecipeService.nuts(mihai)
+        fakeRecipes.saved = [pie]
+        // Without the new checks nobody knows, also when it is tried again.
+        fakeRecipes.loadError = URLError(.timedOut)
+        for _ in 1...2 {
+            let blind = await planByHand(pie, seen: nil)
+            XCTAssertEqual(blind, .failed)
+        }
+        fakeRecipes.loadError = nil
+        let saved = await planByHand(pie, seen: nil)
+        XCTAssertEqual(saved, .asks)
+        XCTAssertTrue(fakePlan.choices.isEmpty)
+    }
+
+    /// Who eats a meal hangs on who is there, and the server knows best.
+    func testThePlanIsReadAgainWhenSomeoneLeavesOrJoins() async {
+        let meal = { [mihai] (leftOut: Set<UUID>) in
+            PlannedMeal(id: mihai, place: MealPlace(day: Day(), meal: .dinner), variantID: nil, servings: 1, leftOut: leftOut)
+        }
+        fakePlan.saved = [meal([mihai])]
+        await plan.load()
+        fakePlan.loadError = URLError(.timedOut)
+        live(ana)
+        await household.load()
+        XCTAssertEqual(plan.meals.map(\.leftOut), [[]], "Also when the plan can't be read")
+        fakePlan.loadError = nil
+        fakePlan.saved = [meal([ana])]
+        live(ana, mihai)
+        await household.load()
+        await until { self.plan.meals.map(\.leftOut) == [[self.ana]] }
+        XCTAssertTrue(plan.gone().isEmpty, "Mihai is back")
     }
 }

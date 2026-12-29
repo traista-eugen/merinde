@@ -23,6 +23,16 @@ struct APIRecipeService: RecipeService {
                 let cover_colour: Int
                 let content: RecipeContent
                 let times: RecipeTimes?
+
+                private enum CodingKeys: CodingKey { case title, cover_colour, content, times }
+
+                init(from decoder: Decoder) throws {
+                    let container = try decoder.container(keyedBy: CodingKeys.self)
+                    title = try container.decode(String.self, forKey: .title)
+                    cover_colour = try container.decode(Int.self, forKey: .cover_colour)
+                    content = try container.decode(RecipeContent.self, forKey: .content)
+                    times = container.times(forKey: .times, of: content)
+                }
             }
 
             let recipe: RecipeRow?
@@ -139,7 +149,6 @@ struct RecipeVersionRow: Decodable {
     let created_by: UUID?
     let created_at: Date
     let checks: [MemberCheck]
-    /// Nil too when they can't be read: then the recipe is like one without.
     let times: RecipeTimes?
 
     private enum CodingKeys: CodingKey { case id, number, content, change_note, created_by, created_at, checks, times }
@@ -153,8 +162,7 @@ struct RecipeVersionRow: Decodable {
         created_by = try container.decodeIfPresent(UUID.self, forKey: .created_by)
         created_at = try container.decode(Date.self, forKey: .created_at)
         checks = try container.decode([MemberCheck].self, forKey: .checks)
-        let times = try? container.decode(RecipeTimes.self, forKey: .times)
-        self.times = times?.steps.count == content?.steps.count ? times : nil
+        times = container.times(forKey: .times, of: content)
     }
 
     var readable: RecipeVersion? {

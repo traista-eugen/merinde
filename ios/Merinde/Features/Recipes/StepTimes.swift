@@ -26,6 +26,22 @@ struct RecipeTimes: Decodable, Equatable, Sendable {
         case totalMinutes = "total_minutes"
         case handsOnMinutes = "hands_on_minutes"
     }
+
+    /// A time for each step, and none longer than the server allows. Others can't be shown.
+    fileprivate func fits(_ content: RecipeContent) -> Bool {
+        let day = 24 * 60
+        return steps.count == content.steps.count && steps.allSatisfy { (1...day).contains($0.minutes) }
+            && [totalMinutes, handsOnMinutes].allSatisfy { (0...day * steps.count).contains($0) }
+    }
+}
+
+extension KeyedDecodingContainer {
+    /// Nil too when they can't be read or don't fit: then the recipe is like one without, and its allergy warnings
+    /// still show.
+    func times(forKey key: Key, of content: RecipeContent?) -> RecipeTimes? {
+        guard let content, let times = try? decode(RecipeTimes.self, forKey: key), times.fits(content) else { return nil }
+        return times
+    }
 }
 
 /// "Add step times" on a version without any, from the tap until they are there.

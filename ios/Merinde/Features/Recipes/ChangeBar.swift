@@ -9,6 +9,9 @@ struct ChangeBar: View {
 
     let recipe: Recipe
     let variant: RecipeVariant
+    /// Whom the planned meal leaves out that this is open for; nil when it isn't.
+    let mealLeavesOut: Set<UUID>?
+    let onNotEating: (UUID) -> Void
     /// Goes up each time "+ Variant" is tapped.
     let focusRequests: Int
 
@@ -192,7 +195,8 @@ struct ChangeBar: View {
                 FlowLayout {
                     ForEach(check.canStayAway) { person in
                         Button(person.notEating) {
-                            recipes.retryChange(of: recipe.id, leavingOut: person.id)
+                            onNotEating(person.id)
+                            recipes.retryChange(of: recipe.id, leavingOut: person.id, meal: mealLeavesOut)
                         }
                         .buttonStyle(.bordered)
                         .buttonBorderShape(.capsule)
@@ -232,7 +236,7 @@ struct ChangeBar: View {
     private func submit(_ kind: RecipeChange.Kind) {
         guard !trimmed.isEmpty, !isTooLong, !isRunning, connectivity.isOnline else { return }
         isFocused = false
-        recipes.change(recipe.id, variant, text: trimmed, kind: kind)
+        recipes.change(recipe.id, variant, text: trimmed, kind: kind, meal: mealLeavesOut)
     }
 
     private func undo() {

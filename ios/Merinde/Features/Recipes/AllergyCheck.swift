@@ -75,6 +75,12 @@ struct AllergyCheck: Equatable {
         }
     }
 
+    /// Everyone else in the household, with or without allergies.
+    func notEating(in household: HouseholdInfo?) -> [Person] {
+        let ids = Set(eating.map(\.id))
+        return (household?.people ?? []).filter { !ids.contains($0.id) }
+    }
+
     /// Those it isn't safe for.
     var warnings: [Finding] { findings.filter { !$0.conflicts.isEmpty } }
     var conflicts: [AllergyConflict] { findings.flatMap(\.conflicts) }

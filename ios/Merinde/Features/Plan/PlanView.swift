@@ -149,9 +149,8 @@ struct PlanView: View {
     /// Those eating any of the meals.
     private func people(for job: PlanJob) -> [AllergyCheck.Person] {
         let everyone = household.household?.people ?? []
-        guard !job.slots.contains(where: { $0.eaters == nil }) else { return everyone }
-        let eating = job.slots.reduce(into: Set<UUID>()) { $0.formUnion($1.eaters ?? []) }
-        return everyone.filter { eating.contains($0.id) }
+        let eating = everyone.filter { person in job.slots.contains { !$0.leftOut.contains(person.id) } }
+        return eating.isEmpty ? everyone : eating
     }
 
     /// In the pantry, going bad between these days.
@@ -332,13 +331,13 @@ struct PlanView: View {
         }
     }
 
-    /// Opens the recipe as planned: that variant, for those servings. Everyone who eats the meal counts.
+    /// Opens the recipe as planned: that variant, for those servings. Whoever the meal leaves out
+    /// is left out there too, as long as it is open.
     private func show(_ dish: PlannedDish) {
         guard let recipe = dish.recipe, let variant = dish.variant else { return }
         recipes.select(variant.id, of: recipe.id)
         if let servings = dish.meal.servings { recipes.setServings(servings, of: variant) }
-        recipes.countIn(plan.eaters(of: dish.meal), of: recipe.id)
-        plan.path = [.recipe(recipe.id)]
+        plan.path = [plan.route(to: recipe.id, for: dish.meal)]
     }
 
     private func remove(_ meals: [PlannedMeal]) {
