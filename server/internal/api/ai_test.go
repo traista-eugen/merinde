@@ -39,13 +39,6 @@ func newCooks(t *testing.T, replies ...aitest.Reply) *cooks {
 	return c
 }
 
-func (c *cooks) exec(sql string) {
-	c.t.Helper()
-	if _, err := c.d.Owner.Exec(c.t.Context(), sql); err != nil {
-		c.t.Fatal(err)
-	}
-}
-
 // id makes the id a phone would.
 func (c *cooks) id() string {
 	c.ids++

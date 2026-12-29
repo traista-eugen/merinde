@@ -137,7 +137,7 @@ _Approved 2026-12-29 ([#132](https://github.com/traista-eugen/merinde/issues/132
 
 ## Separate food
 
-_Approved 2026-12-29 ([#133](https://github.com/traista-eugen/merinde/issues/133)). Rules: [portions.md](../portions.md#6-separate-food-for-some-of-you). Not built yet._
+_Approved 2026-12-29 ([#133](https://github.com/traista-eugen/merinde/issues/133)). Rules: [portions.md](../portions.md#6-separate-food-for-some-of-you). The server keeps such meals; the AI plan and the app don't yet._
 
 | | |
 |-|-|

@@ -77,7 +77,7 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
   - `ready_at`: `time`, no zone, like `planned_on`: 19:00 means 19:00 at home. Null = the usual time.
   - `no_ready_time`: true = none for this meal, even with a usual time. Setting a time clears it.
   - `cook_id`: a member. The server fills in whoever plans it in an empty place, or sets the time of a meal without a cook, unless they pick someone. Null, as after that person leaves = every member's phone.
-- **Replacing a meal:** `plan_meals` replaces the whole row today, so it carries all three over when another recipe or variant is picked. `PATCH /v1/plan/{id}` sets them. Undo of a removal puts them back.
+- **Replacing a meal:** `plan_meals` carries all three over when another recipe or variant is picked. `PATCH /v1/plan/{id}` sets them: the time for all [dishes](portions.md#6-separate-food-for-some-of-you) of the meal, the cook for that one. Undo of a removal puts them back.
 - **With cook-once meals** ([#57](https://github.com/traista-eugen/merinde/issues/57)) they move to `cooking`, because a pot is started once. If the pot moves to another meal, its own time is dropped and the usual one counts. A cooking adapted with AI ([#58](https://github.com/traista-eugen/merinde/issues/58)) gets its own `step_times`.
 - **`household.meal_times`:** the usual time for each meal, or none. Any member can change them (`set_meal_times`; the name stays the owner's), and a change sends a live update.
 - **The cook's phone schedules the notification itself**, as for expiry reminders ([#39](https://github.com/traista-eugen/merinde/issues/39)), and again whenever the plan or recipe changes.
