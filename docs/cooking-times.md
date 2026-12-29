@@ -1,6 +1,6 @@
-# Cooking times: ready by, step times and cooking mode
+# Cooking times: ready by, step times, cooking mode and Live Activity
 
-_2026-12-29. In the MVP ([#110](https://github.com/traista-eugen/merinde/issues/110), [#111](https://github.com/traista-eugen/merinde/issues/111), [#112](https://github.com/traista-eugen/merinde/issues/112)). Nothing here is built. Today a recipe has one total time, and its steps are plain text._
+_2026-12-29. In the MVP ([#110](https://github.com/traista-eugen/merinde/issues/110), [#111](https://github.com/traista-eugen/merinde/issues/111), [#112](https://github.com/traista-eugen/merinde/issues/112), [#115](https://github.com/traista-eugen/merinde/issues/115)). Nothing here is built. Today a recipe has one total time, and its steps are plain text._
 
 You say when the food should be ready; Merinde says when to start, then leads you through the steps with timers.
 
@@ -9,6 +9,7 @@ You say when the food should be ready; Merinde says when to start, then leads yo
 | 1 ([#110](https://github.com/traista-eugen/merinde/issues/110)) | A time for every step | Our own server ([#92](https://github.com/traista-eugen/merinde/issues/92)) |
 | 2 ([#111](https://github.com/traista-eugen/merinde/issues/111)) | Ready by: when to start, with a notification | Meal plan ([#11](https://github.com/traista-eugen/merinde/issues/11)); works from the total time alone, better with part 1 |
 | 3 ([#112](https://github.com/traista-eugen/merinde/issues/112)) | Cooking mode with timers | Part 1 |
+| 4 ([#115](https://github.com/traista-eugen/merinde/issues/115)) | The timers on the Lock Screen and in the Dynamic Island | Part 3 |
 
 ## Example
 
@@ -88,11 +89,36 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
 - **At the end:** "Cooked it", which subtracts from the pantry.
 - **Safety:** times are estimates. On steps with meat, fish or eggs: "Check that it's cooked through".
 
+## 4. Lock Screen and Dynamic Island
+
+One Live Activity per cooking, not one per timer, so it stays readable next to other apps' activities.
+
+| Where | Shows |
+|-------|-------|
+| Lock Screen | Recipe name on its cover colour; the timer that ends next, large, with a progress bar and its step ("Roast"); a second timer, smaller; "Ready at 19:00"; buttons **+1 min** and **Done** |
+| Dynamic Island, compact | Left the recipe's symbol, right the countdown |
+| Dynamic Island, minimal (another app is there too) | A countdown ring |
+| Dynamic Island, expanded (touch and hold) | All running timers, "Meanwhile: peel the potatoes", the same buttons |
+| StandBy | The Lock Screen view, full screen |
+| No timer running | "Step 3 of 4", what it is, and when the food is ready |
+
+- **Look:** the app's own colours, serif title and symbols from the [design system](design/design-system.md); system materials and animations, nothing that fights iOS.
+- **Runs by itself:** the system draws the countdown from the end time, so it's right with the app closed. No server or push.
+- **A timer ends:** the activity's `staleDate` is the end of the next timer, so it changes to "Time's up: check the chicken" without the app. The sound comes from the alarm or notification.
+- **Rings in silent mode on iOS 26 and later:** AlarmKit, after asking once with the first timer. It only rings; the countdown stays in our one activity. Refused, or iOS 17–25: a normal notification.
+- **Buttons** are `LiveActivityIntent`s: they run in the app's process without opening it. A tap anywhere else opens the current step.
+- **Start and end:** iOS lets an app start one only while it's open (or from such an intent), so it begins with Start cooking and ends with "Cooked it" or Stop cooking.
+- **"Time to start" on iOS 26 and later** can also be a Live Activity scheduled for the start time ([part 2](#2-ready-by)); before that it's the notification alone.
+- **Limits:** iOS ends an activity after 8 hours, so during a marinade overnight only the notification remains; the activity starts again with the next step.
+- **Optional:** swiped away, or turned off in Settings, the timers still ring.
+- **Needs:** a widget extension, `NSSupportsLiveActivities`, `NSAlarmKitUsageDescription`, and code shared between app and extension for the state (under 4 KB).
+
+Sources: [Live Activities][live], [AlarmKit][alarm], [LiveActivityIntent][intent].
+
 ## Later
 
 - Two dishes for one meal, ending together.
 - Others in the household see "Ioana is cooking, ready at 19:10".
-- Timers on the Lock Screen and in the Dynamic Island (Live Activities).
 - Learning how long you really take.
 - "Take the meat out of the freezer" the day before.
 
@@ -102,12 +128,17 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
 - **Start time:** the day before, already late, a change of clocks, the usual time against the meal's own.
 - **Notifications:** moved, removed, off, more than 64.
 - **Timers:** the app closed, several at once, the phone's clock changed.
+- **Live Activity:** none, one and two timers; a timer that ends with the app closed; buttons with the app closed; swiped away; turned off; the alarm refused; iOS 17 and 26; an iPhone without a Dynamic Island.
 - **Older recipes:** no step times; "Add step times" doesn't make a version.
 
 ## Open questions
 
 1. **Are 10 minutes to spare right?** Try it with the family.
-2. **Can a timer ring in silent mode?** Ordinary notifications can't. Check what iOS allows and whether it needs the paid developer account.
+2. **Does all of this work with a free developer account** on our own iPhones? Try the extension and AlarmKit early.
 3. **How good are the AI's times?** Compare models on this too ([#73](https://github.com/traista-eugen/merinde/issues/73)).
 
 Screens: [#113](https://github.com/traista-eugen/merinde/issues/113).
+
+[live]: https://developer.apple.com/documentation/activitykit/displaying-live-data-with-live-activities
+[alarm]: https://developer.apple.com/documentation/alarmkit/scheduling-an-alarm-with-alarmkit
+[intent]: https://developer.apple.com/documentation/appintents/liveactivityintent

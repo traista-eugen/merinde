@@ -44,6 +44,7 @@ flowchart LR
 - `mvp` Save favourites.
 - `mvp` A time for every step, and which steps run on their own ([cooking-times.md](cooking-times.md#1-step-times)).
 - `mvp` Cooking mode: step by step, timers, screen stays on ([cooking-times.md](cooking-times.md#3-cooking-mode)).
+- `mvp` Cooking timers on the Lock Screen and in the Dynamic Island ([cooking-times.md](cooking-times.md#4-lock-screen-and-dynamic-island)).
 - `new` Import a recipe from a link or a cookbook photo.
 - `new` Animate the logo's steam as the "writing your recipe" indicator instead of a spinner.
 - `new` A generated photo for each recipe (Muse Image, $0.01 each; see [ai-models.md](ai-models.md)).

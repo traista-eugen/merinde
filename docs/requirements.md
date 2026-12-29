@@ -31,6 +31,7 @@ Each story becomes one GitHub issue; add the issue number once created.
 | US-36 | As a cook, I want to adapt one cooking of a recipe to the amount I actually bought, so that nothing is wasted and the saved recipe stays as it is. | [#58](https://github.com/traista-eugen/merinde/issues/58) |
 | US-43 | As a cook, I want every step of a recipe to say how long it takes and whether I have to stay with it, so that I know what to do when. | [#110](https://github.com/traista-eugen/merinde/issues/110) |
 | US-45 | As a cook, I want to be led through a recipe step by step, with timers, so that I don't lose track with my hands full. | [#112](https://github.com/traista-eugen/merinde/issues/112) |
+| US-46 | As a cook, I want the running timers on my Lock Screen and in the Dynamic Island, so that I can see how long is left without opening the app. | [#115](https://github.com/traista-eugen/merinde/issues/115) |
 
 #### Pantry
 
