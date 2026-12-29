@@ -209,7 +209,7 @@ Decision: [0013](decisions/0013-calorie-goal.md). Everyone eats the same dish; t
 - **When it doesn't fit** (a very rich or very light dish), it stays at 0.5 or 2 and says how many calories that is.
 - **You can take more or less** at one meal. The goal and the other meals don't move by themselves; the day's total does.
 - **A recipe without calories:** your portion set by hand counts, else 1.
-- **What to cook:** everyone's portions together, rounded up to a whole serving, as in section 3. Until the dish is cooked, a changed goal or part changes the servings and the missing list too, unless someone set the servings by hand. What is already on the shopping list stays.
+- **What to cook:** everyone's portions together, rounded up to a whole serving, as in section 3. Until the dish is cooked, a changed goal or part changes the servings and the missing list too, unless someone set the servings by hand (`servings` is null when worked out, a number only when someone chose it). What is already on the shopping list stays.
 - **Always "about":** quantities, oil left in the pan and estimated foods make it imprecise. Rounded to 10 kcal.
 
 ### Example
@@ -268,8 +268,8 @@ One meal, up to 3 dishes: **the shared one, and others for people you name.** Ev
 - **Who eats the shared dish:** the members, minus who is left out, minus who has an own dish at that meal. Worked out in one place, used by the allergy check, servings and screens.
 - **Someone always eats the shared dish.** When nobody would, an own dish takes its place (the first one), so whoever joins later still has a dish that is checked. "Nobody left, so everyone counts" ([#128](https://github.com/traista-eugen/merinde/issues/128)) never brings back someone who has an own dish.
 - **Removing the shared dish** asks: the whole meal, or only this dish. Only this dish: its people are left out by name, and an own dish takes its place.
-- **A meal is planned whole or not at all.** If one dish breaks an allergy, or someone changed the meal meanwhile, none of its dishes is saved. So nobody lands on a shared dish that was checked without them.
-- **A cooked dish keeps its people:** nobody moves to it or off it.
+- **The AI plans a meal whole or not at all.** If one dish breaks an allergy, or someone changed the meal meanwhile, none of its dishes is saved. So nobody lands on a shared dish that was checked without them. Picking a recipe by hand still asks "Plan it anyway?".
+- **A cooked dish keeps its people and is never replaced;** only the meal's other dishes can be. Nobody moves to it or off it: when the shared dish is cooked, whoever loses their own dish is left out of the shared one by name.
 - **Diets and allergies count per dish,** only for the people who eat it.
 - **Food on the same table:** when a dish contains something that anyone at that meal is allergic to, though they eat another, the meal says "Keep apart: Mihai is allergic to nuts." It covers every dish, the shared one too. Code decides it, from the same check; where the check can't be sure, it says "Check: may contain…".
 - **Removing someone's own dish** puts them back on the shared one, with the usual warning if it doesn't suit them.
@@ -280,16 +280,16 @@ One meal, up to 3 dishes: **the shared one, and others for people you name.** Ev
 
 - The groups per meal: who eats together, their diets and allergies, and the wish. It returns one dish per group and shares ingredients and work where it can.
 - **Never a pot, pan, tray, board or oil** shared between a dish and one that someone eating it is allergic to. The prompt says so; code can't check it, so "Keep apart" shows whenever such dishes meet.
-- **Output:** a new kind of dish, "the shared one, changed", with its own full recipe and variant name. It's saved as a variant of the shared dish's recipe, and `plan_meals` takes it as such. "Don't plan the same dish twice" doesn't count it. `same_as` ([section 1](#changes-to-meal-plan)) also names the dish.
+- **Output:** a new kind of dish, "the shared one, changed", with its own full recipe and variant name. It's saved as a variant of the shared dish's recipe, and `plan_meals` takes it as such. It says what became of each ingredient of the shared dish (`from_ref`, `removed`), and code carries the allergens over, as `recipe-variant` does; else a tag the AI forgets would hide an allergy. When the shared dish is a saved recipe, the plan's prompt has only its title and ingredient names, so the change is a second request, to `recipe-variant`. "Don't plan the same dish twice" doesn't count it. `same_as` ([section 1](#changes-to-meal-plan)) also names the dish.
 - **At most 28 dishes in one request,** the most a plan can have today, so plans without own dishes don't change. More than that: fewer days, and the app says so. A first guess; time it against the 120-second limit.
 
 ### Data
 
 - **`meal_plan_entry`:** add `dish` (0 the shared one, 1 and 2 someone's own). The unique key becomes household, day, meal and `dish`.
 - **Own dishes name their people** in a new column `for_people`, null on the shared one. The shared one keeps who is left out by name ([#128](https://github.com/traista-eugen/merinde/issues/128)). Who has an own dish isn't stored again as left out, so the two can't disagree.
-- **`plan_meals`** gets all dishes of a meal together, checks that nobody is on two, and replaces the meal only if it's the one the caller saw. Everything that looks a meal up by day and meal must also look at `dish`.
+- **`plan_meals`** gets all dishes of a meal together, checks that nobody is on two, and changes the meal only if it's the one the caller saw: `replaces` lists the ids of all its dishes, and if they differ from what is there, the meal stays (`changed`). A single id only matches a meal with one dish. A dish that didn't change keeps its row, with its portions, weight and servings. Everything that looks a meal up by day and meal must also look at `dish`.
 - **An own dish whose people all left the household** is removed, unless it's cooked.
-- **One ready-by time per meal:** setting it changes all its dishes, and a new own dish copies it. One reminder per meal, at the earliest start.
+- **One ready-by time per meal:** setting it changes all its dishes, and a new own dish copies it. Each cook gets one reminder per meal, at the earliest start of the dishes they cook that aren't cooked yet.
 - **Per dish:** servings, missing ingredients, "Cooked it", time to start ([#111](https://github.com/traista-eugen/merinde/issues/111)), pot ([section 1](#1-cook-once-eat-23-days)).
 
 ## Privacy
@@ -331,7 +331,7 @@ Treat weight, together with age, sex and activity, as **health data** (GDPR Art.
 - **`meal-plan`:** pot within limits, rice cap, `same_as` pointing nowhere or too late, servings mismatch, a child's allergy with `eaters` left out.
 - **Stock:** cooking a 3-day pot subtracts once, with the adapted amounts.
 - **Calorie goal:** the example above; limits 0.5 and 2; nobody else can read or infer it through tables, views or errors, other than from the part; the prompt has no goal or number, and no word when one person eats the dish; deletion.
-- **Separate food:** nobody on two dishes; someone who joins is on the shared one, also after it was removed or nobody was left on it; one dish that can't be saved leaves the whole meal unplanned; each dish checked against its own people; the "keep apart" line; removing a dish.
+- **Separate food:** nobody on two dishes; someone who joins is on the shared one, also after it was removed or nobody was left on it; one dish that can't be saved leaves the whole meal unplanned; a changed dish keeps the allergens the AI left out; removing an own dish or planning again when the shared dish is cooked; a dish someone else just added isn't overwritten; each dish checked against its own people; the "keep apart" line; removing a dish.
 - **Adapting:** the example above in both directions; the saved recipe and other cookings stay the same; a receipt after a tick doesn't count twice; a rebalance that changes a fixed amount is rejected.
 
 ## Open questions
