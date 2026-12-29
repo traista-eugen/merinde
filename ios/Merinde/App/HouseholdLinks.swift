@@ -8,7 +8,7 @@ extension HouseholdModel {
         onMembersChanged = { left, joined in
             if !left.isEmpty {
                 recipes.membersLeft(left)
-                plan.membersLeft(left)
+                plan.membersLeft()
             }
             recipes.membersJoined(joined)
             // Who eats a meal hangs on who is there: when the only one it was for has left, it is for everyone.

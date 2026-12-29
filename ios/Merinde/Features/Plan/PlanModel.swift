@@ -37,6 +37,18 @@ struct PlanJob: Equatable, Identifiable {
             .first { $0.unicodeScalars.count <= RecipeRequest.maxLength }
     }
 
+    /// Asks again for those who were left out. Other words need another call. True when the next request is one of these.
+    mutating func countEveryone() -> Bool {
+        let next = asks.first?.call
+        asks = asks.map { ask in
+            guard !ask.request.leftOut.isEmpty else { return ask }
+            return Ask(request: PlanRequest(
+                slots: ask.request.slots.map { MealSlot($0.place, replaces: $0.replaces) },
+                preferFavourites: ask.request.preferFavourites, wish: ask.request.wish), call: AICall())
+        }
+        return asks.first?.call != next
+    }
+
     var slots: [MealSlot] { asks.flatMap(\.request.slots) }
 
     var places: Set<MealPlace> { Set(slots.map(\.place)) }
@@ -105,6 +117,10 @@ final class PlanModel {
     /// Counts local changes, so a load that began before one doesn't undo it on screen.
     @ObservationIgnored private var changeCount = 0
     @ObservationIgnored private var order = LoadOrder()
+    /// Counts the times someone left the household: whoever was left out before the last one counts again.
+    @ObservationIgnored private var leaveCount = 0
+    /// The `leaveCount` when each meal was removed, for Undo.
+    @ObservationIgnored private var removedAt: [PlannedMeal.ID: Int] = [:]
 
     private static let setupKey = "plan.setup"
 
@@ -130,8 +146,15 @@ final class PlanModel {
         guard let variant = dish.variant else { return AllergyCheck() }
         return AllergyCheck(variant.current.checks, eaters: eaters(of: dish.meal), in: household)
     }
-    func route(to recipe: Recipe.ID, for meal: PlannedMeal) -> RecipeRoute { .planned(recipe, leavesOut: leftOut(of: meal)) }
+    /// Its variant, opened as planned.
+    func route(to recipe: Recipe.ID, _ variant: RecipeVariant, for meal: PlannedMeal) -> RecipeRoute {
+        .planned(recipe, OpenMeal(leavesOut: leftOut(of: meal), servings: meal.servings, of: variant))
+    }
     func slot(replacing meal: PlannedMeal) -> MealSlot { MealSlot(meal.place, replaces: meal.id, leftOut: leftOut(of: meal)) }
+    /// The same slot with who is left out now, while a sheet is open for it. Nobody when its meal isn't there any more.
+    func current(_ slot: MealSlot) -> MealSlot {
+        MealSlot(slot.place, replaces: slot.replaces, leftOut: meals.first { $0.id == slot.replaces }.map { leftOut(of: $0) } ?? [])
+    }
 
     /// The days to show, with the meals planned and those being planned.
     var days: [Day] {
@@ -162,11 +185,15 @@ final class PlanModel {
         }
     }
 
-    /// They count if they come back: nobody left them out again.
-    func membersLeft(_ people: Set<UUID>) {
+    /// Everyone counts, as in the recipes: those who left if they come back, and the others because the only one who
+    /// was eating may have left. The server knows who still is left out of a meal, so the plan has to be read after this.
+    func membersLeft() {
+        leaveCount += 1
         changeCount += 1
-        for index in meals.indices { meals[index].leftOut.subtract(people) }
-        for index in blocked.indices { blocked[index].away.subtract(people) }
+        for index in meals.indices { meals[index].leftOut = [] }
+        for index in blocked.indices { blocked[index].away = [] }
+        // One that is running does this itself. The old request may still be.
+        if !isPlanning, job?.countEveryone() == true { giveUp() }
     }
 
     /// So that those who joined aren't taken for people who have left.
@@ -202,7 +229,8 @@ final class PlanModel {
     private func start(_ new: PlanJob) {
         job = new
         job?.status = .running
-        task = Task { [weak self] in await self?.run(new) }
+        let leaves = leaveCount
+        task = Task { [weak self] in await self?.run(new, since: leaves) }
     }
 
     func planAgain(_ meals: [PlannedMeal]) { plan(meals.map(slot(replacing:))) }
@@ -241,11 +269,17 @@ final class PlanModel {
 
     func dismissBlocked(_ place: MealPlace) { blocked.removeAll { $0.place == place } }
 
-    private func run(_ started: PlanJob) async {
+    private func run(_ started: PlanJob, since leaves: Int) async {
         let generation = resetCount
+        var leaves = leaves
         var outcome = PlanOutcome()
         var job = started
         while !job.asks.isEmpty {
+            if leaves != leaveCount {
+                leaves = leaveCount
+                if job.countEveryone() { giveUp() }
+                for index in outcome.result.blocked.indices { outcome.result.blocked[index].away = [] }
+            }
             let ask = job.asks[0]
             asked = ask.call
             do {
@@ -274,11 +308,18 @@ final class PlanModel {
         if !outcome.result.blocked.isEmpty { await meet(outcome.result.blocked.flatMap(\.eaters)) }
         if outcome.failure?.mayHaveSaved != false || !outcome.result.planned.isEmpty { await refresh() }
         guard generation == resetCount, !Task.isCancelled, self.job?.id == job.id else { return }
-        blocked += outcome.result.blocked
+        let hasLeft = leaves != leaveCount
+        blocked += outcome.result.blocked.map { meal in
+            var meal = meal
+            if hasLeft { meal.away = [] }
+            return meal
+        }
         if let failure = outcome.failure {
             job.mayHaveSaved = job.mayHaveSaved || failure.mayHaveSaved || !outcome.result.planned.isEmpty
             job.status = .failed(failure)
+            let isAnother = hasLeft && job.countEveryone()
             self.job = job
+            if isAnother { giveUp() }
         } else {
             self.job = nil
             foods = []
@@ -340,6 +381,7 @@ final class PlanModel {
     func remove(_ gone: [PlannedMeal]) async -> Bool {
         let generation = resetCount
         let ids = Set(gone.map(\.id))
+        for id in ids { removedAt[id] = leaveCount }
         changeCount += 1
         meals.removeAll { ids.contains($0.id) }
         do {
@@ -350,10 +392,18 @@ final class PlanModel {
         } catch {
             guard generation == resetCount else { return true }
             changeCount += 1
-            meals = (meals + gone.filter { meal(at: $0.place) == nil }).sorted { $0.place < $1.place }
+            let back = gone.filter { meal(at: $0.place) == nil }.map { old in
+                var old = old
+                old.leftOut = leftOut(ofRemoved: old)
+                return old
+            }
+            meals = (meals + back).sorted { $0.place < $1.place }
             return false
         }
     }
+
+    /// Nobody when someone has left the household since it was removed.
+    private func leftOut(ofRemoved meal: PlannedMeal) -> Set<UUID> { removedAt[meal.id] == leaveCount ? leftOut(of: meal) : [] }
 
     /// Undoes `remove`: the cooked ones are cooked again. False when it has to be tried again, which only does
     /// what is still to do.
@@ -369,7 +419,7 @@ final class PlanModel {
                     done.ids[old.place] = there.id
                     return nil
                 }
-                return MealChoice(slot: MealSlot(old.place, leftOut: leftOut(of: old)), variantID: variant, servings: old.servings ?? 1)
+                return MealChoice(slot: MealSlot(old.place, leftOut: leftOut(ofRemoved: old)), variantID: variant, servings: old.servings ?? 1)
             }
         }
         do {
@@ -428,6 +478,7 @@ final class PlanModel {
         blocked = []
         foods = []
         path = []
+        removedAt = [:]
         isChangingDays = false
         opensSetup = false
     }

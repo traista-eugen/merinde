@@ -227,7 +227,8 @@ final class RecipesModelTests: XCTestCase {
         model.members = { [ana, mihai, ioana] }
         let plan = PlanModel(service: FakePlanService())
         let meal = PlannedMeal(id: UUID(), place: MealPlace(day: Day(), meal: .dinner), variantID: pie.variants[0].id, servings: 2, leftOut: [mihai])
-        guard case .planned(pie.id, let leavesOut) = plan.route(to: pie.id, for: meal) else { return XCTFail("The screen has to know") }
+        guard case .planned(pie.id, let open) = plan.route(to: pie.id, pie.variants[0], for: meal) else { return XCTFail("The screen has to know") }
+        let leavesOut = open.leavesOut
         func warned(_ meal: Set<UUID>?) -> [UUID] { model.check(pie.original, of: pie.id, meal: meal, in: nil).warnings.map(\.id) }
         XCTAssertEqual(warned(leavesOut), [ioana])
         XCTAssertEqual(Set(warned(nil)), [mihai, ioana], "The list")
@@ -241,6 +242,38 @@ final class RecipesModelTests: XCTestCase {
         model.leaveOut(ana, of: pie.id)
         XCTAssertEqual(model.eaters(of: pie.id, meal: leavesOut), [ana, ioana])
         XCTAssertEqual(model.leftOut(of: pie.id), [ana], "By hand")
+    }
+
+    func testServingsOfAMealStayWithIt() async {
+        let pie = FakeRecipeService.recipe("Pie"), variant = pie.variants[0], written = variant.current.content.servings
+        fake.saved = [pie]
+        await model.load()
+        var meal = OpenMeal(leavesOut: [], servings: written + 3, of: variant)
+        XCTAssertEqual(model.servings(of: variant, meal: meal), written + 3)
+        XCTAssertEqual(model.content(of: variant, meal: meal).servings, written + 3)
+        XCTAssertEqual(model.servings(of: variant), written, "The list and Add to plan")
+        // As written, though the recipe elsewhere is for another number.
+        model.setServings(written + 1, of: variant)
+        meal.setServings(written, of: variant)
+        XCTAssertEqual(model.servings(of: variant, meal: meal), written)
+        XCTAssertEqual(model.servings(of: variant), written + 1)
+        // "Make it for 9" is about this number too.
+        meal.setServings(written + 2, of: variant)
+        var bigger = variant
+        bigger.current = RecipeVersion(id: UUID(), number: 2, content: FakeRecipeService.content(servings: 9), createdBy: nil, createdAt: Date())
+        XCTAssertNil(meal.servings(of: bigger))
+    }
+
+    /// Mihai is left out by hand, and Ana by the meal. Undo in Add to plan is about Mihai.
+    func testUndoCountsThoseLeftOutByHandInTheOpenMealToo() {
+        let ana = UUID(), mihai = UUID(), pie = FakeRecipeService.recipe("Pie")
+        var meal = OpenMeal(leavesOut: [ana], servings: nil, of: pie.variants[0])
+        model.leaveOut(mihai, of: pie.id)
+        meal.leaveOut(mihai)
+        meal.count(model.leftOut(of: pie.id))
+        XCTAssertEqual(meal.leavesOut, [ana])
+        meal.countEveryone()
+        XCTAssertEqual(meal.leavesOut, [])
     }
 
     func testEveryoneLeftOutIsNamedWithOrWithoutAllergies() {

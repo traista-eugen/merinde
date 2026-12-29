@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// From a recipe: which meal to plan it for, with the variant and servings on screen. For everyone but those left out of
-/// the recipe by hand; whom another meal leaves out has nothing to do with this one.
+/// From a recipe: which meal to plan it for, with the variant on screen. For everyone but those left out of the recipe by
+/// hand; whom another meal leaves out, and for how many it is, has nothing to do with this one.
 struct AddToPlanSheet: View {
     @Environment(PlanModel.self) private var plan
     @Environment(RecipesModel.self) private var recipes
@@ -14,6 +14,8 @@ struct AddToPlanSheet: View {
     let recipe: Recipe
     /// As it was when the sheet opened.
     let variant: RecipeVariant
+    /// Those who were left out by hand count again.
+    let onUndo: (Set<UUID>) -> Void
 
     @State private var day = Day()
     @State private var meal = Meal.dinner
@@ -48,6 +50,9 @@ struct AddToPlanSheet: View {
                     Picker("Meal", selection: $meal) {
                         ForEach(Meal.planned, id: \.self) { Text($0.title).tag($0) }
                     }
+                    ServingsStepper(
+                        written: current.current.content.servings,
+                        count: Binding { recipes.servings(of: current) } set: { recipes.setServings($0, of: current) })
                 } footer: {
                     VStack(alignment: .leading, spacing: 8) {
                         if let replaced {
@@ -70,7 +75,10 @@ struct AddToPlanSheet: View {
                 .listRowBackground(Color.card)
                 let away = check.notEating(in: household.household)
                 if !away.isEmpty {
-                    NotEatingRow(names: away.map(\.name)) { recipes.countEveryone(in: recipe.id) }
+                    NotEatingRow(names: away.map(\.name)) {
+                        onUndo(recipes.leftOut(of: recipe.id))
+                        recipes.countEveryone(in: recipe.id)
+                    }
                         .buttonStyle(.borderless)
                         .listRowBackground(Color.card)
                 }
@@ -96,25 +104,41 @@ struct AddToPlanSheet: View {
     }
 
     private func save(replacing replaced: PlannedMeal?) {
-        let slot = MealSlot(place, replaces: replaced?.id, leftOut: recipes.leftOut(of: recipe.id))
-        let question = { recipes.check(current, of: recipe.id, in: household.household).planQuestion }
-        let seen = question()
+        let place = place, servings = recipes.servings(of: current)
+        let seen = recipes.check(current, of: recipe.id, in: household.household).planQuestion
         (isSaving, didFail) = (true, false)
         Task {
-            let choice = MealChoice(slot: slot, variantID: variant.id, servings: recipes.servings(of: current))
-            switch await plan.set(seen: seen, question: question, choice: { choice }) {
+            switch await plan.add(
+                recipe.id, variant, servings: servings, at: place, replacing: replaced?.id, seen: seen, recipes, household) {
             case .failed: didFail = true
             // The sheet shows it now, above the button.
             case .asks: break
             case .notAll: dismiss()
             case .all:
                 dismiss()
-                toasts.show(String(localized: "Planned: \(slot.place.title)"), actionTitle: String(localized: "Open")) {
+                toasts.show(String(localized: "Planned: \(place.title)"), actionTitle: String(localized: "Open")) {
                     plan.path = []
                     selectedTab.wrappedValue = .plan
                 }
             }
             isSaving = false
         }
+    }
+}
+
+extension PlanModel {
+    /// Plans a recipe from its own page. Who is left out of it by hand is asked after the household is read, as `question`
+    /// is: when someone has left, everyone counts.
+    func add(
+        _ recipe: Recipe.ID, _ variant: RecipeVariant, servings: Int, at place: MealPlace, replacing: PlannedMeal.ID?, seen: String?,
+        _ recipes: RecipesModel, _ household: HouseholdModel
+    ) async -> Saved {
+        await set(seen: seen, question: {
+            let current = recipes.recipe(recipe)?.variants.first { $0.id == variant.id } ?? variant
+            return recipes.check(current, of: recipe, in: household.household).planQuestion
+        }, choice: {
+            MealChoice(
+                slot: MealSlot(place, replaces: replacing, leftOut: recipes.leftOut(of: recipe)), variantID: variant.id, servings: servings)
+        })
     }
 }

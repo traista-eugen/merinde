@@ -8,8 +8,8 @@ struct RecipeScreen: View {
     @Environment(ShoppingListModel.self) private var shoppingList
     @Environment(ToastCenter.self) private var toasts
     let route: RecipeRoute
-    /// Whom the planned meal leaves out that this was opened from, until it closes. Nil when it wasn't.
-    @State private var mealLeavesOut: Set<UUID>?
+    /// The planned meal this was opened from, until it closes. Nil when it wasn't.
+    @State private var meal: OpenMeal?
 
     @State private var editing: RecipeJob?
     @State private var history: HistoryTarget?
@@ -22,7 +22,7 @@ struct RecipeScreen: View {
 
     init(route: RecipeRoute) {
         self.route = route
-        if case .planned(_, let leavesOut) = route { _mealLeavesOut = State(initialValue: leavesOut) }
+        if case .planned(_, let meal) = route { _meal = State(initialValue: meal) }
     }
 
     var body: some View {
@@ -42,12 +42,14 @@ struct RecipeScreen: View {
         .onDisappear { if case .job(let id) = route { recipes.jobDisappeared(id) } }
         // Someone left the household: everyone counts, as in `membersLeft`.
         .onChange(of: recipes.gone) { old, new in
-            if mealLeavesOut != nil, !new.isSubset(of: old) { mealLeavesOut = [] }
+            if !new.isSubset(of: old) { meal?.countEveryone() }
         }
         .sheet(item: $history) { HistorySheet(target: $0) }
-        .sheet(item: $cooking) { CookedSheet(variant: $0, servings: recipes.servings(of: $0)) }
+        .sheet(item: $cooking) { CookedSheet(variant: $0, servings: recipes.servings(of: $0, meal: meal)) }
         .sheet(item: $planning) { target in
-            if let recipe = recipes.recipe(target.recipe) { AddToPlanSheet(recipe: recipe, variant: target.variant) }
+            if let recipe = recipes.recipe(target.recipe) {
+                AddToPlanSheet(recipe: recipe, variant: target.variant) { meal?.count($0) }
+            }
         }
         .sheet(item: $editing) { job in
             NewRecipeSheet(request: job.request) { recipes.retry(job.id, with: $0) }
@@ -102,24 +104,24 @@ struct RecipeScreen: View {
             },
             rename: { renaming = VariantTarget(recipe: recipe.id, variant: $0) },
             delete: { deleting = VariantTarget(recipe: recipe.id, variant: $0) })
-        return RecipePage(recipe: recipe, mealLeavesOut: mealLeavesOut, actions: actions) { variant in
+        return RecipePage(recipe: recipe, meal: $meal, actions: actions) { variant in
             guard case .updated(_, _, let highlights) = recipes.changes[recipe.id]?.status,
                 recipes.changes[recipe.id]?.variantID == variant.id
             else { return RecipeHighlights() }
             return highlights
         } bar: { variant in
             ChangeBar(
-                recipe: recipe, variant: variant, mealLeavesOut: mealLeavesOut, onNotEating: { mealLeavesOut?.insert($0) },
+                recipe: recipe, variant: variant, mealLeavesOut: meal?.leavesOut, onNotEating: { meal?.leaveOut($0) },
                 focusRequests: variantRequests)
         } cards: { check, content, stock in
             OutdatedAllergiesCard()
             if !check.conflicts.isEmpty {
                 AllergyCard(check: check, isSaved: true) { ingredients in
                     guard let variant = recipes.selectedVariant(of: recipe) else { return }
-                    recipes.change(recipe.id, variant, text: without(ingredients), kind: .variant, meal: mealLeavesOut)
+                    recipes.change(recipe.id, variant, text: without(ingredients), kind: .variant, meal: meal?.leavesOut)
                 } onNotEating: { person in
                     recipes.leaveOut(person.id, of: recipe.id)
-                    mealLeavesOut?.insert(person.id)
+                    meal?.leaveOut(person.id)
                 }
                 .disabled(recipes.changes[recipe.id]?.status == .running)
             }
@@ -128,13 +130,13 @@ struct RecipeScreen: View {
             if !away.isEmpty {
                 NotEatingRow(names: away.map(\.name)) {
                     recipes.countEveryone(in: recipe.id)
-                    if mealLeavesOut != nil { mealLeavesOut = [] }
+                    meal?.countEveryone()
                 }
             }
             if let stock, stock.missing + stock.notEnough > 0 {
                 PantryCard(ingredients: content.ingredients, stock: stock) { names in
                     guard let variant = recipes.selectedVariant(of: recipe) else { return }
-                    recipes.change(recipe.id, variant, text: without(names), kind: .variant, meal: mealLeavesOut)
+                    recipes.change(recipe.id, variant, text: without(names), kind: .variant, meal: meal?.leavesOut)
                 } onAdd: { foods in
                     Task { await shoppingList.add(foods, toasts: toasts) }
                 }
@@ -211,7 +213,8 @@ struct RecipePage<Cards: View, Bar: View>: View {
     let cover: Int
     /// Nil for a recipe that isn't saved.
     private let recipe: Recipe?
-    private let mealLeavesOut: Set<UUID>?
+    /// The planned meal it is open for.
+    @Binding private var meal: OpenMeal?
     private let unsaved: RecipeContent?
     private let unsavedTimes: RecipeTimes?
     /// The server's check, for a recipe that isn't saved.
@@ -226,7 +229,7 @@ struct RecipePage<Cards: View, Bar: View>: View {
     @State private var isTitleHidden = false
 
     init(
-        recipe: Recipe, mealLeavesOut: Set<UUID>?, actions: RecipePageActions,
+        recipe: Recipe, meal: Binding<OpenMeal?>, actions: RecipePageActions,
         highlights: @escaping (RecipeVariant) -> RecipeHighlights,
         @ViewBuilder bar: @escaping (RecipeVariant) -> Bar,
         @ViewBuilder cards: @escaping (AllergyCheck, RecipeContent, RecipeStock?) -> Cards
@@ -234,7 +237,7 @@ struct RecipePage<Cards: View, Bar: View>: View {
         title = recipe.title
         cover = recipe.cover
         self.recipe = recipe
-        self.mealLeavesOut = mealLeavesOut
+        _meal = meal
         unsaved = nil
         unsavedTimes = nil
         unsavedCheck = nil
@@ -251,7 +254,7 @@ struct RecipePage<Cards: View, Bar: View>: View {
         self.title = title
         self.cover = cover
         recipe = nil
-        mealLeavesOut = nil
+        _meal = .constant(nil)
         unsaved = content
         unsavedTimes = times
         unsavedCheck = check
@@ -266,7 +269,7 @@ struct RecipePage<Cards: View, Bar: View>: View {
     private var content: RecipeContent? { variant?.current.content ?? unsaved }
     /// For the number of servings the person picked.
     private var shown: RecipeContent? {
-        variant.map(recipes.content) ?? unsaved
+        variant.map { recipes.content(of: $0, meal: meal) } ?? unsaved
     }
 
     /// Only for a saved recipe: one that isn't can't be cooked from.
@@ -281,7 +284,7 @@ struct RecipePage<Cards: View, Bar: View>: View {
             VStack(alignment: .leading, spacing: 24) {
                 header(stock)
                 if let content, let shown {
-                    let check = unsavedCheck ?? recipes.check(variant, of: recipe?.id ?? UUID(), meal: mealLeavesOut, in: household.household)
+                    let check = unsavedCheck ?? recipes.check(variant, of: recipe?.id ?? UUID(), meal: meal?.leavesOut, in: household.household)
                     VStack(alignment: .leading, spacing: 24) {
                         if let recipe, let actions { VariantChips(recipe: recipe, actions: actions) }
                         cards(check, shown, stock)
@@ -385,22 +388,9 @@ struct RecipePage<Cards: View, Bar: View>: View {
     }
 
     private func servings(_ variant: RecipeVariant) -> some View {
-        let written = variant.current.content.servings
-        let count = Binding { recipes.servings(of: variant) } set: { recipes.setServings($0, of: variant) }
-        let range = RecipeRequest.servingsRange
-        return Stepper(value: count, in: range.lowerBound...max(range.upperBound, written)) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Serves \(count.wrappedValue)")
-                    .font(.headline)
-                    .monospacedDigit()
-                    .foregroundStyle(Color.ink)
-                if count.wrappedValue != written {
-                    Text("Scaled from \(written)")
-                        .font(.footnote)
-                        .foregroundStyle(Color.inkSecondary)
-                }
-            }
-        }
+        ServingsStepper(written: variant.current.content.servings, count: Binding { recipes.servings(of: variant, meal: meal) } set: {
+            if meal == nil { recipes.setServings($0, of: variant) } else { meal?.setServings($0, of: variant) }
+        })
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(Color.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -689,5 +679,29 @@ private struct RecipeWritingView: View {
             .fill(Color.fill)
             .frame(height: height)
             .containerRelativeFrame(.horizontal, alignment: .leading) { width, _ in (width - 40) * share }
+    }
+}
+
+/// For how many a recipe is shown or planned.
+struct ServingsStepper: View {
+    /// What the recipe is written for.
+    let written: Int
+    @Binding var count: Int
+
+    var body: some View {
+        let range = RecipeRequest.servingsRange
+        Stepper(value: $count, in: range.lowerBound...max(range.upperBound, written)) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Serves \(count)")
+                    .font(.headline)
+                    .monospacedDigit()
+                    .foregroundStyle(Color.ink)
+                if count != written {
+                    Text("Scaled from \(written)")
+                        .font(.footnote)
+                        .foregroundStyle(Color.inkSecondary)
+                }
+            }
+        }
     }
 }

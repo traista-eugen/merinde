@@ -34,9 +34,40 @@ struct RecipeJob: Equatable, Identifiable {
 /// Where the Recipes and Plan tabs can go.
 enum RecipeRoute: Hashable {
     case recipe(UUID)
-    /// From a planned meal, with whom it leaves out. That counts only on that screen, not for the recipe elsewhere.
-    case planned(UUID, leavesOut: Set<UUID>)
+    /// From a planned meal.
+    case planned(UUID, OpenMeal)
     case job(UUID)
+}
+
+/// The planned meal that a recipe is open for. It counts only on that screen, not for the recipe elsewhere, and changing
+/// it there doesn't change the plan.
+struct OpenMeal: Hashable {
+    private struct Servings: Hashable {
+        let count: Int
+        /// What the recipe was written for then. "Make it for 8" is about the number on the stepper too.
+        let written: Int
+    }
+
+    private(set) var leavesOut: Set<UUID>
+    private var servings: [RecipeVariant.ID: Servings] = [:]
+
+    init(leavesOut: Set<UUID>, servings: Int?, of variant: RecipeVariant) {
+        self.leavesOut = leavesOut
+        if let servings { setServings(servings, of: variant) }
+    }
+
+    mutating func leaveOut(_ person: UUID) { leavesOut.insert(person) }
+    mutating func count(_ people: Set<UUID>) { leavesOut.subtract(people) }
+    mutating func countEveryone() { leavesOut = [] }
+
+    /// Nil when it is as for the recipe elsewhere.
+    func servings(of variant: RecipeVariant) -> Int? {
+        servings[variant.id].flatMap { $0.written == variant.current.content.servings ? $0.count : nil }
+    }
+
+    mutating func setServings(_ count: Int, of variant: RecipeVariant) {
+        servings[variant.id] = Servings(count: count, written: variant.current.content.servings)
+    }
 }
 
 /// Owns the household's recipes and the ones being written. It lives as long as the app, so leaving a
@@ -274,7 +305,10 @@ final class RecipesModel {
         }
     }
 
-    func servings(of variant: RecipeVariant) -> Int { servings[variant.id] ?? variant.current.content.servings }
+    /// `meal` is the planned meal the recipe is open for, nil anywhere else.
+    func servings(of variant: RecipeVariant, meal: OpenMeal? = nil) -> Int {
+        meal?.servings(of: variant) ?? servings[variant.id] ?? variant.current.content.servings
+    }
 
     func setServings(_ count: Int, of variant: RecipeVariant) {
         servings[variant.id] = count == variant.current.content.servings ? nil : count
@@ -376,7 +410,9 @@ final class RecipesModel {
     // MARK: Changing a recipe in place
 
     /// For the number of servings the person picked.
-    func content(of variant: RecipeVariant) -> RecipeContent { variant.current.content.scaled(to: servings(of: variant)) }
+    func content(of variant: RecipeVariant, meal: OpenMeal? = nil) -> RecipeContent {
+        variant.current.content.scaled(to: servings(of: variant, meal: meal))
+    }
 
     /// The change to show on a variant's page: what came of it is only about its own variant.
     func change(on recipe: Recipe.ID, _ variant: RecipeVariant.ID) -> RecipeChange? {
