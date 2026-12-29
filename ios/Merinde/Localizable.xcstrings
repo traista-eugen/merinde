@@ -8415,6 +8415,146 @@
           }
         }
       }
+    },
+    "Eats separately": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mănâncă separat"
+          }
+        }
+      }
+    },
+    "Nobody": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nimeni"
+          }
+        }
+      }
+    },
+    "Who gets something else when you make a plan. The others eat the same.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cine primește altceva când faci un plan. Ceilalți mănâncă la fel."
+          }
+        }
+      }
+    },
+    "The AI is asked to use the same ingredients and work for all dishes of a meal where it can.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI‑ul e rugat să folosească, unde poate, aceleași ingrediente și aceiași pași la toate mâncărurile unei mese."
+          }
+        }
+      }
+    },
+    "This is remembered on this phone. A meal that is in the plan already keeps who eats what.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se ține minte pe acest telefon. La o masă care e deja în plan rămâne cine ce mănâncă."
+          }
+        }
+      }
+    },
+    "Not eating this time": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu mănâncă de data asta"
+          }
+        }
+      }
+    },
+    "Separately: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separat: %@"
+          }
+        }
+      }
+    },
+    "Another dish": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altă mâncare"
+          }
+        }
+      }
+    },
+    "At which meals": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La ce mese"
+          }
+        }
+      }
+    },
+    "Pick a meal. Until then it's the shared dish.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alege o masă. Până atunci e mâncarea comună."
+          }
+        }
+      }
+    },
+    "At most %lld separate dishes fit in a meal.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La o masă încap cel mult %lld mâncăruri separate."
+          }
+        }
+      }
+    },
+    "For example: no meat": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De exemplu: fără carne"
+          }
+        }
+      }
+    },
+    "It can't be longer than this.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mai lung de atât nu se poate."
+          }
+        }
+      }
+    },
+    "That's %lld dishes, and at most %lld are planned at once. Left for later: %@. Then tap Plan now in the plan.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sunt %1$lld de mâncăruri, iar o dată se planifică cel mult %2$lld. Rămân pentru mai târziu: %3$@. Apoi atinge „Planifică acum” în plan."
+          }
+        }
+      }
     }
   }
 }

@@ -44,6 +44,15 @@ enum PlanText {
         return (names + others).formatted(.list(type: .and))
     }
 
+    /// "lunch and dinner", in the order they are eaten.
+    static func meals(_ meals: Set<Meal>) -> String { meals.sorted().map(\.title.localizedLowercase).formatted(.list(type: .and)) }
+
+    /// "That's 33 dishes, and at most 28 are planned at once. Left for later: Saturday and Sunday…"
+    static func tooMany(_ many: TooManyDishes) -> String {
+        let days = many.left.map(\.day).uniqued().map { $0.date.formatted(.dateTime.weekday(.wide)) }.formatted(.list(type: .and))
+        return String(localized: "That's \(many.dishes) dishes, and at most \(TooManyDishes.limit) are planned at once. Left for later: \(days). Then tap Plan now in the plan.")
+    }
+
     /// From what is already known: "Planning 3 days… spinach and dill first. Nothing with nuts for Mihai."
     static func working(_ job: PlanJob, expiring: [String], people: [AllergyCheck.Person]) -> String {
         let days = Set(job.places.map(\.day)).count

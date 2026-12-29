@@ -137,7 +137,7 @@ _Approved 2026-12-29 ([#132](https://github.com/traista-eugen/merinde/issues/132
 
 ## Separate food
 
-_Approved 2026-12-29 ([#133](https://github.com/traista-eugen/merinde/issues/133)). Rules: [portions.md](../portions.md#6-separate-food-for-some-of-you). "Eats separately" in the setup isn't in the app yet; the rest is._
+_Approved 2026-12-29 ([#133](https://github.com/traista-eugen/merinde/issues/133)). Rules: [portions.md](../portions.md#6-separate-food-for-some-of-you)._
 
 | | |
 |-|-|
@@ -147,7 +147,7 @@ _Approved 2026-12-29 ([#133](https://github.com/traista-eugen/merinde/issues/133
 | Something else for Ioana (sheet) | Same dish, changed (first); A saved recipe; A new one. What should be different, in words. "The AI keeps to their diet and allergies." Write the variant; Not eating at home; for someone with an own dish also "Back to the shared dish"; "The same as Ioana" when someone else has one. A dish that breaks an allergy of theirs isn't saved, and one that may asks first |
 | Remove | From the shared dish: The whole meal, or Only this dish. From someone's own, cooked or not: asks first when the shared one may not suit them, or its recipe was deleted. Undo brings the whole meal back, unless someone else changed it |
 | Not planned | A card with the meals and why: a dish is missing (Try again), or they were too many for one request (Plan now). They are asked for with the same people and wishes |
-| Plan setup | Row "Eats separately" → a page: a switch per person, the meals, and what they'd like; with someone already on, also "The same as Ioana". Remembered on this phone |
+| Plan setup | Row "Eats separately", with the names → a page: a switch per person, their diet and allergies, the meals, and what they'd like; with someone already on, also "The same as Ioana". It starts at dinner. A meal that has 2 separate dishes can't be picked for a third person. Remembered on this phone. Over the limit, above Plan and in "Plan everything again?": "That's 30 dishes, and at most 28 are planned at once. Left for later: Sunday. Then tap Plan now in the plan." |
 
 ## List (tab root)
 

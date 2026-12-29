@@ -71,7 +71,8 @@ struct PlanView: View {
         .confirmationDialog("Plan everything again?", isPresented: $asksPlanAgain, titleVisibility: .visible) {
             Button("Plan again") { plan.planAgain(open(plan.meals)) }
         } message: {
-            Text("New meals replace the ones in the plan. The recipes stay in Recipes.")
+            let many = plan.tooMany(plan.slots(replacing: open(plan.meals))).map { " " + PlanText.tooMany($0) } ?? ""
+            Text(verbatim: String(localized: "New meals replace the ones in the plan. The recipes stay in Recipes.") + many)
         }
         .confirmationDialog("Clear the plan?", isPresented: $asksClear, titleVisibility: .visible) {
             Button("Clear plan", role: .destructive) { remove(plan.meals) }

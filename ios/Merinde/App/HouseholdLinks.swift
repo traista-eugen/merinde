@@ -16,6 +16,7 @@ extension HouseholdModel {
         }
         plan.members = { recipes.knownPeople }
         plan.gone = { recipes.gone }
+        plan.household = { self.household.map { ($0.id, $0.memberIDs) } }
         plan.reloadMembers = { try await self.read() }
         plan.reloadChecks = {
             let before = self.storedAllergies
