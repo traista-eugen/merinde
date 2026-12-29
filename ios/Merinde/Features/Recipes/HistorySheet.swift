@@ -62,7 +62,7 @@ struct HistorySheet: View {
                 .navigationTitle(Text("History · \(variantName)"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.disabled(isRestoring) }
                 }
                 .navigationDestination(for: RecipeVersion.ID.self) { id in
                     if case .loaded(let versions) = phase, let version = versions.first(where: { $0.id == id }) {
@@ -74,6 +74,7 @@ struct HistorySheet: View {
                 }
         }
         .interactiveDismissDisabled(isRestoring)
+        .announces(restoreError)
         .task(id: variantID) { await load() }
     }
 
@@ -83,6 +84,7 @@ struct HistorySheet: View {
                 Picker("Variant", selection: $variantID) {
                     ForEach(variants) { Text($0.name).tag($0.id) }
                 }
+                .disabled(isRestoring)
                 .listRowBackground(Color.card)
             }
             if case .loaded(let versions) = phase {
@@ -152,14 +154,22 @@ struct HistorySheet: View {
         guard !isRestoring else { return }
         isRestoring = true
         restoreError = nil
+        let variant = variantID
         Task {
             defer { isRestoring = false }
             do {
-                let restored = try await recipes.restore(version, in: variantID, over: current)
+                let restored = try await recipes.restore(version, in: variant, over: current)
                 dismiss()
-                Self.offerUndo(of: version, over: restored, backTo: current, in: variantID, recipes, toasts)
+                Self.offerUndo(of: version, over: restored, backTo: current, in: variant, recipes, toasts)
             } catch {
-                restoreError = String(localized: "Couldn't restore this version. Your recipe hasn't changed.")
+                switch AIFailure(error) {
+                case .changed:
+                    // The list shows what they did.
+                    await load()
+                    restoreError = AIFailure.changed.explanation(of: .update)
+                case .interrupted: restoreError = AIFailure.interrupted.explanation(of: .update)
+                default: restoreError = String(localized: "Couldn't restore this version. Your recipe hasn't changed.")
+                }
             }
         }
     }
@@ -179,6 +189,8 @@ struct HistorySheet: View {
         Task {
             do {
                 try await recipes.restore(version, in: variant, over: restored)
+            } catch where AIFailure(error) == .changed {
+                toasts.show(String(localized: "Someone changed this recipe meanwhile. It stays as it is."), actionTitle: String(localized: "OK")) {}
             } catch {
                 toasts.show(String(localized: "Couldn't undo."), actionTitle: String(localized: "Try again")) {
                     undo(to: version, over: restored, in: variant, recipes, toasts)

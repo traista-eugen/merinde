@@ -42,15 +42,74 @@ final class RecipeChangeTests: XCTestCase {
         await model.waitForJobs()
 
         fake.restoreError = URLError(.timedOut)
-        var worked = await model.undoChange(of: pie.id)
-        XCTAssertFalse(worked)
+        var failure = await model.undoChange(of: pie.id)
+        XCTAssertEqual(failure, .interrupted)
         XCTAssertNotNil(model.changes[pie.id], "Undo stays, to try again")
 
         fake.restoreError = nil
-        worked = await model.undoChange(of: pie.id)
-        XCTAssertTrue(worked)
+        failure = await model.undoChange(of: pie.id)
+        XCTAssertNil(failure)
         XCTAssertEqual(fake.restored.map(\.0), [before.id])
         XCTAssertNil(model.changes[pie.id])
+    }
+
+    func testUndoDoesntHideWhatSomeoneElseDid() async {
+        await open()
+        fake.edits = [.success(FakeRecipeService.edited(variant))]
+        model.change(pie.id, variant, text: "less salt")
+        await model.waitForJobs()
+        var newer = pie
+        newer.variants[0].current = RecipeVersion(
+            id: UUID(), number: 3, content: FakeRecipeService.content(servings: 2), createdBy: nil, createdAt: Date())
+        fake.saved = [newer]
+        fake.restoreError = APIError.refused(.changed)
+        let failure = await model.undoChange(of: pie.id)
+        XCTAssertEqual(failure, .changed)
+        XCTAssertEqual(variant.current, newer.variants[0].current, "Their version shows")
+    }
+
+    func testAnotherNumberOfServingsReplacesTheSteppers() async {
+        await open()
+        let bigger = RecipeVersion(id: UUID(), number: 2, content: FakeRecipeService.content(servings: 8), createdBy: nil, createdAt: Date())
+        fake.edits = [
+            .success(RecipeEditResult(version: bigger, highlights: RecipeHighlights(), eaters: [], checks: [])),
+        ]
+        model.setServings(6, of: variant)
+        model.change(pie.id, variant, text: "make it for 8")
+        await model.waitForJobs()
+        XCTAssertEqual(model.servings(of: variant), 8)
+        // Any other change leaves the number alone.
+        model.setServings(6, of: variant)
+        let salty = RecipeVersion(id: UUID(), number: 3, content: bigger.content, createdBy: nil, createdAt: Date())
+        fake.edits = [.success(RecipeEditResult(version: salty, highlights: RecipeHighlights(), eaters: [], checks: []))]
+        model.change(pie.id, variant, text: "more salt")
+        await model.waitForJobs()
+        XCTAssertEqual(model.servings(of: variant), 6)
+    }
+
+    func testTheOutcomeShowsOnlyOnItsVariant() async {
+        let noEggs = FakeRecipeService.variant("No eggs")
+        var both = pie
+        both.variants.append(noEggs)
+        fake.saved = [both]
+        await model.load()
+        fake.edits = [.success(FakeRecipeService.edited(variant))]
+        model.change(pie.id, variant, text: "less salt")
+        XCTAssertNotNil(model.change(on: pie.id, noEggs.id), "One at a time, so the bar says what is running")
+        await model.waitForJobs()
+        XCTAssertNotNil(model.change(on: pie.id, variant.id))
+        XCTAssertNil(model.change(on: pie.id, noEggs.id))
+    }
+
+    func testOnlyTheTextOfTheFinishedChangeLeavesTheField() async {
+        await open()
+        fake.newVariants = [.success(NewVariantResult(variant: FakeRecipeService.variant("No nuts"), eaters: [], checks: []))]
+        model.change(pie.id, variant, text: "without almonds", kind: .variant)
+        XCTAssertEqual(model.changes[pie.id]?.textLeft(of: ""), "without almonds")
+        XCTAssertEqual(model.changes[pie.id]?.textLeft(of: "less salt"), "less salt")
+        await model.waitForJobs()
+        XCTAssertEqual(model.changes[pie.id]?.textLeft(of: "less salt"), "less salt", "It was never sent")
+        XCTAssertEqual(model.changes[pie.id]?.textLeft(of: " without almonds "), "")
     }
 
     func testAFailureKeepsTheRecipeAndTheText() async {
@@ -257,21 +316,65 @@ final class RecipeChangeTests: XCTestCase {
         model.select(noEggs.id, of: pie.id)
 
         fake.variantError = URLError(.timedOut)
-        var worked = await model.delete(noEggs, of: pie.id)
-        XCTAssertFalse(worked)
+        var outcome = await model.delete(noEggs, of: pie.id)
+        XCTAssertEqual(outcome, .failed)
         XCTAssertEqual(model.recipe(pie.id)?.variants.count, 2)
 
         fake.variantError = nil
-        worked = await model.delete(noEggs, of: pie.id)
-        XCTAssertTrue(worked)
+        outcome = await model.delete(noEggs, of: pie.id)
+        XCTAssertEqual(outcome, .done)
         XCTAssertEqual(model.selectedVariant(of: model.recipe(pie.id)!), pie.variants[0])
 
-        worked = await model.delete(pie.variants[0], of: pie.id)
-        XCTAssertFalse(worked)
+        outcome = await model.delete(pie.variants[0], of: pie.id)
+        XCTAssertEqual(outcome, .isLast)
         XCTAssertEqual(fake.deletedVariants, [noEggs.id])
     }
 
+    func testTheLastVariantStaysWhenSomeoneElseDeletedTheOther() async {
+        var both = pie
+        both.variants.append(FakeRecipeService.variant("No eggs"))
+        fake.saved = [both]
+        await model.load()
+        fake.saved = [pie]
+        fake.variantError = APIError.refused(.lastVariant)
+        let outcome = await model.delete(pie.variants[0], of: pie.id)
+        XCTAssertEqual(outcome, .isLast)
+        XCTAssertEqual(model.recipe(pie.id)?.variants, pie.variants, "The list is right again")
+    }
+
+    func testThePageStaysOnItsVariant() async {
+        let noEggs = FakeRecipeService.variant("No eggs")
+        var both = pie
+        both.variants.append(noEggs)
+        fake.saved = [both]
+        await model.load()
+        model.recipeAppeared(pie.id)
+        both.variants[1].isFavourite = true
+        fake.saved = [both]
+        await model.load()
+        XCTAssertEqual(model.selectedVariant(of: model.recipe(pie.id)!)?.id, pie.variants[0].id)
+        model.recipeDisappeared(pie.id)
+        XCTAssertEqual(model.selectedVariant(of: model.recipe(pie.id)!)?.id, noEggs.id, "The favourite opens next time")
+    }
+
     // MARK: Favourites
+
+    func testQuickTapsOnTheHeartEndWithTheLast() async {
+        await open()
+        let id = variant.id, model = model, pie = pie, taps = Counter()
+        fake.whileSavingFavourite = {
+            // While the first is on its way: another tap, and a refresh that still reads the old heart.
+            guard taps.next() == 1 else { return }
+            _ = await model.setFavourite(false, id, of: pie.id)
+            await model.load()
+        }
+        _ = await model.setFavourite(true, id, of: pie.id)
+        XCTAssertEqual(fake.favouriteCalls, [true, false])
+        XCTAssertEqual(variant.isFavourite, false)
+        fake.whileSavingFavourite = { await model.load() }
+        _ = await model.setFavourite(true, id, of: pie.id)
+        XCTAssertEqual(variant.isFavourite, true, "Not as the refresh read it")
+    }
 
     func testMarkingAVariant() async {
         let noEggs = FakeRecipeService.variant("No eggs")

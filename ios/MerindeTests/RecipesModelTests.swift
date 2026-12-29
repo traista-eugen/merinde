@@ -85,6 +85,29 @@ final class RecipesModelTests: XCTestCase {
         XCTAssertEqual(model.servings(of: variant), 4)
     }
 
+    func testARestoreWhoseAnswerGotLostIsDone() async throws {
+        let pie = FakeRecipeService.recipe("Pie")
+        fake.saved = [pie]
+        await model.load()
+        let variant = try XCTUnwrap(pie.original), current = variant.current
+        let old = RecipeVersion(id: UUID(), number: 0, content: FakeRecipeService.content(servings: 2), createdBy: nil, createdAt: .distantPast)
+        let restored = RecipeVersion(id: UUID(), number: 2, content: old.content, createdBy: nil, createdAt: Date())
+        for error in [URLError(.networkConnectionLost), APIError.refused(.changed)] as [Error] {
+            // Lost now, or with the try before this one.
+            fake.restoreError = error
+            fake.history = [restored, current, old]
+            let answer = try await model.restore(old, in: variant.id, over: current)
+            XCTAssertEqual(answer, restored)
+            XCTAssertEqual(model.recipe(pie.id)?.original?.current, restored)
+        }
+        // Version 2 is someone else's change.
+        fake.history = [RecipeVersion(id: UUID(), number: 2, content: current.content, createdBy: nil, createdAt: Date()), current, old]
+        do {
+            try await model.restore(old, in: variant.id, over: current)
+            XCTFail("Expected an error")
+        } catch { XCTAssertEqual(error as? AIFailure, .changed) }
+    }
+
     func testAFailedRestoreChangesNothing() async throws {
         let pie = FakeRecipeService.recipe("Pie")
         fake.saved = [pie]
@@ -222,14 +245,53 @@ final class RecipesModelTests: XCTestCase {
         XCTAssertTrue(model.path.isEmpty)
     }
 
+    /// Holds the answer back until the person is gone, whatever happens to the task that waits for it.
+    private func answerLate(after leave: (RecipeJob.ID) -> Void) async {
+        fake.answers = [.success(FakeRecipeService.generated(FakeRecipeService.recipe("Pie")))]
+        let gate = Gate(), told = Counter()
+        fake.whileWaiting = { await gate.wait() }
+        model.onFinishedAway = { _ in _ = told.next() }
+        let id = model.write(RecipeRequest(text: "pie"))
+        await until { !self.fake.calls.isEmpty }
+        leave(id)
+        fake.whileWaiting = nil
+        gate.open()
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertTrue(model.jobs.isEmpty)
+        XCTAssertTrue(model.recipes.isEmpty)
+        XCTAssertEqual(told.count, 0)
+    }
+
+    func testAnAnswerAfterSigningOutIsDropped() async { await answerLate { _ in model.reset() } }
+    func testAnAnswerAfterStoppingIsDropped() async { await answerLate { model.discard($0) } }
+
+    func testAFailedListNeverCoversARecipe() async {
+        fake.loadError = URLError(.notConnectedToInternet)
+        await model.load()
+        XCTAssertNotNil(model.fullScreenFailure)
+        XCTAssertNil(model.rowFailure)
+        fake.answers = [.success(FakeRecipeService.generated(FakeRecipeService.recipe("Pie")))]
+        let id = model.write(RecipeRequest(text: "pie"))
+        XCTAssertNil(model.fullScreenFailure)
+        XCTAssertNotNil(model.rowFailure, "The others didn't disappear, they couldn't be loaded")
+        await model.waitForJobs()
+        model.jobDisappeared(id)
+        XCTAssertEqual(model.recipes.count, 1)
+        XCTAssertNil(model.fullScreenFailure)
+        XCTAssertNotNil(model.rowFailure)
+    }
+
     func testTellsOnlyWhenTheScreenIsNotShowing() async {
         fake.answers = [.success(FakeRecipeService.generated(FakeRecipeService.recipe("Pie")))]
         var told: [UUID] = []
         model.onFinishedAway = { told.append($0.id) }
+        var here: [UUID] = []
+        model.onFinishedHere = { here.append($0.id) }
         let watched = model.write(RecipeRequest(text: "pie"))
         model.jobAppeared(watched)
         await model.waitForJobs()
         XCTAssertEqual(told, [])
+        XCTAssertEqual(here, [watched], "VoiceOver says it")
         model.jobDisappeared(watched)
         let away = model.write(RecipeRequest(text: "pie"))
         await model.waitForJobs()

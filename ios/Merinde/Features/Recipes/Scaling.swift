@@ -12,9 +12,12 @@ enum Scaling {
         case "kg": return metric(value * 1000, "g", "kg")
         case "ml": return metric(value, "ml", "l")
         case "l": return metric(value * 1000, "ml", "l")
-        case "tsp", "tbsp", "cup":
-            // Half spoons, but a pinch of something strong halves to a quarter, not back to a half.
-            return (value < 0.5 ? 0.25 : round(value, to: 0.5), unit)
+        case "tsp", "tbsp":
+            return (value < 1 ? measured(value) : round(value, to: 0.5), unit)
+        case "cup":
+            // Two thirds of a cup matter in a cake.
+            let whole = value.rounded(.down)
+            return (whole == 0 ? measured(value) : whole + measured(value - whole, least: 0), unit)
         case "bunch":
             return (max(0.5, round(value, to: 0.5)), unit)
         case nil, "pc", "clove", "slice", "pinch":
@@ -31,6 +34,11 @@ enum Scaling {
         let step: Double = value < 10 ? 1 : value < 100 ? 5 : value < 1000 ? 25 : 50
         let rounded = max(1, round(value, to: step))
         return rounded >= 1000 ? (rounded / 1000, large) : (rounded, small)
+    }
+
+    /// The nearest part of a spoon or cup that cooks have.
+    private static func measured(_ part: Double, least: Double = 0.25) -> Double {
+        [least, 0.25, 1.0 / 3, 0.5, 2.0 / 3, 0.75, 1].min { abs($0 - part) < abs($1 - part) }!
     }
 
     private static func round(_ value: Double, to step: Double) -> Double { (value / step).rounded() * step }

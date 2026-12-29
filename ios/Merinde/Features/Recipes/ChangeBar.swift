@@ -17,10 +17,11 @@ struct ChangeBar: View {
     @State private var main = RecipeChange.Kind.update
     @State private var dictation = Dictation()
     @State private var isUndoing = false
-    @State private var undoFailed = false
+    @State private var undoFailure: AIFailure?
     @FocusState private var isFocused: Bool
 
-    private var change: RecipeChange? { recipes.changes[recipe.id] }
+    /// On this variant.
+    private var change: RecipeChange? { recipes.change(on: recipe.id, variant.id) }
     private var isRunning: Bool { change?.status == .running }
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var isTooLong: Bool { trimmed.unicodeScalars.count > RecipeChange.maxLength }
@@ -54,22 +55,34 @@ struct ChangeBar: View {
             main = .variant
             isFocused = true
         }
-        .onChange(of: change?.status) { _, status in
-            switch status {
-            case .updated(let version, _, _):
-                text = ""
-                main = .update
-                AccessibilityNotification.Announcement(version.changeNote ?? String(localized: "Updated")).post()
-            case .added(let variant):
-                text = ""
-                main = .update
-                AccessibilityNotification.Announcement(String(localized: "“\(variant.name)” is ready")).post()
-            default:
-                // "Variant without almonds" wasn't typed here, but is kept here to try again.
-                if text.isEmpty { text = change?.unfinishedText ?? "" }
-            }
-            undoFailed = false
+        // Of the recipe, not of the variant that is showing: switching to another one is no news.
+        .onChange(of: recipes.changes[recipe.id]?.status) {
+            guard let change = recipes.changes[recipe.id] else { return }
+            text = change.textLeft(of: text)
+            if change.unfinishedText == nil { main = .update }
+            undoFailure = nil
+            if let news = news(of: change) { AccessibilityNotification.Announcement(news).post() }
         }
+    }
+
+    /// For VoiceOver.
+    private func news(of change: RecipeChange) -> String? {
+        switch change.status {
+        case .running: nil
+        case .updated(let version, _, _): version.changeNote.map(ChangeNote.text) ?? String(localized: "Updated")
+        case .added(let variant): String(localized: "“\(variant.name)” is ready")
+        case .conflict(let checks, let eaters): conflictText(AllergyCheck(checks, eaters: Set(eaters), in: household.household))
+        case .failed(let failure): failure.explanation(of: change.kind)
+        }
+    }
+
+    private func conflictText(_ check: AllergyCheck) -> String {
+        (check.warnings.map(\.sentence) + [String(localized: "Your recipe hasn't changed.")]).joined(separator: " ")
+    }
+
+    private func undoText(_ failure: AIFailure) -> String {
+        failure == .changed
+            ? String(localized: "Someone changed this recipe meanwhile. It stays as it is.") : String(localized: "Couldn't undo. Try again.")
     }
 
     private var field: some View {
@@ -149,15 +162,17 @@ struct ChangeBar: View {
         case .running:
             EmptyView()
         case .updated(let version, _, _):
-            notice(undoFailed ? "exclamationmark.circle" : "checkmark", undoFailed ? .beet : .herb) {
-                if undoFailed {
-                    Text("Couldn't undo. Try again.")
+            notice(undoFailure == nil ? "checkmark" : "exclamationmark.circle", undoFailure == nil ? .herb : .beet) {
+                if let undoFailure {
+                    Text(undoText(undoFailure))
                 } else {
                     Text("Version \(version.number)").fontWeight(.semibold)
                         + Text(verbatim: version.changeNote.map { " · " + ChangeNote.text($0) } ?? "").foregroundColor(.inkSecondary)
                 }
             } actions: {
-                Button("Undo") { undo() }.disabled(isUndoing || !connectivity.isOnline)
+                if undoFailure != .changed {
+                    Button("Undo") { undo() }.disabled(isUndoing || !connectivity.isOnline)
+                }
             }
         case .added(let variant):
             notice("checkmark", .herb) {
@@ -169,7 +184,7 @@ struct ChangeBar: View {
         case .conflict(let checks, let eaters):
             let check = AllergyCheck(checks, eaters: Set(eaters), in: household.household)
             notice("exclamationmark.triangle", .beet) {
-                Text((check.warnings.map(\.sentence) + [String(localized: "Your recipe hasn't changed.")]).joined(separator: " ")).foregroundStyle(Color.ink)
+                Text(conflictText(check)).foregroundStyle(Color.ink)
             } actions: {
                 EmptyView()
             }
@@ -223,8 +238,9 @@ struct ChangeBar: View {
     private func undo() {
         isUndoing = true
         Task {
-            undoFailed = await !recipes.undoChange(of: recipe.id)
+            undoFailure = await recipes.undoChange(of: recipe.id)
             isUndoing = false
+            AccessibilityNotification.Announcement(undoFailure.map(undoText) ?? String(localized: "The change is undone")).post()
         }
     }
 }

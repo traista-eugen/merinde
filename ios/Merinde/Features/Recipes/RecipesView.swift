@@ -45,11 +45,11 @@ struct RecipesView: View {
         switch recipes.state {
         case .loading where recipes.jobs.isEmpty:
             ProgressView()
-        case .failed(let message) where recipes.jobs.isEmpty:
+        case .failed where recipes.fullScreenFailure != nil:
             ContentUnavailableView {
                 Label("Couldn't load", systemImage: "exclamationmark.circle")
             } description: {
-                Text(message)
+                Text(recipes.fullScreenFailure ?? "")
             } actions: {
                 Button("Try again") { Task { await recipes.load() } }
                     .buttonStyle(.borderedProminent)
@@ -127,6 +127,15 @@ struct RecipesView: View {
                     .font(.callout)
                     .foregroundStyle(Color.beet)
                     .listRowBackground(Color.card)
+            }
+            if let message = recipes.rowFailure {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(message, systemImage: "exclamationmark.circle")
+                        .font(.callout)
+                        .foregroundStyle(Color.beet)
+                    Button("Try again") { Task { await recipes.load() } }.buttonStyle(.bordered)
+                }
+                .listRowBackground(Color.card)
             }
             if recipes.mayBeOutdated {
                 OutdatedAllergiesCard()

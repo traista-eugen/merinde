@@ -31,9 +31,18 @@ final class ScalingTests: XCTestCase {
     func testSpoonsAndOthers() {
         XCTAssertEqual(scaled(2, "tbsp", 0.75), "1.5 tbsp")
         XCTAssertEqual(scaled(0.5, "tsp", 0.5), "0.25 tsp")
-        XCTAssertEqual(scaled(1, "cup", 1.25), "1.5 cup")
+        XCTAssertEqual(scaled(1, "cup", 1.25), "1.25 cup")
         XCTAssertEqual(scaled(1, "bunch", 0.25), "0.5 bunch")
         XCTAssertEqual(scaled(3, "sachet", 0.5), "1.5 sachet", "a unit the app doesn't know isn't rounded much")
+    }
+
+    func testThirdsStayThirds() {
+        func cups(_ quantity: Double, _ factor: Double) -> Double { Scaling.scale(quantity, "cup", by: factor).quantity }
+        XCTAssertEqual(cups(1.0 / 3, 2), 2.0 / 3, accuracy: 0.001)
+        XCTAssertEqual(cups(0.33, 1.5), 0.5, accuracy: 0.001)
+        XCTAssertEqual(cups(2.0 / 3, 2), 4.0 / 3, accuracy: 0.001)
+        XCTAssertEqual(cups(1.5, 2), 3, accuracy: 0.001)
+        XCTAssertEqual(Scaling.scale(1.0 / 3, "tbsp", by: 2).quantity, 2.0 / 3, accuracy: 0.001)
     }
 
     func testNothingChangesAtTheRecipesOwnServings() {
@@ -54,15 +63,15 @@ final class ScalingTests: XCTestCase {
     /// More servings never means less of anything.
     func testMoreServingsNeverMeansLess() {
         for unit in ["g", "kg", "ml", "l", "pc", "tsp", "tbsp", "cup", "pinch", "bunch", "clove", "slice"] {
-            for quantity in [0.25, 0.5, 1, 2, 3, 7, 35, 90, 250, 950] {
+            for quantity in [0.25, 0.33, 1.0 / 3, 0.5, 2.0 / 3, 1, 2, 3, 7, 35, 90, 250, 950] {
                 var last = 0.0
                 for servings in 1...20 {
                     let result = Scaling.scale(quantity, unit, by: Double(servings) / 4)
                     let isLarge = result.unit == "kg" || result.unit == "l"
                     let amount = isLarge ? result.quantity * 1000 : result.quantity
-                    // The recipe's own amount isn't rounded, so it is left out.
-                    if servings == 4 { continue }
-                    XCTAssertGreaterThanOrEqual(amount, last, "\(quantity) \(unit) for \(servings)")
+                    // Counted food goes in halves at the least, also from a third.
+                    if servings == 4, quantity < 1, !["tsp", "tbsp", "cup"].contains(unit) { continue }
+                    XCTAssertGreaterThanOrEqual(amount, last - 0.01, "\(quantity) \(unit) for \(servings)")
                     last = amount
                 }
             }

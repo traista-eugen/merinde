@@ -150,10 +150,14 @@ struct VariantDialogs: ViewModifier {
 
     private func delete(_ target: VariantTarget) {
         Task {
-            if await !recipes.delete(target.variant, of: target.recipe) {
+            switch await recipes.delete(target.variant, of: target.recipe) {
+            case .done: break
+            case .failed:
                 toasts.show(String(localized: "Couldn't delete it"), actionTitle: String(localized: "Try again")) {
                     delete(target)
                 }
+            case .isLast:
+                toasts.show(String(localized: "Not deleted: it's the only variant left"), actionTitle: String(localized: "OK")) {}
             }
         }
     }

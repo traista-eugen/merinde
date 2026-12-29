@@ -72,6 +72,13 @@ struct RecipeChange: Equatable, Identifiable {
         return variantID == variant
     }
 
+    /// What stays in the field, which held `typed` when this status came. Only the change itself goes, once it is
+    /// done: the person may have typed the next one, or tapped "Variant without almonds".
+    func textLeft(of typed: String) -> String {
+        if let unfinishedText { return typed.isEmpty ? unfinishedText : typed }
+        return typed.trimmingCharacters(in: .whitespacesAndNewlines) == text ? "" : typed
+    }
+
     /// The text to keep in the field, so nothing typed is lost.
     var unfinishedText: String? {
         switch status {

@@ -139,3 +139,25 @@ final class Counter: @unchecked Sendable {
 
     func next() -> Int { lock.withLock { count += 1; return count } }
 }
+
+/// Keeps whoever waits until it opens, also when their task was cancelled.
+final class Gate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var isOpen = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    func wait() async {
+        await withCheckedContinuation { continuation in
+            let goesOn = lock.withLock {
+                if !isOpen { waiting.append(continuation) }
+                return isOpen
+            }
+            if goesOn { continuation.resume() }
+        }
+    }
+
+    func open() {
+        let all = lock.withLock { isOpen = true; defer { waiting = [] }; return waiting }
+        all.forEach { $0.resume() }
+    }
+}

@@ -6819,6 +6819,36 @@
           }
         }
       }
+    },
+    "Someone changed this recipe meanwhile. It stays as it is.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cineva a schimbat rețeta între timp. Rămâne așa cum este."
+          }
+        }
+      }
+    },
+    "The change is undone": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modificarea a fost anulată"
+          }
+        }
+      }
+    },
+    "Not deleted: it's the only variant left": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a șters: e singura variantă rămasă"
+          }
+        }
+      }
     }
   }
 }

@@ -36,10 +36,10 @@ Top to bottom, in one `ScrollView` on `Paper`:
 
 1. **Cover header:** full-width block in the recipe's cover colour ([covers](design-system.md#recipe-covers)), extending under the toolbar. Title in white Display serif, wraps; faint large initial behind it.
 2. **Meta line** inside the cover, white 88%: "50 min · uses 3 expiring" (with `clock`).
-3. **Variant chips:** one per variant, then "+ Variant". One tap switches. "+ Variant" puts the cursor in the change bar, where Return then makes a variant. Long press, or More: Rename, Delete (asks first; not for the last one). Off: `.bordered` tinted `Ink`; on: `.borderedProminent`. Favourite variants show a small heart.
+3. **Variant chips:** one per variant, then "+ Variant". One tap switches. "+ Variant" puts the cursor in the change bar, where Return then makes a variant. Long press, or More: Rename, Delete (asks first; not for the last one, also when someone else has just deleted the others). The page stays on its variant when another becomes a favourite. Off: `.bordered` tinted `Ink`; on: `.borderedProminent`. Favourite variants show a small heart.
 4. **Allergy card** (only when the recipe conflicts with someone eating, [#28](https://github.com/traista-eugen/merinde/issues/28)): Beet-tinted with a Beet outline and `exclamationmark.triangle`: "Contains almonds", "Mihai is allergic to nuts.", buttons "Variant without almonds" and "Mihai isn't eating". The check runs in code against the allergy list, not only in the prompt. The ingredient row is tinted and says "Nuts · Mihai is allergic".
 5. **Pantry card** (only if something is missing or not enough): "1 missing, 1 not enough", the names, buttons "Variant without them" and "Add to list" (what is lacking for the servings on screen; "On the list" once all of it is there). Saffron when nothing is missing outright. Not for a recipe that wasn't saved ([#7](https://github.com/traista-eugen/merinde/issues/7)).
-6. **Servings** ([#30](https://github.com/traista-eugen/merinde/issues/30)): stepper; all quantities rescale with sensible rounding (whole eggs and pieces, or halves if the recipe has halves; 1 g steps under 10 g, 5 g under 100 g, 25 g above, 50 g from 1 kg; ½ spoons, ¼ for the smallest); "Scaled from 4" when changed. Steps aren't rescaled, so a line above them then says "Amounts and times in the steps are for 4 servings." Never saved: the number is kept per variant while the app runs.
+6. **Servings** ([#30](https://github.com/traista-eugen/merinde/issues/30)): stepper; all quantities rescale with sensible rounding (whole eggs and pieces, or halves if the recipe has halves; 1 g steps under 10 g, 5 g under 100 g, 25 g above, 50 g from 1 kg; spoons in halves, and in ¼, ⅓, ½, ⅔, ¾ below one; cups in those parts at any size); "Scaled from 4" when changed. Steps aren't rescaled, so a line above them then says "Amounts and times in the steps are for 4 servings." Never saved: the number is kept per variant while the app runs, or until a change gives the recipe another number of servings.
 7. **Nutrition strip** ([#37](https://github.com/traista-eugen/merinde/issues/37)): kcal, protein, carbs, fat per serving; `~` when any ingredient is estimated. Tap → Nutrition section under the steps (per serving, source per ingredient: Open Food Facts or estimate).
 8. **Ingredients:** status symbol, quantity (Figures, semibold), name, note under the name ("You have 100 ml", "Missing", "Running low" for a staple), expiry pill on the right for what goes bad within a week. Water, and "to taste" of something the pantry doesn't list, get no symbol. Use a `Grid` so the quantity column fits the widest entry ("1 legătură" in Romanian).
 9. **Steps:** numbered, serif numbers in accent, Body text.
@@ -70,6 +70,8 @@ Top to bottom, in one `ScrollView` on `Paper`:
 
 - One floating container (`.safeAreaInset(edge: .bottom)`), `.bar` material, radius 28; `.glassEffect()` on iOS 26.
 - Its text stops growing at the first accessibility size (AX1), so it doesn't cover the recipe.
+- What came of a change shows only on the variant it is about, and VoiceOver reads it out. Text typed meanwhile stays in the field.
+- Undo and Restore never replace a version someone else saved since: "Someone changed this recipe meanwhile."
 - The change note lives here, not in the content, so it's visible wherever you've scrolled.
 - Updating doesn't dim or lock the recipe. Leaving the screen keeps the job running; a toast offers "Open" when it's done.
 
@@ -93,6 +95,8 @@ Top to bottom, in one `ScrollView` on `Paper`:
 | Model output unusable | "That didn't come out right" / "Merinde couldn't read the recipe it got back." | Try again |
 | Edit failed | "Couldn't update. Your recipe hasn't changed." | Try again |
 | Variant failed | "Couldn't make the variant. Your recipe hasn't changed." | Try again |
+| List failed | "Couldn't load your recipes" full screen; as a row on top when there are recipes to show | Try again |
+| Connection lost | "The connection dropped. Try again: nothing is done twice." | Try again |
 | Offline | Change bar and "Write recipe" disabled, footnote "Needs internet" | — |
 
 ## History (sheet, large)

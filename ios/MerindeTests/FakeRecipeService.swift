@@ -76,8 +76,12 @@ final class FakeRecipeService: RecipeService, @unchecked Sendable {
     }
 
     private(set) var favourites: [RecipeVariant.ID: Bool] = [:]
+    private(set) var favouriteCalls: [Bool] = []
+    var whileSavingFavourite: (@Sendable () async -> Void)?
 
     func setFavourite(_ isFavourite: Bool, variant id: RecipeVariant.ID) async throws {
+        favouriteCalls.append(isFavourite)
+        await whileSavingFavourite?()
         if let variantError { throw variantError }
         favourites[id] = isFavourite
     }
@@ -99,8 +103,11 @@ final class FakeRecipeService: RecipeService, @unchecked Sendable {
         deleted.append(id)
     }
 
+    /// The answer to `versions`; without it, the current one.
+    var history: [RecipeVersion]?
+
     func versions(of variant: RecipeVariant.ID) async throws -> [RecipeVersion] {
-        saved.flatMap(\.variants).filter { $0.id == variant }.map(\.current)
+        history ?? saved.flatMap(\.variants).filter { $0.id == variant }.map(\.current)
     }
 
     func restore(_ version: RecipeVersion.ID, in variant: RecipeVariant.ID, over current: RecipeVersion.ID) async throws -> RecipeVersion {
@@ -113,13 +120,15 @@ final class FakeRecipeService: RecipeService, @unchecked Sendable {
 
     func pantrySummary(today: Day) async throws -> PantrySummary { PantrySummary(itemCount: 3, expiringSoon: ["dill"]) }
 
-    static let content = RecipeContent(
-        servings: 4, totalMinutes: 50,
+    static let content = content(servings: 4)
+
+    static func content(servings: Int) -> RecipeContent { RecipeContent(
+        servings: servings, totalMinutes: 50,
         ingredients: [
             Ingredient(name: "Spanac", quantity: 500, unit: "g", allergens: [], productID: UUID()),
             Ingredient(name: "Brânză telemea", quantity: 250, unit: "g", allergens: ["milk"], productID: nil),
         ],
-        steps: ["Coace."])
+        steps: ["Coace."]) }
 
     /// The first ingredient has nuts, to which this member is allergic.
     static func nuts(_ member: UUID) -> MemberCheck {

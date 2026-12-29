@@ -104,6 +104,7 @@ struct MainTabView: View {
                     recipes.path = [.job(job.id)]
                 }
             }
+            recipes.onFinishedHere = { AccessibilityNotification.Announcement(message(for: $0)).post() }
             recipes.onChangeFinishedAway = { recipe, change in
                 toasts.show(message(for: change, of: recipe), actionTitle: String(localized: "Open")) {
                     selection = .recipes
