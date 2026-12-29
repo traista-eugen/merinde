@@ -74,7 +74,7 @@ var defaultOrder = []Provider{Anthropic, OpenAI, Meta}
 // TaskGroups is what an admin can send to a different provider, and the tasks
 // behind it.
 var TaskGroups = map[string][]string{
-	"recipes":     {"recipe-generate", "recipe-edit", "recipe-variant"},
+	"recipes":     {"recipe-generate", "recipe-edit", "recipe-variant", "recipe-times"},
 	"meal-plans":  {"meal-plan"},
 	"pantry-text": {"pantry-parse"},
 	"receipts":    {"receipt-parse"},

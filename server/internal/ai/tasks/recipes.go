@@ -44,7 +44,8 @@ type Ingredient struct {
 
 // Content is recipe_version.content.
 type Content struct {
-	Servings     int          `json:"servings"`
+	Servings int `json:"servings"`
+	// TotalMinutes is worked out from the step times. In recipes older than those it is the model's guess.
 	TotalMinutes int          `json:"total_minutes"`
 	Ingredients  []Ingredient `json:"ingredients"`
 	Steps        []string     `json:"steps"`
@@ -76,6 +77,8 @@ type Recipe struct {
 	Title   string
 	Cover   int
 	Content Content
+	// Times has one for each of the content's steps.
+	Times []StepTime
 }
 
 // Kitchen is what every recipe task needs to know.
@@ -123,10 +126,9 @@ type modelIngredient struct {
 }
 
 type modelContent struct {
-	Servings     int               `json:"servings"`
-	TotalMinutes int               `json:"total_minutes"`
-	Ingredients  []modelIngredient `json:"ingredients"`
-	Steps        []string          `json:"steps"`
+	Servings    int               `json:"servings"`
+	Ingredients []modelIngredient `json:"ingredients"`
+	Steps       []modelStep       `json:"steps"`
 	// Removed are the ingredients of the version before that aren't used any more.
 	Removed []string `json:"removed"`
 
@@ -134,8 +136,21 @@ type modelContent struct {
 	unsure   []allergy.Allergen
 }
 
+// texts are the steps as the cook reads them, and as they are stored and checked for allergens.
+func (c modelContent) texts() []string {
+	list := make([]string, len(c.Steps))
+	for i, step := range c.Steps {
+		list[i] = step.Text
+	}
+	return list
+}
+
+func (c modelContent) times() []StepTime {
+	return storedTimes(timesOf(c.Steps), c.texts(), len(c.Ingredients))
+}
+
 func (c modelContent) dish() allergy.Dish {
-	dish := allergy.Dish{Steps: c.Steps, Unsure: c.unsure, Ingredients: make([]allergy.Ingredient, len(c.Ingredients))}
+	dish := allergy.Dish{Steps: c.texts(), Unsure: c.unsure, Ingredients: make([]allergy.Ingredient, len(c.Ingredients))}
 	for i, in := range c.Ingredients {
 		dish.Ingredients[i] = allergy.Ingredient{Name: in.Name, Allergens: in.Allergens}
 	}
@@ -255,8 +270,9 @@ var saysNothing = func() map[string]bool {
 
 // stored turns the settled content into what is saved. What a name says joins the tags.
 func (c modelContent) stored() Content {
+	total, _ := Schedule(c.times())
 	out := Content{
-		Servings: c.Servings, TotalMinutes: c.TotalMinutes, Steps: c.Steps, Unsure: c.unsure, Ingredients: make([]Ingredient, len(c.Ingredients)),
+		Servings: c.Servings, TotalMinutes: total, Steps: c.texts(), Unsure: c.unsure, Ingredients: make([]Ingredient, len(c.Ingredients)),
 	}
 	for i, in := range c.Ingredients {
 		out.Ingredients[i] = Ingredient{
@@ -281,7 +297,6 @@ func nextSchema(extra ...ai.Property) *ai.Schema {
 func contentFields(ofIngredient ...ai.Property) []ai.Property {
 	return []ai.Property{
 		ai.Prop("servings", ai.Integer(1, 20)),
-		ai.Prop("total_minutes", ai.Integer(1, 1440)),
 		ai.Prop("ingredients", ai.Array(ai.Object(append(ofIngredient,
 			ai.Prop("name", ai.String(1, 80)),
 			ai.Prop("quantity", ai.Amount().OrNull()),
@@ -289,7 +304,7 @@ func contentFields(ofIngredient ...ai.Property) []ai.Property {
 			ai.Prop("pantry_ref", ai.Pattern("^p[0-9]+$").OrNull()),
 			ai.Prop("allergens", ai.Array(ai.Enum(allergy.All...), 0, 0)),
 		)...), 1, 40)),
-		ai.Prop("steps", ai.Array(ai.String(1, 400), 1, 15)),
+		ai.Prop("steps", ai.Array(ai.Object(append([]ai.Property{ai.Prop("text", ai.String(1, 400))}, timeFields()...)...), 1, 15)),
 	}
 }
 
@@ -299,15 +314,15 @@ var (
 	noteSchema  = ai.String(1, 160)
 
 	generateTask = ai.Task{
-		Name: "recipe-generate", Effort: ai.Medium, MaxTokens: 8_000, System: generateSystem,
+		Name: "recipe-generate", Effort: ai.Medium, MaxTokens: 10_000, System: generateSystem,
 		Schema: recipeSchema(ai.Prop("title", titleSchema), ai.Prop("cover", coverSchema)),
 	}
 	editTask = ai.Task{
-		Name: "recipe-edit", Effort: ai.Low, MaxTokens: 6_000, System: editSystem,
+		Name: "recipe-edit", Effort: ai.Low, MaxTokens: 8_000, System: editSystem,
 		Schema: nextSchema(ai.Prop("change_note", noteSchema)),
 	}
 	variantTask = ai.Task{
-		Name: "recipe-variant", Effort: ai.Low, MaxTokens: 6_000, System: variantSystem,
+		Name: "recipe-variant", Effort: ai.Low, MaxTokens: 8_000, System: variantSystem,
 		Schema: nextSchema(ai.Prop("variant_name", ai.String(1, 40)), ai.Prop("change_note", noteSchema)),
 	}
 )
@@ -419,8 +434,14 @@ func eatersText(eaters []allergy.Eater) string {
 }
 
 // contentText is the current version for the edit and variant prompts, with
-// the allergens it is known to have and a reference for each ingredient.
-func contentText(c Content) string {
+// the allergens it is known to have and a reference for each ingredient. With
+// step times, the steps look like those of the answer. What a step uses is left
+// out: those are places in this list of ingredients, and the answer has its own.
+func contentText(c Content, times []StepTime) string {
+	total := c.TotalMinutes
+	if len(times) > 0 {
+		total, _ = Schedule(times)
+	}
 	type ingredient struct {
 		Ref       string             `json:"ref"`
 		Name      string             `json:"name"`
@@ -436,8 +457,27 @@ func contentText(c Content) string {
 		Servings     int          `json:"servings"`
 		TotalMinutes int          `json:"total_minutes"`
 		Ingredients  []ingredient `json:"ingredients"`
-		Steps        []string     `json:"steps"`
-	}{c.Servings, c.TotalMinutes, ingredients, c.Steps})
+		Steps        any          `json:"steps"`
+	}{c.Servings, total, ingredients, stepsForPrompt(c.Steps, times)})
+}
+
+func stepsForPrompt(texts []string, times []StepTime) any {
+	if len(times) != len(texts) {
+		return texts
+	}
+	type step struct {
+		Text        string `json:"text"`
+		Name        string `json:"name"`
+		Minutes     int    `json:"minutes"`
+		HandsOff    bool   `json:"hands_off"`
+		During      *int   `json:"during"`
+		CookThrough bool   `json:"cook_through"`
+	}
+	list := make([]step, len(texts))
+	for i, t := range times {
+		list[i] = step{texts[i], t.Name, t.Minutes, t.HandsOff, t.During, t.CookThrough}
+	}
+	return list
 }
 
 // --- The tasks ---
@@ -485,7 +525,7 @@ func (in Generate) Run(ctx context.Context, g *ai.Gateway) (Generated, error) {
 	out := result.Data
 	out.settle(refs, Content{})
 	return Generated{
-		Recipe:  Recipe{Title: out.Title, Cover: out.Cover, Content: out.stored()},
+		Recipe:  Recipe{Title: out.Title, Cover: out.Cover, Content: out.stored(), Times: out.times()},
 		Allergy: allergy.Check(out.dish(), in.Eaters),
 	}, nil
 }
@@ -495,10 +535,12 @@ type Source struct {
 	Title       string
 	VariantName string
 	Content     Content
+	// Times is nil for a version that has none yet.
+	Times []StepTime
 }
 
 func (s Source) text() string {
-	return "Recipe: " + s.Title + ` (variant "` + s.VariantName + "\")\n\nCurrent version: " + contentText(s.Content)
+	return "Recipe: " + s.Title + ` (variant "` + s.VariantName + "\")\n\nCurrent version: " + contentText(s.Content, s.Times)
 }
 
 // Edit is what a change to a recipe is asked with.
@@ -512,6 +554,7 @@ type Edit struct {
 // Edited is the variant's next version. With conflicts, it must not be saved.
 type Edited struct {
 	Content    Content
+	Times      []StepTime
 	ChangeNote string
 	Allergy    allergy.Result
 }
@@ -544,7 +587,7 @@ func (in Edit) Run(ctx context.Context, g *ai.Gateway) (Edited, error) {
 	out := result.Data
 	out.settle(refs, in.Recipe.Content)
 	return Edited{
-		Content: out.stored(), ChangeNote: out.ChangeNote,
+		Content: out.stored(), Times: out.times(), ChangeNote: out.ChangeNote,
 		Allergy: allergy.Check(out.dish(), in.Eaters),
 	}, nil
 }
@@ -567,6 +610,7 @@ type Variant struct {
 	// ChangeNote says how it differs from the source.
 	ChangeNote string
 	Content    Content
+	Times      []StepTime
 	Allergy    allergy.Result
 }
 
@@ -610,7 +654,7 @@ func (in Vary) Run(ctx context.Context, g *ai.Gateway) (Variant, error) {
 	out := result.Data
 	out.settle(refs, in.Recipe.Content)
 	return Variant{
-		Name: out.VariantName, ChangeNote: out.ChangeNote, Content: out.stored(),
+		Name: out.VariantName, ChangeNote: out.ChangeNote, Content: out.stored(), Times: out.times(),
 		Allergy: allergy.Check(out.dish(), in.Eaters),
 	}, nil
 }

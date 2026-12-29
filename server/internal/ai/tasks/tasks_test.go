@@ -28,7 +28,7 @@ var (
 		},
 	}}
 	// The model's next version leaves the tag out.
-	untagged = `"servings":4,"total_minutes":30,"steps":["Fierbe totul."],"removed":[],"ingredients":[
+	untagged = `"servings":4,"steps":[{"text":"Fierbe totul.","name":"Fierbe","minutes":30,"hands_off":true,"during":null,"uses":[1,2],"cook_through":false}],"removed":[],"ingredients":[
 		{"from_ref":null,"name":"amestec de casă","quantity":20,"unit":"g","pantry_ref":null,"allergens":[]},
 		{"from_ref":null,"name":"morcovi","quantity":100,"unit":"g","pantry_ref":null,"allergens":[]}]}`
 )

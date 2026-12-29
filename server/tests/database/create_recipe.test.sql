@@ -69,8 +69,8 @@ select throws_ok(
 ---------------------------------------------------------------------------------------------------
 -- Not signed in: the grant is closed to anon, and a request without a user is refused by the function.
 reset role;
-select ok(not has_function_privilege('anon', 'public.create_recipe(uuid, text, smallint, jsonb, text)', 'execute'), 'Anon can''t execute it');
-select ok(has_function_privilege('authenticated', 'public.create_recipe(uuid, text, smallint, jsonb, text)', 'execute'), 'Signed-in users can');
+select ok(not has_function_privilege('anon', 'public.create_recipe(uuid, text, smallint, jsonb, text, jsonb)', 'execute'), 'Anon can''t execute it');
+select ok(has_function_privilege('authenticated', 'public.create_recipe(uuid, text, smallint, jsonb, text, jsonb)', 'execute'), 'Signed-in users can');
 set local role authenticated;
 set local merinde.user_id to '';
 select throws_ok(

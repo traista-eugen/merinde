@@ -92,8 +92,8 @@ type Planned struct {
 
 var planTask = ai.Task{
 	Name: "meal-plan", Effort: ai.Medium, System: planSystem, Schema: planSchema(),
-	// A full week of new recipes runs to about 10,000 tokens plus thinking.
-	MaxTokens: 24_000,
+	// A full week of new recipes runs to about 17,000 tokens plus thinking.
+	MaxTokens: 32_000,
 }
 
 func planSchema() *ai.Schema {
@@ -291,7 +291,7 @@ func (in Plan) Run(ctx context.Context, g *ai.Gateway) (Planned, error) {
 			} else {
 				recipe := answer.Recipe
 				recipe.settle(pantryRefs, Content{})
-				meal.New = &Recipe{Title: recipe.Title, Cover: recipe.Cover, Content: recipe.stored()}
+				meal.New = &Recipe{Title: recipe.Title, Cover: recipe.Cover, Content: recipe.stored(), Times: recipe.times()}
 				dish = recipe.dish()
 			}
 			meal.Conflicts = checker.Check(dish).Conflicts

@@ -107,7 +107,7 @@ Addresses: [api.md](api.md).
 - Handlers call `s.asMember(w, r, session, work)`: one transaction as the user, with their household looked up. Read the body before it, so a slow phone holds no connection.
 - Row Level Security is the guard. Queries name the household as well, for clarity and speed.
 - Rules that more than one request needs, or that need a lock, are SQL functions; plain reads and writes are in Go.
-- **One lock per variant:** whoever adds a `recipe_version` first locks the `recipe_variant` row (`for update`), then takes the highest number plus one.
+- **One lock per variant:** whoever adds a `recipe_version` first locks the `recipe_variant` row (`for update`), then takes the highest number plus one. Step times need no lock: they go into the version they were asked for, `where step_times is null`, so the first ones stay.
 - `TestNobodyElseGetsIn` calls every address signed out, without a household and from another one, and fails for an address that isn't in its list.
 
 ## Live updates

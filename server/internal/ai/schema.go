@@ -94,6 +94,9 @@ func Integer(min, max float64) *Schema {
 	return &Schema{types: []string{"integer"}, minimum: &min, maximum: &max}
 }
 
+// Whole is any whole number.
+func Whole() *Schema { return &Schema{types: []string{"integer"}} }
+
 // AnyOf is one of several shapes.
 func AnyOf(options ...*Schema) *Schema { return &Schema{anyOf: options} }
 

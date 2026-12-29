@@ -112,6 +112,7 @@ Each task calls the [AI gateway](ai-models.md#gateway), gets JSON checked agains
 | `recipe-generate` | `POST /v1/ai/recipes` | request, pantry, eaters' diets and allergies | new recipe, with a cover colour 1–6 ([design](design/design-system.md#recipe-covers)) |
 | `recipe-edit` | `POST /v1/ai/edits` | current version, change | next version of the same variant |
 | `recipe-variant` | `POST /v1/ai/variants` | current version, missing items or wanted change | new variant |
+| `recipe-times` | `POST /v1/ai/step-times` | a version saved without step times | a time for each of its steps, on the same version |
 | `meal-plan` | `POST /v1/ai/plan` | the meals to plan, pantry, saved recipes, eaters | those meals in the plan, with saved or new recipes |
 | `pantry-parse` | `POST /v1/ai/list` | typed or transcribed text | items with quantity, unit, estimated expiry |
 | `receipt-parse` | none yet | receipt photos | shop, date, lines, matched products |
@@ -121,6 +122,7 @@ Each task calls the [AI gateway](ai-models.md#gateway), gets JSON checked agains
 - **Recipes** ([#3](https://github.com/traista-eugen/merinde/issues/3)) are saved as "Original", version 1, in one transaction.
 - **Edits** ([#4](https://github.com/traista-eugen/merinde/issues/4)) make a new version, never an overwrite, and only of what is on screen. No chat history is sent or kept. Undo is the history's restore of the version from before ([#6](https://github.com/traista-eugen/merinde/issues/6)).
 - **Variants** ([#5](https://github.com/traista-eugen/merinde/issues/5)) are saved next to the source, which stays as it is. The name is the model's; one the recipe already has gets a number ("No eggs 2").
+- **Step times** ([#110](https://github.com/traista-eugen/merinde/issues/110), [plan](cooking-times.md#1-step-times)): every task that writes a recipe gives one object per step. The server keeps the texts in `content.steps`, which is what the allergy check reads, and the rest in `step_times`. Code works out the total and hands-on minutes (`tasks.Schedule`).
 - **Plans** ([#11](https://github.com/traista-eugen/merinde/issues/11)):
   - The model sees the pantry by expiry date, what is planned already, and up to 50 saved recipes, without those that break an eater's allergy.
   - Only the meals that were asked for change, and only while the entry there is still the one on screen. A cooked meal always stays, and isn't sent to the model again.
@@ -287,7 +289,7 @@ Migrations live in `server/migrations/`; the tests that prove the access rules a
 | `pantry_item` | product, quantity and unit (or rough level: have / low / out), expires_on, whether the expiry is estimated, when the food came in |
 | `category_shelf_life` | product category → typical shelf life in days, for expiry estimates; read-only for members |
 | `pantry_event` | item, product, change, amount before, reason (bought, cooked, used, thrown away, corrected), batch (for Undo), list item it was ticked as, receipt line, member, time; feeds waste stats |
-| `recipe` → `recipe_variant` → `recipe_version` | recipe title, cover colour; variant name ("Original", "No eggs") and favourite flag; version content (servings, ingredients, steps) and change note |
+| `recipe` → `recipe_variant` → `recipe_version` | recipe title, cover colour; variant name ("Original", "No eggs") and favourite flag; version content (servings, ingredients, steps), step times (null in older ones) and change note |
 | `meal_plan_entry` | date, meal (one entry each), recipe variant, servings, eaters (none = everyone), cooked_at |
 | `shopping_list_item` | name, product (once matched), category, whether it is food (when someone said), quantity, checked, checked_by, checked_at, when the tick last changed (by our clock, and by which phone's clock and session), the pantry item the tick made |
 | `receipt` → `receipt_line` | shop, date, total, currency, photo, when its prices were recorded; line: raw text, product, quantity, unit, unit price, discount, loyalty-card discount |
@@ -304,7 +306,7 @@ Migrations live in `server/migrations/`; the tests that prove the access rules a
 | Who | Can |
 |-----|-----|
 | Anon | Nothing |
-| Signed-in user | Read the shared catalogue; read and write their own household's rows. Each history row (`pantry_event`, `recipe_version`) can be added and deleted but not edited |
+| Signed-in user | Read the shared catalogue; read and write their own household's rows. Each history row (`pantry_event`, `recipe_version`) can be added and deleted but not edited, except that `recipe_version.step_times` can be filled in once |
 | Household owner | Also rename the household, create and revoke invites |
 | Backend (service role) | Everything, except adding prices directly |
 
@@ -313,7 +315,7 @@ Migrations live in `server/migrations/`; the tests that prove the access rules a
 - **Pooled prices:** only the backend's `record_price_observations(receipt_id, prices)` adds them. It copies the receipt's shop, date and the shop's currency, keeps no link back, and adds nothing for a demo household. A receipt feeds the pool once (`receipt.prices_recorded_at`, which only the backend writes), so a retried parse adds nothing. The app never writes prices, and reads them column by column: the grant leaves out system columns such as `xmin` and `ctid`, which would group one receipt's rows.
 - **Trusted stamps:** for a signed-in user, triggers set `created_by`, `pantry_event.user_id`, `checked_by` and `checked_at` from the session, whatever the app sends, and later edits can't change them. The backend may set them.
 - **Receipt photo paths:** `receipt.photo_path` must sit in the household's own folder and use plain names only (letters, digits, `_`, `-`, `.`; a check constraint), because the backend reads photos with the service role.
-- **Saving a recipe:** `create_recipe(household, title, cover, content, note)` (members only, runs with their rights) adds the recipe, an "Original" variant and version 1 together, so a failure leaves nothing half-saved.
+- **Saving a recipe:** `create_recipe(household, title, cover, content, note, step_times)` (members only, runs with their rights) adds the recipe, an "Original" variant and version 1 together, so a failure leaves nothing half-saved.
 - **Catalogue writes** (new products, aliases from corrections) go through the backend. Members never insert products. What they type goes into a **household-private product** (`product.household_id` set, readable only by that household), made by `add_pantry_items()` ([Quick-add](#quick-add-pantry-by-text-or-voice)); the shared catalogue (`household_id` null) only grows through the backend.
 
 ## Ingredient matching

@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/traista-eugen/merinde/server/internal/ai/tasks"
 	"github.com/traista-eugen/merinde/server/internal/auth"
 	"github.com/traista-eugen/merinde/server/internal/db"
 )
@@ -36,9 +37,34 @@ type recipeVersion struct {
 	CreatedAt  stamp           `json:"created_at"`
 	// Checks is the allergy check for everyone in the household, made anew for every answer and never stored.
 	Checks []memberCheck `json:"checks" db:"-"`
+	// StepTimes is as stored, null for a version older than step times, and Times what the app gets.
+	StepTimes json.RawMessage `json:"-"`
+	Times     *recipeTimes    `json:"times" db:"-"`
 }
 
-const versionColumns = `id, version as number, content, change_note, created_by, created_at`
+// recipeTimes says how long a recipe takes. The totals are worked out from the steps, here and nowhere else.
+type recipeTimes struct {
+	TotalMinutes   int              `json:"total_minutes"`
+	HandsOnMinutes int              `json:"hands_on_minutes"`
+	Steps          []tasks.StepTime `json:"steps"`
+}
+
+func timesFrom(steps []tasks.StepTime) *recipeTimes {
+	t := &recipeTimes{Steps: steps}
+	t.TotalMinutes, t.HandsOnMinutes = tasks.Schedule(steps)
+	return t
+}
+
+// newTimes reads stored times: null when there are none, or none this program can read.
+func newTimes(stored json.RawMessage) *recipeTimes {
+	var steps []tasks.StepTime
+	if json.Unmarshal(stored, &steps) != nil || steps == nil {
+		return nil
+	}
+	return timesFrom(steps)
+}
+
+const versionColumns = `id, version as number, content, change_note, created_by, created_at, step_times`
 
 // recipes has every variant with its newest version, oldest first.
 func (s *api) recipes(w http.ResponseWriter, r *http.Request, session auth.Session) error {
@@ -49,7 +75,7 @@ func (s *api) recipes(w http.ResponseWriter, r *http.Request, session auth.Sessi
 		}
 		found, err := tx.Query(ctx, `
 			select r.id, r.title, r.cover_colour, v.id, v.name, v.is_favourite,
-				n.id, n.version, n.content, n.change_note, n.created_by, n.created_at
+				n.id, n.version, n.content, n.change_note, n.created_by, n.created_at, n.step_times
 			from public.recipe r
 			join public.recipe_variant v on v.recipe_id = r.id
 			cross join lateral (
@@ -67,11 +93,11 @@ func (s *api) recipes(w http.ResponseWriter, r *http.Request, session auth.Sessi
 			var v recipeVariant
 			var n recipeVersion
 			err := found.Scan(&one.ID, &one.Title, &one.CoverColour, &v.ID, &v.Name, &v.IsFavourite,
-				&n.ID, &n.Number, &n.Content, &n.ChangeNote, &n.CreatedBy, &n.CreatedAt)
+				&n.ID, &n.Number, &n.Content, &n.ChangeNote, &n.CreatedBy, &n.CreatedAt, &n.StepTimes)
 			if err != nil {
 				return nil, err
 			}
-			n.Checks = members.checks(n.Content)
+			members.complete(&n)
 			v.Current = &n
 			if len(list) == 0 || list[len(list)-1].ID != one.ID {
 				list = append(list, one)
@@ -165,7 +191,7 @@ func (s *api) versions(w http.ResponseWriter, r *http.Request, session auth.Sess
 		}
 		members, err := newSaved(ctx, tx, m)
 		for i := range list {
-			list[i].Checks = members.checks(list[i].Content)
+			members.complete(&list[i])
 		}
 		return map[string][]recipeVersion{"versions": list}, err
 	})
@@ -204,10 +230,10 @@ func (s *api) restoreVersion(w http.ResponseWriter, r *http.Request, session aut
 			return nil, changed
 		}
 		v, err := row[recipeVersion](ctx, tx, `
-			insert into public.recipe_version (household_id, recipe_variant_id, version, content, change_note)
+			insert into public.recipe_version (household_id, recipe_variant_id, version, content, step_times, change_note)
 			select old.household_id, old.recipe_variant_id,
 				(select max(n.version) + 1 from public.recipe_version n where n.recipe_variant_id = $1),
-				old.content, 'Restored version ' || old.version -- the app translates this
+				old.content, old.step_times, 'Restored version ' || old.version -- the app translates this
 			from public.recipe_version old
 			where old.id = $3 and old.recipe_variant_id = $1 and old.household_id = $2
 			returning `+versionColumns, id, m.household, body.Restore)
