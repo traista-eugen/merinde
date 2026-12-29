@@ -6,7 +6,11 @@ struct APIPlanService: PlanService {
 
     func meals(from day: Day) async throws -> [PlannedMeal] {
         struct Reply: Decodable { let meals: [PlannedMealRow] }
-        let reply: Reply = try await client.call(.get, "v1/plan", query: [URLQueryItem(name: "from", value: day.iso)])
+        let reply: Reply = try await client.call(.get, "v1/plan", query: [
+            URLQueryItem(name: "from", value: day.iso),
+            // This app shows every dish of a meal. An older one, which doesn't, gets no plan that has several.
+            URLQueryItem(name: "dishes", value: "all"),
+        ])
         return reply.meals.map(\.planned)
     }
 
@@ -22,7 +26,11 @@ struct APIPlanService: PlanService {
         let reply: Reply = try await client.call(.post, "v1/plan", body: ["meals": choices.map(MealChoiceBody.init)])
         return reply.meals.reduce(into: SavedChoices()) { done, row in
             let place = MealPlace(day: row.planned_on, meal: row.meal)
-            if row.planned { done.ids[place] = row.id } else if row.kept == "cooked" { done.cooked.insert(place) }
+            if row.planned, let id = row.id {
+                done.dishes[place, default: []].append(SavedChoices.Dish(id: id, dish: row.dish ?? 0, variantID: row.variant_id))
+            } else if row.kept == "cooked" {
+                done.cooked.insert(place)
+            }
         }
     }
 
@@ -43,9 +51,12 @@ struct PlannedMealRow: Decodable {
     let id: UUID
     let planned_on: Day
     let meal: Meal
+    let dish: Int
     let variant_id: UUID?
     let servings: Int?
     let left_out: [UUID]
+    /// Nil for the shared dish.
+    let for_people: [UUID]?
     /// Nil for everyone.
     let eaters: [UUID]?
     let cooked_at: Date?
@@ -61,19 +72,22 @@ struct PlannedMealRow: Decodable {
 
     var planned: PlannedMeal {
         PlannedMeal(
-            id: id, place: MealPlace(day: planned_on, meal: meal), variantID: variant_id, servings: servings,
-            leftOut: Set(left_out), eaters: eaters.map(Set.init), isCooked: cooked_at != nil, timing: timing)
+            id: id, place: MealPlace(day: planned_on, meal: meal), dish: dish, forPeople: for_people.map(Set.init), variantID: variant_id,
+            servings: servings, leftOut: Set(left_out), eaters: eaters.map(Set.init), isCooked: cooked_at != nil, timing: timing)
     }
 }
 
 struct SavedChoiceRow: Decodable {
     let planned_on: Day
     let meal: Meal
+    /// Not for one that stays.
+    let dish: Int?
     let planned: Bool
     /// changed or cooked.
     let kept: String?
-    /// Of the meal that is there now.
+    /// Of the dish that is there now.
     let id: UUID?
+    let variant_id: UUID?
 }
 
 /// When a meal should be ready and who cooks it. Only what is said changes.
@@ -96,51 +110,71 @@ private struct TimingBody: Encodable {
 }
 
 struct MealChoiceBody: Encodable {
-    let planned_on: Day
-    let meal: Meal
-    let servings: Int
-    let left_out: [UUID]
-    let replaces: UUID?
-    let variant_id: UUID
-    private let timing: TimingBody?
+    /// A dish of it. Nothing is sent for what stays as it is.
+    private struct Dish: Encodable {
+        let choice: DishChoice
 
-    enum CodingKeys: CodingKey { case planned_on, meal, servings, left_out, replaces, variant_id }
+        enum CodingKeys: CodingKey { case id, variant_id, servings, for_people, cook_id }
 
-    init(_ choice: MealChoice) {
-        planned_on = choice.slot.place.day
-        meal = choice.slot.place.meal
-        servings = choice.servings
-        left_out = choice.slot.leftOut.inOrder
-        replaces = choice.slot.replaces
-        variant_id = choice.variantID
-        timing = choice.timing.map { TimingBody(ready: $0.ready, cook: $0.cook, sendsCook: true) }
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            switch choice.food {
+            case .recipe(let id): try container.encode(id, forKey: .variant_id)
+            case .stays(let id): try container.encode(id, forKey: .id)
+            }
+            try container.encodeIfPresent(choice.servings, forKey: .servings)
+            try container.encodeIfPresent(choice.people?.inOrder, forKey: .for_people)
+            if case .some(let cook) = choice.cook { try container.encode(cook, forKey: .cook_id) }
+        }
     }
 
-    /// `replaces` is always there: null says that the place looked empty.
+    private let choice: MealChoice
+
+    enum CodingKeys: CodingKey { case left_out, own_dishes }
+
+    init(_ choice: MealChoice) { self.choice = choice }
+
+    func encode(to encoder: Encoder) throws {
+        try PlaceBody(slot: choice.slot).encode(to: encoder)
+        try Dish(choice: choice.shared).encode(to: encoder)
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(choice.slot.leftOut.inOrder, forKey: .left_out)
+        if !choice.own.isEmpty { try container.encode(choice.own.map(Dish.init), forKey: .own_dishes) }
+        if let ready = choice.ready { try TimingBody(ready: ready, cook: nil, sendsCook: false).encode(to: encoder) }
+    }
+}
+
+/// Which meal, and what the phone shows there.
+private struct PlaceBody: Encodable {
+    let slot: MealSlot
+
+    enum CodingKeys: CodingKey { case planned_on, meal, replaces }
+
+    /// `replaces` is always there: null says that the place looks empty.
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(planned_on, forKey: .planned_on)
-        try container.encode(meal, forKey: .meal)
-        try container.encode(servings, forKey: .servings)
-        try container.encode(left_out, forKey: .left_out)
-        try container.encode(replaces, forKey: .replaces)
-        try container.encode(variant_id, forKey: .variant_id)
-        try timing?.encode(to: encoder)
+        try container.encode(slot.place.day, forKey: .planned_on)
+        try container.encode(slot.place.meal, forKey: .meal)
+        try container.encode(slot.replaces.isEmpty ? nil : slot.replaces, forKey: .replaces)
     }
 }
 
 private struct PlanBody: Encodable {
     struct Slot: Encodable {
+        struct Own: Encodable {
+            let for_people: [UUID]
+            let request: String?
+        }
+
         let slot: MealSlot
 
-        enum CodingKeys: CodingKey { case planned_on, meal, replaces }
+        enum CodingKeys: CodingKey { case own_dishes }
 
-        /// `replaces` is always there, also as null.
         func encode(to encoder: Encoder) throws {
+            try PlaceBody(slot: slot).encode(to: encoder)
+            guard !slot.own.isEmpty else { return }
             var container = encoder.container(keyedBy: CodingKeys.self)
-            try container.encode(slot.place.day, forKey: .planned_on)
-            try container.encode(slot.place.meal, forKey: .meal)
-            try container.encode(slot.replaces, forKey: .replaces)
+            try container.encode(slot.own.map { Own(for_people: $0.people.inOrder, request: $0.wish) }, forKey: .own_dishes)
         }
     }
 
@@ -158,30 +192,48 @@ private struct PlanBody: Encodable {
 }
 
 private struct PlanReply: Decodable {
+    struct Dish: Decodable {
+        let title: String
+        let eaters: [UUID]
+        let checks: [MemberCheck]
+    }
+
     struct Row: Decodable {
         let planned_on: Day
         let meal: Meal
         let planned: Bool
-        /// changed, cooked or allergy.
+        /// changed, cooked, allergy, failed or too_many.
         let kept: String?
         let title: String?
         let checks: [MemberCheck]
+        /// Only for a meal that was asked for with own dishes.
+        let dishes: [Dish]?
 
         var place: MealPlace { MealPlace(day: planned_on, meal: meal) }
+
+        /// The dish the server names, and any other that breaks an allergy. Each for those who would eat it: the others
+        /// at the table have nothing to do with it.
+        func inTheWay(_ everyone: [UUID]) -> [BlockedMeal.Dish] {
+            let all = (dishes ?? []).map { BlockedMeal.Dish(title: $0.title, checks: $0.checks, eaters: $0.eaters) }
+            let named = all.first { $0.title == title && $0.checks == checks }
+                ?? BlockedMeal.Dish(title: title ?? "", checks: checks, eaters: dishes == nil ? everyone : checks.map(\.userID))
+            return [named] + all.filter { $0 != named && $0.checks.contains { !$0.conflicts.isEmpty } }
+        }
     }
 
     let meals: [Row]
     let eaters: [UUID]
 
     var result: PlanResult {
-        let left = meals.filter { !$0.planned }
+        let left = Dictionary(grouping: meals.filter { !$0.planned }, by: \.kept)
+        let known = ["cooked", "allergy", "failed", "too_many"]
+        func places(_ kept: String) -> [MealPlace] { left[kept, default: []].map(\.place) }
         return PlanResult(
             planned: meals.filter(\.planned).map(\.place),
-            kept: left.filter { $0.kept != "allergy" && $0.kept != "cooked" }.map(\.place),
-            cooked: left.filter { $0.kept == "cooked" }.map(\.place),
-            blocked: left.filter { $0.kept == "allergy" }.map {
-                BlockedMeal(place: $0.place, title: $0.title ?? "", checks: $0.checks, eaters: eaters)
-            })
+            kept: meals.filter { !$0.planned && !known.contains($0.kept ?? "") }.map(\.place),
+            cooked: places("cooked"),
+            blocked: left["allergy", default: []].map { BlockedMeal(place: $0.place, dishes: $0.inTheWay(eaters)) },
+            failed: places("failed"), tooMany: places("too_many"))
     }
 }
 

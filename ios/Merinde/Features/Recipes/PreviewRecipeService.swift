@@ -165,7 +165,7 @@ actor PreviewRecipeService: RecipeService {
         PreviewHouseholdService.sample.members.map(\.userID).filter { chosen?.contains($0) ?? true }
     }
 
-    private static let ioana = PreviewHouseholdService.sample.members[1].userID
+    static let ioana = PreviewHouseholdService.sample.members[1].userID
     static let mihai = PreviewHouseholdService.sample.members[2].userID
     /// A change that would add nuts.
     private static let nuts = [
@@ -231,6 +231,9 @@ actor PreviewRecipeService: RecipeService {
             ])
         }
     }
+
+    /// The trout with almonds, which Mihai can't have.
+    func withNuts() -> RecipeVariant.ID { saved[2].variants[0].id }
 
     private var planned = 0
 

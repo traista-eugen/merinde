@@ -56,11 +56,14 @@ struct AllergyCard: View {
 /// People with an allergy who aren't counted for this recipe, so a missing warning is explained.
 struct NotEatingRow: View {
     let names: [String]
+    /// At a meal with separate food, they may have another dish.
+    var hasOtherFood = false
     let onUndo: () -> Void
 
     var body: some View {
         HStack {
-            Label("Not eating: \(names.formatted(.list(type: .and)))", systemImage: "person.slash")
+            let list = names.formatted(.list(type: .and))
+            Label(hasOtherFood ? "Not eating this: \(list)" : "Not eating: \(list)", systemImage: "person.slash")
                 .foregroundStyle(Color.inkSecondary)
             Spacer(minLength: 12)
             Button("Undo", action: onUndo).fontWeight(.semibold)

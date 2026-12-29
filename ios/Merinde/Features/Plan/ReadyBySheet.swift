@@ -55,16 +55,16 @@ struct ReadyBySheet: View {
         let check = recipes.check(current, of: recipe.id, in: household.household)
         // Very large, they would take the whole screen above the button, so they scroll, the allergies first.
         let scrolls = typeSize.isAccessibilitySize
-        let replaced = meal == nil ? plan.meal(at: place) : nil, breaks = meal == nil ? check : AllergyCheck()
+        let replaced = meal == nil ? plan.dishes(at: place) : [], breaks = meal == nil ? check : AllergyCheck()
         ScrollViewReader { scroll in
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 header
                 if meal == nil {
-                    if scrolls { PlanningNotes(replaced: nil, check: breaks, didFail: false).id(Self.notes) }
+                    if scrolls { PlanningNotes(replaced: [], check: breaks, didFail: false).id(Self.notes) }
                     if recipes.mayBeOutdated { OutdatedAllergiesCard() }
                     VStack(spacing: 10) { MealPlacePicker(place: $place) }.padding(.vertical, 10).padding(.horizontal, 16).cardBackground()
-                    if scrolls, let replaced { PlanningNotes(replaced: replaced, check: AllergyCheck(), didFail: false) }
+                    if scrolls { PlanningNotes(replaced: replaced, check: AllergyCheck(), didFail: false) }
                 }
                 Picker("Ready by", selection: Binding { shownChoice } set: { draft.choice = $0 }) {
                     if usual != nil { Text("Usual time").tag(TimingDraft.Choice.usual) }
@@ -80,6 +80,9 @@ struct ReadyBySheet: View {
                 TimelineView(.everyMinute) { context in startCard(current, now: max(context.date, Date())) }
                 if ready != .never, current.current.times == nil { StepTimesCard(variant: current) }
                 if members.count > 1 { cooks }
+                if let meal, plan.dishes(at: meal.place).count > 1 {
+                    Text("The time is for the whole meal. Who cooks is only for this dish.").font(.footnote).foregroundStyle(Color.inkSecondary)
+                }
                 if meal == nil {
                     let away = check.notEating(in: household.household)
                     if !away.isEmpty {
@@ -100,7 +103,7 @@ struct ReadyBySheet: View {
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .leading, spacing: 12) {
                 // Always in sight: an allergy mustn't be below the wheel.
-                PlanningNotes(replaced: scrolls ? nil : replaced, check: scrolls ? AllergyCheck() : breaks, didFail: didFail)
+                PlanningNotes(replaced: scrolls ? [] : replaced, check: scrolls ? AllergyCheck() : breaks, didFail: didFail)
                 Button { save() } label: {
                     Text(meal != nil ? "Save" : check.planQuestion == nil ? "Add to plan" : "Plan it anyway").frame(maxWidth: .infinity)
                 }
@@ -191,7 +194,7 @@ struct ReadyBySheet: View {
 
     private func save() {
         let timing = MealTiming(ready: ready, cook: pickedCook), place = place, servings = recipes.servings(of: current)
-        let replaced = plan.meal(at: place)?.id
+        let replaced = plan.dishes(at: place).map(\.id)
         // What the button said when it was tapped.
         let seen = recipes.check(current, of: recipe.id, in: household.household).planQuestion
         let tellsHere = timing.ready.time(usual: usual) != nil && timing.cook == household.household?.currentUserID
@@ -217,7 +220,7 @@ struct ReadyBySheet: View {
     }
 
     /// True when the sheet has nothing more to say.
-    private func add(_ timing: MealTiming, at place: MealPlace, replacing: PlannedMeal.ID?, servings: Int, seen: String?) async -> Bool {
+    private func add(_ timing: MealTiming, at place: MealPlace, replacing: [PlannedMeal.ID], servings: Int, seen: String?) async -> Bool {
         switch await plan.add(
             recipe.id, variant, servings: servings, at: place, replacing: replacing, timing: timing, seen: seen, recipes, household) {
         case .failed: didFail = true

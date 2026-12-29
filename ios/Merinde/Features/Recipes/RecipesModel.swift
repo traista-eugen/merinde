@@ -285,7 +285,7 @@ final class RecipesModel {
         if job.status == .writing || job.status == .failed(.interrupted) { giveUp(job.call) }
     }
 
-    private func giveUp(_ call: AICall) {
+    func giveUp(_ call: AICall) {
         let generation = resetCount
         Task { [weak self, service] in
             if await service.giveUp(call), let self, generation == self.resetCount { await self.load() }
@@ -523,6 +523,52 @@ final class RecipesModel {
                 if !recipe.variants.contains(where: { $0.id == variant.id }) { recipe.variants.append(variant) }
             }
             return .added(variant)
+        }
+    }
+
+    // MARK: For someone who eats separately
+
+    enum Written: Equatable {
+        case saved(RecipeVariant.ID)
+        /// It breaks an allergy of theirs, so it isn't.
+        case conflict([MemberCheck])
+    }
+
+    /// Has a variant of a dish written for these people. The sheet that asks waits for it, so nothing else says how it went.
+    func writeVariant(of variant: RecipeVariant, text: String, for people: Set<UUID>, _ call: AICall) async throws -> Written {
+        try await writing { generation in
+            let result = try await self.service.makeVariant(
+                RecipeEditRequest(variantID: variant.id, version: variant.current.number, text: text, eaters: people), call)
+            guard let new = result.variant else { return .conflict(result.checks) }
+            try await self.loadBeforeShowing(generation)
+            return .saved(new.id)
+        }
+    }
+
+    /// The same for a new recipe.
+    func writeRecipe(_ text: String, for people: Set<UUID>, _ call: AICall) async throws -> Written {
+        try await writing { generation in
+            let request = RecipeRequest(text: text, servings: max(people.count, 1), away: self.knownPeople.subtracting(people), eaters: people)
+            let result = try await self.service.generate(request, call)
+            guard let new = result.saved?.variants.first else { return .conflict(result.checks) }
+            try await self.loadBeforeShowing(generation)
+            return .saved(new.id)
+        }
+    }
+
+    private func writing(_ write: (_ generation: Int) async throws -> Written) async throws -> Written {
+        let generation = resetCount
+        do {
+            let written = try await write(generation)
+            // Someone deleted it since: the answer to a repeated request. Only a fresh list can tell.
+            if case .saved(let id) = written, !mayBeOutdated, recipe(ofVariant: id) == nil { throw AIFailure.changed }
+            return written
+        } catch {
+            guard generation == resetCount else { throw CancellationError() }
+            let failure = AIFailure(error)
+            // Someone else changed the recipe, or this was saved without us hearing of it.
+            if !Self.isCancellation(error), failure == .changed || failure.mayHaveSaved { await load() }
+            throw error
         }
     }
 

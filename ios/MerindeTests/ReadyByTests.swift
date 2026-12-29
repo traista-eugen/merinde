@@ -198,12 +198,14 @@ final class MealTimingTests: XCTestCase {
         let timing = MealTiming(ready: .at(TimeOfDay(minutes: 1200)), cook: mihai)
         _ = await plan.setTiming(TimingChange(ready: timing.ready, cook: timing.cook), meal.id)
         _ = await plan.set([MealChoice(slot: plan.slot(replacing: meal), variantID: UUID(), servings: 2)])
-        XCTAssertNil(fake.choices.last?[0].timing, "The server carries it over")
+        XCTAssertEqual(fake.choices.last?[0].ready, nil, "The server carries it over")
+        XCTAssertEqual(fake.choices.last?[0].shared.cook, nil)
         XCTAssertEqual(meal.timing, timing)
         let before = plan.meals
         _ = await plan.remove(before)
         _ = await plan.putBack(before)
-        XCTAssertEqual(fake.choices.last?[0].timing, timing)
+        XCTAssertEqual(fake.choices.last?.map(\.ready), [timing.ready])
+        XCTAssertEqual(fake.choices.last?.map(\.shared.cook), [timing.cook])
         XCTAssertEqual(meal.timing, timing)
     }
 

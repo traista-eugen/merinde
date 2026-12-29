@@ -47,7 +47,7 @@ struct RecipeScreen: View {
             if !new.isSubset(of: old) { meal?.countEveryone() }
         }
         .sheet(item: $history) { HistorySheet(target: $0) }
-        .sheet(item: $cooking) { CookedSheet(variant: $0, servings: recipes.servings(of: $0, meal: meal)) }
+        .sheet(item: $cooking) { CookedSheet(variant: $0, servings: recipes.servings(of: $0, meal: meal), opened: meal?.id) }
         .sheet(item: $planning) { target in
             if let recipe = recipes.recipe(target.recipe) {
                 AddToPlanSheet(recipe: recipe, variant: target.variant) { meal?.count($0) }
@@ -136,9 +136,10 @@ struct RecipeScreen: View {
                 .disabled(recipes.changes[recipe.id]?.status == .running)
             }
             if let unsure = check.unsure { UncheckedAllergyCard(text: unsure) }
+            if let place = meal?.place { KeepApartCards(all: plan.keepApart(at: place, recipes, in: household.household)) }
             let away = check.notEating(in: household.household)
             if !away.isEmpty {
-                NotEatingRow(names: away.map(\.name)) {
+                NotEatingRow(names: away.map(\.name), hasOtherFood: meal?.place.map { plan.dishes(at: $0).count > 1 } ?? false) {
                     recipes.countEveryone(in: recipe.id)
                     meal?.countEveryone()
                 }

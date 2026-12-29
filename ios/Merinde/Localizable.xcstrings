@@ -5258,16 +5258,6 @@
         }
       }
     },
-    "Replaces “%@”": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Înlocuiește „%@”"
-          }
-        }
-      }
-    },
     "Couldn't plan your meals": {
       "localizations": {
         "ro": {
@@ -7664,6 +7654,754 @@
           "stringUnit": {
             "state": "translated",
             "value": "Peste 10 minute"
+          }
+        }
+      }
+    },
+    "Replaces %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Înlocuiește %@"
+          }
+        }
+      }
+    },
+    "Not eating this: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu mănâncă asta: %@"
+          }
+        }
+      }
+    },
+    "%@ has %@, and %@ is allergic.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ are %2$@, iar %3$@ are alergie."
+          }
+        }
+      }
+    },
+    "%@ has %@, and you're allergic.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ are %2$@, iar tu ai alergie."
+          }
+        }
+      }
+    },
+    "%@ may contain %@, and %@ is allergic.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ poate conține %2$@, iar %3$@ are alergie."
+          }
+        }
+      }
+    },
+    "%@ may contain %@, and you're allergic.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ poate conține %2$@, iar tu ai alergie."
+          }
+        }
+      }
+    },
+    "Check: may contain %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifică: poate conține %@"
+          }
+        }
+      }
+    },
+    "Keep them apart": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ține-le separat"
+          }
+        }
+      }
+    },
+    "Read the labels. When in doubt, use other spoons and another board.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Citește etichetele. Când ai dubii, folosește alte linguri și alt tocător."
+          }
+        }
+      }
+    },
+    "The dish for %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mâncarea pentru %@"
+          }
+        }
+      }
+    },
+    "The shared dish": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mâncarea comună"
+          }
+        }
+      }
+    },
+    "Use other spoons and another board.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folosește alte linguri și alt tocător."
+          }
+        }
+      }
+    },
+    "keep apart: %@ (%@)": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ține separat: %1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "maybe keep apart: %@ (%@)": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "poate ține separat: %1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "Not all meals are planned": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu toate mesele sunt planificate"
+          }
+        }
+      }
+    },
+    "Merinde can't be sure about “%@”: %@.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu poate fi sigură de „%1$@”: %2$@."
+          }
+        }
+      }
+    },
+    "you": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tine"
+          }
+        }
+      }
+    },
+    "you (alone)": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "you"
+          }
+        }
+      }
+    },
+    "%@ cooks": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gătește %@"
+          }
+        }
+      }
+    },
+    "The shared dish would be for %@ too. %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mâncarea comună ar fi și pentru %1$@. %2$@"
+          }
+        }
+      }
+    },
+    "One of the dishes is missing, so nothing changed there.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lipsește una dintre mâncăruri, așa că acolo nu s-a schimbat nimic."
+          }
+        }
+      }
+    },
+    "Only %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doar %@"
+          }
+        }
+      }
+    },
+    "Only this dish": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doar mâncarea asta"
+          }
+        }
+      }
+    },
+    "Plan them now": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planifică-le acum"
+          }
+        }
+      }
+    },
+    "Remove it anyway?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O elimini totuși?"
+          }
+        }
+      }
+    },
+    "Remove the whole meal?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elimini toată masa?"
+          }
+        }
+      }
+    },
+    "Same dish": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aceeași mâncare"
+          }
+        }
+      }
+    },
+    "Same dish, %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aceeași mâncare, %@"
+          }
+        }
+      }
+    },
+    "Someone has their own dish at this meal. If you remove only the shared one, those who were to eat it count as not eating at home.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cineva are mâncarea lui la masa asta. Dacă o elimini doar pe cea comună, cei care urmau să o mănânce apar ca și cum nu mănâncă acasă."
+          }
+        }
+      }
+    },
+    "Taken out of the plan": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scos din plan"
+          }
+        }
+      }
+    },
+    "Taken out of the plan: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scos din plan: %@"
+          }
+        }
+      }
+    },
+    "The whole meal": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toată masa"
+          }
+        }
+      }
+    },
+    "These were too many dishes to plan at once.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erau prea multe mâncăruri ca să fie planificate deodată."
+          }
+        }
+      }
+    },
+    "for %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pentru %@"
+          }
+        }
+      }
+    },
+    "The time is for the whole meal. Who cooks is only for this dish.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ora e pentru toată masa. Cine gătește e doar pentru mâncarea asta."
+          }
+        }
+      }
+    },
+    "A new one": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una nouă"
+          }
+        }
+      }
+    },
+    "A saved recipe": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O rețetă salvată"
+          }
+        }
+      }
+    },
+    "Back to the shared dish": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Înapoi la mâncarea comună"
+          }
+        }
+      }
+    },
+    "For example: chickpeas instead of chicken": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De exemplu: năut în loc de pui"
+          }
+        }
+      }
+    },
+    "For example: something with lentils": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De exemplu: ceva cu linte"
+          }
+        }
+      }
+    },
+    "From the household's recipes": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Din rețetele casei"
+          }
+        }
+      }
+    },
+    "Make it fit the diet and allergies of whoever eats it": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Să se potrivească cu dieta și alergiile celui care o mănâncă"
+          }
+        }
+      }
+    },
+    "Not eating at home": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu mănâncă acasă"
+          }
+        }
+      }
+    },
+    "Same dish, changed": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aceeași mâncare, schimbată"
+          }
+        }
+      }
+    },
+    "Something else for %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altceva pentru %@"
+          }
+        }
+      }
+    },
+    "Something simple": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ceva simplu"
+          }
+        }
+      }
+    },
+    "Something simple that goes with “%@”": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ceva simplu care merge cu „%@”"
+          }
+        }
+      }
+    },
+    "That's too long. Make it shorter.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Textul e prea lung. Scurtează-l."
+          }
+        }
+      }
+    },
+    "The AI writes one just for %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI-ul scrie una doar pentru %@"
+          }
+        }
+      }
+    },
+    "The least work: cook one base and change a part.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cel mai puțin de lucru: gătești o bază și schimbi o parte."
+          }
+        }
+      }
+    },
+    "The recipe isn't here, so its allergens can't be checked.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rețeta nu e aici, așa că alergenii ei nu pot fi verificați."
+          }
+        }
+      }
+    },
+    "The same as %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La fel ca %@"
+          }
+        }
+      }
+    },
+    "Their diet and allergies are respected anyway.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieta și alergiile se respectă oricum."
+          }
+        }
+      }
+    },
+    "This can't be changed any more.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asta nu se mai poate schimba."
+          }
+        }
+      }
+    },
+    "What should be different": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce să fie diferit"
+          }
+        }
+      }
+    },
+    "What they'd like": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce și-ar dori"
+          }
+        }
+      }
+    },
+    "Write the variant": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scrie varianta"
+          }
+        }
+      }
+    },
+    "Writing the recipe…": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se scrie rețeta…"
+          }
+        }
+      }
+    },
+    "Writing the variant…": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se scrie varianta…"
+          }
+        }
+      }
+    },
+    "the others: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ceilalți: %@"
+          }
+        }
+      }
+    },
+    "Allergy: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alergie: %@"
+          }
+        }
+      }
+    },
+    "Nothing: it was cooked before they joined": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nimic: s-a gătit înainte să vină în casă"
+          }
+        }
+      }
+    },
+    "Tap a person to give them other food, or to say they're not eating at home. Whoever joins the household later gets the shared dish.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atinge o persoană ca să-i dai altă mâncare sau să spui că nu mănâncă acasă. Cine intră mai târziu în casă primește mâncarea comună."
+          }
+        }
+      }
+    },
+    "This meal isn't in the plan any more.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masa asta nu mai e în plan."
+          }
+        }
+      }
+    },
+    "Who eats what": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cine ce mănâncă"
+          }
+        }
+      }
+    },
+    "%lld meals aren't planned": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld meal isn't planned"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld meals aren't planned"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld masă nu e planificată"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld mese nu sunt planificate"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de mese nu sunt planificate"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "This meal has %lld separate dishes already, so %@ can only have one that is there.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "This meal has %1$lld separate dish already, so %2$@ can only have one that is there."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "This meal has %1$lld separate dishes already, so %2$@ can only have one that is there."
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Masa are deja %1$lld mâncare separată, așa că pentru %2$@ rămâne doar una dintre cele care sunt."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Masa are deja %1$lld mâncăruri separate, așa că pentru %2$@ rămâne doar una dintre cele care sunt."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Masa are deja %1$lld de mâncăruri separate, așa că pentru %2$@ rămâne doar una dintre cele care sunt."
+                }
+              }
+            }
           }
         }
       }

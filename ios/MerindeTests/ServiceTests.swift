@@ -186,11 +186,11 @@ final class ServiceTests: XCTestCase {
 
     func testThePlan() async throws {
         answer(#"""
-            {"meals":[{"id":"\#(id)","planned_on":"2026-10-30","meal":"lunch","variant_id":null,"servings":2,"left_out":["\#(id)"],"eaters":["\#(me)"],
+            {"meals":[{"id":"\#(id)","planned_on":"2026-10-30","meal":"lunch","dish":0,"variant_id":null,"servings":2,"left_out":["\#(id)"],"for_people":null,"eaters":["\#(me)"],
             "cooked_at":"2026-10-30T10:00:00.000Z","ready_at":"07:05","no_ready_time":false,"cook_id":"\#(me)"}]}
             """#)
         let meals = try await plans.meals(from: Day("2026-10-30")!)
-        XCTAssertEqual(last.query, "from=2026-10-30")
+        XCTAssertEqual(last.query, "from=2026-10-30&dishes=all")
         XCTAssertEqual(meals, [PlannedMeal(
             id: id, place: MealPlace(day: Day("2026-10-30")!, meal: .lunch), variantID: nil, servings: 2, leftOut: [id], eaters: [me], isCooked: true,
             timing: MealTiming(ready: .at(TimeOfDay(minutes: 7 * 60 + 5)), cook: me))])
@@ -199,18 +199,84 @@ final class ServiceTests: XCTestCase {
     func testPickingMealsSaysWhatWasThere() async throws {
         let day = Day("2026-10-30")!, lunch = MealPlace(day: day, meal: .lunch), dinner = MealPlace(day: day, meal: .dinner)
         func row(_ meal: String, _ planned: Bool, kept: String = "cooked") -> String {
-            #"{"planned_on":"2026-10-30","meal":"\#(meal)","planned":\#(planned),"kept":\#(planned ? "null" : "\"\(kept)\""),"id":"\#(me)","variant_id":"\#(id)"}"#
+            #"{"planned_on":"2026-10-30","meal":"\#(meal)","dish":0,"planned":\#(planned),"kept":\#(planned ? "null" : "\"\(kept)\""),"id":"\#(me)","variant_id":"\#(id)"}"#
         }
         answer(#"{"meals":[\#(row("lunch", true)),\#(row("dinner", false)),\#(row("snack", false, kept: "changed"))]}"#)
         let done = try await plans.set([
-            MealChoice(slot: MealSlot(lunch), variantID: id, servings: 2), MealChoice(slot: MealSlot(dinner, replaces: me, leftOut: [me]), variantID: id, servings: 4),
+            MealChoice(slot: MealSlot(lunch), variantID: id, servings: 2), MealChoice(slot: MealSlot(dinner, replaces: [me], leftOut: [me]), variantID: id, servings: 4),
         ])
-        XCTAssertEqual(done, SavedChoices(ids: [lunch: me], cooked: [dinner]))
+        XCTAssertEqual(done, SavedChoices(dishes: [lunch: [SavedChoices.Dish(id: me, dish: 0, variantID: id)]], cooked: [dinner]))
         XCTAssertEqual(last.line, "POST /v1/plan")
         XCTAssertEqual(last.json, ["meals": [
             ["planned_on": "2026-10-30", "meal": "lunch", "variant_id": id.uuidString, "servings": 2, "replaces": NSNull(), "left_out": [String]()] as [String: Any],
-            ["planned_on": "2026-10-30", "meal": "dinner", "variant_id": id.uuidString, "servings": 4, "replaces": me.uuidString, "left_out": [me.uuidString]],
+            ["planned_on": "2026-10-30", "meal": "dinner", "variant_id": id.uuidString, "servings": 4, "replaces": [me.uuidString], "left_out": [me.uuidString]],
         ]])
+    }
+
+    func testAMealWithSeparateFood() async throws {
+        func row(_ dish: Int, _ people: String, cooked: String = "null") -> String {
+            #"""
+            {"id":"\#(id)","planned_on":"2026-10-30","meal":"dinner","dish":\#(dish),"variant_id":"\#(me)","servings":1,"left_out":[],"for_people":\#(people),
+            "eaters":["\#(me)"],"cooked_at":\#(cooked),"ready_at":null,"no_ready_time":false,"cook_id":null}
+            """#
+        }
+        answer(#"{"meals":[\#(row(0, "null")),\#(row(7, "[\"\(id)\"]"))]}"#)
+        let meals = try await plans.meals(from: Day("2026-10-30")!)
+        XCTAssertEqual(meals.map(\.dish), [0, 7])
+        XCTAssertEqual(meals.map(\.forPeople), [nil, [id]])
+    }
+
+    func testChangingAMealSendsAllItsDishes() async throws {
+        let dinner = MealPlace(day: Day("2026-10-30")!, meal: .dinner), stays = UUID(), cooked = UUID()
+        func row(_ dish: Int) -> String {
+            #"{"planned_on":"2026-10-30","meal":"dinner","dish":\#(dish),"planned":true,"kept":null,"id":"\#(me)","variant_id":null}"#
+        }
+        answer(#"{"meals":[\#(row(0)),\#(row(1))]}"#)
+        let done = try await plans.set([MealChoice(
+            slot: MealSlot(dinner, replaces: [stays, cooked]), shared: DishChoice(food: .stays(stays), servings: 3),
+            own: [DishChoice(food: .stays(cooked)), DishChoice(food: .recipe(id), servings: 1, people: [me], cook: .some(nil))])])
+        XCTAssertEqual(done.dishes[dinner]?.map(\.dish), [0, 1])
+        XCTAssertEqual(last.json, ["meals": [[
+            "planned_on": "2026-10-30", "meal": "dinner", "id": stays.uuidString, "servings": 3, "replaces": [stays.uuidString, cooked.uuidString],
+            "left_out": [String](),
+            "own_dishes": [
+                ["id": cooked.uuidString],
+                ["variant_id": id.uuidString, "servings": 1, "for_people": [me.uuidString], "cook_id": NSNull()],
+            ] as [[String: Any]],
+        ] as [String: Any]]])
+    }
+
+    func testPlanningSeparateFood() async throws {
+        let day = Day("2026-10-30")!, dan = UUID()
+        func place(_ meal: Meal) -> MealPlace { MealPlace(day: day, meal: meal) }
+        func dish(_ title: String, _ eater: UUID, _ checks: String) -> String {
+            #"{"dish":0,"id":null,"variant_id":null,"title":"\#(title)","eaters":["\#(eater)"],"checks":[\#(checks)]}"#
+        }
+        func row(_ meal: String, _ kept: String, title: String = "null", checks: String = "", dishes: String = "null") -> String {
+            #"""
+            {"planned_on":"2026-10-30","meal":"\#(meal)","planned":false,"kept":"\#(kept)","id":null,"variant_id":null,"title":\#(title),"checks":[\#(checks)],
+            "dishes":\#(dishes)}
+            """#
+        }
+        let unsure = #"{"user_id":"\#(dan)","conflicts":[],"unchecked":["kiwi"]}"#
+        let dishes = "[\(dish("Roast", me, "")),\(dish("Tort", dan, unsure))]"
+        answer(#"""
+            {"meals":[\#(row("breakfast", "failed")),\#(row("lunch", "too_many")),\#(row("dinner", "allergy", title: "\"Tort\"", checks: unsure, dishes: dishes)),
+            \#(row("snack", "a reason from later"))],"eaters":["\#(me)","\#(dan)"]}
+            """#)
+        let slot = MealSlot(place(.dinner), own: [OwnWish(people: [dan], wish: "Soup"), OwnWish(people: [id])])
+        let result = try await plans.plan(PlanRequest(slots: [slot], preferFavourites: false, wish: nil), call)
+        XCTAssertEqual(last.json["meals"] as? NSArray, [[
+            "planned_on": "2026-10-30", "meal": "dinner", "replaces": NSNull(),
+            "own_dishes": [["for_people": [dan.uuidString], "request": "Soup"], ["for_people": [id.uuidString]]],
+        ] as [String: Any]])
+        XCTAssertEqual(result, PlanResult(
+            kept: [place(.snack)],
+            blocked: [BlockedMeal(place: place(.dinner), dishes: [
+                // Only for the one who would eat it.
+                BlockedMeal.Dish(title: "Tort", checks: [MemberCheck(userID: dan, unchecked: ["kiwi"])], eaters: [dan]),
+            ])],
+            failed: [place(.breakfast)], tooMany: [place(.lunch)]))
     }
 
     func testRemovingMealsAndCooking() async throws {
@@ -218,7 +284,7 @@ final class ServiceTests: XCTestCase {
         try await plans.remove([id])
         XCTAssertEqual(last.line, "POST /v1/plan/remove")
         XCTAssertEqual(last.json, ["ids": [id.uuidString]])
-        answer(#"{"id":"\#(id)","planned_on":"2026-10-30","meal":"lunch","variant_id":null,"servings":null,"left_out":[],"eaters":null,"cooked_at":null,"ready_at":null,"no_ready_time":true,"cook_id":null}"#)
+        answer(#"{"id":"\#(id)","planned_on":"2026-10-30","meal":"lunch","dish":0,"variant_id":null,"servings":null,"left_out":[],"for_people":null,"eaters":null,"cooked_at":null,"ready_at":null,"no_ready_time":true,"cook_id":null}"#)
         try await plans.setCooked(false, id)
         XCTAssertEqual(last.line, "PATCH /v1/plan/\(id)")
         XCTAssertEqual(last.json, ["cooked": false])
@@ -422,19 +488,19 @@ final class ServiceTests: XCTestCase {
             """#
         }
         answer(#"{"meals":[\#(row("breakfast", nil)),\#(row("lunch", "changed")),\#(row("snack", "cooked")),\#(row("dinner", "allergy"))],"eaters":["\#(me)"]}"#)
-        let slots = [MealSlot(MealPlace(day: day, meal: .breakfast), replaces: id, leftOut: [id]), MealSlot(MealPlace(day: day, meal: .dinner), leftOut: [id])]
+        let slots = [MealSlot(MealPlace(day: day, meal: .breakfast), replaces: [id], leftOut: [id]), MealSlot(MealPlace(day: day, meal: .dinner), leftOut: [id])]
         let result = try await plans.plan(PlanRequest(slots: slots, preferFavourites: true, wish: "Use dill"), call)
         XCTAssertEqual(last.line, "POST /v1/ai/plan")
         XCTAssertEqual(last.json, body([
             "meals": [
-                ["planned_on": "2026-10-30", "meal": "breakfast", "replaces": id.uuidString] as [String: Any],
+                ["planned_on": "2026-10-30", "meal": "breakfast", "replaces": [id.uuidString]] as [String: Any],
                 ["planned_on": "2026-10-30", "meal": "dinner", "replaces": NSNull()],
             ],
             "request": "Use dill", "prefer_favourites": true, "left_out": [id.uuidString],
         ]))
         XCTAssertEqual(result, PlanResult(
             planned: [slots[0].place], kept: [MealPlace(day: day, meal: .lunch)], cooked: [MealPlace(day: day, meal: .snack)],
-            blocked: [BlockedMeal(place: slots[1].place, title: "Tort", checks: [check], eaters: [me])]))
+            blocked: [BlockedMeal(place: slots[1].place, dishes: [BlockedMeal.Dish(title: "Tort", checks: [check], eaters: [me])])]))
     }
 
     func testReadingAList() async throws {

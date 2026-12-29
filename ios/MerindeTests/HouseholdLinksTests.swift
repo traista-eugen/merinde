@@ -45,7 +45,7 @@ final class HouseholdLinksTests: XCTestCase {
 
     private func planByHand(_ pie: Recipe, seen: String?, timing: MealTiming? = nil) async -> PlanModel.Saved {
         await plan.add(
-            pie.id, pie.variants[0], servings: 1, at: MealPlace(day: Day(), meal: .dinner), replacing: nil, timing: timing, seen: seen, recipes, household)
+            pie.id, pie.variants[0], servings: 1, at: MealPlace(day: Day(), meal: .dinner), replacing: [], timing: timing, seen: seen, recipes, household)
     }
 
     private func question(_ pie: Recipe) -> String? {
@@ -92,7 +92,8 @@ final class HouseholdLinksTests: XCTestCase {
         XCTAssertTrue(fakePlan.choices.isEmpty)
         let anyway = await planByHand(pie, seen: question(pie), timing: timing)
         XCTAssertEqual(anyway, .all)
-        XCTAssertEqual(fakePlan.choices.last?.map(\.timing), [timing])
+        XCTAssertEqual(fakePlan.choices.last?.map(\.ready), [timing.ready])
+        XCTAssertEqual(fakePlan.choices.last?.map(\.shared.cook), [timing.cook])
     }
 
     /// Mihai was left out by hand. Then Ioana left, and this phone doesn't know yet.

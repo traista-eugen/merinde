@@ -17,10 +17,27 @@ struct PlanView: View {
     @State private var timing: TimingTarget?
     @State private var asksPlanAgain = false
     @State private var asksClear = false
+    @State private var asksWho: AtMeal?
+    @State private var givesOther: AtMeal?
+    /// The shared dish of a meal with separate food.
+    @State private var removing: PlannedMeal?
+    /// Someone's own dish, though the shared one isn't surely safe for them.
+    @State private var risky: Risky?
+
+    private struct AtMeal: Identifiable {
+        let place: MealPlace
+        var person: UUID?
+        var id: MealPlace { place }
+    }
+
+    private struct Risky {
+        let dish: PlannedMeal
+        let question: String
+    }
 
     private struct PickTarget: Identifiable {
-        let slot: MealSlot
-        var id: MealPlace { slot.place }
+        let dish: PlannedMeal
+        var id: PlannedMeal.ID { dish.id }
     }
 
     private struct TimingTarget: Identifiable {
@@ -46,7 +63,9 @@ struct PlanView: View {
             plan.opensMeal = nil
             show(dish)
         }
-        .sheet(item: $picking) { PickRecipeSheet(slot: $0.slot) }
+        .sheet(item: $picking) { PickRecipeSheet(place: $0.dish.place, target: .dish($0.dish)) }
+        .sheet(item: $asksWho) { WhoEatsWhatSheet(place: $0.place) }
+        .sheet(item: $givesOther) { SomethingElseSheet(place: $0.place, person: $0.person!) { _ in } }
         .sheet(item: $timing) { ReadyBySheet(recipe: $0.recipe, variant: $0.variant, meal: $0.meal) }
         .sheet(isPresented: $plan.isChangingDays, onDismiss: { if !plan.isPlanning { plan.foods = [] } }) { PlanSetupSheet() }
         .confirmationDialog("Plan everything again?", isPresented: $asksPlanAgain, titleVisibility: .visible) {
@@ -59,6 +78,21 @@ struct PlanView: View {
         } message: {
             Text("It goes for everyone in your household. The recipes stay in Recipes.")
         }
+        .confirmationDialog(
+            "Remove the whole meal?", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible,
+            presenting: removing
+        ) { dish in
+            Button("The whole meal", role: .destructive) { remove(plan.dishes(at: dish.place)) }
+            Button("Only this dish") { remove([dish]) }
+        } message: { _ in
+            Text("Someone has their own dish at this meal. If you remove only the shared one, those who were to eat it count as not eating at home.")
+        }
+        .alert("Remove it anyway?", isPresented: .init(get: { risky != nil }, set: { if !$0 { risky = nil } }), presenting: risky) { risky in
+            Button("Cancel", role: .cancel) {}
+            Button("Remove", role: .destructive) { remove([risky.dish]) }
+        } message: { risky in
+            Text("The shared dish would be for \(PlanText.names(plan.eaters(of: risky.dish) ?? [], in: household.household)) too. \(risky.question)")
+        }
     }
 
     private func load() async {
@@ -70,7 +104,11 @@ struct PlanView: View {
         _ = await (members, stock, known, list)
     }
 
-    private func open(_ meals: [PlannedMeal]) -> [PlannedMeal] { meals.filter { !$0.isCooked } }
+    /// What can be planned again: the meals without a cooked dish.
+    private func open(_ meals: [PlannedMeal]) -> [PlannedMeal] {
+        let cooked = Set(plan.meals.filter(\.isCooked).map(\.place))
+        return meals.filter { !cooked.contains($0.place) }
+    }
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
@@ -100,6 +138,7 @@ struct PlanView: View {
             }
             if let job = plan.job, case .failed(let failure) = job.status { failed(job, failure) }
             ForEach(plan.blocked) { blocked($0) }
+            ForEach(plan.unplanned) { unplanned($0) }
             if !plan.isPlanning, !stock.needs.isEmpty { missing(stock) }
             allergyNotes(stock)
             if reminders.missesStarts, let home = household.household, plan.toStart(recipes, in: home).contains(where: { $0.start.start > Date() }) {
@@ -245,18 +284,31 @@ struct PlanView: View {
     }
 
     private func blocked(_ meal: BlockedMeal) -> some View {
-        let check = AllergyCheck(meal.checks, eaters: Set(meal.eaters), in: household.household)
+        let home = household.household, found = meal.found(in: home)
         return Section {
             PlanCard(color: .beet, symbol: "exclamationmark.triangle", title: String(localized: "Not planned: \(meal.place.title)")) {
-                Text("“\(meal.title)” contains \(check.avoid.formatted(.list(type: .and))).")
-                ForEach(check.warnings) { Text($0.sentence) }
+                ForEach(Array(found.lines.enumerated()), id: \.offset) { Text(verbatim: $0.element) }
             } actions: {
                 Button("Plan another") { plan.planAgain(meal) }
                     .buttonStyle(.borderedProminent)
-                ForEach(check.canStayAway) { person in
+                ForEach(found.canStayAway) { person in
                     Button(person.notEating) { plan.planAgain(meal, leavingOut: person.id) }.buttonStyle(.bordered)
                 }
                 Button("Dismiss") { plan.dismissBlocked(meal.place) }.buttonStyle(.bordered)
+            }
+            .disabled(plan.isPlanning || !connectivity.isOnline)
+        }
+    }
+
+    private func unplanned(_ meals: UnplannedMeals) -> some View {
+        Section {
+            PlanCard(color: .saffron, symbol: "exclamationmark.circle", title: String(localized: "\(meals.slots.count) meals aren't planned")) {
+                Text(verbatim: meals.slots.map(\.place.title).formatted(.list(type: .and)))
+                Text(meals.reason == .failed
+                    ? "One of the dishes is missing, so nothing changed there." : "These were too many dishes to plan at once.")
+            } actions: {
+                Button(meals.reason == .failed ? "Try again" : "Plan them now") { plan.planAgain(meals) }.buttonStyle(.borderedProminent)
+                Button("Dismiss") { plan.dismiss(meals) }.buttonStyle(.bordered)
             }
             .disabled(plan.isPlanning || !connectivity.isOnline)
         }
@@ -294,8 +346,9 @@ struct PlanView: View {
                 ForEach(places, id: \.self) { place in
                     if planning.contains(place) {
                         PlanningRow(meal: place.meal)
-                    } else if let dish = stock.dishes.first(where: { $0.meal.place == place }) {
-                        row(dish)
+                    } else {
+                        let dishes = stock.dishes.filter { $0.meal.place == place }
+                        ForEach(dishes) { row($0, of: dishes) }
                     }
                 }
                 .listRowBackground(Color.card)
@@ -324,14 +377,19 @@ struct PlanView: View {
         }
     }
 
-    private func row(_ dish: PlannedDish) -> some View {
-        let canPlan = !plan.isPlanning && connectivity.isOnline && !dish.meal.isCooked
+    /// `dishes` are all of its meal.
+    private func row(_ dish: PlannedDish, of dishes: [PlannedDish]) -> some View {
+        let canChange = !plan.isPlanning && connectivity.isOnline, canPlan = canChange && !open([dish.meal]).isEmpty
         let home = household.household, members = (home?.members.count ?? 0) > 1 ? home!.members : []
+        let people = dishes.count > 1 || !dish.meal.isShared ? plan.eaters(of: dish.meal) : nil
+        let apart = dishes.count > 1 ? plan.keepApart(at: dish.meal.place, recipes, in: home).filter { $0.meal == dish.id }.map(\.notice) : []
         let start = dish.meal.isCooked ? nil : dish.variant.flatMap { plan.start(of: dish.meal, $0.current, in: home) }
         let isWithout = dish.meal.timing.ready == .never && !dish.meal.isCooked && home?.mealTimes[dish.meal.place.meal] != nil
         let canTime = dish.variant != nil && !dish.meal.isCooked
         return MealRow(
-            dish: dish, notices: check(dish).notices,
+            dish: dish, shared: dishes.first { $0.meal.isShared }, eaters: people.map { PlanText.names($0, in: home, alone: !dish.meal.isShared) },
+            initials: members.filter { people?.contains($0.userID) ?? false }.map(\.initials), isFirst: dish.id == dishes.first?.id,
+            notices: check(dish).notices, apart: apart.uniqued(),
             time: start.map { ReadyByText.row($0, on: dish.meal.place.day) } ?? (isWithout ? String(localized: "No set time") : nil),
             hasStart: start != nil, cook: members.first { $0.userID == plan.cook(of: dish.meal) }.flatMap { $0.displayName ?? home?.shownName(of: $0) },
             onOpen: { show(dish) }, onTime: { time(dish) }
@@ -339,18 +397,27 @@ struct PlanView: View {
         .disabled(dish.recipe == nil)
         .swipeActions(edge: .trailing) {
             // Not the destructive role: the row goes when the plan does.
-            Button("Remove", systemImage: "trash") { remove([dish.meal]) }.tint(Color.beet)
-            Button("Pick a recipe", systemImage: "book.closed") { picking = PickTarget(slot: plan.slot(replacing: dish.meal)) }
+            Button("Remove", systemImage: "trash") { askToRemove(dish.meal) }.tint(Color.beet)
+            Button("Pick a recipe", systemImage: "book.closed") { picking = PickTarget(dish: dish.meal) }
                 .tint(Color.inkSecondary)
         }
         .swipeActions(edge: .leading) {
-            if canPlan {
+            if canPlan, dish.meal.isShared {
                 Button("Plan again", systemImage: "arrow.triangle.2.circlepath") { plan.planAgain([dish.meal]) }.tint(Color.accentColor)
             }
         }
         .contextMenu {
-            Button("Plan this meal again", systemImage: "arrow.triangle.2.circlepath") { plan.planAgain([dish.meal]) }.disabled(!canPlan)
-            Button("Pick a saved recipe", systemImage: "book.closed") { picking = PickTarget(slot: plan.slot(replacing: dish.meal)) }
+            if !dish.meal.isShared, people?.count == 1, let person = people?.first {
+                Button("Something else for \(PlanText.names([person], in: home))", systemImage: "person.crop.circle.badge.plus") {
+                    givesOther = AtMeal(place: dish.meal.place, person: person)
+                }
+                .disabled(!canChange || dish.meal.isCooked)
+            }
+            if members.count > 1 { Button("Who eats what", systemImage: "person.2") { asksWho = AtMeal(place: dish.meal.place) } }
+            if dish.meal.isShared {
+                Button("Plan this meal again", systemImage: "arrow.triangle.2.circlepath") { plan.planAgain([dish.meal]) }.disabled(!canPlan)
+            }
+            Button("Pick a saved recipe", systemImage: "book.closed") { picking = PickTarget(dish: dish.meal) }
             if canTime {
                 Button("Ready by…", systemImage: "clock") { time(dish) }
                 if !members.isEmpty {
@@ -363,7 +430,7 @@ struct PlanView: View {
                     .disabled(!connectivity.isOnline)
                 }
             }
-            Button("Remove", systemImage: "trash", role: .destructive) { remove([dish.meal]) }
+            Button("Remove", systemImage: "trash", role: .destructive) { askToRemove(dish.meal) }
         }
     }
 
@@ -389,12 +456,30 @@ struct PlanView: View {
         }
     }
 
+    /// Without their own dish, its people get the shared one. Without the shared one, the question is what stays.
+    private func askToRemove(_ dish: PlannedMeal) {
+        let table = plan.table(at: dish.place)
+        guard let table, table.seats.count > 1 else { return remove([dish]) }
+        if dish.isShared { return removing = dish }
+        if let shared = table.shared, !shared.isCooked, !dish.isCooked, let variant = shared.variantID.flatMap(recipes.variant),
+            let question = AllergyCheck(variant.current.checks, eaters: table.eaters(of: dish.id), in: household.household).planQuestion {
+            return risky = Risky(dish: dish, question: question)
+        }
+        remove([dish])
+    }
+
     private func remove(_ meals: [PlannedMeal]) {
+        // All that is there of its meals, or only a dish of one.
+        let isDish = meals.count == 1 && plan.dishes(at: meals[0].place).count > 1, count = Set(meals.map(\.place)).count
+        let title = isDish ? meals[0].variantID.flatMap(recipes.recipe(ofVariant:))?.title : nil
         Task {
             guard await plan.remove(meals) else {
                 return toasts.show(String(localized: "Couldn't save the change"), actionTitle: String(localized: "Try again")) { remove(meals) }
             }
-            toasts.show(String(localized: "Removed \(meals.count) meals"), actionTitle: String(localized: "Undo")) { putBack(meals) }
+            toasts.show(
+                isDish ? title.map { String(localized: "Taken out of the plan: \($0)") } ?? String(localized: "Taken out of the plan")
+                    : String(localized: "Removed \(count) meals"),
+                actionTitle: String(localized: "Undo")) { putBack(meals) }
         }
     }
 
@@ -435,7 +520,16 @@ private struct PlanCard<Lines: View, Actions: View>: View {
 
 private struct MealRow: View {
     let dish: PlannedDish
+    /// The shared one of its meal, which may be this one.
+    let shared: PlannedDish?
+    /// Who has it, where others have something else. Nil in a meal of one dish.
+    let eaters: String?
+    let initials: [String]
+    /// The others of a meal are right below it.
+    let isFirst: Bool
     let notices: [AllergyCheck.Notice]
+    /// What someone with another dish mustn't get any of.
+    let apart: [AllergyCheck.Notice]
     /// When to start, or that there is no set time.
     let time: String?
     let hasStart: Bool
@@ -452,12 +546,18 @@ private struct MealRow: View {
         layout {
             if let recipe = dish.recipe { CoverTile(title: recipe.title, cover: recipe.cover) }
             VStack(alignment: .leading, spacing: 2) {
-                MealLabel(meal: dish.meal.place.meal, cook: cook)
+                if dish.meal.isShared || eaters == nil {
+                    MealLabel(meal: dish.meal.place.meal, cook: cook, eaters: eaters)
+                } else {
+                    OwnDishLabel(meal: dish.meal.place.meal, eaters: eaters ?? "", initials: initials, cook: cook, showsMeal: isFirst)
+                }
                 Text(dish.recipe?.title ?? (dish.meal.variantID == nil ? String(localized: "This recipe was deleted") : String(localized: "This recipe couldn't be loaded")))
                     .font(.headline)
                     .fontDesign(.serif)
                     .foregroundStyle(dish.recipe == nil ? Color.inkSecondary : .ink)
-                if let recipe = dish.recipe, let variant = dish.variant, recipe.variants.count > 1 {
+                if let same = sameDish {
+                    Text(verbatim: same).font(.footnote).foregroundStyle(Color.inkSecondary)
+                } else if let recipe = dish.recipe, let variant = dish.variant, recipe.variants.count > 1 {
                     Text(verbatim: variant.name).font(.footnote).foregroundStyle(Color.inkSecondary)
                 }
                 if let time {
@@ -483,7 +583,7 @@ private struct MealRow: View {
                         .font(.footnote)
                         .foregroundStyle(Color.inkSecondary)
                 }
-                if !notices.isEmpty { AllergyPills(notices: notices) }
+                if !(notices + apart).isEmpty { AllergyPills(notices: notices + apart) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
@@ -504,6 +604,13 @@ private struct MealRow: View {
         .accessibilityAction { onOpen() }
         .accessibilityActions { if time != nil { Button("Ready by…", action: onTime) } }
     }
+
+    /// "Same dish, without the sausages", for a variant of the shared dish's recipe.
+    private var sameDish: String? {
+        guard !dish.meal.isShared, let recipe = dish.recipe, recipe.id == shared?.recipe?.id, let variant = dish.variant else { return nil }
+        guard variant.id != shared?.variant?.id else { return String(localized: "Same dish") }
+        return String(localized: "Same dish, \(variant.name.prefix(1).localizedLowercase + variant.name.dropFirst())")
+    }
 }
 
 private struct TightLabelStyle: LabelStyle {
@@ -519,6 +626,8 @@ private struct TightLabelStyle: LabelStyle {
 private struct MealLabel: View {
     let meal: Meal
     var cook: String?
+    /// Only read out: on screen, the rows below name the others.
+    var eaters: String?
 
     var body: some View {
         Text(verbatim: [meal.title, cook].compactMap { $0 }.joined(separator: " · "))
@@ -526,7 +635,39 @@ private struct MealLabel: View {
             .font(.caption2.bold())
             .kerning(0.5)
             .foregroundStyle(Color.inkSecondary)
-            .accessibilityLabel(Text(verbatim: [meal.title, cook].compactMap { $0 }.joined(separator: ", ")))
+            .accessibilityLabel(Text(verbatim: [
+                meal.title, eaters.map { String(localized: "for \($0)") }, cook.map { String(localized: "\($0) cooks") },
+            ].compactMap { $0 }.joined(separator: ", ")))
+    }
+}
+
+/// "ONLY IOANA", above her own dish, or "ONLY IOANA · ANA" when Ana cooks it.
+private struct OwnDishLabel: View {
+    let meal: Meal
+    let eaters: String
+    let initials: [String]
+    var cook: String?
+    /// When no shared dish above says which meal it is.
+    let showsMeal: Bool
+
+    var body: some View {
+        let only = String(localized: "Only \(eaters)")
+        HStack(spacing: 5) {
+            HStack(spacing: -4) {
+                ForEach(Array(initials.enumerated()), id: \.offset) {
+                    InitialsCircle(initials: $0.element, size: 18, foreground: .white, background: .accentColor)
+                }
+            }
+            .accessibilityHidden(true)
+            Text(verbatim: [showsMeal ? meal.title : nil, only, cook].compactMap { $0 }.joined(separator: " · "))
+                .textCase(.uppercase)
+                .font(.caption2.bold())
+                .kerning(0.5)
+                .foregroundStyle(Color.accentColor)
+                .accessibilityLabel(Text(verbatim: [
+                    meal.title, only, cook.map { String(localized: "\($0) cooks") },
+                ].compactMap { $0 }.joined(separator: ", ")))
+        }
     }
 }
 
