@@ -26,8 +26,14 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
 
 ## 1. Step times
 
-- **Each step gets:** `name` (1–3 words for timers, such as "Roast"), `minutes` (1–1440), `hands_off` (it runs on its own: oven, simmering, resting, marinating) and `during` (the number of the hands-off step it is done alongside, or null).
-- **Who sets them:** the AI, in every task that writes a recipe (new, change, variant, plan). `during` must point to the nearest earlier step that has no `during` itself, and that step must be hands-off; otherwise `invalid_output`, as today. Looser rules would let the cook be in two places at once, and the start would come too late.
+- **Each step gets:**
+  - `name`: 1–3 words, such as "Roast". Timers, "meanwhile" and the notification are put together from it.
+  - `minutes`: 1–1440.
+  - `hands_off`: it runs on its own (oven, simmering, resting, marinating).
+  - `during`: the number of the hands-off step it is done alongside, or null.
+  - `uses`: the ingredients it needs, for the amounts in cooking mode: places in the ingredient list of the same answer, counted from 1, not the `i…` references of the version before. A number that doesn't exist is dropped. An ingredient that several steps use shows its whole amount as "of 3 tbsp", because only the step's text says how much goes in when.
+  - `cook_through`: raw meat, fish or eggs are cooked in it, so the app says to check.
+- **Who sets them:** the AI, in every task that writes a recipe (new, change, variant, plan). `during` must point to the nearest earlier step that has no `during` itself, and that step must be hands-off. Otherwise it counts as null, so one wrong number doesn't throw away a whole week's plan: the dish takes longer on paper and the start comes earlier, never too late. Looser rules would let the cook be in two places at once.
 - **Code works out the schedule:**
   - A step starts when everything before it has ended.
   - A step with `during` starts once that step has started and any others done alongside it have ended.
@@ -36,11 +42,14 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
 
 ### Data
 
+- **The AI returns one object per step,** the text with the fields above, so there is always one time per step. The server splits them when saving. The allergy check gets the step texts as before; `name` isn't checked, since the text it sums up is.
+- **Changes and variants** get the current step fields and the calculated total in the prompt; a step that stays the same keeps its times.
+- **Longer answers:** raise `MaxTokens` in all four tasks, and time a full week against the 120-second limit.
 - **`recipe_version.step_times`:** a new `jsonb` column, null for recipes saved earlier; one entry per step, checked against the number of steps. `content.steps` stays a list of texts, so the allergy check, history and older app versions keep working.
 - **When it's there, the total comes from it,** not from `content.total_minutes`.
 - **Everything that saves a version passes it on:** new recipe, variant, change, plan, restore.
 - **Older recipes** keep their total, which may leave out marinating or resting. So the start then says "about", with "Add step times" next to it.
-- **"Add step times"** asks the AI once for the times only and saves them on the same version, since the recipe itself doesn't change. Versions can't be updated today: members get update on this column only, and only while it is null.
+- **"Add step times"** asks the AI once for all the fields above, one entry per existing step in the same order; another number of steps is `invalid_output`. It saves them on the same version, since the recipe itself doesn't change. Versions can't be updated today: members get update on this column only, and only while it is null.
 
 ## 2. Ready by
 
@@ -56,10 +65,10 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
 
 | Where | Change |
 |-------|--------|
-| Plan, meal row | "Start at 17:10 · ready by 19:00"; tap the time to change it. In the menu: Ready by…, Who cooks |
-| Recipe, More menu | "Ready by…": pick day, meal and time; it goes into the plan |
+| Plan, meal row | "Start 17:10 · ready 19:00"; tap the time to change it. In the menu: Ready by…, Who cooks |
+| Recipe, above the steps and in More | "Ready by…": pick day, meal and time; it goes into the plan |
 | Household sheet | Usual meal times |
-| Notification | "Time to start: roast chicken", "Ready by 19:00. First: season the chicken." Actions: Start cooking (with part 3), In 10 minutes. Tap → recipe |
+| Notification | "Time to start: Roast chicken with salad", "Ready by 19:00. First: Season." Actions: Start cooking (with part 3), In 10 minutes. Tap → recipe |
 
 ### Data and notifications
 
@@ -79,7 +88,7 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
 
 | Case | Behaviour |
 |------|-----------|
-| The start falls between 22:00 and 7:00 | Shown before saving. The notification comes at the last 20:00 before the start and says when: "Start at 6:10 tomorrow: …". If that 20:00 has passed, it comes at the start |
+| The start falls between 22:00 and 7:00 | Shown before saving. The notification comes at the last 20:00 before the start and says when: "Start at 6:10 tomorrow: …", or "Start at 23:00 tonight: …". It has no actions; a tap opens the recipe. If that 20:00 has passed, it comes at the start |
 | The recipe is changed or another variant is picked | Start time and notification move |
 | The meal is removed, or marked as cooked | The notification goes |
 | Leftovers from a pot | No start time; the meal says how to reheat |
@@ -92,10 +101,14 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
 - **Timers:** a hands-off step has a timer you start with a tap, since only you know when the pot went on. Several can run, each named after its step; +1 minute and stop on each.
 - **Meanwhile:** while a timer runs, the app offers the steps marked `during` it.
 - **Always on time:** a timer is stored as the moment it ends, with a notification (or alarm, [part 4](#4-lock-screen-and-dynamic-island)) scheduled for then, so it works with the app closed or the phone locked.
+- **Done** ends the timer and finishes its step. **Stop** puts the timer back to not started.
+- **After a step done alongside** comes the next one alongside the same step, else the step whose timer runs. The step after that opens only once that timer is done.
+- **If someone changes or deletes the recipe,** cooking goes on with the version and servings it started with, kept on the phone.
 - **Ready at:** worked out again at each finished step: "Ready at 19:10 · 10 minutes late".
 - **Coming back** continues where you were. The state stays on this phone, for one recipe at a time.
 - **At the end:** "Cooked it", which subtracts from the pantry.
-- **Safety:** times are estimates. On steps with meat, fish or eggs: "Check that it's cooked through".
+- **Safety:** times are estimates. On steps with `cook_through`: "Check that it's cooked through".
+- **Without step times:** the steps one by one, no timers, and "Add step times".
 
 ## 4. Lock Screen and Dynamic Island
 
@@ -106,7 +119,7 @@ One Live Activity per cooking, not one per timer, so it stays readable next to o
 | Lock Screen | Recipe name on its cover colour; the timer that ends next, large, with a progress bar and its name ("Roast"); a second timer, smaller; "Ready at 19:00"; buttons **+1 min** and **Done**. At most 160 pt high, or iOS cuts it off; with large text the second timer goes first |
 | Dynamic Island, compact | Left the cover tile with its initial, right the countdown |
 | Dynamic Island, minimal (another app is there too) | A countdown ring |
-| Dynamic Island, expanded (touch and hold) | All running timers, "Meanwhile: make the salad", the same buttons |
+| Dynamic Island, expanded (touch and hold) | The two timers that end next, "Meanwhile: Salad", the same buttons |
 | StandBy | The ring at the top; a tap shows the Lock Screen view, full screen |
 | No timer running | "Step 3 of 4", its name, and when the food is ready |
 
@@ -115,7 +128,7 @@ One Live Activity per cooking, not one per timer, so it stays readable next to o
 - **A timer ends:** the activity's `staleDate` is the end of the next timer, so it changes to "Time's up: Roast" without the app. That works once: a later timer stops at 0:00 and rings, and the view catches up when the app or one of our buttons runs, including Stop on the alarm.
 - **Rings in silent mode on iOS 26 and later:** AlarmKit, after asking once with the first timer. Scheduled for a fixed time, never as an AlarmKit countdown, which would bring a second activity. It replaces the timer's notification. Refused, or iOS 17–25: the notification.
 - **Buttons** are `LiveActivityIntent`s: they run in the app's process without opening it. On a locked iPhone they first ask to unlock. A tap anywhere else opens the current step.
-- **Each button carries the id of the timer it is shown with.** +1 min counts from now if that timer has ended, and moves the alarm or notification and `staleDate` too. Done stops that timer; with none running it finishes the step.
+- **Each button carries the id of the timer it is shown with.** +1 min counts from now if that timer has ended, and moves the alarm or notification and `staleDate` too. Done ends that timer and finishes its step; with none running it finishes the current step.
 - **Start:** iOS lets an app start one only while it's open (or from such an intent), so it begins with Start cooking. From the notification, that action opens the app.
 - **End:** "Cooked it" or Stop cooking, with `.immediate`; otherwise it stays on the Lock Screen for up to 4 hours.
 - **After 8 hours** iOS ends an activity and may leave it on the Lock Screen for 4 more. The timer still rings. Starting the next step in the app removes the old one and begins a new one.
@@ -134,11 +147,12 @@ Sources: [Live Activities][live], [AlarmKit][alarm], [LiveActivityIntent][intent
 
 ## Tests
 
-- **Schedule:** the example above; no `during`; two steps during the same one; a step alongside that lasts longer than the one it runs with. Refused: `during` pointing forward, to a hands-on step, to a step that has a `during` itself, or past a step without one.
+- **Schedule:** the example above; no `during`; two steps during the same one; a step alongside that lasts longer than the one it runs with. Counts as null: `during` pointing forward, to a hands-on step, to a step that has a `during` itself, or past a step without one.
 - **Start time:** kept when the meal's recipe is replaced or a removal undone, the day before, at night, already late, a change of clocks, the usual time against the meal's own.
 - **Notifications:** moved, removed, a pantry change while timers run, off, more than 64.
 - **Timers:** the app closed, several at once, the phone's clock changed.
 - **Live Activity:** none, one and two timers; one and two timers that end with the app closed; buttons with the app closed, the phone locked, and after the timer has ended; swiped away; turned off; the alarm refused; iOS 17 and 26; an iPhone without a Dynamic Island.
+- **Ingredients of a step:** a number that doesn't exist, one used by several steps, scaled servings.
 - **Older recipes:** no step times; "Add step times" doesn't make a version.
 
 ## Open questions
@@ -147,7 +161,7 @@ Sources: [Live Activities][live], [AlarmKit][alarm], [LiveActivityIntent][intent
 2. **Does all of this work with a free developer account** on our own iPhones? Try the extension and AlarmKit early.
 3. **How good are the AI's times?** Compare models on this too ([#73](https://github.com/traista-eugen/merinde/issues/73)).
 
-Screens: [#113](https://github.com/traista-eugen/merinde/issues/113).
+Screens: [design/cooking.md](design/cooking.md), [recipes.md](design/recipes.md#step-times), [pantry-plan-list.md](design/pantry-plan-list.md#ready-by-sheet-large) ([#113](https://github.com/traista-eugen/merinde/issues/113)).
 
 [live]: https://developer.apple.com/documentation/activitykit/displaying-live-data-with-live-activities
 [alarm]: https://developer.apple.com/documentation/alarmkit/scheduling-an-alarm-with-alarmkit

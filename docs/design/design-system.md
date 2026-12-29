@@ -50,6 +50,7 @@ Each recipe gets a cover colour, like a cookbook spine: picked by the AI from th
 
 - List rows: 46 pt rounded tile (radius 12) with the dish's initial.
 - Recipe page: a 268 pt cover header in the colour, title in white Display serif, a large faint initial (13% white) as the only ornament.
+- With the household's own photo ([#117](https://github.com/traista-eugen/merinde/issues/117), not built yet): the photo fills tile and header. Over the header a black gradient, 0% at the top to 80% behind the title, so white text passes 4.5:1 on any photo.
 
 ## Type
 
@@ -101,6 +102,9 @@ SF Symbols, `.symbolRenderingMode(.hierarchical)` where it helps. Tabs: `calenda
 | Estimated date | `~` prefix on the date, "estimated" in the VoiceOver label | — |
 | History | `clock.arrow.circlepath` | tint |
 | Dictate | `mic` / `mic.fill` while listening | tint |
+| Step time, runs on its own | `clock`, `flame` | `InkSecondary` |
+| Photo, waiting, not sent | `camera`, `icloud.and.arrow.up`, `exclamationmark.icloud` | tint, white on the photo, `Beet` |
+| Timer ended | `bell` | white |
 | Household | member initials in circles | — |
 
 ## Components
@@ -129,6 +133,9 @@ SF Symbols, `.symbolRenderingMode(.hierarchical)` where it helps. Tabs: `calenda
 | Scanners | `VNDocumentCameraViewController` (receipt), `DataScannerViewController` (barcode, label text) | System UI, wrapped in `UIViewControllerRepresentable` |
 | Dictation | `MicButton` over `DictationTranscriber` (iOS 26+) or on-device `SFSpeechRecognizer`; live text goes into the field | |
 | Haptics | `.sensoryFeedback(.success, trigger:)` on tick and save | |
+| Timer ring | In the app **custom**, drawn in a `TimelineView` from the end time; in the Live Activity the system's `ProgressView(timerInterval:)` | One step per minute with Reduce Motion |
+| Live Activity | ActivityKit in a widget extension | Cover colour, white text, two buttons at most ([cooking.md](cooking.md#lock-screen)) |
+| Photo tile | **custom** 64 pt square, radius 12; the camera tile is accent at 14% | Under steps |
 
 ## AI action states
 
