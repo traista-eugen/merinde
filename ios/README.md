@@ -66,6 +66,7 @@ Run the unit tests and the check for missing Romanian texts (and post `local/ios
 **Strings**
 
 - `scripts/check-ios-strings.py` reads the strings of the last successful build, so build first. Plurals need `one`, `few` and `other` in Romanian, each with the number.
+- "s‑a" and "să‑i" take the hyphen that doesn't break (U+2011) in Romanian texts, or a line ends in "s-". The same script checks it. It looks the same, and the Romanian voice on the Mac reads it the same.
 
 **Simulator**
 

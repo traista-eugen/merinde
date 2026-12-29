@@ -66,7 +66,7 @@ if [ "$status" -eq 0 ]; then
   if ! python3 scripts/check-ios-strings.py; then
     status=1
     state=failure
-    summary="strings without a Romanian translation"
+    summary="Romanian texts are missing or can break at a hyphen"
   fi
 else
   state=failure
