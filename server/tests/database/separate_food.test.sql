@@ -240,6 +240,7 @@ select is(pg_temp.dish('pasta'), (select id from was where name = 'settled'), 'w
 select is(pg_temp.plan('soup', '', '{"pasta": "Ioana"}', '{"replaces": null}'), 'changed', 'but not when Ana would eat the soup');
 select is(pg_temp.plan('soup', 'Ana', '{"rice": "Ioana"}', '{"replaces": null}'), 'changed', 'nor for another own dish');
 select is(pg_temp.plan('soup', 'Ioana', '{"pasta": "Ana"}', '{"replaces": null}'), 'changed', 'nor for someone else');
+update public.meal_plan_entry set named_at = now() - interval '1 hour';
 insert into public.member (household_id, user_id) select 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', id from pg_temp.persons where name = 'Eva';
 select is(pg_temp.plan('soup', 'Ana', '{"pasta": "Ioana"}', '{"replaces": null}'), 'changed', 'nor once someone joined, who may be meant to eat the soup');
 select is(pg_temp.plan('soup', 'Ana Eva', '{"pasta": "Ioana"}', '{"replaces": null}'), 'changed', 'nor when it leaves them out, as they count in the plan');
