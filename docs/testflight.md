@@ -10,14 +10,14 @@ You need your own server first ([server.md](server.md)): a phone can't reach one
 2. Install Apple's **Apple Developer** app on your iPhone. Account → Enroll Now, as an **Individual**, with your legal name and address. Have your passport or ID card ready, and do all of it on the same phone. If the app doesn't offer it, use [developer.apple.com/programs/enroll](https://developer.apple.com/programs/enroll/).
 3. Pay. In the app it's a subscription that renews every year until you cancel it. Apple writes when it's approved.
 
-**On every Apple page below, look at the top right first: it must show your own name, not a company.** Click it to switch. An app registered under a company belongs to the company, and its ID can't be used again elsewhere.
+**On every Apple page below, look at the top right first: no company's name may show there, only yours.** Click it to switch. An app registered under a company belongs to the company, and its ID can't be used again elsewhere.
 
 ## 2. The Mac (once)
 
 1. Xcode → Settings → Accounts: add that Apple Account.
-2. On [developer.apple.com/account](https://developer.apple.com/account), your own name top right, Membership details: it must say **Individual**. Copy the **Team ID**, 10 letters and digits.
+2. On [developer.apple.com/account](https://developer.apple.com/account), Membership details: it must say **Individual**. Copy the **Team ID**, 10 letters and digits.
 3. Connect your iPhone to the Mac by cable. Xcode → Window → Devices and Simulators → your iPhone: copy its **Identifier**. Then [Devices](https://developer.apple.com/account/resources/devices/list) → +: iOS, a name, that identifier. Apple signs nothing for an account without a phone.
-4. In the folder with this project, in `ios/Config/Local.xcconfig` (copy it from `Local.xcconfig.example` if it isn't there):
+4. In the folder with this project, run `git switch main && git pull`. Then in `ios/Config/Local.xcconfig` (copy it from `Local.xcconfig.example` if it isn't there):
 
 ```
 MERINDE_SERVER = https:/$()/api.example.org
@@ -26,8 +26,8 @@ DEVELOPMENT_TEAM = ABCDE12345
 
 ## 3. The app at Apple (once)
 
-1. [Identifiers](https://developer.apple.com/account/resources/identifiers/list) → + → App IDs → App. Description "Merinde", Bundle ID **explicit** `app.merinde.ios`, tick **Sign in with Apple**, Register. Your own name top right?
-2. [App Store Connect](https://appstoreconnect.apple.com) → Apps → + → New App: iOS, a name nobody else has (such as "Merinde Family"; the phone still shows "Merinde"), language, that bundle ID, SKU `merinde`. Your own name here too. This doesn't put it in the App Store.
+1. [Identifiers](https://developer.apple.com/account/resources/identifiers/list) → + → App IDs → App. Description "Merinde", Bundle ID **explicit** `app.merinde.ios`, tick **Sign in with Apple**, Register. No company name top right?
+2. [App Store Connect](https://appstoreconnect.apple.com) → Apps → + → New App: iOS, a name nobody else has (such as "Merinde Family"; the phone still shows "Merinde"), language, that bundle ID, SKU `merinde`. No company name here either. This doesn't put it in the App Store.
 3. Users and Access → +: add the other people with their own Apple Account's email, role **Developer**, only for this app. They accept the invitation in the email within 3 days; after that, send it again.
 4. The app → TestFlight → Internal Testing → +: a group "Family" with everyone who has accepted, and automatic distribution on.
 
