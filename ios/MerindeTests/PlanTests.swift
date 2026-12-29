@@ -215,6 +215,16 @@ final class PlanModelTests: XCTestCase {
         XCTAssertEqual(model.meals[0].eaters, [ana])
     }
 
+    func testABlockedMealKeepsWhoOnlyItsChecksName() async {
+        let ana = UUID(), joined = UUID(), gone = UUID()
+        let blocked = BlockedMeal(
+            place: place(0, .dinner), title: "Tort", checks: [FakeRecipeService.nuts(joined)], eaters: [ana, joined, gone])
+        model.members = { [ana] }
+        model.planAgain(blocked, eaters: Set(blocked.eaters))
+        await model.wait()
+        XCTAssertEqual(fake.requests.last?.eaters, [ana, joined])
+    }
+
     func testStoppingLeavesThePlanAlone() async {
         fake.whileWaiting = { try await Task.sleep(for: .seconds(5)) }
         model.plan([MealSlot(place(0, .dinner))])

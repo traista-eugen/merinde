@@ -202,7 +202,10 @@ final class PlanModel {
 
     /// Tries a meal that broke an allergy again, maybe for fewer people.
     func planAgain(_ meal: BlockedMeal, eaters: Set<UUID>?) {
-        plan([MealSlot(meal.place, replaces: self.meal(at: meal.place)?.id, eaters: eaters?.still(in: members()))])
+        let known = members()
+        // Its checks may name someone who joined since the household and the recipes were read.
+        let here = known.isEmpty ? known : known.union(meal.checks.map(\.userID))
+        plan([MealSlot(meal.place, replaces: self.meal(at: meal.place)?.id, eaters: eaters?.still(in: here))])
     }
 
     func dismissBlocked(_ place: MealPlace) { blocked.removeAll { $0.place == place } }

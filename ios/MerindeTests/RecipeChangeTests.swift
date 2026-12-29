@@ -263,12 +263,31 @@ final class RecipeChangeTests: XCTestCase {
         XCTAssertEqual(model.changes[pie.id]?.status, .conflict([nuts], eaters: [mihai, ana]))
         XCTAssertEqual(variant.current.number, 1)
 
-        model.retryChange(of: pie.id, eaters: [ana])
+        model.retryChange(of: pie.id, eaters: [ana], leavingOut: mihai)
         await model.waitForJobs()
         XCTAssertEqual(fake.editRequests.last?.text, "add nuts")
         XCTAssertEqual(fake.editRequests.last?.eaters, [ana])
         XCTAssertEqual(model.eaters(of: pie.id), [ana], "The recipe is checked for the same people from now on")
         XCTAssertEqual(variant.current.number, 2)
+    }
+
+    func testLeavingSomeoneOutKeepsWhoJustJoinedUntilTheyAreLeftOutToo() async {
+        await open()
+        let ana = UUID(), mihai = UUID(), joined = UUID()
+        let checks = [FakeRecipeService.nuts(mihai), FakeRecipeService.nuts(joined)]
+        // Only the refusal names them: the recipes here are older.
+        model.members = { [ana, mihai] }
+        fake.edits = [[ana, mihai, joined], [ana, joined]].map {
+            .success(RecipeEditResult(version: nil, highlights: RecipeHighlights(), eaters: $0, checks: checks))
+        } + [.success(FakeRecipeService.edited(variant))]
+        model.change(pie.id, variant, text: "add nuts")
+        await model.waitForJobs()
+        model.retryChange(of: pie.id, eaters: [ana, joined], leavingOut: mihai)
+        await model.waitForJobs()
+        XCTAssertEqual(fake.editRequests.last?.eaters, [ana, joined])
+        model.retryChange(of: pie.id, eaters: [ana], leavingOut: joined)
+        await model.waitForJobs()
+        XCTAssertEqual(fake.editRequests.last?.eaters, [ana])
     }
 
     func testStoppingForgetsTheChange() async {
@@ -361,7 +380,7 @@ final class RecipeChangeTests: XCTestCase {
         model.change(pie.id, variant, text: "with nuts", kind: .variant)
         await model.waitForJobs()
         XCTAssertEqual(model.recipe(pie.id)?.variants.count, 1)
-        model.retryChange(of: pie.id, eaters: [UUID()])
+        model.retryChange(of: pie.id, eaters: [UUID()], leavingOut: UUID())
         await model.waitForJobs()
         XCTAssertEqual(fake.variantRequests.count, 2)
         XCTAssertEqual(model.recipe(pie.id)?.variants.count, 2)

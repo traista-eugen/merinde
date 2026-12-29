@@ -192,7 +192,7 @@ struct ChangeBar: View {
                 FlowLayout {
                     ForEach(check.canStayAway) { person in
                         Button(person.notEating) {
-                            recipes.retryChange(of: recipe.id, eaters: check.eaters(without: person))
+                            recipes.retryChange(of: recipe.id, eaters: check.eaters(without: person), leavingOut: person.id)
                         }
                         .buttonStyle(.bordered)
                         .buttonBorderShape(.capsule)

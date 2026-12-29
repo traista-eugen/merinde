@@ -213,6 +213,36 @@ final class RecipesModelTests: XCTestCase {
         XCTAssertEqual(model.check(pie.original, of: pie.id, in: home).warnings.map(\.id), [ioana])
     }
 
+    func testWhatIsSentCountsWhoJustJoinedToo() async throws {
+        let ana = UUID(), mihai = UUID(), joined = UUID()
+        var pie = FakeRecipeService.recipe("Pie")
+        pie.variants[0].current.checks = [FakeRecipeService.nuts(mihai), FakeRecipeService.nuts(joined)]
+        fake.saved = [pie]
+        await model.load()
+        model.members = { [ana, mihai] }
+        // From a planned meal of theirs. Add to plan sends the same people.
+        model.setEaters([ana, joined], of: pie.id)
+        XCTAssertEqual(model.eaters(of: pie.id), [ana, joined])
+        fake.edits = [.success(FakeRecipeService.edited(pie.variants[0]))]
+        model.change(pie.id, pie.variants[0], text: "add nuts")
+        await model.waitForJobs()
+        XCTAssertEqual(fake.editRequests.last?.eaters, [ana, joined])
+    }
+
+    func testWhoIsLeftOutByNameStaysOut() async {
+        let ana = UUID(), mihai = UUID(), joined = UUID()
+        var pie = FakeRecipeService.recipe("Pie")
+        pie.variants[0].current.checks = [FakeRecipeService.nuts(mihai), FakeRecipeService.nuts(joined)]
+        fake.saved = [pie]
+        await model.load()
+        model.members = { [ana, mihai] }
+        model.setEaters([ana, mihai], of: pie.id, leavingOut: joined)
+        XCTAssertEqual(model.eaters(of: pie.id), [ana, mihai])
+        model.setEaters([ana], of: pie.id, leavingOut: mihai)
+        XCTAssertEqual(model.eaters(of: pie.id), [ana])
+        XCTAssertTrue(model.check(pie.variants[0], of: pie.id, in: nil).warnings.isEmpty)
+    }
+
     func testARecipeWrittenForSomeIsCheckedForThem() async {
         let ana = UUID(), mihai = UUID()
         let household = HouseholdInfo(id: UUID(), name: "P", members: [
