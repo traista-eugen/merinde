@@ -19,10 +19,10 @@ Five features around one question, **how much to cook this time, and for whom**:
 | 3 ([#59](https://github.com/traista-eugen/merinde/issues/59), [#60](https://github.com/traista-eugen/merinde/issues/60)) | People without an account (children), and a portion size set by hand per person | [#28](https://github.com/traista-eugen/merinde/issues/28) |
 | 4 ([#62](https://github.com/traista-eugen/merinde/issues/62)) | Suggested portion from sex, age, weight and activity | Step 3, decision record ([#67](https://github.com/traista-eugen/merinde/issues/67)), consent, privacy notice and deletion ([#61](https://github.com/traista-eugen/merinde/issues/61)) |
 
-| 5 ([#132](https://github.com/traista-eugen/merinde/issues/132)) | Calorie goal, your part of a dish | [#37](https://github.com/traista-eugen/merinde/issues/37) (calories per serving), [#60](https://github.com/traista-eugen/merinde/issues/60), [0013](decisions/0013-calorie-goal.md) accepted. Not step 4 |
+| 5 ([#132](https://github.com/traista-eugen/merinde/issues/132)) | Calorie goal, your part of a dish | [#37](https://github.com/traista-eugen/merinde/issues/37) (calories per serving), [#60](https://github.com/traista-eugen/merinde/issues/60), not step 4. Decision [0013](decisions/0013-calorie-goal.md) |
 | 6 ([#133](https://github.com/traista-eugen/merinde/issues/133)) | Separate food at the same meal | [#128](https://github.com/traista-eugen/merinde/issues/128), [#111](https://github.com/traista-eugen/merinde/issues/111): both change the same table |
 
-Each step is useful once the ones it needs are in; they aren't built in this order. Steps 1 to 3 and 6 store no body data.
+Each step is useful once the ones it needs are in; they aren't built in this order. After [#111](https://github.com/traista-eugen/merinde/issues/111): separate food (6), then calories per serving ([#37](https://github.com/traista-eugen/merinde/issues/37)), portions by hand ([#60](https://github.com/traista-eugen/merinde/issues/60)) and the calorie goal (5). Steps 1 to 3 and 6 store no body data.
 
 ## 1. Cook once, eat 2–3 days
 

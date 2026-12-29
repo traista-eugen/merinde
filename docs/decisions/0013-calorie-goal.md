@@ -1,6 +1,6 @@
 # 0013: A calorie goal the person types, kept private
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-29
 
 ## Context

@@ -122,7 +122,7 @@ _Approved 2026-12-29 ([#111](https://github.com/traista-eugen/merinde/issues/111
 
 ## Your part of a dish
 
-_Waiting for approval ([#132](https://github.com/traista-eugen/merinde/issues/132)). Rules: [portions.md](../portions.md#5-your-calorie-goal). Not built yet._
+_Approved 2026-12-29 ([#132](https://github.com/traista-eugen/merinde/issues/132)). Rules: [portions.md](../portions.md#5-your-calorie-goal). Not built yet._
 
 | | |
 |-|-|
@@ -136,7 +136,7 @@ _Waiting for approval ([#132](https://github.com/traista-eugen/merinde/issues/13
 
 ## Separate food
 
-_Waiting for approval ([#133](https://github.com/traista-eugen/merinde/issues/133)). Rules: [portions.md](../portions.md#6-separate-food-for-some-of-you). Not built yet._
+_Approved 2026-12-29 ([#133](https://github.com/traista-eugen/merinde/issues/133)). Rules: [portions.md](../portions.md#6-separate-food-for-some-of-you). Not built yet._
 
 | | |
 |-|-|

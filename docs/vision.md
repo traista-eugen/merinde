@@ -44,6 +44,6 @@ _Updated 2026-10-28. Items marked (proposed) need confirming._
 
 - Web or desktop apps: mobile only, native iOS and Android. (decided, [0002](decisions/0002-native-mobile-apps.md)) The one exception is a website for the admin ([0009](decisions/0009-web-admin.md)).
 - A general-purpose chatbot. (proposed)
-- A diet or calorie-coaching app: nutrition is shown, and you can set your own calorie goal, but the app doesn't propose one, advise or judge. (proposed, [0013](decisions/0013-calorie-goal.md))
+- A diet or calorie-coaching app: nutrition is shown, and you can set your own calorie goal, but the app doesn't propose one, advise or judge. (decided, [0013](decisions/0013-calorie-goal.md))
 - Grocery delivery or ordering from stores. (proposed)
 - General personal finance: spending tracking covers groceries only. (proposed)
