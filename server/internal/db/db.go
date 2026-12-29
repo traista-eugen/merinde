@@ -102,6 +102,11 @@ func (t Tx) QueryRow(ctx context.Context, sql SQL, args ...any) pgx.Row {
 	return t.tx.QueryRow(ctx, string(sql), args...)
 }
 
+// Try runs fn inside the transaction so that an error undoes only what fn did. The transaction goes on.
+func (t Tx) Try(ctx context.Context, fn func(Tx) error) error {
+	return pgx.BeginFunc(ctx, t.tx, func(inner pgx.Tx) error { return fn(Tx{inner}) })
+}
+
 var errNoUser = errors.New("db: a request needs a user")
 
 // AsUser runs fn in one transaction as the role `authenticated`, with auth.uid() returning user. Row Level

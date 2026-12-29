@@ -152,6 +152,21 @@ func (g *Gateway) Only(t Target, limit time.Duration, attempts int) *Gateway {
 	return &c
 }
 
+// Limit is the longest a task can take here.
+func (g *Gateway) Limit() time.Duration {
+	if g.Time > 0 {
+		return g.Time
+	}
+	return totalTime
+}
+
+// Within is this gateway with another time limit, for work that takes a second request.
+func (g *Gateway) Within(limit time.Duration) *Gateway {
+	c := *g
+	c.Time = limit
+	return &c
+}
+
 // Run does one task on the primary provider and returns its answer, checked
 // against the task's schema. The primary gets a second try when its answer
 // doesn't match, but not when it was cut off. If it still has no valid answer,
@@ -197,10 +212,7 @@ func (g *Gateway) run(ctx context.Context, task Task, call Call) ([]byte, answer
 		return nil, total, err
 	}
 
-	limit := g.Time
-	if limit == 0 {
-		limit = totalTime
-	}
+	limit := g.Limit()
 	deadline := time.Now().Add(limit)
 	var first error
 	for i, target := range targets {

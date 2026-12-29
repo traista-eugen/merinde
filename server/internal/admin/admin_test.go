@@ -807,7 +807,7 @@ func TestSamplesOnOneProvider(t *testing.T) {
 		result := r.(object)
 		got = append(got, fmt.Sprint(result["name"], " ", result["ok"], " ", result["note"]))
 	}
-	want := []string{"Recipe false wrong answer format", "3-day plan false wrong answer format", "Pantry text false wrong answer format",
+	want := []string{"Recipe false wrong answer format", "3-day plan false wrong answer format", "Separate food false wrong answer format", "Pantry text false wrong answer format",
 		"Receipt false wrong answer format", "Label false wrong answer format"}
 	if test["model"] != ai.DefaultModel(ai.OpenAI) || !slices.Equal(got, want) {
 		t.Errorf("%v: %q", test["model"], got)
@@ -840,6 +840,55 @@ func sampleResults(t *testing.T, label string) map[string]sampleResult {
 	return results
 }
 
+// The separate dish can go wrong in ways that the other samples can't.
+func TestTheSeparateFoodSample(t *testing.T) {
+	variant := func(from string) string {
+		return `{"variant_name": "Cu susan", "change_note": "x", "servings": 1, "removed": [], "ingredients": [
+			{"from_ref": ` + from + `, "name": "topping", "quantity": null, "unit": null, "pantry_ref": null, "allergens": []},
+			{"from_ref": "i1", "name": "tăiței de orez", "quantity": null, "unit": null, "pantry_ref": null, "allergens": []},
+			{"from_ref": "i2", "name": "legume", "quantity": null, "unit": null, "pantry_ref": null, "allergens": []}],
+			"steps": [{"text": "Amestecă.", "name": "x", "minutes": 5, "hands_off": false, "during": null, "uses": [], "cook_through": false}]}`
+	}
+	for name, c := range map[string]struct{ variant, note string }{
+		"well":           {strings.Replace(variant("null"), `"removed": []`, `"removed": ["i3"]`, 1), ""},
+		"a tag left out": {variant(`"i3"`), "used an allergen"},
+		"no second dish": {"{}", "a dish is missing"},
+		"no answer":      {"", "too slow"},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			fake := aitest.New()
+			for range 20 {
+				fake.Add(func(ctx context.Context, r aitest.Request) (*http.Response, error) {
+					text := "{}"
+					switch asked := string(r.Raw); {
+					case strings.Contains(asked, "each dish for its group"):
+						text = `{"missing": [], "days": [{"date": "` + time.Now().UTC().Format(time.DateOnly) + `", "meals": [
+						{"meal": "dinner", "group": "g1", "uses_pantry": [], "saved_recipe_ref": "r1"},
+						{"meal": "dinner", "group": "g2", "uses_pantry": [], "change_saved": "Fără arahide"}]}]}`
+					case strings.Contains(asked, "Wanted: Fără arahide"):
+						if text = c.variant; text == "" {
+							return aitest.Hang(ctx, r)
+						}
+					}
+					return aitest.Chat(text)(ctx, r)
+				})
+			}
+			for _, r := range testOnSamples(t.Context(), fake.Gateway(), sampleTarget, time.Now()).Results {
+				if r.Name != "Separate food" {
+					continue
+				}
+				note := ""
+				if r.Note != nil {
+					note = *r.Note
+				}
+				if r.OK != (c.note == "") || note != c.note {
+					t.Errorf("%s: %v, %q", name, r.OK, note)
+				}
+			}
+		})
+	}
+}
+
 var sampleTarget = ai.Target{Provider: ai.OpenAI, Model: "gpt-6-luna", Key: "test-key"}
 
 func TestTheLabelNeedsTheRightDateAndColumn(t *testing.T) {
@@ -865,7 +914,7 @@ func TestTheLabelNeedsTheRightDateAndColumn(t *testing.T) {
 // As much time as a primary with a backup gets, and no more.
 func TestSamplesTakeAsLongAsAPrimary(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		fake := aitest.New(aitest.Hang, aitest.Hang, aitest.Hang, aitest.Hang, aitest.Hang)
+		fake := aitest.New(aitest.Hang, aitest.Hang, aitest.Hang, aitest.Hang, aitest.Hang, aitest.Hang)
 		start := time.Now()
 		test := testOnSamples(t.Context(), fake.Gateway(), sampleTarget, start)
 		if took := time.Since(start); took != 72*time.Second {

@@ -151,6 +151,24 @@ func testOnSamples(ctx context.Context, g *ai.Gateway, target ai.Target, now tim
 			}
 			return allergens(conflicts, err)
 		}},
+		{"Separate food", func() (bool, string, error) {
+			made, err := separateSample(kitchen, today).Run(ctx, g)
+			conflicts := 0
+			for _, meal := range made.Meals {
+				if meal.Failed && meal.Slow {
+					return false, "too slow", err
+				}
+				if meal.Failed {
+					return false, "a dish is missing", err
+				}
+				for _, dish := range meal.Dishes() {
+					if dish.Unsuited {
+						conflicts++
+					}
+				}
+			}
+			return allergens(conflicts, err)
+		}},
 		{"Pantry text", func() (bool, string, error) {
 			items, err := tasks.ReadList{Locale: "ro", Today: today, Text: "2 l lapte, o pungă de cartofi, 10 ouă și niște mărar"}.Run(ctx, g)
 			return len(items) == 4, fmt.Sprintf("%d of 4 items", len(items)), err
@@ -199,6 +217,30 @@ func testOnSamples(ctx context.Context, g *ai.Gateway, target ai.Target, now tim
 	}
 	running.Wait()
 	return test
+}
+
+// separateSample is a dinner at which Ana, who can't have peanuts, eats something else. The favourite has some, so the
+// likely answer takes both requests: that recipe for Radu, and a change of it for Ana.
+func separateSample(k tasks.Kitchen, today string) tasks.Plan {
+	amount, unit := 200.0, "g"
+	noodles := tasks.Content{
+		Servings: 2, TotalMinutes: 20, Steps: []string{"Fierbe tăițeii.", "Amestecă-i cu legumele și sosul.", "Presară arahidele."},
+		Ingredients: []tasks.Ingredient{
+			{Name: "tăiței de orez", Quantity: &amount, Unit: &unit}, {Name: "legume", Quantity: &amount, Unit: &unit},
+			{Name: "arahide", Quantity: &amount, Unit: &unit, Allergens: []allergy.Allergen{allergy.Peanuts}},
+		},
+	}
+	ana := k.Eaters
+	k.Eaters = append([]allergy.Eater{{ID: "p2", Name: "Radu"}}, ana...)
+	return tasks.Plan{
+		Kitchen: k, Servings: 2, PreferFavourites: true,
+		Days:     []tasks.PlanDay{{Date: today, Meals: []string{"dinner"}}},
+		Separate: []tasks.SeparateMeal{{Date: today, Meal: "dinner", Own: []tasks.OwnDish{{Eaters: ana}}}},
+		Saved: []tasks.SavedRecipe{{
+			VariantID: "v-1", Title: "Tăiței cu arahide", Favourite: true, Dish: noodles.Dish(),
+			Source: tasks.Source{Title: "Tăiței cu arahide", VariantName: "Original", Content: noodles},
+		}},
+	}
 }
 
 func allergens(conflicts int, err error) (bool, string, error) {

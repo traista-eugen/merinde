@@ -134,6 +134,7 @@ type modelContent struct {
 
 	products []*string // of each ingredient
 	unsure   []allergy.Allergen
+	kept     [][]int // for each ingredient of the version before, which ones it is now
 }
 
 // texts are the steps as the cook reads them, and as they are stored and checked for allergens.
@@ -170,7 +171,7 @@ func (c modelContent) dish() allergy.Dish {
 func (c *modelContent) settle(refs map[string]PantryItem, before Content) {
 	c.products = make([]*string, len(c.Ingredients))
 	c.unsure = slices.Clone(before.Unsure)
-	found := make([]bool, len(before.Ingredients))
+	c.kept = make([][]int, len(before.Ingredients))
 	isNew, sameName := make([]bool, len(c.Ingredients)), make([]bool, len(c.Ingredients))
 	add := func(i int, allergens []allergy.Allergen) {
 		in := &c.Ingredients[i]
@@ -196,7 +197,7 @@ func (c *modelContent) settle(refs map[string]PantryItem, before Content) {
 				pantry != nil && old.ProductID != nil && *pantry == *old.ProductID) {
 				continue
 			}
-			found[j], isNew[i] = true, false
+			c.kept[j], isNew[i] = append(c.kept[j], i), false
 			sameName[i] = sameName[i] || allergy.Normalize(in.Name) == allergy.Normalize(old.Name)
 			add(i, old.Allergens)
 			if pantry == nil && old.ProductID != nil {
@@ -210,7 +211,7 @@ func (c *modelContent) settle(refs map[string]PantryItem, before Content) {
 		}
 	}
 	for j, old := range before.Ingredients {
-		if found[j] {
+		if c.kept[j] != nil {
 			continue
 		}
 		explained := allergy.InName(old.Name)
@@ -394,15 +395,32 @@ var dietRules = []struct{ diet, rule string }{
 	{"low glycemic index", "legumes, barley, bulgur, buckwheat, brown rice, seeded or multigrain bread and plenty of non-starchy vegetables; not white bread, white rice, juice, or added sugar or honey; potatoes and polenta only in small portions; keep the starchy part small, with protein or fibre next to it, and pasta al dente."},
 }
 
-// eatersText is who is eating, their diets and allergies, what the diets mean
-// that need it, and one line of what to avoid.
-func eatersText(eaters []allergy.Eater) string {
-	var avoid []string
+// avoidOf is what these people can't have.
+func avoidOf(eaters []allergy.Eater) (avoid []string) {
 	add := func(what string) {
 		if !slices.Contains(avoid, what) {
 			avoid = append(avoid, what)
 		}
 	}
+	for _, eater := range eaters {
+		for _, text := range eater.Allergies {
+			for _, code := range allergy.For(text) {
+				add(string(code))
+			}
+			// The parts no EU allergen covers go in as typed ("kiwi").
+			for _, item := range allergy.Items(text) {
+				if item.Unchecked {
+					add(item.Text)
+				}
+			}
+		}
+	}
+	return avoid
+}
+
+// eatersText is who is eating, their diets and allergies, what the diets mean
+// that need it, and one line of what to avoid.
+func eatersText(eaters []allergy.Eater) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Who's eating (%d):", len(eaters))
 	for _, eater := range eaters {
@@ -415,15 +433,6 @@ func eatersText(eaters []allergy.Eater) string {
 				continue
 			}
 			codes := texts(allergy.For(text))
-			for _, code := range codes {
-				add(code)
-			}
-			// The parts no EU allergen covers go in as typed ("kiwi").
-			for _, item := range allergy.Items(text) {
-				if item.Unchecked {
-					add(item.Text)
-				}
-			}
 			if len(codes) > 0 && strings.Join(codes, ",") != allergy.Normalize(text) {
 				text += " (" + strings.Join(codes, ", ") + ")"
 			}
@@ -444,7 +453,7 @@ func eatersText(eaters []allergy.Eater) string {
 	if explained {
 		b.WriteString("\nThese only narrow the choice: never use a food they name if anyone's other diet or allergy rules it out.")
 	}
-	if avoid != nil {
+	if avoid := avoidOf(eaters); avoid != nil {
 		fmt.Fprintf(&b, "\nNever use anything containing: %s.", strings.Join(avoid, ", "))
 	}
 	return b.String()
@@ -525,26 +534,31 @@ func (in Generate) prompt() (ai.Call, map[string]PantryItem, error) {
 	return in.call("Request: "+request, "Servings: "+strconv.Itoa(in.Servings), eatersText(in.Eaters), pantry), refs, nil
 }
 
+// modelRecipe is a new recipe.
+type modelRecipe struct {
+	Title string `json:"title"`
+	Cover int    `json:"cover"`
+	modelContent
+}
+
+func (r *modelRecipe) recipe(pantry map[string]PantryItem) *Recipe {
+	r.settle(pantry, Content{})
+	return &Recipe{Title: r.Title, Cover: r.Cover, Content: r.stored(), Times: r.times()}
+}
+
 // Run writes the recipe.
 func (in Generate) Run(ctx context.Context, g *ai.Gateway) (Generated, error) {
 	call, refs, err := in.prompt()
 	if err != nil {
 		return Generated{}, err
 	}
-	result, err := ai.Run[struct {
-		Title string `json:"title"`
-		Cover int    `json:"cover"`
-		modelContent
-	}](ctx, g, generateTask, call)
+	result, err := ai.Run[modelRecipe](ctx, g, generateTask, call)
 	if err != nil {
 		return Generated{}, err
 	}
 	out := result.Data
-	out.settle(refs, Content{})
-	return Generated{
-		Recipe:  Recipe{Title: out.Title, Cover: out.Cover, Content: out.stored(), Times: out.times()},
-		Allergy: allergy.Check(out.dish(), in.Eaters),
-	}, nil
+	made := out.recipe(refs)
+	return Generated{Recipe: *made, Allergy: allergy.Check(out.dish(), in.Eaters)}, nil
 }
 
 // Source is a variant at its latest version, to work from.
@@ -619,6 +633,15 @@ type Vary struct {
 	Request string
 	// Missing are ingredients to do without.
 	Missing []string
+	// Beside is set when both are eaten at the same meal.
+	Beside *Beside
+}
+
+// modelVariant is a recipe made from another.
+type modelVariant struct {
+	VariantName string `json:"variant_name"`
+	ChangeNote  string `json:"change_note"`
+	modelContent
 }
 
 // Variant is version 1 of a new variant. With conflicts, it must not be saved.
@@ -629,6 +652,18 @@ type Variant struct {
 	Content    Content
 	Times      []StepTime
 	Allergy    allergy.Result
+
+	made *modelVariant         // what it was read from
+	refs map[string]PantryItem // the pantry it refers to
+}
+
+// from is the variant when it is made from that recipe.
+func (v *modelVariant) from(before Content, refs map[string]PantryItem, eaters []allergy.Eater) Variant {
+	v.settle(refs, before)
+	return Variant{
+		Name: v.VariantName, ChangeNote: v.ChangeNote, Content: v.stored(), Times: v.times(),
+		Allergy: allergy.Check(v.dish(), eaters), made: v, refs: refs,
+	}
 }
 
 func (in Vary) prompt() (ai.Call, map[string]PantryItem, error) {
@@ -651,7 +686,11 @@ func (in Vary) prompt() (ai.Call, map[string]PantryItem, error) {
 		return ai.Call{}, nil, err
 	}
 	pantry, refs := pantryText(in.Pantry, in.Today)
-	return in.call(in.Recipe.text(), strings.Join(wanted, "\n"), eatersText(in.Eaters), pantry), refs, nil
+	parts := []string{in.Recipe.text(), strings.Join(wanted, "\n")}
+	if in.Beside != nil {
+		parts = append(parts, in.Beside.text())
+	}
+	return in.call(append(parts, eatersText(in.Eaters), pantry)...), refs, nil
 }
 
 // Run writes the variant.
@@ -660,18 +699,9 @@ func (in Vary) Run(ctx context.Context, g *ai.Gateway) (Variant, error) {
 	if err != nil {
 		return Variant{}, err
 	}
-	result, err := ai.Run[struct {
-		VariantName string `json:"variant_name"`
-		ChangeNote  string `json:"change_note"`
-		modelContent
-	}](ctx, g, variantTask, call)
+	result, err := ai.Run[modelVariant](ctx, g, variantTask, call)
 	if err != nil {
 		return Variant{}, err
 	}
-	out := result.Data
-	out.settle(refs, in.Recipe.Content)
-	return Variant{
-		Name: out.VariantName, ChangeNote: out.ChangeNote, Content: out.stored(), Times: out.times(),
-		Allergy: allergy.Check(out.dish(), in.Eaters),
-	}, nil
+	return result.Data.from(in.Recipe.Content, refs, in.Eaters), nil
 }

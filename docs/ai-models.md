@@ -46,6 +46,7 @@ All calls go through our backend, with each provider's JSON schema mode and the 
 | `recipe-times` | Spark 1.3, low | 1,000 / 800 | $0.005 | Once per recipe saved before step times |
 | `pantry-parse` | Spark 1.3, low | 2,500 / 800 | $0.007 | Same function for typed and transcribed text |
 | `meal-plan`, 1 day / 7 days | Spark 1.3, medium | 5,500 / 5,500; 7,500 / 17,000 | $0.03 / $0.08 | Pantry sorted by expiry; returns meals and missing items. A week with step times isn't timed against the 120 s yet |
+| `meal-plan` with [separate food](portions.md#what-the-ai-gets) | the same, and `recipe-variant` for each change of a saved recipe | about 1,100 more in, prompt and schema; out like a plan with as many dishes | as above, plus $0.015 per change | Not tried with a real model yet |
 | `receipt-parse` | Spark 1.3 + photo, low–medium | 6,000 / 3,000 | $0.02 | Shop, date, lines, discounts and loyalty-card prices; schema has no field for card or loyalty numbers |
 | `label-read` | Spark 1.3 + photo, low | 2,000 / 400 | $0.004 | Could try Apple Vision OCR first and call AI only when that fails |
 | Stock scan (optional) | Spark 1.3 + 1–5 photos, low | 7,000 / 3,000 | $0.02 | See [Stock scan](#stock-scan-photos-not-video-for-now) |
@@ -165,6 +166,7 @@ _Checked 2026-12-27. Decided in [0008](decisions/0008-ai-providers.md). USD per 
 - **Costs:** all per-call token counts and costs are estimates. Check them against `usage` once we have a key.
 - **Other providers against the real APIs:** the OpenAI, Anthropic and Gemini adapters follow the docs and are tested only with a made-up provider. With keys, run "Test on sample data" for each on the admin website.
 - **Gateway against the real API:** tested only with a made-up provider. With a key, save it on the admin website, which tests it, and check that `completion_tokens` includes reasoning tokens, and whether strict mode accepts `minimum`, `pattern` and `format` (the gateway checks them either way).
+- **Separate food with a real model:** whether it writes the shared dish changed in one answer with right `from_ref`s, keeps pots apart in its steps, leaves out names, and does a week with several changes in the 120 s. "Test on sample data" has one dinner of it.
 - **Romanian quality:** receipt reading (diacritics, discount and VAT lines) and Spark 1.2 audio in Romanian are untested.
 - **On-device speech:** iOS 26 and newer have on-device Romanian (`DictationTranscriber`); how well it hears food lists is untested, check on a device. iOS 17 and 18 have none ([architecture.md](architecture.md#ios-app)).
 - **Data handling:** how long Meta keeps Standard-mode content, where it's processed, and whether a DPA exists aren't published in what I found. Check before opening to other households (GDPR).

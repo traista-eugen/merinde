@@ -412,7 +412,7 @@ func (r recorded) run(t *testing.T, g *ai.Gateway) (any, error) {
 // request, the result, the error and the usage record.
 func TestOldRuns(t *testing.T) {
 	old := map[string]ai.Task{}
-	for _, task := range allTasks {
+	for _, task := range allTasks[:7] { // a plan without separate food is asked for as before
 		old[task.Name] = task
 	}
 	for _, name := range []string{"recipe-generate", "recipe-edit", "recipe-variant", "meal-plan", "pantry-parse", "label-read", "receipt-parse"} {
@@ -604,8 +604,9 @@ func TestOldTasks(t *testing.T) {
 		MaxTokens       int
 		Schema          json.RawMessage
 	}](t, raw)
-	if len(old) != len(allTasks)-1 || allTasks[len(old)].Name != "recipe-times" { // the only one that is new
-		t.Fatalf("%d tasks, want %d and recipe-times", len(allTasks), len(old))
+	// Two are new: the times, and a plan with separate food.
+	if len(old) != len(allTasks)-2 || allTasks[len(old)].Name != "recipe-times" || allTasks[len(old)+1].System != separateSystem {
+		t.Fatalf("%d tasks, want %d, recipe-times and the plan with separate food", len(allTasks), len(old))
 	}
 	for i, want := range old {
 		got := allTasks[i]

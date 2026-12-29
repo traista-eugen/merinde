@@ -1,6 +1,6 @@
 # Portions and cook-once meals
 
-_2026-12-27, sections 5 and 6 added 2026-12-29. In the MVP: cook once ([#57](https://github.com/traista-eugen/merinde/issues/57)), adapting ([#58](https://github.com/traista-eugen/merinde/issues/58)), portion size by hand ([#60](https://github.com/traista-eugen/merinde/issues/60)), calorie goal ([#132](https://github.com/traista-eugen/merinde/issues/132)) and separate food ([#133](https://github.com/traista-eugen/merinde/issues/133)). The rest comes after it. Built so far: planning separate food by hand, in the server ([section 6](#6-separate-food-for-some-of-you))._
+_2026-12-27, sections 5 and 6 added 2026-12-29. In the MVP: cook once ([#57](https://github.com/traista-eugen/merinde/issues/57)), adapting ([#58](https://github.com/traista-eugen/merinde/issues/58)), portion size by hand ([#60](https://github.com/traista-eugen/merinde/issues/60)), calorie goal ([#132](https://github.com/traista-eugen/merinde/issues/132)) and separate food ([#133](https://github.com/traista-eugen/merinde/issues/133)). The rest comes after it. Built so far: separate food, by hand and with the AI, in the server ([section 6](#6-separate-food-for-some-of-you))._
 
 Five features around one question, **how much to cook this time, and for whom**:
 
@@ -281,11 +281,24 @@ One meal, up to 3 dishes: **the shared one, and others for people you name.** Ev
 - The groups per meal: who eats together, their diets and allergies, and the wish. It returns one dish per group and shares ingredients and work where it can.
 - **Never a pot, pan, tray, board or oil** shared between a dish and one that someone eating it is allergic to. The prompt says so; code can't check it, so "Keep apart" shows whenever such dishes meet.
 - **Output:** a new kind of dish, "the shared one, changed", with its own full recipe and variant name. It's saved as a variant of the shared dish's recipe, and `plan_meals` takes it as such. It says what became of each ingredient of the shared dish (`from_ref`, `removed`), and code carries the allergens over, as `recipe-variant` does; else a tag the AI forgets would hide an allergy. When the shared dish is a saved recipe, the plan's prompt has only its title and ingredient names, so the change is a second request, to `recipe-variant`. "Don't plan the same dish twice" doesn't count it. `same_as` ([section 1](#changes-to-meal-plan)) also names the dish.
-- **At most 28 dishes in one request,** the most a plan can have today, so plans without own dishes don't change. More than that: fewer days, and the app says so. A first guess; time it against the 120-second limit.
+- **At most 28 dishes in one request,** the most a plan can have today, so plans without own dishes don't change. More than that: fewer days (whole ones, the first), and the answer says which meals are left (`too_many`). A first guess; time it against the 120-second limit.
+
+As built in the server (`server/internal/ai/tasks/separate.go`):
+
+- **Its own prompt and schema,** only when someone eats separately; other plans are asked for as before. Diets, allergies, servings and saved recipes ("not for g2") count per group.
+- **The second request** has the recipe, the group's diets, allergies, servings and wish, what the others at the table can't have, the meals that are planned already with their ingredients, and the pantry minus what the plan's other dishes use. A meal that won't be saved uses nothing. At most 4 run at once. Two that run at once don't know of each other, so both may count on the same food; what's missing is worked out from the saved plan anyway.
+- **Both requests share the 120 seconds.** With less than 15 left, the second isn't sent. It isn't sent either when the meal can't be saved anyway.
+- **A dish that is missing** from the answer costs only its meal (`failed`), also when that is a meal at which everyone eats the same.
+- **If the second fails,** takes too long or breaks an allergy, only that meal stays unplanned (`failed` or `allergy`), with none of its recipes saved. The answer is kept like any other, so the same request again costs nothing.
+- **Checked against who eats it in the end:** the meal is saved, the plan says who eats each dish, and each is checked with the allergies of that moment. One that doesn't suit undoes the meal. So whoever joins, leaves or adds an allergy meanwhile counts.
+- **When nobody can be sure** that an allergen is gone (`unsure_allergens`), a meal with own dishes isn't planned either. That may refuse a good meal, but it is exactly the dish meant to be safe for them. A meal at which everyone eats the same is planned, with the warning, as in any plan.
+- **Dishes of a meal agree on their tags:** an ingredient the AI tags only in the changed dish gets the tag in the new shared dish too, and in the other change of it. A saved recipe isn't changed that way.
+- **When everyone eats separately,** the first own dish is asked for as the shared one, with its wish. When whoever had the shared dish leaves while the AI works, its new recipe isn't kept, unless the other dish is a change of it.
+- **What people typed is data** in both prompts: wishes, titles, names.
 
 ### Data
 
-_Built in the server ([#133](https://github.com/traista-eugen/merinde/issues/133)); the AI plan and the app aren't yet. Addresses: [api.md](api.md#meal-plan)._
+_Built in the server ([#133](https://github.com/traista-eugen/merinde/issues/133)); the app isn't yet. Addresses: [api.md](api.md#meal-plan)._
 
 - **`meal_plan_entry`:** `dish` (0 the shared one, 1 and 2 someone's own). The unique key is household, day, meal and `dish`.
 - **Own dishes name their people** in `for_people`, null on the shared one. The shared one keeps who is left out by name ([#128](https://github.com/traista-eugen/merinde/issues/128)). Who has an own dish isn't stored again as left out, so the two can't disagree. `named_at` is when they were named: whoever joined since, or left and came back, is on the shared dish.
