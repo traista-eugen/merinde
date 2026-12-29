@@ -136,6 +136,34 @@ final class ShoppingListModelTests: XCTestCase {
 
     // MARK: Adding by hand
 
+    func testASecondTapWhileAddingDoesNothing() async {
+        fake.additions = [ListAddition(id: UUID(), isNew: true, previousQuantity: nil)]
+        let (list, salt, toasts) = (list, salt, toasts)
+        fake.meanwhile = {
+            await MainActor.run { XCTAssertTrue(list.isAdding) }
+            await list.add([salt], toasts: toasts)
+        }
+        await list.add([salt], toasts: toasts)
+        XCTAssertEqual(fake.added.count, 1)
+        XCTAssertEqual(toasts.toast?.actionTitle, String(localized: "Undo"))
+        XCTAssertFalse(list.isAdding)
+    }
+
+    func testAddingThatEndsAfterSigningOutSaysNothing() async {
+        fake.additions = [ListAddition(id: UUID(), isNew: true, previousQuantity: nil)]
+        let list = list
+        fake.meanwhile = { await list.reset() }
+        await list.add([salt], toasts: toasts)
+        XCTAssertNil(toasts.toast)
+        XCTAssertFalse(list.isAdding)
+    }
+
+    func testAsWrittenKeepsDecimalsTogether() {
+        XCTAssertEqual(
+            ListEntry(text: "1,5 kg cartofi, 2 ouă,3 mere; 0,25 l ulei\npâine").asWritten.map(\.name),
+            ["1,5 kg cartofi", "2 ouă", "3 mere", "0,25 l ulei", "pâine"])
+    }
+
     func testTypedItemsAreReadByThePantryParser() async {
         let reader = FakePantryService()
         let milk = UUID()
@@ -399,6 +427,52 @@ final class ShoppingListModelTests: XCTestCase {
         XCTAssertEqual(theirs.state, .loading)
         list.reset()
         XCTAssertNil(store.read(SavedList.self, from: "shopping-list.json"))
+    }
+
+    func testTicksWaitForTheSamePersonWhenTheSessionEnds() async {
+        let store = PhoneStore(folder: .temporaryDirectory.appending(path: "list-\(UUID().uuidString)"))
+        defer { store.erase("shopping-list.json") }
+        func phone() -> ShoppingListModel { ShoppingListModel(service: fake, store: store, retryTime: .seconds(60)) }
+        let milk = item("Lapte")
+        fake.saved = [milk]
+        let first = phone()
+        first.start(for: home)
+        await first.load()
+        // The server says 401, so this is no refusal.
+        fake.tickError = APIError.signedOut
+        first.setTicked(milk.id, true)
+        await first.waitForTicks()
+        first.pause()
+        XCTAssertTrue(first.items.isEmpty, "Nothing shows while nobody is signed in")
+        fake.tickError = nil
+        // The app was closed in between.
+        let again = phone()
+        again.start(for: home)
+        XCTAssertEqual(again.ticked.map(\.id), [milk.id])
+        await again.load()
+        XCTAssertEqual(fake.ticked.last?.map(\.item), [milk.id])
+        XCTAssertTrue(again.unsent.isEmpty)
+    }
+
+    func testTicksNeverGoToSomeoneElse() async {
+        let store = PhoneStore(folder: .temporaryDirectory.appending(path: "list-\(UUID().uuidString)"))
+        defer { store.erase("shopping-list.json") }
+        let list = ShoppingListModel(service: fake, store: store, retryTime: .seconds(60))
+        let milk = item("Lapte")
+        fake.saved = [milk]
+        list.start(for: home)
+        await list.load()
+        fake.tickError = APIError.signedOut
+        list.setTicked(milk.id, true)
+        await list.waitForTicks()
+        list.pause()
+        let sent = fake.ticked.count
+        fake.tickError = nil
+        // The same household, another person.
+        list.start(for: HouseholdInfo(id: home.id, name: "A", members: [], currentUserID: ioana))
+        await list.load()
+        XCTAssertEqual(fake.ticked.count, sent)
+        XCTAssertTrue(list.unsent.isEmpty)
     }
 
     func testAnotherHouseholdStartsEmpty() async {

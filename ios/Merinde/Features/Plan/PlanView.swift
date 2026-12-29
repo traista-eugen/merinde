@@ -208,7 +208,7 @@ struct PlanView: View {
                         Task { await shoppingList.add(toBuy, toasts: toasts) }
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!connectivity.isOnline)
+                    .disabled(!connectivity.isOnline || shoppingList.isAdding)
                 }
             }
         }
@@ -404,7 +404,7 @@ private struct MealRow: View {
             if let recipe = dish.recipe { CoverTile(title: recipe.title, cover: recipe.cover) }
             VStack(alignment: .leading, spacing: 2) {
                 MealLabel(meal: dish.meal.place.meal)
-                Text(dish.recipe?.title ?? String(localized: "This recipe was deleted"))
+                Text(dish.recipe?.title ?? (dish.meal.variantID == nil ? String(localized: "This recipe was deleted") : String(localized: "This recipe couldn't be loaded")))
                     .font(.headline)
                     .fontDesign(.serif)
                     .foregroundStyle(dish.recipe == nil ? Color.inkSecondary : .ink)

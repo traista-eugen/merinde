@@ -3,7 +3,7 @@ import Foundation
 /// A planned meal with what is known about it.
 struct PlannedDish: Identifiable {
     let meal: PlannedMeal
-    /// Nil when the recipe was deleted.
+    /// Nil when the recipe was deleted, or couldn't be loaded.
     let recipe: Recipe?
     let variant: RecipeVariant?
     /// For the servings of this meal.

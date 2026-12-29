@@ -119,7 +119,7 @@ struct RecipeScreen: View {
                 } onAdd: { foods in
                     Task { await shoppingList.add(foods, toasts: toasts) }
                 }
-                .disabled(recipes.changes[recipe.id]?.status == .running)
+                .disabled(recipes.changes[recipe.id]?.status == .running || shoppingList.isAdding)
             }
         }
         // Someone may have added an allergy, or cooked or shopped, since.

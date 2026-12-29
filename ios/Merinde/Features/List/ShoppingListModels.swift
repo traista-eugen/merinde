@@ -89,9 +89,11 @@ struct ListEntry: Identifiable, Equatable {
     var call = AICall()
     var status = Status.adding
 
-    /// Each line or part between commas as it is, for when it can't be read.
+    /// Each line or part between commas as it is, for when it can't be read. "1,5 kg" is one amount.
     var asWritten: [NeededFood] {
-        text.split(whereSeparator: { ",;".contains($0) || $0.isNewline })
+        text.replacing(/([0-9]),([0-9])/) { "\($0.1)\u{0}\($0.2)" }
+            .split(whereSeparator: { ",;".contains($0) || $0.isNewline })
+            .map { $0.replacing("\u{0}", with: ",") }
             .map { String($0.trimmingCharacters(in: .whitespaces).prefix(DraftItem.maxNameLength)) }
             .filter { !$0.isEmpty }
             .map { NeededFood(name: $0) }

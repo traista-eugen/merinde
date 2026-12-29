@@ -6743,6 +6743,16 @@
           }
         }
       }
+    },
+    "This recipe couldn't be loaded": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rețeta asta nu a putut fi încărcată"
+          }
+        }
+      }
     }
   }
 }

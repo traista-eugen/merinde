@@ -83,6 +83,7 @@ struct MainTabView: View {
             recipes.members = { Set(household.household?.members.map(\.userID) ?? []) }
             shoppingList.onTicksSaved = { await pantry.load() }
             plan.reloadRecipes = { await recipes.load() }
+            plan.knowsRecipe = { recipes.recipe(ofVariant: $0) != nil }
             plan.onFinished = { outcome in
                 if outcome.failure != nil {
                     if selection != .plan { offerPlan(String(localized: "Couldn't plan your meals")) }

@@ -23,6 +23,8 @@ final class ShoppingListModel {
     private var saved: [ListItem] = [] { didSet { if saved != oldValue { keep() } } }
     /// Ticks made here that the backend doesn't have yet, the last one per item.
     private(set) var unsent: [ListItem.ID: ListTick] = [:] { didSet { if unsent != oldValue { keep() } } }
+    /// Foods from a button are being added; another tap would only say that they are there.
+    private(set) var isAdding = false
     /// The backend couldn't be reached with the last ticks.
     private(set) var isWaiting = false
 
@@ -356,9 +358,15 @@ final class ShoppingListModel {
 
     /// Adds the foods and offers Undo, or to try again when they couldn't be saved.
     func add(_ foods: [NeededFood], toasts: ToastCenter) async {
+        guard !isAdding else { return }
+        let generation = resetCount
+        isAdding = true
+        defer { if generation == resetCount { isAdding = false } }
         do {
             let additions = try await add(foods)
+            guard generation == resetCount else { return }
             await load()
+            guard generation == resetCount else { return }
             guard !additions.isEmpty else {
                 return toasts.show(String(localized: "Already on the list"), actionTitle: String(localized: "OK")) {}
             }
@@ -366,6 +374,7 @@ final class ShoppingListModel {
                 Task { await self.undo(additions, toasts: toasts) }
             }
         } catch {
+            guard generation == resetCount else { return }
             toasts.show(String(localized: "Couldn't add to the list"), actionTitle: String(localized: "Try again")) {
                 Task { await self.add(foods, toasts: toasts) }
             }
@@ -416,6 +425,7 @@ final class ShoppingListModel {
         saved = []
         unsent = [:]
         entries = []
+        isAdding = false
         justAdded = []
         errorMessage = nil
     }

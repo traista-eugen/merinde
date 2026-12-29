@@ -79,6 +79,7 @@ final class PlanModel {
 
     /// New recipes were saved, or the plan has some this phone doesn't know yet.
     @ObservationIgnored var reloadRecipes: () async -> Void = {}
+    @ObservationIgnored var knowsRecipe: (RecipeVariant.ID) -> Bool = { _ in true }
     @ObservationIgnored var onFinished: (PlanOutcome) -> Void = { _ in }
 
     @ObservationIgnored private let service: any PlanService
@@ -112,6 +113,8 @@ final class PlanModel {
         let (generation, changes) = (resetCount, changeCount)
         do {
             let latest = try await service.meals(from: today)
+            // Someone else planned a new recipe: with it, the meal shows its name at once.
+            if generation == resetCount, latest.contains(where: { $0.variantID.map { !knowsRecipe($0) } ?? false }) { await reloadRecipes() }
             guard generation == resetCount else { return }
             guard changes == changeCount else { return await load(today: today) }
             meals = latest.sorted { $0.place < $1.place }

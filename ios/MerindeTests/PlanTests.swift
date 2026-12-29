@@ -88,6 +88,29 @@ final class PlanModelTests: XCTestCase {
         XCTAssertEqual(outcomes.count, 1)
     }
 
+    func testAMealWithARecipeThisPhoneDoesntKnowLoadsTheRecipes() async {
+        let soup = UUID(), pie = UUID()
+        var known: Set = [soup]
+        var reloads = 0
+        model.knowsRecipe = { known.contains($0) }
+        model.reloadRecipes = { [model] in
+            reloads += 1
+            known.insert(pie)
+            XCTAssertFalse(model.meals.contains { $0.variantID == pie }, "It never shows without its name")
+        }
+        fake.put(MealSlot(place(0, .lunch)), soup)
+        await model.load()
+        XCTAssertEqual(reloads, 0)
+        fake.put(MealSlot(place(0, .dinner)), pie)
+        await model.load()
+        XCTAssertEqual(reloads, 1)
+        XCTAssertEqual(model.meals.count, 2)
+        // A deleted one has no variant, and isn't looked for.
+        fake.saved[0] = PlannedMeal(id: UUID(), place: place(0, .lunch), variantID: nil, servings: nil, eaters: nil)
+        await model.load()
+        XCTAssertEqual(reloads, 1)
+    }
+
     func testPlanningAMealAgainKeepsTheOthersAndWhoEatsThem() async {
         fake.put(MealSlot(place(0, .lunch), eaters: [UUID()]), UUID())
         fake.put(MealSlot(place(0, .dinner)), UUID())

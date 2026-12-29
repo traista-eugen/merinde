@@ -43,8 +43,13 @@ struct RootView: View {
             progress
         case .none:
             HouseholdSetupView()
-                // Left or removed: the old household's list goes from the phone.
-                .onAppear { shoppingList.reset() }
+                // Left or removed: what belongs to the old household goes from the phone.
+                .onAppear {
+                    recipes.reset()
+                    pantry.reset()
+                    plan.reset()
+                    shoppingList.reset()
+                }
         case .member:
             MainTabView()
         case .failed(let message):

@@ -117,6 +117,7 @@ struct PantryView: View {
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(Color.accentColor)
                         .buttonStyle(.borderless)
+                        .disabled(shoppingList.isAdding)
                 }
             }
         } else {
