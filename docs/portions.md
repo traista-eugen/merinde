@@ -271,10 +271,16 @@ One meal, up to 3 dishes: **the shared one, and others for people you name.** Ev
 - **The AI plans a meal whole or not at all.** If one dish breaks an allergy, or someone changed the meal meanwhile, none of its dishes is saved. So nobody lands on a shared dish that was checked without them. Picking a recipe by hand still asks "Plan it anyway?".
 - **A cooked dish keeps its people and is never replaced;** only the meal's other dishes can be. Nobody moves to it or off it: when the shared dish is cooked, whoever loses their own dish is left out of the shared one by name. Whoever joins after it was cooked isn't on it, as with any cooked meal.
 - **Diets and allergies count per dish,** only for the people who eat it.
-- **Food on the same table:** when a dish contains something that anyone at that meal is allergic to, though they eat another, the meal says "Keep apart: Mihai is allergic to nuts." It covers every dish, the shared one too. Code decides it, from the same check; where the check can't be sure, it says "Check: may contain…".
+- **Food on the same table:** when a dish contains something that anyone at that meal is allergic to, though they eat another, the meal says "Keep them apart: the dish for Ioana has nuts, and Mihai is allergic." It covers every dish, the shared one too. Code decides it, from the same check; where the check can't be sure, it says "Check: may contain…".
 - **Removing someone's own dish** puts them back on the shared one, with the usual warning if it doesn't suit them.
-- **In the setup:** "Eats separately", per person, with the meals and an optional wish ("no meat"). Remembered on this phone, like the rest of the setup.
+- **In the setup** (not in the app yet)**:** "Eats separately", per person, with the meals and an optional wish ("no meat"). Remembered on this phone, like the rest of the setup.
 - **At most 2 own dishes at a meal:** each person who eats separately gets one, or "the same as Ioana". With 2 taken, a third person can only join one of them.
+
+### In the app
+
+- **`MealTable`** works out who eats what for every screen, warning and change. When in doubt, someone eats the shared dish. It shows as many dishes as the server sends, though it adds at most 2 own ones.
+- **A change sends the whole meal** with the dishes that were on screen at the tap. If others are there by then, theirs stay and the app says so. Undo works the same way.
+- **Written for one person:** the recipe is checked for them alone. The plan then checks every dish for who eats it, and "Keep them apart" covers the others at the table.
 
 ### What the AI gets
 
@@ -298,7 +304,7 @@ As built in the server (`server/internal/ai/tasks/separate.go`):
 
 ### Data
 
-_Built in the server ([#133](https://github.com/traista-eugen/merinde/issues/133)); the app isn't yet. Addresses: [api.md](api.md#meal-plan)._
+_Built in the server and the app ([#133](https://github.com/traista-eugen/merinde/issues/133)), except "Eats separately" in the setup. Addresses: [api.md](api.md#meal-plan)._
 
 - **`meal_plan_entry`:** `dish` (0 the shared one, 1 and 2 someone's own). The unique key is household, day, meal and `dish`.
 - **Own dishes name their people** in `for_people`, null on the shared one. The shared one keeps who is left out by name ([#128](https://github.com/traista-eugen/merinde/issues/128)). Who has an own dish isn't stored again as left out, so the two can't disagree. `named_at` is when they were named: whoever joined since, or left and came back, is on the shared dish.

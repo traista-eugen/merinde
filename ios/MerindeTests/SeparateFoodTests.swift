@@ -358,9 +358,12 @@ final class SeparateFoodTests: XCTestCase {
 
     func testABlockedMealKeepsThemTooAndNobodyLeftOutHasADish() async {
         let dish = BlockedMeal.Dish(title: "Pie", checks: [MemberCheck(userID: ioana, unchecked: ["kiwi"])], eaters: [ioana])
-        fake.answers = [.success(PlanResult(blocked: [BlockedMeal(place: dinner, dishes: [dish])]))]
+        fake.answers = Array(repeating: .success(PlanResult(blocked: [BlockedMeal(place: dinner, dishes: [dish])])), count: 2)
         plan.planAgain([shared])
         await plan.wait()
+        plan.planAgain(plan.blocked[0])
+        await plan.wait()
+        XCTAssertEqual(fake.requests.last?.slots.map(\.own), [[OwnWish(people: [ioana])]], "Once more, with the same people")
         let blocked = plan.blocked[0]
         XCTAssertEqual(blocked.own, [OwnWish(people: [ioana])])
         let found = blocked.found(in: household) { $0 }

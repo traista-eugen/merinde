@@ -137,14 +137,16 @@ _Approved 2026-12-29 ([#132](https://github.com/traista-eugen/merinde/issues/132
 
 ## Separate food
 
-_Approved 2026-12-29 ([#133](https://github.com/traista-eugen/merinde/issues/133)). Rules: [portions.md](../portions.md#6-separate-food-for-some-of-you). The server keeps such meals; the AI plan and the app don't yet._
+_Approved 2026-12-29 ([#133](https://github.com/traista-eugen/merinde/issues/133)). Rules: [portions.md](../portions.md#6-separate-food-for-some-of-you). "Eats separately" in the setup isn't in the app yet; the rest is._
 
 | | |
 |-|-|
-| Plan | The shared dish looks as it does today; a name next to "DINNER" is always the cook. Under it, in the same meal, a row per own dish: initials and "ONLY IOANA", its recipe, start time and pantry pill. A variant says what differs: "Same dish, without the sausages" |
-| Who eats what (sheet) | From the meal's menu: each person with their dish, their allergies in Beet and their diet. Tap a person → Something else for them |
-| Keep them apart | Beet card in that sheet and on the recipe: "Ioana's dish has nuts, and Mihai is allergic. Use other spoons and another board." Saffron "Check: may contain nuts" when the check can't be sure |
-| Something else for Ioana (sheet) | Same dish, changed (first); A saved recipe; A new one. What should be different, in words. "Ioana's diet and allergies are respected anyway." Write the variant; Not eating at home; for someone with an own dish also "Back to the shared dish" |
+| Plan | The shared dish looks as it does today; a name next to "DINNER" is always the cook. Under it, in the same meal, a row per own dish: initials and "ONLY IOANA", its recipe, start time and pantry pill. A variant says what differs: "Same dish, without the sausages". When someone else cooks: "ONLY IOANA · ANA COOKS". VoiceOver says who eats each dish, the shared one too |
+| Who eats what (sheet) | From the meal's menu: each person with their dish, their allergies in Beet and their diet. Tap a person → Something else for them. Who joined after a dish was cooked has "Nothing: it was cooked before they joined" |
+| Keep them apart | Beet card in that sheet and on the recipe: "The dish for Ioana has nuts, and Mihai is allergic. Use other spoons and another board." Saffron "Check: may contain nuts" when the check can't be sure. On the plan's row a pill: "keep apart: nuts (Mihai)" |
+| Something else for Ioana (sheet) | Same dish, changed (first); A saved recipe; A new one. What should be different, in words. "Their diet and allergies are respected anyway." Write the variant; Not eating at home; for someone with an own dish also "Back to the shared dish"; "The same as Ioana" when someone else has one. A dish that breaks an allergy of theirs isn't saved, and one that may asks first |
+| Remove | From the shared dish: The whole meal, or Only this dish. Undo brings the whole meal back, unless someone else changed it |
+| Not planned | A card with the meals and why: a dish is missing (Try again), or they were too many for one request (Plan now). They are asked for with the same people and wishes |
 | Plan setup | Row "Eats separately" → a page: a switch per person, the meals, and what they'd like; with someone already on, also "The same as Ioana". Remembered on this phone |
 
 ## List (tab root)
