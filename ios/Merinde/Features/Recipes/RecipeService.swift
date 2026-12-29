@@ -13,6 +13,9 @@ protocol RecipeService: AIService {
     func edit(_ request: RecipeEditRequest, _ call: AICall) async throws -> RecipeEditResult
     /// Makes a variant of the one on screen and saves it at version 1, with the same refusals as `edit`.
     func makeVariant(_ request: RecipeEditRequest, _ call: AICall) async throws -> NewVariantResult
+    /// Has the AI add the times of the steps to a version without any, which stays the same version otherwise.
+    /// Throws `AIFailure.changed` when there is a newer one. The answer can be older than what is there by now.
+    func addStepTimes(to variant: RecipeVariant.ID, version: Int, _ call: AICall) async throws -> RecipeVersion
     func rename(variant id: RecipeVariant.ID, to name: String) async throws
     func setFavourite(_ isFavourite: Bool, variant id: RecipeVariant.ID) async throws
     /// Its versions go too. Meals planned with it stay in the plan, without a recipe.

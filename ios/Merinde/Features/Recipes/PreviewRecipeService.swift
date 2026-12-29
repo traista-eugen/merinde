@@ -3,7 +3,8 @@ import Foundation
 
 /// Made-up recipes for SwiftUI previews and sample mode (`SampleMode`). Words in the request pick the
 /// answer: "nuts" or "nuci" conflicts with Mihai's allergy (until he isn't eating or it says "without"
-/// or "fără"), "kiwi" can't be checked, "fail" and "garbled" fail. Debug builds only.
+/// or "fără"), "kiwi" can't be checked, "fail" and "garbled" fail. The bean stew and the trout have no step times yet:
+/// adding them works for the stew, and for the trout the second time. Debug builds only.
 actor PreviewRecipeService: RecipeService {
     private var saved: [Recipe]
     /// Older versions, newest first, by variant.
@@ -33,15 +34,15 @@ actor PreviewRecipeService: RecipeService {
         if asksForNuts, !leavesOut, eaters.contains(Self.mihai) {
             return GeneratedRecipe(
                 title: language == "ro" ? "Păstrăv la cuptor cu migdale" : "Baked trout with lemon and almonds", cover: 5,
-                content: Self.trout(language), saved: nil, eaters: eaters,
+                content: Self.trout(language), times: Self.troutTimes, saved: nil, eaters: eaters,
                 checks: Self.checks(Self.trout(language), for: eaters) + kiwi)
         }
         let content = Self.pie(language, servings: request.servings)
-        var recipe = Self.recipe(language == "ro" ? "Plăcintă cu spanac și telemea" : "Spinach and telemea pie", 2, content)
+        var recipe = Self.recipe(language == "ro" ? "Plăcintă cu spanac și telemea" : "Spinach and telemea pie", 2, content, Self.pieTimes)
         recipe.variants[0].current.checks += kiwi
         saved.append(recipe)
         return GeneratedRecipe(
-            title: recipe.title, cover: recipe.cover, content: content, saved: recipe, eaters: eaters,
+            title: recipe.title, cover: recipe.cover, content: content, times: Self.pieTimes, saved: recipe, eaters: eaters,
             checks: recipe.variants[0].current.checks)
     }
 
@@ -68,12 +69,15 @@ actor PreviewRecipeService: RecipeService {
                     name: first.name, quantity: first.quantity.map { ($0 * 2 / 3).rounded() }, unit: first.unit,
                     allergens: first.allergens, productID: first.productID)
                 let step = language == "ro" ? "Gătește în tigaie, acoperit, 12 minute pe fiecare parte." : "Cook covered in a pan for 12 minutes on each side."
+                let others = old.content.steps.count - 1, total = others * 10 + 25
+                let times = Self.times(total, total, Array(repeating: Self.step(10), count: others) + [Self.step(25)])
                 let content = RecipeContent(
-                    servings: old.content.servings, totalMinutes: 35, ingredients: ingredients,
+                    servings: old.content.servings, totalMinutes: total, ingredients: ingredients,
                     steps: old.content.steps.dropLast() + [step])
                 let new = RecipeVersion(
                     id: UUID(), number: old.number + 1, content: content, createdBy: PreviewHouseholdService.me, createdAt: Date(),
-                    changeNote: language == "ro" ? "Gătită în tigaie, nu la cuptor" : "Cooked in a pan instead of the oven", checks: Self.checks(content))
+                    changeNote: language == "ro" ? "Gătită în tigaie, nu la cuptor" : "Cooked in a pan instead of the oven", checks: Self.checks(content),
+                    times: times)
                 older[request.variantID, default: []].insert(old, at: 0)
                 saved[index].variants[place].current = new
                 return RecipeEditResult(
@@ -98,8 +102,9 @@ actor PreviewRecipeService: RecipeService {
                 checks: Self.nuts)
         }
         guard let index = saved.firstIndex(where: { $0.variants.contains { $0.id == request.variantID } }),
-            let old = saved[index].variants.first(where: { $0.id == request.variantID })?.current.content
+            let version = saved[index].variants.first(where: { $0.id == request.variantID })?.current
         else { throw AIFailure.unavailable }
+        let old = version.content
         let named = old.ingredients.filter { text.contains($0.name.lowercased()) }
         let left = named.isEmpty ? old.ingredients.filter { !$0.allergens.isEmpty }.suffix(1) : named[...]
         let content = RecipeContent(
@@ -110,10 +115,29 @@ actor PreviewRecipeService: RecipeService {
             id: UUID(), name: name,
             current: RecipeVersion(
                 id: UUID(), number: 1, content: content, createdBy: PreviewHouseholdService.me, createdAt: Date(),
-                changeNote: language == "ro" ? "Fără \(without)" : "Leaves out the \(without)", checks: Self.checks(content)))
+                changeNote: language == "ro" ? "Fără \(without)" : "Leaves out the \(without)", checks: Self.checks(content),
+                times: version.times))
         saved[index].variants.append(variant)
         return NewVariantResult(variant: variant, eaters: eaters, checks: [])
     }
+
+    func addStepTimes(to variant: RecipeVariant.ID, version: Int, _ call: AICall) async throws -> RecipeVersion {
+        try await Task.sleep(for: delay)
+        for index in saved.indices {
+            for place in saved[index].variants.indices where saved[index].variants[place].id == variant {
+                let steps = saved[index].variants[place].current.content.steps.count
+                if steps == Self.troutTimes.steps.count, !failedToTime {
+                    failedToTime = true
+                    throw AIFailure.unusableAnswer
+                }
+                saved[index].variants[place].current.times = steps == Self.troutTimes.steps.count ? Self.troutTimes : Self.pieTimes
+                return saved[index].variants[place].current
+            }
+        }
+        throw AIFailure.changed
+    }
+
+    private var failedToTime = false
 
     func rename(variant id: RecipeVariant.ID, to name: String) async throws {
         for index in saved.indices {
@@ -175,7 +199,8 @@ actor PreviewRecipeService: RecipeService {
                 guard let version = ([variant.current] + (older[variant.id] ?? [])).first(where: { $0.id == id }) else { continue }
                 let new = RecipeVersion(
                     id: UUID(), number: variant.current.number + 1, content: version.content,
-                    createdBy: PreviewHouseholdService.me, createdAt: Date(), changeNote: ChangeNote.restored(version.number), checks: version.checks)
+                    createdBy: PreviewHouseholdService.me, createdAt: Date(), changeNote: ChangeNote.restored(version.number), checks: version.checks,
+                    times: version.times)
                 older[variant.id, default: []].insert(variant.current, at: 0)
                 saved[index].variants[place].current = new
                 return new
@@ -211,7 +236,7 @@ actor PreviewRecipeService: RecipeService {
 
     private func add(_ title: String, _ cover: Int, _ ingredients: [Ingredient]) -> RecipeVariant.ID {
         let steps = AppLocale.language == "ro" ? ["Pregătește ingredientele.", "Gătește 20 de minute."] : ["Prepare the ingredients.", "Cook for 20 minutes."]
-        let recipe = Self.recipe(title, cover, RecipeContent(servings: 3, totalMinutes: 30, ingredients: ingredients, steps: steps))
+        let recipe = Self.recipe(title, cover, RecipeContent(servings: 3, totalMinutes: 30, ingredients: ingredients, steps: steps), Self.times(30, 10, [Self.step(10), Self.step(20, handsOff: true)]))
         saved.append(recipe)
         return recipe.variants[0].id
     }
@@ -224,7 +249,7 @@ actor PreviewRecipeService: RecipeService {
         let language = AppLocale.language
         let ro = language == "ro"
         return [
-            recipe(ro ? "Ciorbă de pui" : "Chicken ciorbă", 1, pie(language, servings: 6), hoursAgo: 5, number: 3, note: ro ? "Mai multe porții, pentru duminică" : "More servings, for Sunday"),
+            recipe(ro ? "Ciorbă de pui" : "Chicken ciorbă", 1, pie(language, servings: 6), pieTimes, hoursAgo: 5, number: 3, note: ro ? "Mai multe porții, pentru duminică" : "More servings, for Sunday"),
             recipe(ro ? "Iahnie de fasole" : "White bean stew", 3, pie(language, servings: 4), hoursAgo: 30),
             recipe(ro ? "Păstrăv la cuptor cu migdale" : "Baked trout with almonds", 4, trout(language), hoursAgo: 60),
         ]
@@ -246,7 +271,7 @@ actor PreviewRecipeService: RecipeService {
     }
 
     private static func recipe(
-        _ title: String, _ cover: Int, _ content: RecipeContent, hoursAgo: Double = 0, number: Int = 1, note: String? = nil
+        _ title: String, _ cover: Int, _ content: RecipeContent, _ times: RecipeTimes? = nil, hoursAgo: Double = 0, number: Int = 1, note: String? = nil
     ) -> Recipe {
         Recipe(
             id: UUID(), title: title, cover: cover,
@@ -255,7 +280,7 @@ actor PreviewRecipeService: RecipeService {
                     id: UUID(), name: "Original",
                     current: RecipeVersion(
                         id: UUID(), number: number, content: content, createdBy: PreviewHouseholdService.me,
-                        createdAt: Date().addingTimeInterval(-hoursAgo * 3600), changeNote: note, checks: checks(content)))
+                        createdAt: Date().addingTimeInterval(-hoursAgo * 3600), changeNote: note, checks: checks(content), times: times))
             ])
     }
 
@@ -274,7 +299,8 @@ actor PreviewRecipeService: RecipeService {
                 ],
                 steps: [
                     "Încălzește cuptorul la 190 °C.", "Călește spanacul cu usturoiul în ulei, până se înmoaie, apoi lasă-l să se răcească.",
-                    "Amestecă spanacul cu telemeaua, ouăle și mărarul.", "Întinde umplutura între foi și coace 35 de minute, până se rumenește.",
+                    "Amestecă spanacul cu telemeaua, ouăle și mărarul.", "Întinde umplutura între foi.",
+                    "Coace 35 de minute, până se rumenește.",
                 ])
             : RecipeContent(
                 servings: servings, totalMinutes: 50,
@@ -285,8 +311,20 @@ actor PreviewRecipeService: RecipeService {
                 ],
                 steps: [
                     "Heat the oven to 190 °C.", "Soften the spinach with the garlic in the oil, then let it cool.",
-                    "Mix the spinach with the telemea, eggs and dill.", "Spread the filling between the sheets and bake for 35 minutes, until golden.",
+                    "Mix the spinach with the telemea, eggs and dill.", "Spread the filling between the sheets.",
+                    "Bake for 35 minutes, until golden.",
                 ])
+    }
+
+    private static let pieTimes = times(65, 30, [step(10, handsOff: true), step(15, during: 1), step(5), step(10), step(35, handsOff: true)])
+    private static let troutTimes = times(35, 10, [step(10, handsOff: true), step(10, during: 1), step(25, handsOff: true)])
+
+    private static func times(_ total: Int, _ work: Int, _ steps: [RecipeTimes.Step]) -> RecipeTimes {
+        RecipeTimes(totalMinutes: total, handsOnMinutes: work, steps: steps)
+    }
+
+    private static func step(_ minutes: Int, handsOff: Bool = false, during: Int? = nil) -> RecipeTimes.Step {
+        RecipeTimes.Step(minutes: minutes, handsOff: handsOff, during: during)
     }
 
     private static func trout(_ language: String) -> RecipeContent {

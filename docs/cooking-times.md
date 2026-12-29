@@ -1,6 +1,6 @@
 # Cooking times: ready by, step times, cooking mode and Live Activity
 
-_2026-12-29. In the MVP ([#110](https://github.com/traista-eugen/merinde/issues/110), [#111](https://github.com/traista-eugen/merinde/issues/111), [#112](https://github.com/traista-eugen/merinde/issues/112), [#115](https://github.com/traista-eugen/merinde/issues/115)). Built: the server part of step times ([api.md](api.md#recipes)). The app still shows one total time._
+_2026-12-29. In the MVP ([#110](https://github.com/traista-eugen/merinde/issues/110), [#111](https://github.com/traista-eugen/merinde/issues/111), [#112](https://github.com/traista-eugen/merinde/issues/112), [#115](https://github.com/traista-eugen/merinde/issues/115)). Built: step times ([api.md](api.md#recipes), [screens](design/recipes.md#step-times))._
 
 You say when the food should be ready; Merinde says when to start, then leads you through the steps with timers.
 

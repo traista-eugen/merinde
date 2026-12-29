@@ -122,10 +122,10 @@ final class ServiceTests: XCTestCase {
     // MARK: Recipes
 
     private var recipes: APIRecipeService { APIRecipeService(client: server.client) }
-    private func versionJSON(_ number: Int, _ content: String? = nil) -> String {
+    private func versionJSON(_ number: Int, _ content: String? = nil, times: String = "null") -> String {
         #"""
         {"id":"\#(id)","number":\#(number),"content":\#(content ?? version),"change_note":"Less salt","created_by":null,
-        "created_at":"2026-10-30T10:00:00.123Z","checks":[\#(checkJSON)]}
+        "created_at":"2026-10-30T10:00:00.123Z","checks":[\#(checkJSON)],"times":\#(times)}
         """#
     }
     private var checkJSON: String {
@@ -291,11 +291,12 @@ final class ServiceTests: XCTestCase {
     }
 
     func testARecipeAgainstAnAllergyIsADraft() async throws {
-        answer(#"{"saved":false,"recipe":null,"draft":{"title":"Tort","cover_colour":3,"content":\#(version)},"eaters":["\#(me)"],"checks":[\#(checkJSON)]}"#)
+        answer(#"{"saved":false,"recipe":null,"draft":{"title":"Tort","cover_colour":3,"content":\#(version),"times":\#(timesJSON)},"eaters":["\#(me)"],"checks":[\#(checkJSON)]}"#)
         let made = try await recipes.generate(RecipeRequest(text: "tort"), call)
         XCTAssertNil(made.saved)
         XCTAssertEqual([made.title, "\(made.cover)"], ["Tort", "3"])
         XCTAssertEqual(made.content.servings, 2)
+        XCTAssertEqual(made.times?.totalMinutes, 100)
         XCTAssertEqual(made.checks, [check])
     }
 
@@ -311,6 +312,40 @@ final class ServiceTests: XCTestCase {
         let refused = try await recipes.edit(request, call)
         XCTAssertNil(refused.version)
         XCTAssertEqual(refused.checks, [check])
+    }
+
+    private let timesJSON = #"""
+        {"total_minutes":100,"hands_on_minutes":25,"steps":[
+        {"name":"Roast","minutes":85,"hands_off":true,"during":null,"uses":[1],"cook_through":true},
+        {"name":"Salad","minutes":15,"hands_off":false,"during":1,"uses":[],"cook_through":false}]}
+        """#
+    private func timed(_ times: String) -> String {
+        versionJSON(2, #"{"servings":2,"total_minutes":10,"ingredients":[],"steps":["Roast.","Make the salad."]}"#, times: times)
+    }
+
+    func testAddingStepTimes() async throws {
+        answer(#"{"version":\#(timed(timesJSON))}"#)
+        let version = try await recipes.addStepTimes(to: id, version: 2, call)
+        XCTAssertEqual(last.line, "POST /v1/ai/step-times")
+        XCTAssertEqual(last.json, body(["variant_id": id.uuidString, "version": 2]))
+        XCTAssertEqual(version.times, RecipeTimes(totalMinutes: 100, handsOnMinutes: 25, steps: [
+            .init(minutes: 85, handsOff: true, during: nil), .init(minutes: 15, handsOff: false, during: 1),
+        ]))
+        XCTAssertEqual(version.totalMinutes, 100, "Not what the recipe said before")
+    }
+
+    func testTimesThatCantBeReadAreNoTimes() async throws {
+        let tooFew = #"{"total_minutes":5,"hands_on_minutes":5,"steps":[]}"#
+        for times in ["null", #"{"total_minutes":5}"#, tooFew] {
+            answer(#"{"versions":[\#(timed(times))]}"#)
+            let versions = try await recipes.versions(of: id)
+            let version = try XCTUnwrap(versions.first)
+            XCTAssertNil(version.times)
+            XCTAssertEqual(version.totalMinutes, 10)
+            answer(#"{"version":\#(timed(times))}"#)
+            let error = await thrown { _ = try await recipes.addStepTimes(to: id, version: 2, call) }
+            XCTAssertEqual(error as? AIFailure, .unusableAnswer)
+        }
     }
 
     func testMakingAVariant() async throws {

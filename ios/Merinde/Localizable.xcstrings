@@ -7055,6 +7055,208 @@
           }
         }
       }
+    },
+    "%@ in total · %@ of work": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ în total · %2$@ de lucru"
+          }
+        }
+      }
+    },
+    "runs on its own": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "merge singur"
+          }
+        }
+      }
+    },
+    "during step %lld": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "în timpul pasului %lld"
+          }
+        }
+      }
+    },
+    "The times are for %lld servings.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The times are for %lld serving."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The times are for %lld servings."
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Timpii sunt pentru %lld porție."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Timpii sunt pentru %lld porții."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Timpii sunt pentru %lld de porții."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld may take longer.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pentru %lld poate dura mai mult."
+          }
+        }
+      }
+    },
+    "Amounts in the steps are for %lld servings.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Amounts in the steps are for %lld serving."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Amounts in the steps are for %lld servings."
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cantitățile din pași sunt pentru %lld porție."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cantitățile din pași sunt pentru %lld porții."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cantitățile din pași sunt pentru %lld de porții."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "This recipe only has a total time. It may leave out marinating or resting.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rețeta are doar un timp total. S-ar putea să nu cuprindă marinarea sau odihna."
+          }
+        }
+      }
+    },
+    "Add step times": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adaugă timpii pașilor"
+          }
+        }
+      }
+    },
+    "Adding times…": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se adaugă timpii…"
+          }
+        }
+      }
+    },
+    "The steps have times now": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pașii au acum timpi"
+          }
+        }
+      }
+    },
+    "Merinde can't add times right now. Try again in a moment.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu poate adăuga timpii acum. Încearcă din nou peste puțin timp."
+          }
+        }
+      }
+    },
+    "Merinde couldn't read the times it got back.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu a putut citi timpii primiți."
+          }
+        }
+      }
+    },
+    "Merinde can't add times to this recipe.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu poate adăuga timpi la rețeta asta."
+          }
+        }
+      }
     }
   }
 }

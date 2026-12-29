@@ -161,7 +161,7 @@ struct RecipesView: View {
                     let content = recipes.selectedVariant(of: recipe).map(recipes.content)
                     NavigationLink(value: RecipeRoute.recipe(recipe.id)) {
                         RecipeRowView(
-                            recipe: recipe, minutes: content?.totalMinutes, check: check(recipe),
+                            recipe: recipe, minutes: recipes.selectedVariant(of: recipe)?.current.totalMinutes, check: check(recipe),
                             stock: index.flatMap { index in content.map { RecipeStock($0.ingredients, in: index) } })
                     }
                         .listRowBackground(Color.card)

@@ -71,6 +71,17 @@ final class FakeRecipeService: RecipeService, @unchecked Sendable {
         return result
     }
 
+    /// The answers to `addStepTimes`, in order.
+    var timed: [Result<RecipeVersion, Error>] = []
+    private(set) var timesAskedFor: [Int] = []
+
+    func addStepTimes(to variant: RecipeVariant.ID, version: Int, _ call: AICall) async throws -> RecipeVersion {
+        calls.append(call)
+        timesAskedFor.append(version)
+        try await whileWaiting?()
+        return try timed.removeFirst().get()
+    }
+
     func rename(variant id: RecipeVariant.ID, to name: String) async throws {
         if let variantError { throw variantError }
         renamed.append(name)

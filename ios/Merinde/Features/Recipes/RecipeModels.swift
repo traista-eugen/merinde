@@ -19,6 +19,7 @@ struct Ingredient: Codable, Equatable, Sendable {
 
 struct RecipeContent: Codable, Equatable, Sendable {
     let servings: Int
+    /// Only right for a version without step times: `RecipeVersion.totalMinutes` picks.
     let totalMinutes: Int
     let ingredients: [Ingredient]
     let steps: [String]
@@ -39,6 +40,10 @@ struct RecipeVersion: Equatable, Sendable, Identifiable {
     var changeNote: String?
     /// For every member with allergies, whoever eats.
     var checks: [MemberCheck] = []
+    /// Nil for one that was saved before steps had times.
+    var times: RecipeTimes?
+
+    var totalMinutes: Int { times?.totalMinutes ?? content.totalMinutes }
 }
 
 struct RecipeVariant: Equatable, Sendable, Identifiable {
@@ -101,6 +106,7 @@ struct GeneratedRecipe: Equatable, Sendable {
     let title: String
     let cover: Int
     let content: RecipeContent
+    var times: RecipeTimes?
     /// Nil when it goes against an allergy: then the server didn't save it.
     let saved: Recipe?
     /// Whom it was made for, and what was found for them.
