@@ -49,7 +49,7 @@ All calls go through our backend, with each provider's JSON schema mode and the 
 | `label-read` | Spark 1.3 + photo, low | 2,000 / 400 | $0.004 | Could try Apple Vision OCR first and call AI only when that fails |
 | Stock scan (optional) | Spark 1.3 + 1–5 photos, low | 7,000 / 3,000 | $0.02 | See [Stock scan](#stock-scan-photos-not-video-for-now) |
 | Nutrition per recipe | Open Food Facts first; Spark 1.3 for gaps, low | 2,000 / 1,200 | $0.008 | Save estimates on `product.nutrition` so each product is estimated once |
-| Allergy check | Code first, plus Spark inside recipe calls | — | $0 extra | Model labels allergens per ingredient; code re-checks against product allergen tags and the 14 EU allergens. Never trust the model alone |
+| Allergy check | Code first, plus Spark inside recipe calls | — | $0 extra | Model labels allergens per ingredient; code adds the tags of the pantry product used (`product.allergens`, empty until barcodes fill it) and re-checks tags, names and steps against the 14 EU allergens. Never trust the model alone |
 | Recipe photo (optional) | Muse Image, `reasoning_strength: low` | — | $0.01 | Generate once per recipe, store with the other photos |
 
 ## Stock scan: photos, not video (for now)
@@ -143,7 +143,7 @@ _Checked 2026-12-27. Decided in [0008](decisions/0008-ai-providers.md). USD per 
 | Rule | How |
 |------|-----|
 | Providers | Anthropic, OpenAI, Gemini and Meta, one adapter each in `providers.go`. The models an admin can choose are the catalogue in `models.go`; anything else is a `config` error |
-| Order and keys | From the [admin website](architecture.md#web-admin), read at most once a minute. A task can have its own first provider. A change there works at once. No key saved there: the one in the server's settings. Nothing set there, or the settings can't be read before a first success: the providers with a key in the settings, in the order Anthropic, OpenAI, Meta. After a failed first read it tries again within 2 s, or on the next call when there are no such secrets |
+| Order and keys | From the [admin website](architecture.md#web-admin), read at most once a minute. A task can have its own first provider. A change there works at once. No key saved there: the one in the server's settings. No order saved there yet: the providers with a key in the settings, in the order Anthropic, OpenAI, Meta. A saved order of which nothing can be used: no provider, never one the admin didn't choose. Settings that can't be read: the last ones, but none before a first success or after a change; the next call reads again |
 | No `-contributor` | Any model ID containing `contributor` is refused before a request is sent, and no backup is tried |
 | Input | Text, images (JPEG/PNG/WebP/GIF, ≤ 50) and audio (WAV/MP3), always as bytes, never as an address. Audio goes only to Meta's `muse-spark-1.2` |
 | Language | `locale` (`ro`, `en-GB`, `ro_RO`…) adds "write text values in Romanian (ro)" after the task's fixed system prompt |

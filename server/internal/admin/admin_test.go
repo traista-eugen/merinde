@@ -586,6 +586,25 @@ func TestKeysAreNeverShown(t *testing.T) {
 	}
 }
 
+// Started with another master key: the page says which keys are lost, instead of "Works".
+func TestAKeyThatCantBeRead(t *testing.T) {
+	w := newWebsite(t, map[ai.Provider]string{ai.Meta: "test-env-key-meta"})
+	w.signedIn()
+	w.withTwo()
+	w.exec(`update public.ai_provider set key_encrypted = (select key_encrypted from public.ai_provider where provider = 'openai') where provider = 'anthropic'`)
+	state := w.works(object{"action": "state"})
+	for p, want := range map[string]any{"anthropic": true, "openai": nil, "meta": nil} {
+		if got := w.provider(state, p)["key"].(object)["unreadable"]; got != want {
+			t.Errorf("%s: unreadable %v, want %v", p, got, want)
+		}
+	}
+	w.ai.Add(aitest.Message(`{"ok": true}`))
+	state = w.works(object{"action": "save_key", "provider": "anthropic", "key": newKey})
+	if got := w.provider(state, "anthropic")["key"].(object)["unreadable"]; got != nil {
+		t.Errorf("saved again: unreadable %v", got)
+	}
+}
+
 func TestSetOrder(t *testing.T) {
 	w := newWebsite(t, nil)
 	w.signedIn()
@@ -719,6 +738,26 @@ func TestSavedNotRead(t *testing.T) {
 	}
 	status, answer = w.act(object{"action": "state"})
 	w.want("reading", status, answer, 500, object{"error": "internal"})
+}
+
+// When nothing says whether a change was saved, requests must not go on with the settings from before.
+func TestMaybeSaved(t *testing.T) {
+	w := newWebsite(t, nil)
+	w.signedIn()
+	w.withTwo()
+	w.exec(`create function public.lost() returns trigger language plpgsql as $$ begin raise exception 'the connection is gone'; end $$`)
+	w.exec(`create constraint trigger lost after update on public.ai_provider deferrable initially deferred
+		for each row execute function public.lost()`)
+	status, answer := w.act(object{"action": "set_order", "expected": []string{"anthropic", "openai"}, "order": []string{"anthropic"}})
+	w.want("maybe saved", status, answer, 500, object{"error": "internal"})
+	if w.changed != 1 {
+		t.Errorf("changed %d", w.changed)
+	}
+	status, answer = w.act(object{"action": "remove_key", "provider": "nobody"})
+	w.want("refused", status, answer, 400, object{"error": "unknown_provider"})
+	if w.changed != 1 {
+		t.Errorf("changed %d after a refusal", w.changed)
+	}
 }
 
 func TestBadRequests(t *testing.T) {

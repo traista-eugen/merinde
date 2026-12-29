@@ -208,7 +208,7 @@ func (s *api) kitchen(ctx context.Context, m member, o kitchenOptions, also func
 			return err
 		}
 		if o.UsePantry == nil || *o.UsePantry {
-			if k.Pantry, err = pantryFor(ctx, tx, m); err != nil {
+			if k.Pantry, err = pantryFor(ctx, tx, m, *o.Today); err != nil {
 				return err
 			}
 		}
@@ -220,8 +220,9 @@ func (s *api) kitchen(ctx context.Context, m member, o kitchenOptions, also func
 	return k, err
 }
 
-// pantryFor is the food there is. What is used up isn't, and in a very full pantry what expires first matters most.
-func pantryFor(ctx context.Context, tx db.Tx, m member) ([]tasks.PantryItem, error) {
+// pantryFor is the food there is. What is used up or past its date isn't, and in a very full pantry what expires first
+// matters most.
+func pantryFor(ctx context.Context, tx db.Tx, m member, today day) ([]tasks.PantryItem, error) {
 	type item struct {
 		ProductID pgtype.UUID
 		Name      string
@@ -229,19 +230,20 @@ func pantryFor(ctx context.Context, tx db.Tx, m member) ([]tasks.PantryItem, err
 		Unit      *string
 		Level     *string
 		ExpiresOn pgtype.Date
+		Allergens []string
 	}
 	found, err := rows[item](ctx, tx, `
-		select i.product_id, p.canonical_name as name, i.quantity, i.unit, i.level, i.expires_on
+		select i.product_id, p.canonical_name as name, i.quantity, i.unit, i.level, i.expires_on, p.allergens
 		from public.pantry_item i join public.product p on p.id = i.product_id
-		where i.household_id = $1 and not private.is_out(i.quantity, i.level)
+		where i.household_id = $1 and not private.is_out(i.quantity, i.level) and (i.expires_on is null or i.expires_on >= $2)
 		order by i.expires_on nulls last, p.canonical_name, i.id
-		limit 500`, m.household)
+		limit 500`, m.household, today.Date)
 	if err != nil {
 		return nil, err
 	}
 	list := make([]tasks.PantryItem, len(found))
 	for i, f := range found {
-		list[i] = tasks.PantryItem{ProductID: f.ProductID.String(), Name: f.Name, Quantity: f.Quantity}
+		list[i] = tasks.PantryItem{ProductID: f.ProductID.String(), Name: f.Name, Quantity: f.Quantity, Allergens: f.Allergens}
 		if f.Unit != nil {
 			list[i].Unit = *f.Unit
 		}

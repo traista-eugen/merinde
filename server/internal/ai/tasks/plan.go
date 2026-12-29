@@ -290,7 +290,8 @@ func (in Plan) Run(ctx context.Context, g *ai.Gateway) (Planned, error) {
 				meal.Saved, dish = &saved, saved.Dish
 			} else {
 				recipe := answer.Recipe
-				meal.New = &Recipe{Title: recipe.Title, Cover: recipe.Cover, Content: recipe.stored(pantryRefs, Content{})}
+				recipe.settle(pantryRefs, Content{})
+				meal.New = &Recipe{Title: recipe.Title, Cover: recipe.Cover, Content: recipe.stored()}
 				dish = recipe.dish()
 			}
 			meal.Conflicts = checker.Check(dish).Conflicts

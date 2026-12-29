@@ -68,6 +68,22 @@ func plain(t *testing.T, v any) any {
 	return out
 }
 
+// changed are the old cases that have another result on purpose since the review of #107.
+var changed = map[string][]Allergen{
+	"Lasa la frigider peste noapte.": {},
+	// Foods that usually contain more than the old rules said.
+	"prăjitură": {Gluten, Eggs, Milk}, "prăjituri": {Gluten, Eggs, Milk}, "prajituri": {Gluten, Eggs, Milk}, "tortul": {Gluten, Eggs, Milk},
+	"vafe": {Gluten, Eggs, Milk}, "pancake mix": {Gluten, Eggs, Milk}, "muffin": {Gluten, Eggs, Milk}, "brownie": {Gluten, Eggs, Milk},
+	"brânzoaică": {Gluten, Eggs, Milk}, "pască": {Gluten, Eggs, Milk}, "șnițel": {Gluten, Eggs}, "Adaugă besamel.": {Gluten, Milk},
+	"pesto": {Milk, Nuts}, "musli": {Gluten, Nuts}, "granola": {Gluten, Nuts}, "nougat": {Eggs, Nuts}, "frangipane": {Eggs, Milk, Nuts}, "dukkah": {Nuts, Sesame},
+	"sos olandez": {Eggs, Milk}, "crème brûlée": {Eggs, Milk}, "béarnaise": {Eggs, Milk}, "cremă de zahăr ars": {Eggs, Milk}, "cremă de vanilie": {Eggs, Milk},
+	"remoulade": {Eggs, Mustard}, "crab sticks": {Gluten, Crustaceans, Eggs, Fish}, "bețișoare de crab": {Gluten, Crustaceans, Eggs, Fish},
+	// "Fără X" excuses the foods that usually contain X.
+	"macaroane fără ou": {Gluten},
+	// A verb.
+	"Toast the seeds until golden.": {},
+}
+
 func TestOldCases(t *testing.T) {
 	file, err := os.Open("testdata/cases.jsonl")
 	if err != nil {
@@ -143,6 +159,11 @@ func replay(t *testing.T, line []byte) {
 		got = map[string]any{"conflicts": result.Conflicts, "unchecked": result.Unchecked}
 	default:
 		t.Fatalf("no counterpart for %s", c.Call)
+	}
+	if c.Call == "allergensInName" || c.Call == "allergensInStep" {
+		if now, ok := changed[text()]; ok {
+			c.Want = now
+		}
 	}
 	if got, want := plain(t, got), plain(t, c.Want); !reflect.DeepEqual(got, want) {
 		t.Errorf("%s(%s)\n got %v\nwant %v", c.Call, joined(c.Args), got, want)

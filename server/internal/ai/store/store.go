@@ -69,13 +69,14 @@ func (s *Store) routes(ctx context.Context) (r routes, err error) {
 }
 
 // Settings are what an admin set, for ai.NewRouter. A provider whose key can't be decrypted is left out: the
-// others go on, and it doesn't quietly use the key in the server's settings instead.
+// others go on, and it doesn't quietly use the key in the server's settings instead. When none is left, Chosen
+// still says that there was a choice.
 func (s *Store) Settings(ctx context.Context) (ai.Settings, error) {
 	r, err := s.routes(ctx)
 	if err != nil {
 		return ai.Settings{}, err
 	}
-	settings := ai.Settings{Tasks: r.Tasks}
+	settings := ai.Settings{Chosen: len(r.Providers) > 0, Tasks: r.Tasks}
 	for _, p := range r.Providers {
 		target := ai.Target{Provider: p.Provider}
 		if p.Model != nil {

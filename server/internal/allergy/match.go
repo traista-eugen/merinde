@@ -1,57 +1,10 @@
 package allergy
 
 import (
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
-
-// lookAlikes are phrases removed before matching one allergen, because they
-// contain a keyword but not the allergen.
-var lookAlikes = map[Allergen][]string{
-	Gluten: append(notPasta(), list(`
-		blat de lucru, faina de migdale, faina de porumb, faina de orez, faina de cocos,
-		faina de naut, almond flour, corn flour, rice flour, coconut flour, chickpea flour,
-		tortilla de porumb, corn tortilla, pitaya
-	`)...),
-	Milk: list(`
-		lapte de cocos, coconut milk, coconut cream, crema de cocos, lapte de migdale, almond milk,
-		bean curd, lapte de soia, soy milk, lapte de ovaz, oat milk, lapte de orez, rice milk,
-		unt de arahide, peanut butter, unt de cacao, cocoa butter, butternut
-	`),
-	Nuts:    list(`alune de pamant, nuca de cocos, nuci de cocos`),
-	Peanuts: list(`alune de padure`),
-}
-
-// notPasta lists the "pastă de …" that isn't pasta. Any other "pastă de"
-// counts as pasta ("pastă de casă"), so an unknown paste warns.
-func notPasta() []string {
-	var phrases []string
-	for _, of := range list(`
-		tomate, rosii, ardei, bulion, curry, chili, harissa, usturoi, ghimbir, susan, arahide,
-		migdale, alune, fistic, nuci, caju, masline, hamsii, ansoa, peste, creveti, ton, somon,
-		ficat, miso, soia, tamarind, cacao, vanilie, trufe, ciuperci, wasabi, hrean, mustar,
-		curmale, zahar, dinti
-	`) {
-		phrases = append(phrases, "pasta$ de "+of, "pastei$ de "+of)
-	}
-	for _, of := range list(`
-		tomato, curry, chili, chilli, miso, shrimp, anchovy, almond, tahini, sesame, garlic,
-		ginger, harissa, tamarind, vanilla, date, bean, olive, peanut, truffle
-	`) {
-		phrases = append(phrases, of+" paste$")
-	}
-	return phrases
-}
-
-// notInSteps are keywords skipped in steps because they name what the recipe
-// itself makes from its ingredients, which are checked on their own:
-// "frământă aluatul" of a gluten-free bread, "coace tortul". Things a recipe
-// usually buys (biscuiți, înghețată, toast, pizza, omletă) are not here: a
-// step naming them warns.
-var notInSteps = set(list(`
-	aluat, dough, batter$, crumble$, blat, chec$, tort$, tarta$, tarte$, tartei$, tartele$, cake,
-	placinta, prajitura, clatita$, clatite$, clatitei$, clatitele$, clatitelor$
-`)...)
 
 // allergyNames are names for an EU allergen that aren't a food word
 // themselves: chip names, medical terms, group names. They map a member's
@@ -79,7 +32,9 @@ var notCompounds = set(
 	// Crustaceans or molluscs, which have their own keywords.
 	"shellfish", "crayfish", "crawfish", "cuttlefish", "jellyfish", "starfish",
 	// Plant drinks.
-	"soymilk", "oatmilk", "almondmilk", "coconutmilk", "ricemilk",
+	"soymilk", "soyamilk", "oatmilk", "almondmilk", "coconutmilk", "ricemilk", "cashewmilk", "hazelnutmilk", "nutmilk",
+	// Offal.
+	"sweetbread",
 )
 
 // endings are what may follow a keyword's stem: Romanian singular, plural,
@@ -113,10 +68,12 @@ func set(words ...string) map[string]bool {
 
 // keyword is one keyword or phrase, ready for matching.
 type keyword struct {
-	text       string
-	parts      []part
-	naming     bool // names the allergen itself
-	notInSteps bool
+	text         string
+	parts        []part
+	naming       bool // names the allergen itself
+	notInSteps   bool
+	stillFree    bool // "fără X" excuses it though it names X
+	wholeInSteps bool
 }
 
 type part struct {
@@ -127,7 +84,7 @@ type part struct {
 }
 
 func newKeyword(text string) keyword {
-	k := keyword{text: text, notInSteps: notInSteps[text]}
+	k := keyword{text: text, notInSteps: notInSteps[text], stillFree: stillFree[text], wholeInSteps: wholeInSteps[text]}
 	for word := range strings.SplitSeq(text, " ") {
 		base, dollar := strings.CutSuffix(word, "$")
 		p := part{base: base}
@@ -191,11 +148,20 @@ var (
 	// recipes are checked on every load, so this must be quick.
 	keywords   = map[Allergen]map[string][]keyword{}
 	notPhrases = map[Allergen][]keyword{}
-	// notByStart has the same phrases by their first two letters.
-	notByStart = map[Allergen]map[string][]keyword{}
+	// notByStart has the same phrases by their first two letters, and stepsByStart those that count only in steps.
+	notByStart, stepsByStart = map[Allergen]map[string][]keyword{}, map[Allergen]map[string][]keyword{}
 )
 
-func init() {
+// beginning is the first two letters of a text's first word, or its only one.
+func beginning(text string) string {
+	if len(text) < 2 || text[1] == ' ' {
+		return text[:1]
+	}
+	return text[:2]
+}
+
+// compile runs after the lists are complete.
+func compile() {
 	for _, a := range All {
 		names := append([]string{string(a)}, allergyNames[a]...)
 		naming := set(append(names, namingWords[a]...)...)
@@ -203,21 +169,24 @@ func init() {
 		for _, text := range append(names, foodWords[a]...) {
 			k := newKeyword(text)
 			k.naming = naming[text]
-			byStart[text[:2]] = append(byStart[text[:2]], k)
+			byStart[beginning(text)] = append(byStart[beginning(text)], k)
 		}
 		keywords[a] = byStart
-		notByStart[a] = map[string][]keyword{}
+		notByStart[a], stepsByStart[a] = map[string][]keyword{}, map[string][]keyword{}
+		for _, text := range inSteps[a] {
+			stepsByStart[a][beginning(text)] = append(stepsByStart[a][beginning(text)], newKeyword(text))
+		}
 		for _, text := range lookAlikes[a] {
 			phrase := newKeyword(text)
 			notPhrases[a] = append(notPhrases[a], phrase)
-			notByStart[a][text[:2]] = append(notByStart[a][text[:2]], phrase)
+			notByStart[a][beginning(text)] = append(notByStart[a][beginning(text)], phrase)
 		}
 	}
 }
 
 // allergenWords finds the positions of the words that point to the allergen.
 // With namingOnly, just the words that name the allergen itself.
-func allergenWords(words []string, a Allergen, inStep, namingOnly bool) map[int]bool {
+func allergenWords(w words, a Allergen, inStep, namingOnly bool) map[int]bool {
 	var hits map[int]bool
 	hit := func(i int) {
 		if hits == nil {
@@ -225,36 +194,66 @@ func allergenWords(words []string, a Allergen, inStep, namingOnly bool) map[int]
 		}
 		hits[i] = true
 	}
-	left := words
-	for start, word := range words {
-		if len(word) < 2 {
+	bit := bits[a]
+	left := w.list
+	drop := func(i int) {
+		if &left[0] == &w.list[0] {
+			left = append([]string(nil), w.list...)
+		}
+		left[i] = "" // matches nothing
+	}
+	for start, word := range w.list {
+		if word == "" || w.literal {
 			continue
 		}
-		for _, phrase := range notByStart[a][word[:2]] {
-			if !phrase.at(words, start) {
-				continue
+		if w.own != nil && w.own[start]&bit != 0 {
+			drop(start)
+		}
+		for _, phrase := range notByStart[a][beginning(word)] {
+			if n := len(phrase.parts); phrase.at(w.list, start) && (n == 1 || w.sure(start, n)) {
+				for k := range n {
+					drop(start + k)
+				}
 			}
-			if &left[0] == &words[0] {
-				left = append([]string(nil), words...)
-			}
-			for k := range phrase.parts {
-				left[start+k] = "" // a blank matches nothing
+		}
+		if !inStep {
+			continue
+		}
+		for _, phrase := range stepsByStart[a][beginning(word)] {
+			if phrase.at(w.list, start) && !slices.ContainsFunc(w.gaps[start+1:start+len(phrase.parts)], func(g gap) bool { return g != noGap }) {
+				for k := range phrase.parts {
+					drop(start + k)
+				}
 			}
 		}
 	}
+	excused := func(i, n int) bool {
+		if w.free == nil || w.literal {
+			return false
+		}
+		for _, free := range w.free[i : i+n] {
+			if free&bit == 0 {
+				return false
+			}
+		}
+		return true
+	}
 	for i, word := range left {
-		if len(word) < 2 {
+		if word == "" {
 			continue
 		}
-		for _, k := range keywords[a][word[:2]] {
-			if inStep && k.notInSteps || namingOnly && !k.naming || !k.at(left, i) {
-				continue
-			}
-			for j := range k.parts {
-				hit(i + j)
+		for _, k := range keywords[a][beginning(word)] {
+			switch {
+			case inStep && k.notInSteps, namingOnly && !k.naming, !k.at(left, i):
+			case inStep && k.wholeInSteps && word != k.text && word != k.text+"s":
+			case (!k.naming || k.stillFree) && excused(i, len(k.parts)):
+			default:
+				for j := range k.parts {
+					hit(i + j)
+				}
 			}
 		}
-		if namingOnly {
+		if namingOnly || excused(i, 1) || inStep && notInSteps[strings.TrimSuffix(word, "s")] {
 			continue
 		}
 		for _, ending := range compoundEndings[a] {

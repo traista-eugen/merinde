@@ -10,6 +10,10 @@
 //
 // It fails safe: an allergy that maps to none of the 14 EU allergens can't be
 // checked against tags, so it is reported as unchecked instead of passing.
+// Where a name or a step is unclear, it warns. What may be excused is in
+// freefrom.go ("fără gluten") and lookalikes.go ("lapte de cocos").
+// testdata/lines.txt has real lines with what must and must not warn.
+//
 // What member.allergies holds is in docs/architecture.md ("Allergy codes").
 package allergy
 
@@ -72,6 +76,9 @@ type Ingredient struct {
 type Dish struct {
 	Ingredients []Ingredient
 	Steps       []string
+	// Unsure are allergens an earlier version had in an ingredient, when nobody can say what became of it. For
+	// whoever can't have them they are unchecked.
+	Unsure []Allergen
 }
 
 // Conflict is an ingredient or a step that goes against someone's allergy.
@@ -164,6 +171,9 @@ func NewChecker(eaters []Eater) *Checker {
 			entry := personAllergy{eater: eater, allergy: text}
 			for _, item := range Items(text) {
 				checked := checkedItem{Item: item, key: Normalize(item.Text)}
+				if checked.key == "" { // an emoji
+					checked.key = item.Text
+				}
 				for _, term := range item.Terms {
 					checked.terms = append(checked.terms, newKeyword(term))
 				}
@@ -201,9 +211,9 @@ func (c *Checker) Check(dish Dish) Result {
 	seen := map[place]bool{}
 	// Person and allergen (or free-text term) already found in an ingredient.
 	explained := map[[3]string]bool{}
-	check := func(index int, text string, words []string, tags map[Allergen]bool, isStep bool) {
+	check := func(index int, text string, w words, tags map[Allergen]bool, isStep bool) {
 		byWords := map[Allergen]bool{}
-		for _, a := range allergensInWords(words, c.wanted, isStep) {
+		for _, a := range allergensInWords(w, c.wanted, isStep) {
 			byWords[a] = true
 		}
 		add := func(p personAllergy, allergen *Allergen, what string, foundBy ...string) {
@@ -244,7 +254,7 @@ func (c *Checker) Check(dish Dish) Result {
 				// Free text: the allergy's own words are the keywords.
 				for _, term := range item.terms {
 					key := [3]string{p.eater.ID, p.eater.Name, term.text}
-					if isStep && explained[key] || !term.in(words) {
+					if isStep && explained[key] || !term.in(w.list) {
 						continue
 					}
 					by := "step"
@@ -269,10 +279,22 @@ func (c *Checker) Check(dish Dish) Result {
 				tags[a] = true
 			}
 		}
-		check(at, i.Name, nameWords(i.Name), tags, false)
+		check(at, i.Name, readName(i.Name), tags, false)
 	}
 	for at, step := range dish.Steps {
-		check(at, step, stepWords(step, usesDiacritics), nil, true)
+		check(at, step, readStep(step, usesDiacritics), nil, true)
+	}
+	for _, p := range c.allergies {
+		for _, item := range p.items {
+			if slices.ContainsFunc(item.Allergens, func(a Allergen) bool {
+				return slices.Contains(dish.Unsure, a) && !explained[[3]string{p.eater.ID, p.eater.Name, string(a)}]
+			}) && !slices.ContainsFunc(result.Unchecked, func(u Unchecked) bool {
+				return u.PersonID == p.eater.ID && u.Person == p.eater.Name && u.Allergy == item.Text
+			}) {
+				// The list is shared by every dish, so this one gets its own.
+				result.Unchecked = append(slices.Clip(result.Unchecked), Unchecked{p.eater.ID, p.eater.Name, item.Text})
+			}
+		}
 	}
 	return result
 }
@@ -303,24 +325,22 @@ func Normalize(text string) string {
 	return b.String()
 }
 
-func nameWords(name string) []string { return strings.Split(Normalize(name), " ") }
-
 // InName lists the EU allergens an ingredient name points to, by keyword.
 func InName(name string) []Allergen {
-	return allergensInWords(nameWords(name), All, false)
+	return allergensInWords(readName(name), All, false)
 }
 
 // InStep lists the EU allergens a recipe step names, by keyword. Looser than
 // names only for words that name what the recipe itself makes ("aluat",
 // "tort") and for "peste" meaning "over".
 func InStep(step string) []Allergen {
-	return allergensInWords(stepWords(step, hasRomanianDiacritics(step)), All, true)
+	return allergensInWords(readStep(step, hasRomanianDiacritics(step)), All, true)
 }
 
-func allergensInWords(words []string, wanted []Allergen, inStep bool) []Allergen {
+func allergensInWords(w words, wanted []Allergen, inStep bool) []Allergen {
 	found := []Allergen{}
 	for _, a := range wanted {
-		if len(allergenWords(words, a, inStep, false)) > 0 {
+		if len(allergenWords(w, a, inStep, false)) > 0 {
 			found = append(found, a)
 		}
 	}
@@ -329,29 +349,6 @@ func allergensInWords(words []string, wanted []Allergen, inStep bool) []Allergen
 
 func hasRomanianDiacritics(text string) bool {
 	return strings.ContainsAny(norm.NFC.String(text), "ăâîșşțţĂÂÎȘŞȚŢ")
-}
-
-// stepWords splits a step into words. "peste" is the one word whose meaning
-// hangs on a diacritic: "pește" is fish, "peste" is "over". It is judged on
-// the original spelling:
-//   - spelled "pește": fish, always;
-//   - spelled "peste" in a text that uses diacritics: "over", dropped;
-//   - spelled "peste" in a text without diacritics: can't tell, so it is fish,
-//     unless a number follows ("peste 10 minute"). A false warning is the safe
-//     side.
-func stepWords(step string, usesDiacritics bool) []string {
-	raw := strings.FieldsFunc(strings.ToLower(norm.NFC.String(step)), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsNumber(r) && !unicode.Is(unicode.M, r)
-	})
-	words := make([]string, len(raw))
-	for i, spelled := range raw {
-		number := i+1 < len(raw) && raw[i+1][0] >= '0' && raw[i+1][0] <= '9'
-		if spelled == "peste" && (usesDiacritics || number) {
-			continue
-		}
-		words[i] = Normalize(spelled)
-	}
-	return words
 }
 
 var (
@@ -370,13 +367,25 @@ var (
 // item, any word that no EU allergen accounts for makes the item unchecked and
 // is matched on its own ("kiwi nuci" → nuts, plus the term "kiwi"). A food
 // that only contains an allergen ("chocolate") adds that allergen and stays a
-// term too.
+// term too. An emoji is an allergy like any other: read when it is clear, else
+// unchecked. Only a blank text has no items.
 func Items(allergy string) []Item {
 	items := []Item{}
-	for _, text := range separators.Split(allergy, -1) {
-		text = strings.TrimSpace(joiningWord.ReplaceAllString(text, ""))
-		if Normalize(text) != "" {
-			items = append(items, newItem(text))
+	for _, p := range pictures(allergy) {
+		if p.emoji {
+			items = append(items, emojiItem(p.text))
+			continue
+		}
+		for _, text := range separators.Split(p.text, -1) {
+			text = strings.TrimSpace(joiningWord.ReplaceAllString(text, ""))
+			if Normalize(text) != "" {
+				items = append(items, newItem(text))
+			}
+		}
+	}
+	if len(items) == 0 {
+		if text := strings.TrimFunc(allergy, invisible); text != "" {
+			items = append(items, Item{Text: text, Allergens: []Allergen{}, Terms: []string{}, Unchecked: true})
 		}
 	}
 	return items
@@ -384,7 +393,8 @@ func Items(allergy string) []Item {
 
 func newItem(text string) Item {
 	// "cow's milk" is "cow milk".
-	words := nameWords(possessive.ReplaceAllString(text, "$1"))
+	words := strings.Split(Normalize(possessive.ReplaceAllString(text, "$1")), " ")
+	w := listed(words)
 	if whole := Allergen(strings.Join(words, " ")); slices.Contains(All, whole) {
 		return Item{Text: text, Allergens: []Allergen{whole}, Terms: []string{}}
 	}
@@ -403,10 +413,10 @@ func newItem(text string) Item {
 		}
 		// Any keyword adds its allergen; only a word that names the allergen
 		// accounts for the text. "chocolate" is milk and still a term.
-		if len(allergenWords(words, a, false, false)) > 0 {
+		if len(allergenWords(w, a, false, false)) > 0 {
 			item.Allergens = append(item.Allergens, a)
 		}
-		for i := range allergenWords(words, a, false, true) {
+		for i := range allergenWords(w, a, false, true) {
 			hits[i], covered[i] = true, true
 		}
 	}

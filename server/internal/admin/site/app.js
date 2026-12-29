@@ -2,6 +2,7 @@ import { createApi } from "./api.js";
 import {
   change,
   errorText,
+  noneUsable,
   price,
   seconds,
   TASKS,
@@ -240,6 +241,12 @@ function providersPage() {
             : "Nothing is set here yet, so the backend uses the keys in its own settings. The first key you add becomes the primary.",
         ),
       ),
+      noneUsable(ui.state) &&
+        h(
+          "p",
+          { class: "box bad", role: "alert" },
+          "AI is off: none of these providers has a key the server can use. Save a key again.",
+        ),
       order.map((id, index) => usedCard(provider(id), index)),
     ),
     h(
@@ -274,6 +281,9 @@ function providersPage() {
 
 function testPill(p) {
   const test = p.key_test;
+  if (p.key?.unreadable) {
+    return h("span", { class: "pill bad" }, "Can't be read · save it again");
+  }
   if (!test) return h("span", { class: "pill" }, "Not tested yet");
   return h(
     "span",
@@ -380,7 +390,9 @@ function usedCard(p, index) {
 function unusedRow(p) {
   const model = p.models.find((m) => m.id === p.model);
   const saved = p.key?.source === "saved";
-  const status = saved
+  const status = p.key?.unreadable
+    ? "The saved key can't be read. Save it again."
+    : saved
     ? `Key saved, ending ${p.key.last4}.`
     : p.key
     ? "Key in the server's settings."
@@ -414,7 +426,7 @@ function unusedRow(p) {
       id: `key-${p.id}`,
       "aria-label": `Add a key for ${p.label}`,
     }),
-    p.key
+    p.key && !p.key.unreadable
       ? button(
         ui.state.order.length > 0 ? "Use as backup" : "Use as primary",
         () => turnOn(p),

@@ -7,6 +7,8 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -22,6 +24,10 @@ import (
 // purpose, the old code was changed first: stored allergens go into the prompt,
 // food with a quantity of 0 doesn't, and a list says what is food. One case is
 // left out: a nutrition value that isn't a number, which JSON can't hold.
+//
+// What Go added after that is taken off before comparing: the instructions
+// fullNames and sameFood, and the references to the version before
+// (withRefs, noRefs, noRefFields).
 
 type recorded struct {
 	Test     string
@@ -151,12 +157,65 @@ type oldPantry struct {
 	ExpiresOn string   `json:"expiresOn,omitempty"`
 }
 
+func old(p PantryItem) oldPantry {
+	return oldPantry{p.ProductID, p.Name, p.Quantity, p.Unit, p.Level, p.ExpiresOn}
+}
+
 func (in oldInput) kitchen() Kitchen {
 	k := Kitchen{Locale: in.Locale, Household: in.HouseholdID, Eaters: in.Eaters, Today: in.Today}
 	for _, p := range in.Pantry {
-		k.Pantry = append(k.Pantry, PantryItem(p))
+		k.Pantry = append(k.Pantry, PantryItem{p.ProductID, p.Name, p.Quantity, p.Unit, p.Level, p.ExpiresOn, nil})
 	}
 	return k
+}
+
+// withRefs is an old reply to an edit or variant with the fields asked for now. It says that every ingredient it
+// doesn't have is removed.
+func withRefs(reply string) string {
+	var r map[string]any
+	if json.Unmarshal([]byte(reply), &r) != nil {
+		return reply // broken on purpose
+	}
+	list, _ := r["ingredients"].([]any)
+	for _, in := range list {
+		if in, ok := in.(map[string]any); ok {
+			in["from_ref"] = nil
+		}
+	}
+	r["removed"] = []string{"i1", "i2", "i3", "i4", "i5", "i6"}
+	return compact(r)
+}
+
+var refInPrompt = regexp.MustCompile(`"ref":"i\d+",`)
+
+// noRefs is a request without the references in its messages.
+func noRefs(body map[string]any) map[string]any {
+	for _, m := range body["messages"].([]any) {
+		m := m.(map[string]any)
+		if text, ok := m["content"].(string); ok && m["role"] == "user" {
+			m["content"] = refInPrompt.ReplaceAllString(text, "")
+		}
+	}
+	return body
+}
+
+// noRefFields is a schema without the fields for them.
+func noRefFields(schema any) any {
+	isNew := func(name any) bool { return name == "from_ref" || name == "removed" }
+	switch s := schema.(type) {
+	case []any:
+		for i := range s {
+			s[i] = noRefFields(s[i])
+		}
+		return slices.DeleteFunc(s, isNew)
+	case map[string]any:
+		for key, value := range s {
+			if s[key] = noRefFields(value); isNew(key) {
+				delete(s, key)
+			}
+		}
+	}
+	return schema
 }
 
 func (in oldInput) source() Source {
@@ -239,7 +298,7 @@ func planResult(p Planned) map[string]any {
 		}
 		uses := []oldPantry{}
 		for _, item := range m.UsesPantry {
-			uses = append(uses, oldPantry(item))
+			uses = append(uses, old(item))
 		}
 		meal["usesPantry"] = uses
 		meals = append(meals, meal)
@@ -310,6 +369,9 @@ func TestOldRuns(t *testing.T) {
 			}
 			fake := aitest.New()
 			for _, reply := range r.Replies {
+				if name == "recipe-edit" || name == "recipe-variant" {
+					reply = withRefs(reply)
+				}
 				fake.Add(aitest.Chat(reply))
 			}
 			got, err := r.run(t, fake.Gateway(aitest.Spark))
@@ -337,7 +399,7 @@ func TestOldRuns(t *testing.T) {
 				t.Fatalf("%d requests, want %d", len(requests), len(r.Requests))
 			}
 			for i, want := range r.Requests {
-				same(t, "request", requests[i].Body, map[string]any{
+				same(t, "request", noRefs(requests[i].Body), map[string]any{
 					"model": want.Model, "reasoning_effort": want.Effort, "max_tokens": want.MaxTokens,
 					"messages": []any{
 						map[string]any{"role": "system", "content": task.System + "\n\n" + want.Language},
@@ -445,7 +507,7 @@ func TestOldCalls(t *testing.T) {
 func oldRefs(refs map[string]PantryItem) map[string]oldPantry {
 	out := map[string]oldPantry{}
 	for ref, item := range refs {
-		out[ref] = oldPantry(item)
+		out[ref] = old(item)
 	}
 	return out
 }
@@ -486,11 +548,13 @@ func TestOldTasks(t *testing.T) {
 	}
 	for i, want := range old {
 		got := allTasks[i]
-		if got.Name != want.Name || got.System != want.System || string(got.Effort) != want.ReasoningEffort || got.MaxTokens != want.MaxTokens {
+		system := strings.NewReplacer(fullNames, "", sameFood, "").Replace(got.System)
+		if got.Name != want.Name || system != want.System || string(got.Effort) != want.ReasoningEffort || got.MaxTokens != want.MaxTokens {
 			t.Errorf("%s: the name, instructions, effort or limit differ", want.Name)
 		}
-		same(t, want.Name+" schema", got.Schema, want.Schema)
-		if got, want := fieldOrder(t, compact(got.Schema)), fieldOrder(t, string(want.Schema)); !reflect.DeepEqual(got, want) {
+		same(t, want.Name+" schema", noRefFields(plain(t, got.Schema)), want.Schema)
+		order := slices.DeleteFunc(fieldOrder(t, compact(got.Schema)), func(name string) bool { return name == "from_ref" || name == "removed" })
+		if got, want := order, fieldOrder(t, string(want.Schema)); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s fields:\n got %v\nwant %v", old[i].Name, got, want)
 		}
 	}

@@ -93,7 +93,7 @@ Characters are Unicode code points (`unicodeScalars` in Swift), counted without 
 
 ## Recipes
 
-`Recipe` = `id`, `title`, `cover_colour`, `variants`: [`id`, `name`, `is_favourite`, `current`: `Version`]. `Version` = `id`, `number`, `content`, `change_note`, `created_by`, `created_at`, `check`: `Check`.
+`Recipe` = `id`, `title`, `cover_colour`, `variants`: [`id`, `name`, `is_favourite`, `current`: `Version`]. `Version` = `id`, `number`, `content`, `change_note`, `created_by`, `created_at`, `checks`: [`Check`] ([Allergies](#allergies)).
 
 | Address | Sends | Gets | Codes |
 |---------|-------|------|-------|
@@ -104,19 +104,19 @@ Characters are Unicode code points (`unicodeScalars` in Swift), counted without 
 | `GET /v1/variants/{id}/versions` | | `versions`, newest first | `gone` |
 | `POST /v1/variants/{id}/versions` | `restore`: a version's id; `current`: the id of the newest one the phone shows | the new `Version` | `gone`, `changed` |
 
-- **`content`** goes out as it is stored, with fields the app may not know. The database copies it for a restore, so nothing gets lost.
+- **`content`** goes out as it is stored, with fields the app may not know, such as `unsure_allergens`. The database copies it for a restore, so nothing gets lost.
 - **A restore** is a new version with the note `Restored version N`, which the app translates. The server picks the number. If there is a newer version than `current`, nothing is saved: `changed`.
 - New recipes, variants and edits: [AI](#ai).
 
 ### Allergies
 
-The rules are only on the server ([architecture.md](architecture.md#allergy-check)). Every `Version` has `checks`: one per member of the household who has allergies, against today's allergies, never stored. Read the recipes again after someone changes an allergy.
+The rules are only on the server ([architecture.md](architecture.md#allergy-check)). Every `Version` has `checks`: one `Check` per member of the household who has allergies, against today's allergies, never stored. Read the recipes again after someone changes an allergy.
 
-| `checks` | |
+| `Check` | |
 |----------|-|
 | `user_id` | The member |
 | `conflicts` | `allergy` (as they wrote it), `allergen` (one of the [14](architecture.md#allergy-check), null for a word of their own), `ingredient` or `step` (its place in `content`, from 0; the other is null), `text` (the ingredient's name, or the step) |
-| `unchecked` | Texts such as "kiwi" that no list of words covers, so the cook must look |
+| `unchecked` | Allergies the cook must check: texts such as "kiwi" that no list of words covers, and those an edit left [unsure](architecture.md#allergy-check) (`unsure_allergens` in `content`) |
 
 **Without a warning only when both lists of everyone who eats are empty.** A step is only named for an allergen that no ingredient has.
 

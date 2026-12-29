@@ -157,7 +157,7 @@ The token goes into `Authorization: Bearer <token>`.
 | The same for an IPv6 /56, /48 | 12, 15 wrong | one every 5.5 min, 5 min |
 | One account from everywhere | 40 wrong | one every 30 s |
 
-- One customer of a provider, up to a whole /48, can't use up an account's limit, so they can't lock the owner out. Nor can two. From three on they can for a while (five: about half an hour), and it takes ten to keep it locked, or twelve IPv4 addresses. It's over 30 s after they stop. Even then the owner gets in where they signed in since the last start, or where a phone of theirs is signed in (`auth.sessions.last_used_from`, written at sign-in and about once a day). Phones that are signed in notice nothing.
+- One customer of a provider, up to a whole /48, can't use up an account's limit, so they can't lock the owner out. Nor can two. From three on they can for a while (five: about half an hour), and it takes ten to keep it locked, or twelve IPv4 addresses. It's over 30 s after they stop. Guessers in the owner's own /48 can keep them out at a new address there. In both cases the owner still gets in where they signed in since the last start, or where a phone of theirs is signed in (`auth.sessions.last_used_from`, written at sign-in and about once a day). Phones that are signed in notice nothing. Only the limit on everything together, which counts every sign-in, Apple sign-in and sign-up, can still be used up by neighbours in the same /48.
 - An address is what the connection comes from; the first 64 bits for IPv6. **For part 5:** Docker must pass on the real one. Behind a proxy, or Docker's own forwarding, everyone would share one limit.
 
 ## Admin website
@@ -168,7 +168,7 @@ Decision: [0011](decisions/0011-admin-sign-in-and-keys.md). What it does: [archi
 |-------|--------|
 | Address | `MERINDE_ADMIN_HOST`. Only that name shows the website, and it has no `/v1` |
 | Sign-in | Password (the same limits as the app's), then six digits (TOTP, RFC 6238), every time |
-| First time | After `merinde admin add`, for one hour: the first right password gets the QR code. Whoever has the password in that hour sets up the code, so do it at once |
+| First time | After `merinde admin add`, for one hour: every right password gets a new QR code, and the one before stops working, until a first code is accepted. Only then is it set up, so do both at once. If a set-up suddenly stops working, someone else has the password: change it and run `merinde admin reset-code` |
 | Codes | One step early or late is fine; each works once; 5 wrong, then one every 10 minutes per admin. The secret is encrypted with the master key |
 | Session | Ends after 30 minutes without use, after 8 hours, with a new password, `reset-code` or `remove`. Only its hash is stored, apart from the app's (`auth.admin_sessions`) |
 | Cookie | `__Host-`, HttpOnly, Secure, SameSite=Strict |
@@ -191,6 +191,7 @@ Providers, order and prompts: [ai-models.md](ai-models.md#gateway). Addresses: [
 | While waiting | No database connection is held. What was read is checked again before saving: the version, who is in the household, the meals |
 | Stopping the program | Waits up to 25 s. What isn't done by then is cut off and may be asked, and paid, again |
 
+- **Which provider** gets a request is the admin's choice alone. The AI keys in the server's settings count for a provider without a key of its own, and choose one only while no order was ever saved. No chosen provider can be used (such as with a wrong master key), or the choice can't be read since the start or the last change: `ai_unavailable`, with the reason in the log and lost keys marked on the website.
 - **Keys** are encrypted with AES-256-GCM under `MERINDE_MASTER_KEY`, each with a fresh nonce and bound to its provider. The program refuses to start when keys are stored and that key is missing.
 - **Measured** (2026-12-28, in Docker, made-up provider): the program 7 MB when idle, 10 MB with 6 requests waiting. A password check adds 32 MB for a moment.
 

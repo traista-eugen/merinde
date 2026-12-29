@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   change,
   errorText,
+  noneUsable,
   price,
   seconds,
   usageRows,
@@ -29,6 +30,18 @@ const PROVIDERS = [
   },
   { id: "meta", label: "Meta", models: [] },
 ];
+
+test("in use: says when no chosen provider has a key the server can use", () => {
+  const state = (...keys) => ({ order: keys.map((_, i) => `p${i}`), providers: keys.map((key, i) => ({ id: `p${i}`, key })) });
+  const unreadable = { source: "saved", unreadable: true };
+  assertEquals([
+    noneUsable(state()),
+    noneUsable(state(unreadable)),
+    noneUsable(state(unreadable, null)),
+    noneUsable(state(unreadable, { source: "saved" })),
+    noneUsable(state({ source: "secret" })),
+  ], [false, true, true, false, false]);
+});
 
 // --- Words ---
 

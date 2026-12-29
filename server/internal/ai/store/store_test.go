@@ -69,7 +69,7 @@ func TestKeysAreStoredEncrypted(t *testing.T) {
 	}
 
 	settings, err := s.Settings(t.Context())
-	want := ai.Settings{Providers: []ai.Target{{Provider: ai.Anthropic, Key: key}, {Provider: ai.Meta, Key: key}}, Tasks: map[string]ai.Provider{}}
+	want := ai.Settings{Chosen: true, Providers: []ai.Target{{Provider: ai.Anthropic, Key: key}, {Provider: ai.Meta, Key: key}}, Tasks: map[string]ai.Provider{}}
 	if err != nil || !reflect.DeepEqual(settings, want) {
 		t.Errorf("settings: %+v, %v", settings, err)
 	}
@@ -132,6 +132,14 @@ func TestStartingWithoutTheMasterKey(t *testing.T) {
 	other := New(d.DB, newVault(t, "another-master-key-0123456789abc"), s.log)
 	if err := other.Check(t.Context()); err != nil || !strings.Contains(log.String(), "can't be read") {
 		t.Errorf("with another master key: %v, log %s", err, log)
+	}
+	// Meta was chosen. That its key can't be read doesn't make it Anthropic's turn.
+	router := ai.NewRouter(other.Settings, map[ai.Provider]string{ai.Anthropic: "env", ai.Meta: "env"}, s.log)
+	if got := router.Targets(t.Context(), "recipe-generate"); len(got) != 0 {
+		t.Errorf("with another master key, requests go to %s", got[0].Provider)
+	}
+	if !strings.Contains(log.String(), "none of the providers chosen") {
+		t.Errorf("log: %s", log)
 	}
 }
 
