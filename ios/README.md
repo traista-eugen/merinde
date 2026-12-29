@@ -4,7 +4,7 @@ SwiftUI, iOS 17 or newer, iPhone only. Built with Xcode 26 or newer (dictation u
 
 ## Run it
 
-1. `cp ios/Config/Local.xcconfig.example ios/Config/Local.xcconfig` and set `MERINDE_SERVER`: an `https` address, or `http` only for this Mac, without a path. It is the only setting, and no key belongs in the app. Without it the app opens a "Backend not configured" screen instead of crashing.
+1. `cp ios/Config/Local.xcconfig.example ios/Config/Local.xcconfig` and set `MERINDE_SERVER`: an `https` address, or `http` only for this Mac, without a path. It is the only one the simulator needs, and no key belongs in the app. Without it the app opens a "Backend not configured" screen instead of crashing.
 2. For a server on this Mac: [server/README.md](../server/README.md#run-it-locally), then an account with `merinde user add`, since the app has no sign-up while accounts are closed. `cmd/fakeai` stands in for the AI.
 3. Open `ios/Merinde.xcodeproj` and run the `Merinde` scheme, or from the command line:
 
@@ -98,4 +98,8 @@ Run the unit tests and the check for missing Romanian texts (and post `local/ios
 - **Sign-up is hidden** while accounts are closed ([backend.md](../docs/backend.md#accounts)).
 - **When the server ends the session** (401 `not_signed_in`), the sign-in screen says so. What isn't sent yet stays on the phone for the same person; a tapped sign-out removes it.
 - **Sign in with Apple** sends Apple's ID token and the raw nonce to the server. It needs the paid Apple Developer Program ([#25](https://github.com/traista-eugen/merinde/issues/25)) and a real team in Signing; until then the button shows but sign-in fails with a message.
-- Bundle ID `app.merinde.ios` is a placeholder until the developer account exists. For a real device, pick a Team under Signing & Capabilities; simulator builds don't need one.
+- For a real iPhone, set `DEVELOPMENT_TEAM` in `Local.xcconfig`; simulator builds don't need one.
+
+## On your phones
+
+[docs/testflight.md](../docs/testflight.md): the Apple account, then `scripts/testflight.sh` for each new version. `PrivacyInfo.xcprivacy` tells Apple what the app keeps; add to it when the app collects something new or uses another API that needs a reason.
