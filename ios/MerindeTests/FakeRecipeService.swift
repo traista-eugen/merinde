@@ -54,6 +54,7 @@ final class FakeRecipeService: RecipeService, @unchecked Sendable {
     /// The answers to `makeVariant`, in order.
     var newVariants: [Result<NewVariantResult, Error>] = []
     private(set) var variantRequests: [RecipeEditRequest] = []
+    var savesVariants = true
     var variantError: Error?
     private(set) var renamed: [String] = []
     private(set) var deletedVariants: [RecipeVariant.ID] = []
@@ -62,7 +63,12 @@ final class FakeRecipeService: RecipeService, @unchecked Sendable {
         calls.append(call)
         variantRequests.append(request)
         try await whileWaiting?()
-        return try newVariants.removeFirst().get()
+        let result = try newVariants.removeFirst().get()
+        // As the server does, unless it is an old answer to a variant that is there or was deleted.
+        if let new = result.variant, savesVariants, !saved.contains(where: { $0.variants.contains { $0.id == new.id } }) {
+            for index in saved.indices where saved[index].variants.contains(where: { $0.id == request.variantID }) { saved[index].variants.append(new) }
+        }
+        return result
     }
 
     func rename(variant id: RecipeVariant.ID, to name: String) async throws {

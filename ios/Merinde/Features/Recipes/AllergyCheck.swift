@@ -80,9 +80,7 @@ struct AllergyCheck: Equatable {
     var conflicts: [AllergyConflict] { findings.flatMap(\.conflicts) }
     var unchecked: [(person: Person, allergy: String)] { findings.flatMap { finding in finding.unchecked.map { (finding.person, $0) } } }
 
-    /// For "Mihai isn't eating".
-    func eaters(without person: Person) -> Set<UUID> { Set(eating.map(\.id)).subtracting([person.id]) }
-    /// Whom to offer it for. Someone has to be eating.
+    /// Whom to offer "Mihai isn't eating" for. Someone has to be eating.
     var canStayAway: [Person] { eating.count > 1 ? warnings.map(\.person) : [] }
 
     /// The ingredients it isn't safe for someone with.
@@ -158,6 +156,11 @@ extension AllergyCheck.Finding {
 extension AllergyCheck.Person {
     /// The button that leaves them out.
     var notEating: String { isYou ? String(localized: "I'm not eating") : String(localized: "\(name) isn't eating") }
+}
+
+extension RecipeVersion {
+    /// For the whole household, as nobody says who eats an older version.
+    func check(in household: HouseholdInfo?) -> AllergyCheck { AllergyCheck(checks, in: household) }
 }
 
 extension HouseholdInfo {

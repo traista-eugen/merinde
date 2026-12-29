@@ -17,13 +17,15 @@ struct PlanJob: Equatable, Identifiable {
     /// Those without an answer yet. The same ones again for "Try again", so nothing is planned twice.
     var asks: [Ask]
     let foods: [String]
+    /// Who was in the household when it was asked for.
+    let everyone: Set<UUID>
     var status = Status.running
     /// Some of its meals were saved, or may have been.
     var mayHaveSaved = false
 
     /// The same people eat all meals of a request, so a day can take more than one.
-    init(slots: [MealSlot], preferFavourites: Bool, foods: [String]) {
-        self.foods = foods
+    init(slots: [MealSlot], preferFavourites: Bool, foods: [String], everyone: Set<UUID>) {
+        (self.foods, self.everyone) = (foods, everyone)
         asks = slots.map(\.eaters).uniqued().map { eaters in
             Ask(request: PlanRequest(
                 slots: slots.filter { $0.eaters == eaters }, preferFavourites: preferFavourites, wish: Self.wish(for: foods)), call: AICall())
@@ -88,6 +90,8 @@ final class PlanModel {
     /// Who is in the household now, also those only the server knows yet: a meal must not lose them. Empty until
     /// that is known.
     @ObservationIgnored var members: () -> Set<UUID> = { [] }
+    /// A meal is for someone this phone doesn't know: they joined just now, or have left.
+    @ObservationIgnored var reloadMembers: () async -> Void = {}
 
     @ObservationIgnored private let service: any PlanService
     @ObservationIgnored private let store: UserDefaults
@@ -113,6 +117,11 @@ final class PlanModel {
 
     /// Without those who have left the household since. Nil for everyone.
     func eaters(of meal: PlannedMeal) -> Set<UUID>? { meal.eaters?.still(in: members()) }
+    /// Of the recipe as it is now, for those who eat the meal. Nothing for a meal whose recipe isn't here.
+    func check(_ dish: PlannedDish, in household: HouseholdInfo?) -> AllergyCheck {
+        guard let variant = dish.variant else { return AllergyCheck() }
+        return AllergyCheck(variant.current.checks, eaters: eaters(of: dish.meal), in: household)
+    }
     func slot(replacing meal: PlannedMeal) -> MealSlot { MealSlot(meal.place, replaces: meal.id, eaters: eaters(of: meal)) }
 
     /// The days to show, with the meals planned and those being planned.
@@ -127,6 +136,7 @@ final class PlanModel {
             let latest = try await service.meals(from: today)
             // Someone else planned a new recipe: with it, the meal shows its name at once.
             if generation == resetCount, latest.contains(where: { $0.variantID.map { !knowsRecipe($0) } ?? false }) { await reloadRecipes() }
+            if generation == resetCount { await meet(latest.flatMap { $0.eaters ?? [] }) }
             guard generation == resetCount, !order.isOld(number) else { return }
             guard changes == changeCount else { return await load(today: today) }
             order.show(number)
@@ -141,6 +151,12 @@ final class PlanModel {
                 : String(localized: "Couldn't load the plan. Try again.")
             if state == .loaded { errorMessage = message } else { state = .failed(message) }
         }
+    }
+
+    /// So that those who joined aren't taken for people who have left.
+    private func meet(_ eaters: [UUID]) async {
+        let known = members()
+        if !known.isEmpty, !known.isSuperset(of: eaters) { await reloadMembers() }
     }
 
     /// From Use soon: opens the setup with this food to be used.
@@ -160,7 +176,7 @@ final class PlanModel {
     /// Plans these meals. The rest of the plan stays as it is.
     func plan(_ slots: [MealSlot], preferFavourites: Bool? = nil, foods: [String] = []) {
         guard !isPlanning, !slots.isEmpty else { return }
-        let new = PlanJob(slots: slots, preferFavourites: preferFavourites ?? setup.preferFavourites, foods: foods)
+        let new = PlanJob(slots: slots, preferFavourites: preferFavourites ?? setup.preferFavourites, foods: foods, everyone: members())
         blocked.removeAll { new.places.contains($0.place) }
         giveUp()
         start(new)
@@ -200,12 +216,13 @@ final class PlanModel {
         }
     }
 
-    /// Tries a meal that broke an allergy again, maybe for fewer people.
-    func planAgain(_ meal: BlockedMeal, eaters: Set<UUID>?) {
+    /// Tries a meal that broke an allergy again, maybe without someone.
+    func planAgain(_ meal: BlockedMeal, leavingOut person: UUID? = nil) {
         let known = members()
         // Its checks may name someone who joined since the household and the recipes were read.
         let here = known.isEmpty ? known : known.union(meal.checks.map(\.userID))
-        plan([MealSlot(meal.place, replaces: self.meal(at: meal.place)?.id, eaters: eaters?.still(in: here))])
+        let away = meal.away.union(person.map { [$0] } ?? [])
+        plan([MealSlot(meal.place, replaces: self.meal(at: meal.place)?.id, eaters: here.without(away))])
     }
 
     func dismissBlocked(_ place: MealPlace) { blocked.removeAll { $0.place == place } }
@@ -224,7 +241,12 @@ final class PlanModel {
                 if !result.planned.isEmpty, self.job?.id == job.id { self.job?.mayHaveSaved = true }
                 outcome.result.kept += result.kept
                 outcome.result.cooked += result.cooked
-                outcome.result.blocked += result.blocked
+                let away = ask.request.eaters.map(job.everyone.subtracting) ?? []
+                outcome.result.blocked += result.blocked.map { meal in
+                    var meal = meal
+                    meal.away = away
+                    return meal
+                }
                 left.removeFirst()
             } catch {
                 guard generation == resetCount, !Task.isCancelled, !Self.isCancellation(error) else { return }
@@ -235,6 +257,7 @@ final class PlanModel {
                 break
             }
         }
+        if !outcome.result.blocked.isEmpty { await meet(outcome.result.blocked.flatMap(\.eaters)) }
         if outcome.failure?.mayHaveSaved != false || !outcome.result.planned.isEmpty { await refresh() }
         guard generation == resetCount, !Task.isCancelled, self.job?.id == job.id else { return }
         blocked += outcome.result.blocked

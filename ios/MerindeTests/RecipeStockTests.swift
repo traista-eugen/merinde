@@ -98,7 +98,7 @@ final class RecipeStockTests: XCTestCase {
 
     func testFoodsThatDifferOnlyInTheirEnding() {
         for (one, other) in [
-            ("pesto", "pește"), ("orz", "orzo"), ("cocos", "cocoa"), ("cocos", "coca"), ("macaroni", "macarons"), ("paste", "păstăi"),
+            ("pesto", "pește"), ("orz", "orzo"), ("cocos", "cocoa"), ("cocos", "coca"), ("rosé", "roșii"), ("rosé", "roșie"), ("mac", "maca"), ("macaroni", "macarons"), ("paste", "păstăi"),
             ("mare", "mere"), ("mari", "măr"), ("griș", "grâu"), ("mac", "mace"), ("ham", "hamei"),
         ] { XCTAssertNotEqual(FoodName.words(one), FoodName.words(other), "\(one), \(other)") }
         for (one, many) in [
@@ -298,6 +298,22 @@ final class CookedModelTests: XCTestCase {
         let saved = await save()
         XCTAssertEqual(saved?.planned, planned.saved[0].id)
         XCTAssertEqual(planned.saved.map(\.isCooked), [true, false])
+    }
+
+    /// The mark was saved and only its answer got lost, so the plan shows the meal as cooked.
+    func testAMarkThatWasSavedAfterAllCanBeSentAgain() async {
+        await planDinner()
+        XCTAssertTrue(model.marksMeal(variant, in: plan))
+        planned.cookedError = URLError(.timedOut)
+        _ = await save()
+        planned.cookedError = nil
+        planned.saved[0].isCooked = true
+        await plan.load()
+        XCTAssertNil(plan.nextToCook(variant))
+        XCTAssertTrue(model.marksMeal(variant, in: plan), "The sheet says to try again")
+        let saved = await save()
+        XCTAssertEqual(saved, CookedModel.Outcome(planned: planned.saved[0].id))
+        XCTAssertFalse(model.marksMeal(variant, in: plan))
     }
 
     func testCancelTakesBackAMarkThatMayHaveBeenSaved() async {

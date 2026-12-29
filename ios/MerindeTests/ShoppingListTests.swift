@@ -30,6 +30,8 @@ final class FakeShoppingListService: ShoppingListService, @unchecked Sendable {
 
     /// Answers with one addition per food in place of `additions`.
     var addsEach = false
+    /// Those, in order.
+    private(set) var given: [ListAddition] = []
     /// Runs once, while the first part is being added.
     var whileAdding: (() async -> Void)?
 
@@ -40,14 +42,25 @@ final class FakeShoppingListService: ShoppingListService, @unchecked Sendable {
         whileAdding = nil
         await hook?()
         if let error { throw error }
-        return addsEach ? foods.map { _ in ListAddition(id: UUID(), isNew: true, previousQuantity: nil) } : additions
+        if !addErrors.isEmpty, let error = addErrors.removeFirst() { throw error }
+        guard addsEach else { return additions }
+        let new = foods.map { _ in ListAddition(id: UUID(), isNew: true, previousQuantity: nil) }
+        given += new
+        return new
     }
 
+    /// Runs once, while the first part is being taken back.
+    var whileUndoing: (() async -> Void)?
+    /// What `add` fails with, call by call.
+    var addErrors: [Error?] = []
     /// What `undo` fails with, call by call.
     var undoErrors: [Error?] = []
 
     func undo(_ additions: [ListAddition]) async throws {
         try Self.check(additions.count)
+        let hook = whileUndoing
+        whileUndoing = nil
+        await hook?()
         if !undoErrors.isEmpty, let error = undoErrors.removeFirst() { throw error }
         undone.append(additions)
     }
@@ -169,7 +182,29 @@ final class ShoppingListModelTests: XCTestCase {
         toasts.toast?.action()
         await until { fake.undone.count == 3 }
         XCTAssertEqual(fake.undone.map(\.count), [60, 60, 10])
-        XCTAssertEqual(Set(fake.undone.joined().map(\.id)).count, 130, "Each once")
+        XCTAssertEqual(fake.undone.joined().map(\.id), fake.given.reversed().map(\.id), "The last one first, as it may have raised an earlier one")
+    }
+
+    func testUndoTakesBackWhatAnEarlierTryAdded() async {
+        fake.addsEach = true
+        fake.addErrors = [nil, URLError(.timedOut)]
+        await list.add((0..<130).map { NeededFood(name: "Aliment \($0)") }, toasts: toasts)
+        XCTAssertEqual(toasts.toast?.actionTitle, String(localized: "Try again"))
+        toasts.toast?.action()
+        await until { toasts.toast?.actionTitle == String(localized: "Undo") }
+        XCTAssertEqual(fake.added.map(\.count), [60, 60, 60, 10], "Not what is there already")
+        toasts.toast?.action()
+        await until { fake.undone.joined().count == 130 }
+        XCTAssertEqual(Set(fake.undone.joined().map(\.id)), Set(fake.given.map(\.id)))
+    }
+
+    func testTheRestIsntTakenBackAfterSigningOut() async {
+        fake.addsEach = true
+        await list.add((0..<130).map { NeededFood(name: "Aliment \($0)") }, toasts: toasts)
+        fake.whileUndoing = { @MainActor [list] in list.reset() }
+        await tapAndWait()
+        XCTAssertEqual(fake.undone.map(\.count), [60], "The rest would be asked of the next person's household")
+        XCTAssertEqual(list.state, .loading, "Nor is their list read")
     }
 
     /// Someone else has signed in on this phone.

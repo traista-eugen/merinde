@@ -204,12 +204,13 @@ final class PlanModelTests: XCTestCase {
             place: place(0, .dinner), title: "Tort", checks: [MemberCheck(userID: mihai, conflicts: [
                 AllergyConflict(allergy: "nuts", allergen: "nuts", ingredient: 0, step: nil, text: "nuci"),
             ])], eaters: [ana, mihai])
+        model.members = { [ana, mihai] }
         fake.answers = [.success(PlanResult(blocked: [blocked]))]
         model.plan([MealSlot(blocked.place)])
         await model.wait()
         XCTAssertTrue(model.meals.isEmpty)
         XCTAssertEqual(model.blocked, [blocked])
-        model.planAgain(blocked, eaters: [ana])
+        model.planAgain(blocked, leavingOut: mihai)
         await model.wait()
         XCTAssertTrue(model.blocked.isEmpty)
         XCTAssertEqual(model.meals[0].eaters, [ana])
@@ -219,10 +220,114 @@ final class PlanModelTests: XCTestCase {
         let ana = UUID(), joined = UUID(), gone = UUID()
         let blocked = BlockedMeal(
             place: place(0, .dinner), title: "Tort", checks: [FakeRecipeService.nuts(joined)], eaters: [ana, joined, gone])
-        model.members = { [ana] }
-        model.planAgain(blocked, eaters: Set(blocked.eaters))
+        let mihai = UUID()
+        model.members = { [ana, mihai] }
+        model.planAgain(blocked, leavingOut: mihai)
         await model.wait()
         XCTAssertEqual(fake.requests.last?.eaters, [ana, joined])
+    }
+
+    func testWhoJoinsBeforeABlockedMealIsPlannedAgainCounts() async {
+        let ana = UUID(), mihai = UUID(), dan = UUID(), ioana = UUID()
+        var home: Set = [ana, mihai, dan]
+        model.members = { home }
+        // Dan was left out when it was asked for.
+        let blocked = BlockedMeal(place: place(0, .dinner), title: "Tort", checks: [FakeRecipeService.nuts(mihai)], eaters: [ana, mihai])
+        fake.answers = [.success(PlanResult(blocked: [blocked])), .success(PlanResult(blocked: [blocked]))]
+        model.plan([MealSlot(blocked.place, eaters: [ana, mihai])])
+        await model.wait()
+        home.insert(ioana)
+        model.planAgain(model.blocked[0])
+        await model.wait()
+        XCTAssertEqual(fake.requests.last?.eaters, [ana, mihai, ioana])
+        model.planAgain(model.blocked[0], leavingOut: mihai)
+        await model.wait()
+        XCTAssertEqual(fake.requests.last?.eaters, [ana, ioana])
+    }
+
+    /// Without allergies there is no check that names them.
+    func testAMealForSomeoneNewReadsTheHousehold() async {
+        let ana = UUID(), mihai = UUID(), joined = UUID(), gone = UUID()
+        var home: Set = [ana, mihai], reads = 0
+        model.members = { home }
+        model.reloadMembers = { (home, reads) = ([ana, mihai, joined], reads + 1) }
+        fake.put(MealSlot(place(0, .dinner), eaters: [ana, joined, gone]), UUID())
+        await model.load()
+        model.planAgain(model.meals)
+        await model.wait()
+        XCTAssertEqual(fake.requests.last?.eaters, [ana, joined])
+        // The same for one that isn't in the plan.
+        home = [ana, mihai]
+        fake.saved = []
+        fake.answers = [.success(PlanResult(blocked: [
+            BlockedMeal(place: place(0, .lunch), title: "Tort", checks: [FakeRecipeService.nuts(mihai)], eaters: [ana, mihai, joined]),
+        ]))]
+        model.plan([MealSlot(place(0, .lunch))])
+        await model.wait()
+        model.planAgain(model.blocked[0], leavingOut: mihai)
+        await model.wait()
+        XCTAssertEqual(fake.requests.last?.eaters, [ana, joined])
+        reads = 0
+        fake.saved = []
+        fake.put(MealSlot(place(0, .dinner), eaters: [ana]), UUID())
+        await model.load()
+        XCTAssertEqual(reads, 0, "Only when there is someone new")
+    }
+
+    // MARK: Warnings where a recipe is planned
+
+    private let ana = UUID(), mihai = UUID()
+    private var home: HouseholdInfo {
+        HouseholdInfo(id: UUID(), name: "P", members: [
+            HouseholdMember(userID: ana, displayName: "Ana", role: .owner), HouseholdMember(userID: mihai, displayName: "Mihai", role: .member),
+        ], currentUserID: ana)
+    }
+
+    private func withNuts() -> Recipe {
+        var pie = FakeRecipeService.recipe("Pie")
+        pie.variants[0].current.checks = [FakeRecipeService.nuts(mihai)]
+        return pie
+    }
+
+    func testPickARecipeWarnsForThoseWhoEatTheMeal() {
+        var soup = FakeRecipeService.recipe("Soup")
+        soup.variants[0].isFavourite = true
+        let pie = withNuts()
+        func warned(_ eaters: Set<UUID>?) -> [Bool] {
+            PickRecipeSheet.Option.all(of: [pie, soup], for: MealSlot(place(0, .dinner), eaters: eaters), in: home).map { $0.check.planQuestion != nil }
+        }
+        XCTAssertEqual(warned(nil), [false, true], "Favourites first")
+        XCTAssertEqual(warned([ana, mihai]), [false, true])
+        XCTAssertEqual(warned([ana]), [false, false])
+    }
+
+    func testThePlansRowsWarnForThoseWhoEatTheMeal() {
+        let pie = withNuts()
+        model.members = { [ana, mihai] in [ana, mihai] }
+        func notices(_ eaters: Set<UUID>?, _ variant: RecipeVariant?) -> Int {
+            let meal = PlannedMeal(id: UUID(), place: place(0, .dinner), variantID: variant?.id, servings: 2, eaters: eaters)
+            return model.check(PlannedDish(
+                meal: meal, recipe: pie, variant: variant, content: nil, stock: nil, expiring: [], mayGoOff: []), in: home).notices.count
+        }
+        XCTAssertEqual(notices(nil, pie.variants[0]), 1)
+        XCTAssertEqual(notices([mihai], pie.variants[0]), 1)
+        XCTAssertEqual(notices([ana], pie.variants[0]), 0)
+        XCTAssertEqual(notices(nil, nil), 0, "Its recipe was deleted")
+    }
+
+    func testAddToPlanAsksForThoseWhoEatTheRecipe() {
+        let pie = withNuts(), recipes = RecipesModel(service: FakeRecipeService())
+        recipes.members = { [ana, mihai] in [ana, mihai] }
+        func question() -> String? { recipes.check(pie.variants[0], of: pie.id, in: home).planQuestion }
+        XCTAssertNotNil(question())
+        recipes.leaveOut(mihai, of: pie.id)
+        XCTAssertNil(question())
+    }
+
+    func testAnOlderVersionWarnsForTheWholeHousehold() {
+        let version = withNuts().variants[0].current
+        XCTAssertEqual(version.check(in: home).warnings.map(\.id), [mihai])
+        XCTAssertEqual(version.check(in: home).eating.map(\.id), [ana, mihai])
     }
 
     func testStoppingLeavesThePlanAlone() async {
@@ -397,9 +502,9 @@ final class PlanModelTests: XCTestCase {
         _ = await model.putBack(before)
         XCTAssertEqual(fake.choices.last?.map(\.slot.eaters), [[ana], nil])
         let blocked = BlockedMeal(place: place(1, .dinner), title: "Tort", checks: [], eaters: [ana, gone])
-        model.planAgain(blocked, eaters: [ana, gone])
+        model.planAgain(blocked)
         await model.wait()
-        XCTAssertEqual(fake.requests.last?.eaters, [ana])
+        XCTAssertNil(fake.requests.last?.eaters, "Everyone who is left")
     }
 
     func testWhoJustJoinedStaysInTheirMeal() async throws {

@@ -105,7 +105,7 @@ struct RecipeScreen: View {
                     guard let variant = recipes.selectedVariant(of: recipe) else { return }
                     recipes.change(recipe.id, variant, text: without(ingredients), kind: .variant)
                 } onNotEating: { person in
-                    recipes.setEaters(check.eaters(without: person), of: recipe.id, leavingOut: person.id)
+                    recipes.leaveOut(person.id, of: recipe.id)
                 }
                 .disabled(recipes.changes[recipe.id]?.status == .running)
             }
@@ -151,11 +151,12 @@ struct RecipeScreen: View {
             title: result.title, cover: result.cover, content: result.content,
             check: AllergyCheck(result.checks, eaters: Set(result.eaters), in: household.household)
         ) { check, _, _ in
+            OutdatedAllergiesCard(isDraftOutdated: recipes.isOutdated(job))
             AllergyCard(check: check, isSaved: false) { ingredients in
                 recipes.retry(job.id, with: job.request.without(ingredients))
             } onNotEating: { person in
                 var request = job.request
-                request.eaters = check.eaters(without: person)
+                request.away.insert(person.id)
                 recipes.retry(job.id, with: request)
             }
             if let unsure = check.unsure { UncheckedAllergyCard(text: unsure) }

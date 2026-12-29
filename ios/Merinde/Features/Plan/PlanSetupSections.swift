@@ -10,7 +10,9 @@ struct PlanSetupSections: View {
 
     var onPlan: () -> Void = {}
 
-    @State private var eaters: Set<UUID>?
+    @State private var away: Set<UUID> = []
+
+    private var isNobodyEating: Bool { household.household?.isEmpty(without: away) == true }
 
     var body: some View {
         @Bindable var plan = plan
@@ -38,10 +40,10 @@ struct PlanSetupSections: View {
                 }
             }
             .buttonStyle(.plain)
-            if (household.household?.members.count ?? 0) > 1 { EatersPicker(eaters: $eaters) }
+            if (household.household?.members.count ?? 0) > 1 { EatersPicker(away: $away) }
             Toggle("Prefer favourites", isOn: $plan.setup.preferFavourites).tint(Color.accentColor)
         } footer: {
-            if eaters?.isEmpty == true {
+            if isNobodyEating {
                 Label("Pick at least one person.", systemImage: "exclamationmark.circle").foregroundStyle(Color.beet)
             } else {
                 Text("Diets and allergies of everyone eating are respected.").foregroundStyle(Color.inkSecondary)
@@ -51,6 +53,7 @@ struct PlanSetupSections: View {
         .listRowBackground(Color.card)
         Section {
             Button {
+                let eaters = plan.members().without(away)
                 plan.plan(places.map { MealSlot($0, eaters: eaters) }, foods: plan.foods)
                 onPlan()
             } label: {
@@ -59,7 +62,7 @@ struct PlanSetupSections: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            .disabled(places.isEmpty || eaters?.isEmpty == true || !connectivity.isOnline || plan.isPlanning)
+            .disabled(places.isEmpty || isNobodyEating || !connectivity.isOnline || plan.isPlanning)
         } footer: {
             if !connectivity.isOnline { Text("Needs internet").frame(maxWidth: .infinity) }
         }

@@ -4,8 +4,8 @@ import SwiftUI
 struct EatersPicker: View {
     @Environment(HouseholdModel.self) private var household
 
-    /// Nil for everyone.
-    @Binding var eaters: Set<UUID>?
+    /// Those who aren't. Someone who joins meanwhile is eating.
+    @Binding var away: Set<UUID>
 
     private var members: [HouseholdMember] { household.household?.members ?? [] }
 
@@ -26,8 +26,8 @@ struct EatersPicker: View {
 
     private var toggles: some View {
         ForEach(members) { member in
-            let isEating = eaters?.contains(member.userID) ?? true
-            Button { toggle(member) } label: {
+            let isEating = !away.contains(member.userID)
+            Button { away.formSymmetricDifference([member.userID]) } label: {
                 InitialsCircle(
                     initials: member.initials, size: 34,
                     foreground: isEating ? .white : .inkSecondary, background: isEating ? .accentColor : .fill)
@@ -40,17 +40,12 @@ struct EatersPicker: View {
             .accessibilityAddTraits(isEating ? .isSelected : [])
         }
     }
-
-    private func toggle(_ member: HouseholdMember) {
-        let everyone = Set(members.map(\.userID))
-        var eating = eaters ?? everyone
-        if eating.remove(member.userID) == nil { eating.insert(member.userID) }
-        // "Everyone" stays nil, so someone who joins meanwhile is included too.
-        eaters = eating == everyone ? nil : eating
-    }
 }
 
 extension HouseholdInfo {
+    /// Someone has to be eating. With one member there is nothing to pick, and they eat.
+    func isEmpty(without away: Set<UUID>) -> Bool { members.count > 1 && members.allSatisfy { away.contains($0.userID) } }
+
     /// "You", or the name.
     func shownName(of member: HouseholdMember) -> String {
         member.userID == currentUserID ? String(localized: "You") : member.displayName ?? String(localized: "Member")

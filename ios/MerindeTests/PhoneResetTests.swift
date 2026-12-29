@@ -54,5 +54,6 @@ final class PhoneResetTests: XCTestCase {
         await signedIn()
         phone.leftHousehold()
         XCTAssertNil(kept)
+        XCTAssertNil(toasts.toast, "Its Undo is for the old household")
     }
 }

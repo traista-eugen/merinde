@@ -229,16 +229,15 @@ struct PlanView: View {
 
     private func blocked(_ meal: BlockedMeal) -> some View {
         let check = AllergyCheck(meal.checks, eaters: Set(meal.eaters), in: household.household)
-        let everyone = Set(household.household?.members.map(\.userID) ?? [])
         return Section {
             PlanCard(color: .beet, symbol: "exclamationmark.triangle", title: String(localized: "Not planned: \(meal.place.title)")) {
                 Text("“\(meal.title)” contains \(check.avoid.formatted(.list(type: .and))).")
                 ForEach(check.warnings) { Text($0.sentence) }
             } actions: {
-                Button("Plan another") { plan.planAgain(meal, eaters: Set(meal.eaters) == everyone ? nil : Set(meal.eaters)) }
+                Button("Plan another") { plan.planAgain(meal) }
                     .buttonStyle(.borderedProminent)
                 ForEach(check.canStayAway) { person in
-                    Button(person.notEating) { plan.planAgain(meal, eaters: check.eaters(without: person)) }.buttonStyle(.bordered)
+                    Button(person.notEating) { plan.planAgain(meal, leavingOut: person.id) }.buttonStyle(.bordered)
                 }
                 Button("Dismiss") { plan.dismissBlocked(meal.place) }.buttonStyle(.bordered)
             }
@@ -268,11 +267,7 @@ struct PlanView: View {
 
     // MARK: Days
 
-    /// Nothing for a meal whose recipe isn't here.
-    private func check(_ dish: PlannedDish) -> AllergyCheck {
-        guard let variant = dish.variant else { return AllergyCheck() }
-        return AllergyCheck(variant.current.checks, eaters: plan.eaters(of: dish.meal), in: household.household)
-    }
+    private func check(_ dish: PlannedDish) -> AllergyCheck { plan.check(dish, in: household.household) }
 
     private func days(_ stock: PlanStock) -> some View {
         let planning = plan.isPlanning ? plan.job!.places : []

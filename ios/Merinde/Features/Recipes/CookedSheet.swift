@@ -38,6 +38,9 @@ final class CookedModel {
     /// The meal to mark, when nobody knows whether that was saved.
     private var marking: PlannedMeal.ID?
 
+    /// Whether saving marks a planned meal, also one that may be marked already, as the plan can show by now.
+    func marksMeal(_ variant: RecipeVariant.ID, in plan: PlanModel) -> Bool { marking != nil || plan.nextToCook(variant) != nil }
+
     init(_ content: RecipeContent, servings: Int) {
         self.content = content
         self.servings = servings
@@ -225,7 +228,7 @@ struct CookedSheet: View {
     }
 
     /// A planned meal can be marked as cooked although the pantry doesn't list any of it.
-    private var isPlanned: Bool { plan.nextToCook(variant) != nil }
+    private var isPlanned: Bool { model.marksMeal(variant, in: plan) }
 
     private func action(_ changes: [PantryChange]) -> some View {
         VStack(spacing: 8) {

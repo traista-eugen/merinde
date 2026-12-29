@@ -62,6 +62,13 @@ extension Set<UUID> {
         let here = intersection(members)
         return here.isEmpty ? nil : here
     }
+
+    /// Everyone here who wasn't left out. Nil, for everyone, when that is all of them, when nobody would be left, and
+    /// as long as the household isn't known.
+    func without(_ away: Set<UUID>) -> Set<UUID>? {
+        let here = subtracting(away)
+        return here.isEmpty || here == self ? nil : here
+    }
 }
 
 /// What the AI gets. All its meals are for the same people.
@@ -89,6 +96,8 @@ struct BlockedMeal: Equatable, Sendable, Identifiable {
     let title: String
     let checks: [MemberCheck]
     let eaters: [UUID]
+    /// Who was left out when it was asked for. Whoever joined since wasn't.
+    var away: Set<UUID> = []
 
     var id: MealPlace { place }
 }

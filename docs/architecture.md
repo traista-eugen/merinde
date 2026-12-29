@@ -147,7 +147,8 @@ Code checks ingredients and steps against the allergies of everyone eating, befo
 - **Fails safe:** an allergy, or any part of one, that no EU allergen accounts for (the text under "Other", e.g. "kiwi") is still matched by its own words, but always comes back in `unchecked`, and the app must tell the cook to check it themselves.
 - **Saved recipes** are checked for the whole household each time they are read, because an allergy may have been added since. The app has no rules of its own.
 - **An AI answer that comes again** has the allergy checks from back then, so the app reads the recipes first and keeps their checks. When it can't, "Allergy warnings may be out of date" shows.
-- **Who eats a planned meal:** the app leaves out those who are no longer in the household, but never someone the checks name, as they may have joined since the phone last read the household.
+- **Who is checked:** everyone but those left out by name ("Mihai isn't eating", or unticked under "Who's eating"). The app keeps who was left out, not who eats, and works out who eats when it asks. So someone who joins at any moment counts, also when only the server knows them yet.
+- **Who eats a planned meal** is stored with the meal, so someone who joins later isn't in it. The app leaves out those who are no longer in the household, but never someone the checks name, as they may have joined since the phone last read the household. It reads the household again when a meal is for someone it doesn't know.
 
 ### Quick-add pantry by text or voice
 
