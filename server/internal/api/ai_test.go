@@ -1023,6 +1023,25 @@ func TestPlanLeavesOutWhatBreaksAnAllergy(t *testing.T) {
 	}
 }
 
+// While the AI plans, the stew gets a version in which nobody knows what became of the nuts.
+func TestPlanLeavesOutWhatMayBreakAnAllergy(t *testing.T) {
+	t.Parallel()
+	started, may := make(chan struct{}, 1), make(chan struct{})
+	c := newPlanners(t, slowly(started, may, planOf("2026-10-31", oldMeal("lunch", "r1"), newMeal("dinner", "Omletă", spinach))))
+	answer := make(chan map[string]any)
+	go func() { answer <- c.ask("plan", twoMeal, 200) }()
+	<-started
+	c.exec(`update public.recipe_version set content = content || '{"unsure_allergens": ["nuts"]}' where recipe_variant_id = '` + stew + `'`)
+	close(may)
+	got := <-answer
+	c.is("dinner", at(got, "meals", 0, "planned"), "true")
+	c.is("lunch", at(got, "meals", 1, "kept"), `"allergy"`)
+	c.has("why", mustJSON(at(got, "meals", 1, "checks")), `"unchecked":["nuts"]`)
+	if e := c.entry("2026-10-31", "lunch"); e != "null" {
+		t.Errorf("lunch: %s", e)
+	}
+}
+
 func TestPlanKeepsWhatOthersChanged(t *testing.T) {
 	t.Parallel()
 	started, may := make(chan struct{}, 1), make(chan struct{})

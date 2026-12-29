@@ -192,7 +192,7 @@ Every address answers within 165 seconds, so let the phone wait a little longer.
 | `POST /v1/ai/edits` | `variant_id`, `version`, `change`, `eaters?`, `use_pantry?` | `saved`, `version`: `Version`, `changes`: places of new or different `ingredients` and `steps`; `eaters`, `checks` | `gone`, `changed` |
 | `POST /v1/ai/variants` | `variant_id`, `version`, `request`, `eaters?`, `use_pantry?` | `saved`, `variant` with its `current`; `eaters`, `checks` | `gone`, `changed` |
 | `POST /v1/ai/step-times` | `variant_id`, `version` | `version`: the same `Version`, now with `times` | `gone`, `changed` |
-| `POST /v1/ai/plan` | `meals`: 1 to 28 of `planned_on`, `meal`, `replaces`, on at most 7 days; `request?`, `prefer_favourites?`, `left_out?`, `use_pantry?` | `meals`, `eaters` | |
+| `POST /v1/ai/plan` | `meals`: 1 to 28 of `planned_on`, `meal`, `replaces`, `own_dishes?`, on at most 7 days; `request?`, `prefer_favourites?`, `left_out?`, `use_pantry?` | `meals`, `eaters` | |
 | `POST /v1/ai/list` | `text`, `shopping?` | `items` | |
 | `DELETE /v1/ai/requests/{request_id}` | | `stopped` | |
 
@@ -208,14 +208,20 @@ All `POST`s also `text_too_long`, `ai_refused`, `stopped`, `ai_busy`, `invalid_o
 - **Step times** are for a version with `times: null`, and make no new one. If it has them by now, those are the answer and nothing is paid. When two people ask at once, both get what was saved first.
 - **`change_note`** of a new recipe is `Written from "…"`, which the app translates.
 
-**`meals` of a plan**, in the order they were asked for: `planned_on`, `meal`, `planned`, `kept`, `id`, `variant_id`, `title`, `checks` (empty for a meal that stayed as it was).
+**`meals` of a plan**, in the order they were asked for: `planned_on`, `meal`, `planned`, `kept`, `id`, `variant_id`, `title`, `checks` (empty for a meal that stayed as it was), `dishes`.
+
+- **`own_dishes?`** of a meal: up to 2 of `for_people` and `request?`, their wish. Not together with `eaters`. Nobody can be in two, or in one and in `left_out` (`invalid_request`). `replaces` works as in [`POST /v1/plan`](#meal-plan).
+- **`dishes`** are only there for a meal asked with `own_dishes`, when it's planned or kept for an allergy: `dish`, `id`, `variant_id`, `title`, `eaters`, `checks`. `id`, `variant_id` and `checks` of the meal are those of the shared dish; with `allergy`, `title` and `checks` are of the dish that is in the way, and the ids are null.
+- **Such a meal is planned whole or not at all.** The other meals are saved.
 
 | `kept` | Means |
 |--------|-------|
 | null | It is `planned`, with `id` and `variant_id` |
-| `changed` | Someone changed the meal, or deleted the recipe meanwhile. Also a meal with several dishes, until the AI can plan those ([#133](https://github.com/traista-eugen/merinde/issues/133)) |
-| `cooked` | It is cooked already |
-| `allergy` | What the AI wanted goes against someone's; `title` and `checks` say what |
+| `changed` | Someone changed the meal, or deleted the recipe meanwhile |
+| `cooked` | It is cooked already, or one of its dishes is |
+| `allergy` | What the AI wanted goes against someone's, or may: `title` and `checks` say what, in `conflicts` or `unchecked` |
+| `failed` | Only with `own_dishes`: a dish is missing, because the AI left it out or didn't finish it. Asking for this meal again is a new request, with a new `request_id` |
+| `too_many` | Only with `own_dishes`: with this day the request would have more than 28 dishes, or an earlier day was left out for that. Ask for the rest in another request |
 
 **`items` of a list** aren't saved: show them first. `name`, `is_food`, `action` (`add`, `used`, `thrown_away`, `set`), `quantity` + `unit` or `level`, `expires_on`, `expiry_estimated`, and `product`: `id`, `name`, `default_unit`, `score` (0.5 to 1), or null when the catalogue has nothing close. With `shopping` every action is `add`, and household goods come too, with `is_food: false`. Send `is_food` on to `POST /v1/list`.
 

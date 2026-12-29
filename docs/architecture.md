@@ -101,7 +101,7 @@ A website where the admin sets the AI providers for all users ([0008](decisions/
 | `ai_setting_history` | Every change: who, when, from, to; never a key | Admin through the website |
 
 - **Changing the order** is one transaction under a lock, so there is always exactly one primary. A page that shows an old order gets a 409 and reloads. A change works from the next AI request on.
-- **Tests:** a key is tried with one minimal call before it's saved, and again before its provider is turned on or made primary (unless it passed in the last 10 minutes). "Test on sample data" runs a recipe, a 3-day plan, a pantry list, a made-up receipt and a made-up label, each with the 72 s a primary with a backup gets.
+- **Tests:** a key is tried with one minimal call before it's saved, and again before its provider is turned on or made primary (unless it passed in the last 10 minutes). "Test on sample data" runs a recipe, a 3-day plan, a dinner with a separate dish, a pantry list, a made-up receipt and a made-up label, each with the 72 s a primary with a backup gets.
 - **After a change** the page never says "not saved" unless the backend said so: when the answer is lost or unclear it loads the settings again and says what to check.
 - **Gemini** needs the age rule confirmed before it's turned on; saving its key isn't enough.
 
@@ -115,7 +115,7 @@ Each task calls the [AI gateway](ai-models.md#gateway), gets JSON checked agains
 | `recipe-edit` | `POST /v1/ai/edits` | current version, change | next version of the same variant |
 | `recipe-variant` | `POST /v1/ai/variants` | current version, missing items or wanted change | new variant |
 | `recipe-times` | `POST /v1/ai/step-times` | a version saved without step times | a time for each of its steps, on the same version |
-| `meal-plan` | `POST /v1/ai/plan` | the meals to plan, pantry, saved recipes, eaters | those meals in the plan, with saved or new recipes |
+| `meal-plan` | `POST /v1/ai/plan` | the meals to plan, pantry, saved recipes, eaters, who eats separately | those meals in the plan, with saved or new recipes |
 | `pantry-parse` | `POST /v1/ai/list` | typed or transcribed text | items with quantity, unit, estimated expiry |
 | `receipt-parse` | none yet | receipt photos | shop, date, lines, matched products |
 | `label-read` | none yet | label photos | expiry date, nutrition |
@@ -129,6 +129,7 @@ Each task calls the [AI gateway](ai-models.md#gateway), gets JSON checked agains
   - The model sees the pantry by expiry date, what is planned already, and up to 50 saved recipes, without those that break an eater's allergy.
   - Only the meals that were asked for change, and only while the entry there is still the one on screen. A cooked meal always stays, and isn't sent to the model again.
   - A meal that breaks an allergy isn't saved; the others are.
+  - **Separate food** ([#133](https://github.com/traista-eugen/merinde/issues/133), [rules](portions.md#what-the-ai-gets)): a dish for each group who eats together, in one answer. The shared dish changed for someone is a variant of its recipe; when that one is a saved recipe, `recipe-variant` writes the change in a second request. Such a meal is saved whole or not at all.
 - **In the app until part 4** (`ios/Merinde/`), against the old functions ([contract](ios-backend-contract.md)):
   - After any failure except "offline" it loads the recipes or the plan again, because the answer may have been lost after the save.
   - What a plan needs is worked out on the phone (`PlanStock`): meals in order, each counting on what the ones before it leave. Food that expires before the day of the meal doesn't count; when that date is only an estimate and still ahead, it does, and the meal says "May go off before Friday: chicken". Meals that are cooked or over need nothing.

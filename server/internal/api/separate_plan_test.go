@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/traista-eugen/merinde/server/internal/ai/aitest"
 )
@@ -233,6 +234,9 @@ func TestSeparateFoodWhileOthersAreBusy(t *testing.T) {
 		if len(now) != len(x.eaters(c)) {
 			t.Errorf("%s: %s", name, mustJSON(now))
 		}
+		if n := c.sql(`select count(*)::text from public.recipe_version where change_note = 'Altfel'`); n != fmt.Sprint(len(now)-1) {
+			t.Errorf("%s: %s changed dishes were saved", name, n)
+		}
 	}
 
 	// Ana, the only one on the shared dish, leaves: Ioana's is the shared one now, and still the change of a recipe that is there.
@@ -250,6 +254,47 @@ func TestSeparateFoodWhileOthersAreBusy(t *testing.T) {
 	c.is("one dish", float64(len(at(got, "meals", 0, "dishes").([]any))), "1")
 	c.is("the shared one", at(got, "meals", 0, "dishes", 0, "dish"), "0")
 	c.is("hers", at(got, "meals", 0, "dishes", 0, "title"), `"Tort (Cu mere)"`)
+}
+
+// Someone else has a lock first, and then wants one that saving the plan needs too. Neither waits for the other for ever:
+// Postgres would stop one of them, and the plan would be saved a second later or not at all.
+func TestSavingAPlanTakesItsLocksInOrder(t *testing.T) {
+	t.Parallel()
+	for name, x := range map[string]struct{ first, then, kept string }{
+		"deleting the recipe": {`select from public.recipe where id = 'aaaaaaaa-0000-0000-0000-0000000000f6' for update`,
+			`delete from public.recipe where id = 'aaaaaaaa-0000-0000-0000-0000000000f6'`, `"changed"`},
+		"another plan": {`select pg_advisory_xact_lock(hashtextextended('meal_plan ` + acasa + `', 0))`,
+			`select from public.recipe where id = 'aaaaaaaa-0000-0000-0000-0000000000f6' for update`, "null"},
+	} {
+		c := newPlanners(t, planOf("2026-11-01", grouped("dinner", "g1", reuse("r2")), grouped("dinner", "g2", toChange("Fără nuci"))),
+			answers(next("Cu mere", []string{"i1"}, ingredient("Mere"))))
+		other, err := c.d.Owner.Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer other.Rollback(t.Context())
+		if _, err := other.Exec(t.Context(), x.first); err != nil {
+			t.Fatal(err)
+		}
+		answer := make(chan map[string]any)
+		go func() { answer <- c.ask("plan", c.ioanaApart(), 200) }()
+		for i := 0; c.sql(`select count(*) from pg_locks l join pg_stat_activity a on a.pid = l.pid where a.datname = current_database() and not l.granted`) == "0"; i++ {
+			if i == 1000 {
+				t.Fatalf("%s: the plan never waited", name)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		if _, err := other.Exec(t.Context(), x.then); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		if err := other.Commit(t.Context()); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		c.is(name, at(<-answer, "meals", 0, "kept"), x.kept)
+		if strings.Contains(c.log.String(), "couldn't store an AI answer yet") {
+			t.Errorf("%s: it had to be saved again", name)
+		}
+	}
 }
 
 func TestWhatSeparateFoodTheAIIsAsked(t *testing.T) {
@@ -317,6 +362,11 @@ func TestWhatSeparateFoodTheAIIsAsked(t *testing.T) {
 	}
 	long := strings.Replace(c.ioanaApart(), "fără carne", strings.Repeat("a", 501), 1)
 	c.refused("POST", "/v1/ai/plan", c.ana, c.body(long), 400, "text_too_long")
+
+	// Everyone at home is left out, and the own dish is for someone who isn't there any more: then everyone counts.
+	c = newPlanners(t, planOf("2026-11-01", newMeal("dinner", "Orez", spinach)))
+	gone := `"left_out": ["` + c.anaID + `", "` + c.ioanaID + `"], "meals": [{"planned_on": "2026-11-01", "meal": "dinner", "replaces": null, "own_dishes": [{"for_people": ["` + c.danID + `"]}]}]`
+	c.is("for everyone after all", at(c.ask("plan", gone, 200), "meals", 0, "planned"), "true")
 }
 
 // Whatever the model answers and whoever comes, goes or gets an allergy meanwhile: a planned meal has everyone on one

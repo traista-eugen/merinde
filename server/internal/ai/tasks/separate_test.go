@@ -241,6 +241,15 @@ func TestAMealThatLacksADish(t *testing.T) {
 	}
 }
 
+// Ana and Mihai each have their own: one can be changed, and the other is missing.
+func TestNothingIsPaidForAMealThatLacksADish(t *testing.T) {
+	in := dinnerFor(OwnDish{Eaters: []allergy.Eater{mihai}}, OwnDish{Eaters: []allergy.Eater{ana}})
+	made, f := run(t, in, dayWith(dishFor("g1", reused), dishFor("g2", `"change_saved":"x"`)))
+	if len(f.Requests()) != 1 || !made.Meals[0].Failed {
+		t.Errorf("%d requests, %+v", len(f.Requests()), made.Meals[0])
+	}
+}
+
 // Both requests together have the time of one task, and what can't be done in time isn't paid for.
 func TestTheSecondRequestHasTheTimeThatIsLeft(t *testing.T) {
 	for first, want := range map[time.Duration]struct {
@@ -295,13 +304,53 @@ func TestHowManyChangesAtOnce(t *testing.T) {
 			t.Errorf("%s: %+v", meal.Date, meal)
 		}
 	}
-	// Once a dish of a meal failed, its others aren't paid for.
+	// One failure is enough for the meal.
 	in.Days, in.Separate = in.Days[:1], in.Separate[:1]
 	f = aitest.New(aitest.Chat(`{"missing":[],"days":[`+days[0]+`]}`), aitest.Status(500, "{}"))
 	made, err := in.Run(t.Context(), f.Gateway(aitest.Spark))
 	if err != nil || !made.Meals[0].Failed {
 		t.Errorf("%v: %+v", err, made.Meals)
 	}
+}
+
+// Five changes for four places: the last waits, and meanwhile the other dish of its meal fails.
+func TestTheRestOfAFailedMealIsntPaidFor(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		in := dinnerFor()
+		in.Days, in.Separate = nil, nil
+		var days []string
+		for d := range 3 {
+			date := addDays("2026-10-30", d)
+			shared, own := "g1", []OwnDish{{Eaters: []allergy.Eater{mihai}}}
+			dishes := dishFor("g2", `"change_saved":"first of `+date+`"`)
+			if d > 0 {
+				shared, own = "g3", append(own, OwnDish{Eaters: []allergy.Eater{ana}})
+				dishes += "," + dishFor("g4", `"change_saved":"x"`)
+			}
+			dishes += "," + dishFor(shared, reused)
+			in.Days = append(in.Days, PlanDay{date, []string{"dinner"}})
+			in.Separate = append(in.Separate, SeparateMeal{Date: date, Meal: "dinner", Own: own})
+			days = append(days, `{"date":"`+date+`","meals":[`+dishes+`]}`)
+		}
+		replies := []aitest.Reply{aitest.Chat(`{"missing":[],"days":[` + strings.Join(days, ",") + `]}`)}
+		for range 5 {
+			replies = append(replies, func(ctx context.Context, r aitest.Request) (*http.Response, error) {
+				if strings.Contains(string(r.Raw), "first of 2026-11-01") {
+					return aitest.Status(500, "{}")(ctx, r)
+				}
+				time.Sleep(time.Second)
+				return aitest.Chat(variantOf(`"i1"`, food("i2", "morcovi")))(ctx, r)
+			})
+		}
+		f := aitest.New(replies...)
+		made, err := in.Run(t.Context(), f.Gateway(aitest.Spark))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(f.Requests()) != 5 || made.Meals[0].Failed || made.Meals[1].Failed || !made.Meals[2].Failed {
+			t.Errorf("%d requests, %+v", len(f.Requests()), made.Meals)
+		}
+	})
 }
 
 func TestWhatIsLeftInThePantry(t *testing.T) {
