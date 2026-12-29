@@ -21,7 +21,7 @@ The backend ([0010](0010-own-go-backend.md)) has to run on a small rented Linux 
 - **One script, `merinde`,** for Ubuntu 24.04 or newer. It builds the image on the server: no registry or account is needed.
 - **`age` backups.** The server keeps only the half that locks, so someone who copies its backups can't open them. A command on the Mac fetches them.
 - **A failed or interrupted update or restore goes back,** database included. A question that isn't answered is never "no", and nothing that could be the only copy is deleted before what replaces it is proven: the database from before stays until the new one runs, and the newer one is saved before it goes.
-- **Once people could use the new version, only a person decides to go back.** The program itself removes the mark "never used" before its first answer. After that a night in which something doesn't start changes nothing; `merinde repair` says what would be missing and asks.
+- **Once people could use the new version, nothing goes back unattended.** Only the update or restore someone has just started still does, within its 3 minutes. The program itself removes the mark "never used" before its first answer. After that a night in which something doesn't start changes nothing; `merinde repair` says what would be missing and asks.
 - **A backup key counts only after someone pasted it back,** and a master key only if it opens what is stored.
 
 ## Consequences

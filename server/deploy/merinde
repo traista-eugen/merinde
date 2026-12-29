@@ -123,13 +123,13 @@ free_source() {
 command_is() { ln -sfn "$1" /usr/local/bin/merinde.new && mv -T /usr/local/bin/merinde.new /usr/local/bin/merinde; }
 
 # A checkout that is cut off leaves half the files, perhaps half of this script. So as long as it goes on, "merinde" is
-# a copy outside. Starting over needs --force, which throws away edits made by hand: cmd_update looks for those first.
+# a copy outside: the one from before, which open_change put aside. Starting over needs --force, which throws away edits made by hand: cmd_update looks for those first.
 checkout() { # <commit>
   ! disk_full || { say "The disk is full: $free_some"; return 1; }
   free_source || return 1
-  if [ "$self" != "$CHECKOUT/merinde" ]; then
+  if [ ! -s "$CHECKOUT/merinde" ]; then
     rm -rf "$CHECKOUT" "$CHECKOUT.new"
-    { mkdir "$CHECKOUT.new" && cp "$self" "$CHECKOUT.new/merinde" && printf '%s\n' "$SOURCE" > "$CHECKOUT.new/source" \
+    { mkdir "$CHECKOUT.new" && cp -p "$CHANGE/merinde" "$CHECKOUT.new/merinde" && printf '%s\n' "$SOURCE" > "$CHECKOUT.new/source" \
       && sync && mv "$CHECKOUT.new" "$CHECKOUT"; } || return 1
   fi
   command_is "$CHECKOUT/merinde" || return 1
@@ -491,7 +491,7 @@ cmd_backup() {
   save merinde "$file" "$(setting MERINDE_BACKUP_TO)" || die "there is no new backup: see above"
   # Only once there is a new one, so a server that can't make any keeps its last ones.
   find "$BACKUPS" -maxdepth 1 -type f -name 'merinde-*.tar.age' -mtime "+$KEEP_DAYS" -delete
-  find "$BACKUPS" -maxdepth 1 -type f -name 'aside-*.tar.age' -mtime "+$KEEP_DAYS" | while read -r one; do
+  find "$BACKUPS" -maxdepth 1 -type f -name 'aside-*.tar.age' ! -newermt "$(date --date "$KEEP_DAYS days ago" +%F)" | while read -r one; do
     [ -e "${one%.tar.age}.unconfirmed" ] || rm -f "$one"
   done
   say "Backup made: $file ($(du --human-readable "$file" | cut -f1))"
@@ -500,13 +500,13 @@ cmd_backup() {
 # --- Changing over, for an update and a restore ---
 #
 # Three rules: a question that isn't answered is never "no"; nothing that could be the only copy is deleted before what
-# replaces it is proven; and once people could use the new one, only a person decides to go back.
+# replaces it is proven; and once people could use the new one, nothing goes back unattended.
 #
 # The new database is made next to the old one, as merinde_new. One transaction then swaps the names. So these say
 # everything, also after a power cut:
 #
-#   $CHANGE, a folder that is there from the first step to the last. It has the settings, the version and the
-#   compose.yaml from before, the kind of change, and "back" once going back was decided. The images from before are
+#   $CHANGE, a folder that is there from the first step to the last. It has the settings, the version, compose.yaml and
+#   this script from before, the kind of change, and "back" once going back was decided. The images from before are
 #   tagged "before".
 #   merinde_before: the database from before is called that from the swap on.
 #   $UNUSED: made just before the swap. The program removes it before it answers for the first time.
@@ -554,6 +554,7 @@ open_change() { # update | restore, after settle and tidy
   mkdir "$CHANGE.new"
   cp -p "$SETTINGS" "$CHANGE.new/settings"
   cp "$SOURCE/server/deploy/compose.yaml" "$CHANGE.new/compose.yaml"
+  cp -p "$SOURCE/server/deploy/merinde" "$CHANGE.new/merinde"
   git -C "$SOURCE" rev-parse HEAD > "$CHANGE.new/version"
   echo "$1" > "$CHANGE.new/kind"
   sync
@@ -583,11 +584,13 @@ close_change() {
 # Deletes what a finished change left behind. What can't be done now is done next time.
 tidy() {
   local all kind='' what="What was here before" one number file
+  rm -rf "$CHECKOUT.new"
   [ ! -d "$DONE" ] || kind=$(cat "$DONE/kind") || return 0
   [ ! -e "$DONE/back" ] || what="What the new one had in its database"
   all=$(databases) || { say "The database doesn't answer, so nothing was tidied up."; return 0; }
-  # Never used: it gets its name in the swap.
-  ! has "$all" merinde_new || drop merinde_new || return 0
+  # Never used: it gets its name in the swap. With "keep" it may be what a restore has just loaded; if not, it goes
+  # the next time.
+  [ -e "$DONE/keep" ] || ! has "$all" merinde_new || drop merinde_new || return 0
   if has "$all" merinde_before; then
     # After an update it is what the new one was copied from. After a restore it is something else.
     if { [ "$kind" = update ] && [ ! -e "$DONE/keep" ]; } || [ "$(accounts merinde_before)" = 0 ]; then
@@ -739,13 +742,15 @@ cmd_repair() {
 
 cmd_confirm() {
   need_installed
-  local one file any=
+  local one file any='' goes
   for one in "$BACKUPS"/aside-*.unconfirmed; do
     [ -e "$one" ] || continue
     any=yes
     file=${one%.unconfirmed}.tar.age
     if [ -s "$file" ]; then
-      say "What people entered $(cat "$one") is in $file. It is deleted after $(deleted_after "$file"), so copy it before if you still need it."
+      goes="after $(deleted_after "$file")"
+      [[ ! $(deleted_after "$file") < $(date +%F) ]] || goes="at the next backup"
+      say "What people entered $(cat "$one") is in $file. It is deleted $goes, so copy it before if you still need it."
       rm -f "$one"
     else
       say "What people entered $(cat "$one") isn't saved as $file yet. Run: sudo merinde backup"

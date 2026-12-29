@@ -224,7 +224,7 @@ all_right() {
   merinde status > "$work/status" 2>&1 || true
   hasnt "$1: status finds no problem" "$work/status" PROBLEM
   same "$1: with the right data" "$(home)" "$2"
-  same "$1: nothing is left over" "$(all_databases)$(on "$server" sh -c 'ls -d /var/lib/merinde/change* /var/lib/merinde/work.* /var/backups/merinde/*.part 2>/dev/null' || true)" "merinde "
+  same "$1: nothing is left over" "$(all_databases)$(on "$server" sh -c 'ls -d /var/lib/merinde/change* /var/lib/merinde/checkout* /var/lib/merinde/work.* /var/backups/merinde/*.part 2>/dev/null' || true)" "merinde "
 }
 # opens <key> <file on the server> <text>: whether the key opens the backup, and the text is in it
 opens() {
@@ -515,7 +515,7 @@ part_used() {
   must merinde backup
   same "  the file stays" "$(newest aside)" "$file"
   must merinde confirm
-  has "  until someone confirms" "$work/out" "$file"
+  has "  until someone confirms" "$work/out" "$file. It is deleted at the next backup"
   must merinde backup
   same "  then it goes" "$(newest aside)" ""
   all_right "  and nothing is reported any more" "A day later"
@@ -531,6 +531,19 @@ part_used() {
   all_right "it goes on with everything" "Yet another day"
   same "in the newest version" "$(version_of)" "Good $count"
   same "and saves what was there before" "$(opens "$backup_key" "$(newest aside)" "A day later")" yes
+
+  title "Restoring a backup instead"
+  next
+  at 'cmd_update:close_change' "$cut" update
+  file=$(newest merinde)
+  call_home "A broken day"
+  # The program refuses this data from now on.
+  in_database "update migrations.applied set sha256 = '\\x00' where name = (select min(name) from migrations.applied)" >/dev/null
+  on one docker stop merinde-merinde-1 >/dev/null
+  must lab exec -T one merinde restore "$file" <<< "$backup_key"$'\n'
+  has "it works the first time" "$work/out" "Restored ${file##*/}"
+  all_right "restored" "Yet another day"
+  same "what was here is saved" "$(opens "$backup_key" "$(newest aside)" "A broken day")" yes
 
   title "A Postgres that hangs"
   on one sh -c 'kill -STOP "$(docker inspect --format "{{.State.Pid}}" merinde-postgres-1)"'
@@ -551,6 +564,7 @@ part_disk() {
   # git is still at it for a while.
   at 'checkout:git -C "$SOURCE" checkout*' 'cd /opt/merinde
     touch .git/index.lock .git/HEAD.lock
+    mkdir /var/lib/merinde/checkout.new
     for file in server/deploy/merinde server/cmd/merinde/main.go; do git show "origin/HEAD:$file" | head -c 5000 > "$file"; done
     echo "delete from public.household;" > server/migrations/29991231000000_new.sql
     cp /bin/sleep /tmp/git-slow
@@ -561,6 +575,17 @@ part_disk() {
   same "in the old version" "$(version_of)" "$before"
   same "with exactly its files" "$(on one git -C /opt/merinde status --porcelain)" ""
   same "after the other git was done" "$(on one pgrep git-slow || true)" ""
+
+  # The second update first goes back, and is then cut off in the middle of its own checkout.
+  at 'checkout:git -C "$SOURCE" checkout*' "$cut" update
+  at 'cmd_update:checkout "$new"' 'git() {
+    [[ "$*" != *checkout* ]] || { rm /opt/merinde/server/deploy/merinde; kill -KILL $$; exit; }
+    command git "$@"
+  }' update
+  same "cut off twice: the script is gone" "$(on one ls /opt/merinde/server/deploy/merinde 2>/dev/null || true)" ""
+  must merinde repair
+  all_right "repair still works" "Acasă"
+  same "with exactly the old files" "$(version_of)$(on one git -C /opt/merinde status --porcelain)" "$before"
   must merinde update
   all_right "the next update works" "Acasă"
 
