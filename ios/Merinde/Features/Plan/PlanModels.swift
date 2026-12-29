@@ -52,8 +52,16 @@ struct MealSlot: Equatable, Sendable {
     init(_ place: MealPlace, replaces: PlannedMeal.ID? = nil, eaters: Set<UUID>? = nil) {
         (self.place, self.replaces, self.eaters) = (place, replaces, eaters)
     }
+}
 
-    init(replacing meal: PlannedMeal) { self.init(meal.place, replaces: meal.id, eaters: meal.eaters) }
+extension Set<UUID> {
+    /// Of the people who eat, those still in the household: the server refuses anyone else. Nil, for everyone, when
+    /// nobody is left. All of them as long as the household isn't known.
+    func still(in members: Set<UUID>) -> Set<UUID>? {
+        guard !members.isEmpty else { return self }
+        let here = intersection(members)
+        return here.isEmpty ? nil : here
+    }
 }
 
 /// What the AI gets. All its meals are for the same people.
@@ -70,6 +78,8 @@ struct PlanResult: Equatable, Sendable {
     var planned: [MealPlace] = []
     /// Someone else changed these meanwhile, and theirs stay.
     var kept: [MealPlace] = []
+    /// Cooked already, so they stay.
+    var cooked: [MealPlace] = []
     var blocked: [BlockedMeal] = []
 }
 
@@ -88,6 +98,13 @@ struct MealChoice: Equatable, Sendable {
     let slot: MealSlot
     let variantID: RecipeVariant.ID
     let servings: Int
+}
+
+/// What became of the meals picked by hand. Those in neither were changed by someone else, and theirs stay.
+struct SavedChoices: Equatable, Sendable {
+    var ids: [MealPlace: PlannedMeal.ID] = [:]
+    /// Cooked already, so they stay.
+    var cooked: Set<MealPlace> = []
 }
 
 /// How the person plans, remembered on this phone.

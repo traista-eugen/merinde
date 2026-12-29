@@ -144,6 +144,83 @@ final class RecipeChangeTests: XCTestCase {
             model.changes[pie.id]?.status, .updated(answer.version!, before: before, RecipeHighlights(ingredients: [0])), "And it can be undone")
     }
 
+    /// The server gives its answer to the same request again for a day, with the checks from back then.
+    private func checked(_ version: RecipeVersion, _ checks: [MemberCheck]) -> RecipeVersion {
+        RecipeVersion(
+            id: version.id, number: version.number, content: version.content, createdBy: nil, createdAt: version.createdAt, checks: checks)
+    }
+
+    func testAnAnswerGivenAgainDoesntTakeAWarningAway() async {
+        await open()
+        let answer = FakeRecipeService.edited(variant), nuts = [FakeRecipeService.nuts(UUID())]
+        var newer = pie
+        newer.variants[0].current = checked(answer.version!, nuts)
+        fake.saved = [newer]
+        fake.edits = [.failure(AIFailure.interrupted), .success(answer)]
+        for fails in [false, true] {
+            model.change(pie.id, variant, text: "less salt")
+            await model.waitForJobs()
+            XCTAssertEqual(variant.current.checks, nuts)
+            // The second time the recipes can't be read, so the answer is all there is.
+            fake.loadError = fails ? nil : URLError(.timedOut)
+        }
+        XCTAssertTrue(model.mayBeOutdated)
+    }
+
+    func testAnAnswerIsShownWithTheChecksOfNow() async {
+        await open()
+        let answer = FakeRecipeService.edited(variant), nuts = [FakeRecipeService.nuts(UUID())]
+        var newer = pie
+        newer.variants[0].current = checked(answer.version!, nuts)
+        fake.saved = [newer]
+        fake.edits = [.success(answer)]
+        model.change(pie.id, variant, text: "less salt")
+        await model.waitForJobs()
+        XCTAssertEqual(variant.current.checks, nuts)
+        XCTAssertFalse(model.mayBeOutdated)
+        // The same for a variant.
+        let noEggs = FakeRecipeService.variant("No eggs")
+        var now = noEggs
+        now.current = checked(noEggs.current, nuts)
+        newer.variants.append(now)
+        fake.saved = [newer]
+        fake.newVariants = [.success(NewVariantResult(variant: noEggs, eaters: [], checks: []))]
+        model.change(pie.id, variant, text: "no eggs", kind: .variant)
+        await model.waitForJobs()
+        XCTAssertEqual(model.recipe(pie.id)?.variants.last?.current.checks, nuts)
+    }
+
+    func testAnAnswerThatCantBeCheckedAgainShowsWithCaution() async {
+        for kind in [RecipeChange.Kind.update, .variant] {
+            fake.loadError = nil
+            await open()
+            XCTAssertFalse(model.mayBeOutdated)
+            fake.edits = [.success(FakeRecipeService.edited(variant))]
+            fake.newVariants = [.success(NewVariantResult(variant: FakeRecipeService.variant("No eggs"), eaters: [], checks: []))]
+            fake.loadError = URLError(.timedOut)
+            model.change(pie.id, variant, text: "no eggs", kind: kind)
+            await model.waitForJobs()
+            XCTAssertTrue(kind == .update ? variant.current.number == 2 : model.recipe(pie.id)?.variants.count == 2)
+            XCTAssertTrue(model.mayBeOutdated)
+        }
+    }
+
+    /// It may have been saved, so nothing says that the recipe is as it was.
+    func testAnAnswerNobodyCanReadLoadsTheRecipe() async {
+        await open()
+        var newer = pie
+        newer.variants[0].current = FakeRecipeService.edited(variant).version!
+        fake.saved = [newer]
+        fake.edits = [.failure(APIError.unreadable)]
+        model.change(pie.id, variant, text: "less salt")
+        await model.waitForJobs()
+        XCTAssertEqual(model.changes[pie.id]?.status, .failed(.unusableAnswer))
+        XCTAssertEqual(variant.current.number, 2)
+        for kind in [RecipeChange.Kind.update, .variant] {
+            XCTAssertNotEqual(AIFailure.unusableAnswer.explanation(of: kind), AIFailure.unavailable.explanation(of: kind))
+        }
+    }
+
     func testAfterSomeoneElsesChangeItIsAskedOfTheirVersion() async {
         await open()
         var newer = pie

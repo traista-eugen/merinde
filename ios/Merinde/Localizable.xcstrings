@@ -6589,7 +6589,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Merinde lucrează încă la alte două cereri din gospodăria ta. Încearcă din nou imediat."
+            "value": "Merinde lucrează încă la alte două cereri din gospodăria ta. Încearcă din nou peste puțin timp."
           }
         }
       }
@@ -6966,6 +6966,82 @@
           "stringUnit": {
             "state": "translated",
             "value": "Merinde nu poate spune sigur pentru acestea. Citește ingredientele și etichetele."
+          }
+        }
+      }
+    },
+    "check: %@ (%@)": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "verifică: %1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "Merinde couldn't read the answer it got back. Look at the recipe before you try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu a putut citi răspunsul primit. Uită-te la rețetă înainte să încerci din nou."
+          }
+        }
+      }
+    },
+    "The planned meal couldn't be marked as cooked.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masa planificată nu a putut fi marcată ca gătită."
+          }
+        }
+      }
+    },
+    "%lld meals are cooked already. Those stay.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld meal is cooked already. It stays."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld meals are cooked already. Those stay."
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld masă e deja gătită. Rămâne așa."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld mese sunt deja gătite. Rămân așa."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de mese sunt deja gătite. Rămân așa."
+                }
+              }
+            }
           }
         }
       }

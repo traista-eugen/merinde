@@ -70,12 +70,28 @@ struct HistorySheet: View {
                             version: version, isCurrent: version == versions.first, isRestoring: isRestoring,
                             error: restoreError
                         ) { restore(version, over: versions[0]) }
+                    } else if case .failed(let message) = phase {
+                        failed(message)
                     }
                 }
         }
         .interactiveDismissDisabled(isRestoring)
         .announces(restoreError)
         .task(id: variantID) { await load() }
+        // The versions have checks of their own, as old as the recipes' were.
+        .onChange(of: recipes.mayBeOutdated) { _, isOutdated in
+            if !isOutdated { Task { await load(quietly: true) } }
+        }
+    }
+
+    private func failed(_ message: String) -> some View {
+        ContentUnavailableView {
+            Label("Couldn't load", systemImage: "exclamationmark.circle")
+        } description: {
+            Text(message)
+        } actions: {
+            Button("Try again") { Task { await load() } }.buttonStyle(.borderedProminent)
+        }
     }
 
     private var list: some View {
@@ -122,27 +138,24 @@ struct HistorySheet: View {
         .overlay {
             switch phase {
             case .loading: ProgressView()
-            case .failed(let message):
-                ContentUnavailableView {
-                    Label("Couldn't load", systemImage: "exclamationmark.circle")
-                } description: {
-                    Text(message)
-                } actions: {
-                    Button("Try again") { Task { await load() } }.buttonStyle(.borderedProminent)
-                }
+            case .failed(let message): failed(message)
             case .loaded: EmptyView()
             }
         }
     }
 
-    private func load() async {
-        phase = .loading
-        restoreError = nil
+    /// `quietly` keeps showing what is there meanwhile.
+    private func load(quietly: Bool = false) async {
+        let variant = variantID
+        if !quietly {
+            phase = .loading
+            restoreError = nil
+        }
         do {
-            let versions = try await recipes.versions(of: variantID)
-            if !Task.isCancelled { phase = .loaded(versions) }
+            let versions = try await recipes.versions(of: variant)
+            if !Task.isCancelled, variant == variantID { phase = .loaded(versions) }
         } catch {
-            if Task.isCancelled { return }
+            if Task.isCancelled || variant != variantID { return }
             phase = .failed(
                 AIFailure(error) == .offline
                     ? String(localized: "Needs internet. Check your connection and try again.")
@@ -277,6 +290,7 @@ private struct VersionView: View {
                     .foregroundStyle(Color.inkSecondary)
                     VersionStamp(version: version)
                 }
+                OutdatedAllergiesCard()
                 let check = AllergyCheck(version.checks, in: household.household)
                 if !check.conflicts.isEmpty { AllergyCard(check: check, isSaved: true) }
                 if let unsure = check.unsure { UncheckedAllergyCard(text: unsure) }

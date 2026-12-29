@@ -10,7 +10,7 @@ The recipe is the document: no chat transcript, ever. A request either updates t
 |-|-|
 | Title | "Recipes", large serif |
 | Toolbar | Household button (left), `+` New recipe (right) |
-| Content | `.searchable` list; each row: cover tile (46 pt, initial), name (Name style) with a heart if a variant is a favourite, meta line "2 variants · 50 min", pill: an allergy conflict ("Mihai: nuts", Beet) wins over the pantry state ("Have all" Herb, "1 not enough" Saffron, "1 missing" Beet), for the servings picked on the recipe |
+| Content | `.searchable` list; each row: cover tile (46 pt, initial), name (Name style) with a heart if a variant is a favourite, meta line "2 variants · 50 min", pill: an allergy conflict ("Mihai: nuts", Beet) and an allergy nobody could check ("check: kiwi (Mihai)", Saffron) win over the pantry state ("Have all" Herb, "1 not enough" Saffron, "1 missing" Beet), for the servings picked on the recipe |
 | Filter | Chips under search: All, Favourites ([#31](https://github.com/traista-eugen/merinde/issues/31)): recipes with a favourite variant. None yet: "No favourites yet", "Tap the heart on a recipe you want to cook again." |
 | Order | Recently edited or cooked first |
 | Row actions | Tap → Recipe, on the variant picked last, else a favourite, else the first; time and allergy pill are that variant's. Swipe: Add to plan, Favourite (marks that variant; Unfavourite unmarks all), Delete (confirm) |
@@ -63,7 +63,7 @@ Top to bottom, in one `ScrollView` on `Paper`:
 | Making a variant | A new chip appears with a spinner and the start of the request; the bar shows the request and "Making a variant…" with Stop. One change at a time per recipe |
 | Variant made | Switches to it. Line above the field: ✓ "No eggs · Yogurt instead of eggs" |
 | Updated | Line above the field: ✓ "Version 2 · Cooked in a pan instead of the oven", Undo. Stays until the next change or leaving |
-| Failed | Line above the field: "Couldn't update. Your recipe hasn't changed." Try again. Request kept in the field |
+| Failed | Line above the field: "Couldn't update. Your recipe hasn't changed." Try again. Request kept in the field. When the answer can't be read, it may have been saved: "Look at the recipe before you try again" |
 | Allergy | Line above the field: "Mihai is allergic to nuts. Your recipe hasn't changed.", and "Mihai isn't eating", which asks again for the others. Request kept |
 | Changed meanwhile | Someone else saved a version first: the new one shows, with "Someone changed this recipe meanwhile. Look at it, then try again." |
 | Offline | Field disabled, placeholder "Needs internet" |
@@ -81,8 +81,8 @@ Top to bottom, in one `ScrollView` on `Paper`:
 - Above it: the request in italics, and one status line from real data: "Using 23 pantry items · 3 expire soon".
 - Stop in the toolbar. Change bar hidden.
 - A new recipe with an allergy conflict isn't saved yet, so its card says so and the first button is "Write it without almonds": it asks again with that added. "Mihai isn't eating" asks again for the others. Both save the result when nothing conflicts.
-- An allergy the app can't check (free text such as "kiwi"), or can't be sure of after an edit, gets a Saffron card on the recipe: "Merinde can't be sure about: nuts (Mihai)", read the ingredients and the labels. It stays as long as the server's check says so.
-- When the recipes couldn't be checked again (offline, or an allergy was added since), a Saffron card says so on the recipe, the list and the plan: "Allergy warnings may be out of date", with Try again.
+- An allergy the app can't check (free text such as "kiwi"), or can't be sure of after an edit, gets a Saffron card on the recipe: "Merinde can't be sure about: nuts (Mihai)", read the ingredients and the labels. It stays as long as the server's check says so. Every list where a recipe is chosen says it in its row.
+- When the recipes couldn't be checked again (offline, or an allergy was added since), a Saffron card says so on the recipe, its older versions, the list, the plan, Pick a recipe and Add to plan: "Allergy warnings may be out of date", with Try again.
 - "Mihai isn't eating" is for that day; someone who joins later counts as eating.
 - An older version in the history shows the same allergy cards, without their buttons.
 - A saved recipe that breaks an allergy has "Mihai isn't eating" on its card; after it, a line says "Not eating: Mihai" with Undo. "Variant without almonds" makes that variant and switches to it. Under the steps: "Allergies are checked by the allergens stored with each ingredient. Still read the labels."
@@ -121,4 +121,4 @@ Opens from the button under the steps or from More ([#10](https://github.com/tra
 | Title | "Cooked it", Cancel |
 | Servings | Stepper, starts at the servings on the recipe page; amounts rescale |
 | Rows | Each ingredient with the amount to subtract and what's left ("Spinach −500 g → out", "−3 → 3 left"), one line per pantry item it comes from; tap to skip ("Skipped"). Grey, without a toggle: "Not in the pantry", "Tracked roughly, so nothing is subtracted", "Can't tell how much of 400 g this is", "To taste, so nothing is subtracted" |
-| Action | "Subtract from pantry" → toast "Subtracted 7 items · Undo"; "Someone used these already" when nothing was left. A planned meal can be marked without subtracting: "Mark as cooked". Cancel after a lost answer takes back what may have been saved. A failure stays in the sheet: "Couldn't save it. Try again." |
+| Action | "Subtract from pantry" → toast "Subtracted 7 items · Undo"; "Someone used these already" when nothing was left. A planned meal can be marked without subtracting: "Mark as cooked". Cancel after a lost answer takes back what may have been saved. A failure stays in the sheet: "Couldn't save it. Try again." When only the mark on the planned meal fails: "Subtracted 7 items. The planned meal couldn't be marked as cooked. · Undo" |

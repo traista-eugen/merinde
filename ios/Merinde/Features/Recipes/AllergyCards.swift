@@ -137,16 +137,31 @@ private struct CautionCard: ViewModifier {
     }
 }
 
-/// "Mihai: nuts", one per person, in a list of recipes.
+/// "Mihai: nuts" and "check: kiwi (Mihai)", in a list of recipes.
 struct AllergyPills: View {
-    let warnings: [String]
+    let notices: [AllergyCheck.Notice]
 
     var body: some View {
         FlowLayout(spacing: 4) {
-            ForEach(warnings, id: \.self) { Pill(text: $0, color: .beet) }
+            ForEach(notices, id: \.self) { Pill(text: $0.text, color: $0.isConflict ? .beet : .saffron) }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("Allergy warning: \(warnings.joined(separator: ", "))"))
+        .accessibilityLabel(Text("Allergy warning: \(notices.map(\.text).joined(separator: ", "))"))
+    }
+}
+
+/// What a list says about a recipe: whether the pantry has it all, but only when it is safe for everyone who eats.
+struct RecipePill: View {
+    let check: AllergyCheck
+    /// Nil until the pantry is loaded.
+    let stock: RecipeStock?
+
+    var body: some View {
+        if !check.notices.isEmpty {
+            AllergyPills(notices: check.notices)
+        } else if let stock {
+            StockPill(stock: stock)
+        }
     }
 }
 

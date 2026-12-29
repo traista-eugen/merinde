@@ -42,6 +42,9 @@ enum AIFailure: Error, Equatable {
         }
     }
 
+    /// Nobody knows whether it was saved: the answer got lost, or came and couldn't be read.
+    var mayHaveSaved: Bool { self == .interrupted || self == .unusableAnswer }
+
     /// The same words on every screen.
     static var busyExplanation: String {
         String(localized: "Merinde is still working on two other requests from your household. Try again in a moment.")

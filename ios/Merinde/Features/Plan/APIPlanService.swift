@@ -17,11 +17,12 @@ struct APIPlanService: PlanService {
 
     func stop(_ call: AICall) async throws -> Bool { try await client.stop(call) }
 
-    func set(_ choices: [MealChoice]) async throws -> [MealPlace: PlannedMeal.ID] {
+    func set(_ choices: [MealChoice]) async throws -> SavedChoices {
         struct Reply: Decodable { let meals: [SavedChoiceRow] }
         let reply: Reply = try await client.call(.post, "v1/plan", body: ["meals": choices.map(MealChoiceBody.init)])
-        return reply.meals.reduce(into: [:]) { done, row in
-            if row.planned { done[MealPlace(day: row.planned_on, meal: row.meal)] = row.id }
+        return reply.meals.reduce(into: SavedChoices()) { done, row in
+            let place = MealPlace(day: row.planned_on, meal: row.meal)
+            if row.planned { done.ids[place] = row.id } else if row.kept == "cooked" { done.cooked.insert(place) }
         }
     }
 
@@ -54,6 +55,8 @@ struct SavedChoiceRow: Decodable {
     let planned_on: Day
     let meal: Meal
     let planned: Bool
+    /// changed or cooked.
+    let kept: String?
     /// Of the meal that is there now.
     let id: UUID?
 }
@@ -137,7 +140,9 @@ private struct PlanReply: Decodable {
     var result: PlanResult {
         let left = meals.filter { !$0.planned }
         return PlanResult(
-            planned: meals.filter(\.planned).map(\.place), kept: left.filter { $0.kept != "allergy" }.map(\.place),
+            planned: meals.filter(\.planned).map(\.place),
+            kept: left.filter { $0.kept != "allergy" && $0.kept != "cooked" }.map(\.place),
+            cooked: left.filter { $0.kept == "cooked" }.map(\.place),
             blocked: left.filter { $0.kept == "allergy" }.map {
                 BlockedMeal(place: $0.place, title: $0.title ?? "", checks: $0.checks, eaters: eaters)
             })

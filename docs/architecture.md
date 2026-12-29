@@ -146,6 +146,7 @@ Code checks ingredients and steps against the allergies of everyone eating, befo
 - **Result:** `checks` with `conflicts` and `unchecked` per member ([api.md](api.md#allergies)). A dish is safe to show without a warning only when both are empty.
 - **Fails safe:** an allergy, or any part of one, that no EU allergen accounts for (the text under "Other", e.g. "kiwi") is still matched by its own words, but always comes back in `unchecked`, and the app must tell the cook to check it themselves.
 - **Saved recipes** are checked for the whole household each time they are read, because an allergy may have been added since. The app has no rules of its own.
+- **An AI answer that comes again** has the allergy checks from back then, so the app reads the recipes first and keeps their checks. When it can't, "Allergy warnings may be out of date" shows.
 
 ### Quick-add pantry by text or voice
 
@@ -327,7 +328,7 @@ The same food shows up as "2 cloves garlic" (recipe), "GARL 250G" (receipt) and 
 
 **Have / not enough / missing** ([#7](https://github.com/traista-eugen/merinde/issues/7)) is worked out on the phone, from the pantry it already has (`RecipeStock`):
 
-- Same product, or same name without case, diacritics and plurals. A looser match ("oil" and "Sunflower oil") only counts for oil, salt, flour, sugar and vinegar that are tracked roughly, and not for another food ("Vanilla sugar").
+- Same product, or same name without case, diacritics and plurals (`FoodName`, with a list of foods that differ only in their ending: "pesto" and "pește", "măr" and "mare"). A looser match ("oil" and "Sunflower oil") only counts for oil, salt, flour, sugar and vinegar that are tracked roughly, and not for another food ("Vanilla sugar").
 - Several rows of one food add up, soonest to expire first. Expired food comes last, and the recipe says when it counts on it. Two ingredients that need the same food share it.
 - Within 2% is enough.
 

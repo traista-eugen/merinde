@@ -11,6 +11,7 @@ struct AddToPlanSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let recipe: Recipe
+    /// As it was when the sheet opened.
     let variant: RecipeVariant
 
     @State private var day = Day()
@@ -18,13 +19,24 @@ struct AddToPlanSheet: View {
     @State private var isSaving = false
     @State private var didFail = false
 
+    /// With the newest checks.
+    private var current: RecipeVariant {
+        recipes.recipe(recipe.id)?.variants.first { $0.id == variant.id } ?? variant
+    }
+
     private var place: MealPlace { MealPlace(day: day, meal: meal) }
 
     var body: some View {
         let replaced = plan.meal(at: place)
-        let check = recipes.check(variant, of: recipe.id, in: household.household)
+        let check = recipes.check(current, of: recipe.id, in: household.household)
         NavigationStack {
             List {
+                if recipes.mayBeOutdated {
+                    OutdatedAllergiesCard()
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
                 Section {
                     Picker("Day", selection: $day) {
                         ForEach(0..<7, id: \.self) { offset in
@@ -42,8 +54,8 @@ struct AddToPlanSheet: View {
                             Label(title.map { String(localized: "Replaces “\($0)”") } ?? String(localized: "Replaces what is planned"),
                                 systemImage: "arrow.triangle.2.circlepath")
                         }
-                        ForEach(check.summaries, id: \.self) {
-                            Label("It breaks an allergy. \($0)", systemImage: "exclamationmark.triangle").foregroundStyle(Color.beet)
+                        ForEach(check.notices.filter(\.isConflict), id: \.self) {
+                            Label("It breaks an allergy. \($0.text)", systemImage: "exclamationmark.triangle").foregroundStyle(Color.beet)
                         }
                         if let unsure = check.unsure {
                             Label(unsure, systemImage: "exclamationmark.triangle").foregroundStyle(Color.saffron)
@@ -80,7 +92,7 @@ struct AddToPlanSheet: View {
         let slot = MealSlot(place, replaces: replaced?.id, eaters: recipes.eaters(of: recipe.id))
         (isSaving, didFail) = (true, false)
         Task {
-            let choice = MealChoice(slot: slot, variantID: variant.id, servings: recipes.servings(of: variant))
+            let choice = MealChoice(slot: slot, variantID: variant.id, servings: recipes.servings(of: current))
             switch await plan.set([choice]) {
             case .failed: didFail = true
             case .notAll: dismiss()

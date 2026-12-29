@@ -7,8 +7,8 @@ protocol PlanService: AIService {
     /// Plans the asked meals with saved or new recipes and leaves the others alone. A meal that breaks an
     /// allergy isn't saved. Asked again with the same call it gives the same answer and plans nothing twice.
     func plan(_ request: PlanRequest, _ call: AICall) async throws -> PlanResult
-    /// Puts saved recipes in the plan. Returns the new meals, without those someone else changed meanwhile.
-    func set(_ choices: [MealChoice]) async throws -> [MealPlace: PlannedMeal.ID]
+    /// Puts saved recipes in the plan. A meal that someone else changed or cooked meanwhile stays.
+    func set(_ choices: [MealChoice]) async throws -> SavedChoices
     func remove(_ ids: [PlannedMeal.ID]) async throws
     func setCooked(_ isCooked: Bool, _ id: PlannedMeal.ID) async throws
 }

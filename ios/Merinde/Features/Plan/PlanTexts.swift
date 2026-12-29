@@ -48,6 +48,17 @@ enum PlanText {
     }
 }
 
+extension PlanResult {
+    /// "Someone else changed 2 meals. Those stay." Nil when none had to stay.
+    var staysText: String? {
+        let lines = [
+            kept.isEmpty ? nil : String(localized: "Someone else changed \(kept.count) meals. Those stay."),
+            cooked.isEmpty ? nil : String(localized: "\(cooked.count) meals are cooked already. Those stay."),
+        ].compactMap(\.self)
+        return lines.isEmpty ? nil : lines.joined(separator: " ")
+    }
+}
+
 extension AIFailure {
     /// Why planning didn't work out.
     var planExplanation: String {

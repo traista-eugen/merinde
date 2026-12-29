@@ -137,13 +137,15 @@ final class RecipesModel {
         }
     }
 
-    /// A failed refresh keeps the recipes on screen.
-    func load() async {
+    /// A failed refresh keeps the recipes on screen. False when they may not be up to date after it.
+    @discardableResult
+    func load() async -> Bool {
         let (generation, changes, number) = (resetCount, changeCount, order.next())
         let writtenBefore = Set(savedByJobs.map(\.id))
         do {
             let latest = try await service.recipes()
-            guard generation == resetCount, !order.isOld(number) else { return }
+            guard generation == resetCount else { return false }
+            guard !order.isOld(number) else { return true }
             guard changes == changeCount else { return await load() }
             order.show(number)
             // One written while this was loading may be missing from the answer.
@@ -153,20 +155,27 @@ final class RecipesModel {
             state = .loaded
             errorMessage = nil
             if number > failedLoad { mayBeOutdated = false }
+            return true
         } catch {
-            guard !Self.isCancellation(error), generation == resetCount, !order.isOld(number) else { return }
+            guard !Self.isCancellation(error), generation == resetCount else { return false }
+            guard !order.isOld(number) else { return true }
             failedLoad = max(failedLoad, number)
-            guard state != .loaded else { return mayBeOutdated = true }
+            if hasRecipes { mayBeOutdated = true }
+            guard state != .loaded else { return false }
             state = .failed(AIFailure(error) == .offline
                 ? String(localized: "Needs internet. Check your connection and try again.")
                 : String(localized: "Couldn't load your recipes. Try again."))
+            return false
         }
     }
+
+    /// Also when the list couldn't be loaded, but one was written.
+    private var hasRecipes: Bool { state == .loaded || !recipes.isEmpty }
 
     /// The checks were made for other allergies: they don't count until the recipes are read again.
     func allergiesChanged() {
         changeCount += 1
-        if state == .loaded { mayBeOutdated = true }
+        if hasRecipes { mayBeOutdated = true }
     }
 
     /// Best effort: without it, the screens just don't mention the pantry.
@@ -249,14 +258,16 @@ final class RecipesModel {
 
     private func eaters(of recipe: Recipe.ID, among members: Set<UUID>, today: Day = Day()) -> Set<UUID>? {
         guard let eaters = eaters[recipe], eaters.day == today else { return nil }
-        return eaters.members.isEmpty ? eaters.people : eaters.people.union(members.subtracting(eaters.members))
+        let people = eaters.members.isEmpty ? eaters.people : eaters.people.union(members.subtracting(eaters.members))
+        return people.still(in: members)
     }
 
     /// The variant as it is now, for those who eat it.
     func check(_ variant: RecipeVariant?, of recipe: Recipe.ID, in household: HouseholdInfo?) -> AllergyCheck {
-        let checks = variant?.current.checks ?? []
+        let checks = variant?.current.checks ?? [], known = members()
         // The server may know someone this phone hasn't heard of yet.
-        return AllergyCheck(checks, eaters: eaters(of: recipe, among: members().union(checks.map(\.userID))), in: household)
+        let everyone = known.isEmpty ? known : known.union(checks.map(\.userID))
+        return AllergyCheck(checks, eaters: eaters(of: recipe, among: everyone), in: household)
     }
 
     func versions(of variant: RecipeVariant.ID) async throws -> [RecipeVersion] {
@@ -296,8 +307,9 @@ final class RecipesModel {
         if version.content.servings != before.content.servings { servings[variant] = nil }
         for index in recipes.indices {
             guard let place = recipes[index].variants.firstIndex(where: { $0.id == variant }) else { continue }
-            // The answer to an older request can be behind.
-            guard version.number >= recipes[index].variants[place].current.number else { continue }
+            // The answer to an older request can be behind. The same version stays too: the server gives an old
+            // answer again with the checks from back then, and those here may be newer.
+            guard version.number > recipes[index].variants[place].current.number else { continue }
             recipes[index].variants[place].current = version
         }
         recipes = Self.sorted(recipes)
@@ -378,7 +390,7 @@ final class RecipesModel {
             let failure = AIFailure(error)
             status = .failed(failure)
             // Someone else changed the recipe, or this was saved without us hearing of it.
-            if failure == .changed || failure == .interrupted { await load() }
+            if failure == .changed || failure.mayHaveSaved { await load() }
         }
         guard generation == resetCount, changes[change.recipeID]?.id == change.id else { return }
         tasks[change.id] = nil
@@ -396,17 +408,27 @@ final class RecipesModel {
             let result = try await service.edit(change.request, change.call)
             guard generation == resetCount else { throw CancellationError() }
             guard let version = result.version else { return .conflict(result.checks, eaters: result.eaters) }
+            try await loadBeforeShowing(generation)
             show(version, in: change.variantID, after: change.before)
             return .updated(version, before: change.before, result.highlights)
         case .variant:
             let result = try await service.makeVariant(change.request, change.call)
             guard generation == resetCount else { throw CancellationError() }
             guard let variant = result.variant else { return .conflict(result.checks, eaters: result.eaters) }
+            try await loadBeforeShowing(generation)
             edit(change.recipeID) { recipe in
                 if !recipe.variants.contains(where: { $0.id == variant.id }) { recipe.variants.append(variant) }
             }
             return .added(variant)
         }
+    }
+
+    /// The server gives the answer to a repeated request again as it was, for a day, and allergies can have changed
+    /// since. So what it checks now goes first, and when that can't be read, the warnings may be out of date.
+    private func loadBeforeShowing(_ generation: Int) async throws {
+        let isFresh = await load()
+        guard generation == resetCount else { throw CancellationError() }
+        if !isFresh { mayBeOutdated = true }
     }
 
     private func edit(_ id: Recipe.ID, _ change: (inout Recipe) -> Void) {
@@ -557,10 +579,13 @@ final class RecipesModel {
 
     private func run(_ id: RecipeJob.ID) {
         guard let job = job(id) else { return }
+        let generation = resetCount
         tasks[id] = Task { [weak self, service] in
             let status: RecipeJob.Status
             do {
-                status = .done(try await service.generate(job.request, job.call))
+                let result = try await service.generate(job.request, job.call)
+                if result.saved != nil { try await self?.loadBeforeShowing(generation) }
+                status = .done(result)
             } catch {
                 if Task.isCancelled || Self.isCancellation(error) { return }
                 status = .failed(AIFailure(error))
@@ -574,7 +599,8 @@ final class RecipesModel {
         tasks[id] = nil
         jobs[index].status = status
         if case .done(let result) = status, let saved = result.saved {
-            recipes = Self.sorted(recipes.filter { $0.id != saved.id } + [saved])
+            // The one that was just read has the newest checks.
+            if recipe(saved.id) == nil { recipes = Self.sorted(recipes + [saved]) }
             setEaters(jobs[index].request.eaters, of: saved.id)
         }
         if visibleJob == id { onFinishedHere?(jobs[index]) } else { onFinishedAway?(jobs[index]) }

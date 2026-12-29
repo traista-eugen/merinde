@@ -29,9 +29,14 @@ final class CookedModel {
         /// For Undo. Nil when nothing was subtracted.
         var batch: UUID?
         var count = 0
-        /// The planned meal that is marked as cooked now.
+        /// The planned meal that is marked as cooked now, or may be.
         var planned: PlannedMeal.ID?
+        /// The food is subtracted, but the planned meal couldn't be marked.
+        var isUnmarked = false
     }
+
+    /// The meal to mark, when nobody knows whether that was saved.
+    private var marking: PlannedMeal.ID?
 
     init(_ content: RecipeContent, servings: Int) {
         self.content = content
@@ -56,7 +61,7 @@ final class CookedModel {
         return order.map { .cook($0, .quantity(amounts[$0]!.0, amounts[$0]!.1)) }
     }
 
-    /// Nil when it couldn't be saved. Without anything to subtract, it only marks the planned meal.
+    /// Nil when nothing could be saved. Without anything to subtract, it only marks the planned meal.
     func save(_ variant: RecipeVariant.ID, in pantry: PantryModel, plan: PlanModel) async -> Outcome? {
         guard !isSaving else { return nil }
         (isSaving, didFail) = (true, false)
@@ -64,11 +69,34 @@ final class CookedModel {
         do {
             var outcome = try await subtract(from: pantry)
             // Also when someone used the food already: the meal was eaten.
-            outcome.planned = await plan.cooked(variant)
+            do {
+                outcome.planned = try await mark(variant, in: plan)
+            } catch {
+                guard outcome.batch != nil else { throw error }
+                (outcome.isUnmarked, outcome.planned) = (true, marking)
+                marking = nil
+            }
             return outcome
         } catch {
             didFail = true
             return nil
+        }
+    }
+
+    /// Marks the next planned meal with this recipe, and the same one when it is tried again.
+    private func mark(_ variant: RecipeVariant.ID, in plan: PlanModel) async throws -> PlannedMeal.ID? {
+        guard let meal = marking ?? plan.nextToCook(variant)?.id else { return nil }
+        marking = meal
+        do {
+            try await plan.setCooked(true, meal)
+            marking = nil
+            return meal
+        } catch {
+            // Refused or never sent is certain.
+            if error.isRefusal || AIFailure(error) == .offline { marking = nil }
+            // Someone took it out of the plan.
+            if error.isRefusal { await plan.load() }
+            throw error
         }
     }
 
@@ -96,9 +124,29 @@ final class CookedModel {
     }
 
     /// The person leaves. What may have been saved without them knowing has to be taken back.
-    func abandon() -> UUID? {
-        defer { sent = nil }
-        return isSaving ? nil : sent?.batch
+    func abandon() -> Outcome? {
+        defer { (sent, marking) = (nil, nil) }
+        guard !isSaving, sent != nil || marking != nil else { return nil }
+        return Outcome(batch: sent?.batch, planned: marking)
+    }
+}
+
+extension CookedModel.Outcome {
+    /// Takes it back. Nil when that is done, else what is still to do. `isKnown` is false when it may never have been saved.
+    @MainActor
+    func undone(in pantry: PantryModel, _ plan: PlanModel, isKnown: Bool = true) async -> Self? {
+        var left = self
+        if let batch, await pantry.undo(batch, isKnown: isKnown) { left.batch = nil }
+        if let planned {
+            do {
+                try await plan.setCooked(false, planned)
+                left.planned = nil
+            } catch where error.isRefusal {
+                // It isn't in the plan any more.
+                left.planned = nil
+            } catch {}
+        }
+        return left.batch == nil && left.planned == nil ? nil : left
     }
 }
 
@@ -149,8 +197,7 @@ struct CookedSheet: View {
         // Someone may have cooked since the recipe was opened.
         .task { await pantry.load() }
         .onDisappear {
-            guard let batch = model.abandon() else { return }
-            Task { await pantry.takeBack(batch, isKnown: false, toasts: toasts) }
+            if let sent = model.abandon() { undo(sent, isKnown: false) }
         }
     }
 
@@ -206,19 +253,23 @@ struct CookedSheet: View {
         Task {
             guard let saved = await model.save(variant, in: pantry, plan: plan) else { return }
             dismiss()
-            let undo = {
-                Task {
-                    if let batch = saved.batch { await pantry.takeBack(batch, toasts: toasts) }
-                    if let planned = saved.planned { await plan.setCooked(false, planned) }
-                }
-            }
             if saved.count > 0 {
-                toasts.show(String(localized: "Subtracted \(saved.count) items"), actionTitle: String(localized: "Undo")) { _ = undo() }
+                let subtracted = String(localized: "Subtracted \(saved.count) items")
+                let text = saved.isUnmarked
+                    ? "\(subtracted). " + String(localized: "The planned meal couldn't be marked as cooked.") : subtracted
+                toasts.show(text, actionTitle: String(localized: "Undo")) { undo(saved) }
             } else if saved.planned != nil {
-                toasts.show(String(localized: "Marked as cooked"), actionTitle: String(localized: "Undo")) { _ = undo() }
+                toasts.show(String(localized: "Marked as cooked"), actionTitle: String(localized: "Undo")) { undo(saved) }
             } else {
                 toasts.show(String(localized: "Someone used these already"), actionTitle: String(localized: "OK")) {}
             }
+        }
+    }
+
+    private func undo(_ saved: CookedModel.Outcome, isKnown: Bool = true) {
+        Task {
+            guard let left = await saved.undone(in: pantry, plan, isKnown: isKnown) else { return }
+            toasts.show(String(localized: "Couldn't undo"), actionTitle: String(localized: "Try again")) { undo(left, isKnown: isKnown) }
         }
     }
 }

@@ -34,7 +34,11 @@ extension APIClient {
     }
 
     /// Nothing came back from our server.
-    private static func isLost(_ error: Error) -> Bool { error is URLError || error as? APIError == .later(nil) }
+    private static func isLost(_ error: Error) -> Bool {
+        // A proxy in front of it may say when to come back.
+        if case .later(nil, _) = error as? APIError { return true }
+        return error is URLError
+    }
 
     /// False when it was done already, and is saved.
     func stop(_ call: AICall) async throws -> Bool {
