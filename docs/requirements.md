@@ -29,6 +29,9 @@ Each story becomes one GitHub issue; add the issue number once created.
 | US-23 | As a cook, I want to change the number of servings so that quantities match how many people are eating. | [#30](https://github.com/traista-eugen/merinde/issues/30) |
 | US-24 | As a cook, I want to mark recipes as favourites so that I can find and reuse them quickly. | [#31](https://github.com/traista-eugen/merinde/issues/31) |
 | US-36 | As a cook, I want to adapt one cooking of a recipe to the amount I actually bought, so that nothing is wasted and the saved recipe stays as it is. | [#58](https://github.com/traista-eugen/merinde/issues/58) |
+| US-43 | As a cook, I want every step of a recipe to say how long it takes and whether I have to stay with it, so that I know what to do when. | [#110](https://github.com/traista-eugen/merinde/issues/110) |
+| US-45 | As a cook, I want to be led through a recipe step by step, with timers, so that I don't lose track with my hands full. | [#112](https://github.com/traista-eugen/merinde/issues/112) |
+| US-46 | As a cook, I want the running timers on my Lock Screen and in the Dynamic Island, so that I can see how long is left without opening the app. | [#115](https://github.com/traista-eugen/merinde/issues/115) |
 
 #### Pantry
 
@@ -49,6 +52,7 @@ Each story becomes one GitHub issue; add the issue number once created.
 | US-11 | As a planner, I want to plan meals and groceries for the next few days, choosing how many, using what expires soonest first, so that food doesn't go bad and I can shop once. | [#11](https://github.com/traista-eugen/merinde/issues/11) |
 | US-12 | As a planner, I want the plan's missing ingredients added to the shopping list so that I don't have to write it myself. | [#12](https://github.com/traista-eugen/merinde/issues/12) |
 | US-35 | As a cook, I want to cook a dish once and plan it for 2 or 3 days, like ciorbă, soup, a stew or a bake, so that I cook less often and still know what we're eating. | [#57](https://github.com/traista-eugen/merinde/issues/57) |
+| US-44 | As a cook, I want to set the hour a meal should be ready and be told when to start, so that we eat on time. | [#111](https://github.com/traista-eugen/merinde/issues/111) |
 
 #### Shopping list
 

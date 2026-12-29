@@ -42,7 +42,9 @@ flowchart LR
 - `mvp` Scale servings.
 - `mvp` Adapt one cooking to the amount you actually bought (1.3 kg of chicken instead of 1 kg); the saved recipe doesn't change ([portions.md](portions.md#2-adapt-one-cooking-to-what-you-bought)).
 - `mvp` Save favourites.
-- `new` Cooking mode: step by step, timers, screen stays on.
+- `mvp` A time for every step, and which steps run on their own ([cooking-times.md](cooking-times.md#1-step-times)).
+- `mvp` Cooking mode: step by step, timers, screen stays on ([cooking-times.md](cooking-times.md#3-cooking-mode)).
+- `mvp` Cooking timers on the Lock Screen and in the Dynamic Island ([cooking-times.md](cooking-times.md#4-lock-screen-and-dynamic-island)).
 - `new` Import a recipe from a link or a cookbook photo.
 - `new` Animate the logo's steam as the "writing your recipe" indicator instead of a spinner.
 - `new` A generated photo for each recipe (Muse Image, $0.01 each; see [ai-models.md](ai-models.md)).
@@ -64,6 +66,7 @@ flowchart LR
 - `mvp` Plan meals and groceries for the next n days (you choose n), using items that expire soonest first.
 - `mvp` Turn the plan into a shopping list for whatever is missing.
 - `mvp` Cook once, eat 2–3 days (ciorbă, soups, stews, bakes): one pot covers several planned meals ([portions.md](portions.md#1-cook-once-eat-23-days)).
+- `mvp` Ready by: set when a meal should be ready and be told when to start ([cooking-times.md](cooking-times.md#2-ready-by)).
 - `new` Plan a week in several AI calls (per day, or 2–3 days each) if one call for 7 days of new recipes is too slow for the 120 s gateway limit. Measure first.
 
 ### Shopping list
