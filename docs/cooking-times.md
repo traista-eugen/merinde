@@ -85,6 +85,7 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
 - **In 10 minutes** is kept on the phone by meal, and goes when the meal does, or when it is moved to a later start.
 - **Limit:** a phone learns about a time set, moved or removed on another phone only when Merinde is opened on it; until then the old notification still comes. Sending from the server needs the Apple Developer Program ([#25](https://github.com/traista-eugen/merinde/issues/25)). The app says so when you pick another cook.
 - **Limit:** turn notifications off in iOS Settings before 20:00 and on again after, without opening Merinde, and there is no reminder for a start that night: iOS doesn't say that the evening one was never shown.
+- **Limit:** at a meal with [several dishes](portions.md#6-separate-food-for-some-of-you), a dish that is saved again after its reminder, such as for one more person, has a new id. The phone doesn't know it was told then, so a second reminder can come for the meal's next start.
 - **iOS keeps 64 pending notifications.** Expiry reminders use up to 28 and a 7-day plan up to 21, one per meal even with [several dishes](portions.md#6-separate-food-for-some-of-you); timers get the rest.
 
 ### Edge cases

@@ -386,6 +386,65 @@ final class SeparateFoodTests: XCTestCase {
         XCTAssertEqual(plan.leavesOut(page), [])
     }
 
+    /// Ana and Mihai have one variant of a recipe, and Ioana another.
+    private func planTwoVariants() async -> (theirs: RecipeVariant, hers: RecipeVariant) {
+        var recipe = roast
+        recipe.variants.append(FakeRecipeService.variant("Without meat"))
+        fakeRecipes.saved[0] = recipe
+        give(recipe.variants[1].id, to: 1)
+        // The first of the same variant in the plan is another day's.
+        let lunch = MealPlace(day: Day(), meal: .lunch)
+        fake.saved += recipe.variants.map { PlannedMeal(id: UUID(), place: lunch, dish: $0.id == recipe.variants[0].id ? 0 : 1, variantID: $0.id, servings: 3) }
+        await recipes.load()
+        await plan.load()
+        return (recipe.variants[0], recipe.variants[1])
+    }
+
+    func testAnotherVariantOfTheMealIsForThoseWhoHaveIt() async {
+        let (theirs, hers) = await planTwoVariants()
+        let dishes = plan.dishes(at: dinner), all: [(RecipeVariant, PlannedMeal, Set<UUID>)] = [(theirs, dishes[0], [ana, mihai]), (hers, dishes[1], [ioana])]
+        for (opened, dish, _) in all {
+            guard case .planned(_, let page) = plan.route(to: roast.id, opened, for: dish) else { return XCTFail() }
+            for (shown, its, eaters) in all {
+                let about = "\(opened.name), showing \(shown.name)", leavesOut = plan.leavesOut(page, showing: shown.id)
+                XCTAssertEqual(leavesOut, home.subtracting(eaters), about)
+                XCTAssertEqual(plan.separate(page, showing: shown.id)?.dish.id, its.id, about)
+                XCTAssertEqual(plan.separate(page, showing: shown.id)?.eaters, eaters, about)
+                XCTAssertEqual(recipes.eaters(of: roast.id, meal: leavesOut), eaters, about)
+                fakeRecipes.edits = [.success(FakeRecipeService.edited(shown))]
+                recipes.change(roast.id, shown, text: "add peanut sauce to \(about)", meal: leavesOut)
+                await recipes.waitForJobs()
+                XCTAssertEqual(fakeRecipes.editRequests.last?.eaters, eaters, about)
+                XCTAssertEqual(plan.nextToCook(shown.id, opened: plan.dishes(of: page, showing: shown.id).first?.id)?.id, its.id, about)
+            }
+        }
+    }
+
+    func testAnAllergyIsWarnedAboutOnTheVariantOfWhoeverHasIt() async {
+        let (theirs, hers) = await planTwoVariants()
+        fakeRecipes.saved[0].variants[0].current.checks = [FakeRecipeService.nuts(mihai), FakeRecipeService.nuts(ioana)]
+        await recipes.load()
+        guard case .planned(_, let page) = plan.route(to: roast.id, hers, for: own) else { return XCTFail() }
+        let shown = recipes.variant(theirs.id)
+        let check = recipes.check(shown, of: roast.id, meal: plan.leavesOut(page, showing: theirs.id), in: household)
+        XCTAssertEqual(check.warnings.map(\.id), [mihai])
+    }
+
+    func testAVariantThatIsntPlannedIsForThePeopleOfTheOpenedDish() async {
+        let (theirs, hers) = await planTwoVariants()
+        guard case .planned(_, let page) = plan.route(to: roast.id, hers, for: own) else { return XCTFail() }
+        XCTAssertEqual(plan.leavesOut(page, showing: UUID()), [ana, mihai])
+        XCTAssertEqual(plan.separate(page, showing: UUID())?.eaters, [ioana])
+        // Two own dishes of the variant that is shown: everyone who has one.
+        home.insert(dan)
+        fake.saved.append(PlannedMeal(id: UUID(), place: dinner, dish: 2, forPeople: [dan], variantID: hers.id, servings: 1))
+        await plan.load()
+        guard case .planned(_, let other) = plan.route(to: roast.id, theirs, for: shared) else { return XCTFail() }
+        XCTAssertEqual(plan.leavesOut(other, showing: hers.id), [ana, mihai])
+        XCTAssertEqual(plan.separate(other, showing: hers.id)?.eaters, [ioana, dan])
+        XCTAssertEqual(plan.leavesOut(page, showing: hers.id), [ana, mihai, dan], "The opened one comes first")
+    }
+
     func testADishWithoutPeopleIsForEveryone() async {
         let page = open(chickpeas, own)
         plan.gone = { [ioana] in [ioana] }

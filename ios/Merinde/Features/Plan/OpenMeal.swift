@@ -43,12 +43,15 @@ struct OpenMeal: Hashable {
 }
 
 extension PlanModel {
-    /// What the recipe is open for, as it is in the plan now. Saved again, it has a new id: then it is what has this recipe
-    /// at that meal. `shown` is the variant on screen, which may have taken its place.
+    /// What the recipe is open for, as it is in the plan now. `shown` is the variant on screen: when the meal has a dish of
+    /// it, that is the one, whoever's it is. Else it is the dish that was opened. Saved again, that has a new id: then it is
+    /// what has its recipe at that meal.
     func dishes(of open: OpenMeal, showing shown: RecipeVariant.ID? = nil) -> [PlannedMeal] {
-        let same = meals.filter { $0.variantID != nil && [open.variant, shown].contains($0.variantID) }
-        let byID = same.filter { $0.id == open.id }
-        return byID.isEmpty ? same.filter { $0.place == open.place } : byID
+        for variant in [shown, open.variant].compactMap(\.self) {
+            let same = meals.filter { $0.variantID == variant && ($0.id == open.id || $0.place == open.place) }
+            if !same.isEmpty { return same.first { $0.id == open.id }.map { [$0] } ?? same }
+        }
+        return []
     }
 
     /// Whom the plan leaves out of it. Nobody when it isn't in the plan any more: then everyone counts.
@@ -64,7 +67,12 @@ extension PlanModel {
 
     /// The dish and who eats it, when others at its meal eat something else.
     func separate(_ open: OpenMeal, showing shown: RecipeVariant.ID? = nil) -> MealTable.Seat? {
-        guard let dish = dishes(of: open, showing: shown).first, let table = table(at: dish.place), table.seats.count > 1 else { return nil }
-        return table.seats.first { $0.dish.id == dish.id }
+        let ids = dishes(of: open, showing: shown).map(\.id)
+        guard let place = open.place, let table = table(at: place), table.seats.count > 1 else { return nil }
+        let seats = table.seats.filter { ids.contains($0.dish.id) }
+        // Of several with the same recipe the shared one, or those of all own ones.
+        guard var seat = seats.first, !seat.dish.isShared else { return seats.first }
+        seat.eaters = seats.reduce(into: Set()) { $0.formUnion($1.eaters ?? []) }
+        return seat
     }
 }

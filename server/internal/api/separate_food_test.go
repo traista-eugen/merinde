@@ -71,6 +71,18 @@ func TestSeparateFood(t *testing.T) {
 	}
 	h.refused("PATCH", "/v1/plan/"+soupID, h.bogdan, `{"cooked": true}`, 404, "gone")
 	h.is("nothing changed", h.dinner(h.ana), mustJSON(dishes))
+	// Nor half of it, next to an ordinary meal.
+	h.want("POST", "/v1/plan", h.ana, `{"meals": [{"planned_on": "2026-11-01", "meal": "lunch", "replaces": null, `+soup+`}]}`, 200)
+	both := h.dinner(h.ana)
+	h.is("lunch too", float64(len(both)), "3")
+	h.refused("POST", "/v1/plan/remove", h.ana, `{"ids": `+mustJSON(idsIn(both))+`}`, 409, "update_app")
+	h.is("both meals stay", h.dinner(h.ana), mustJSON(both))
+	for _, dish := range both {
+		if at(dish, "meal") == "lunch" {
+			h.want("POST", "/v1/plan/remove", h.ana, `{"ids": ["`+at(dish, "id").(string)+`"]}`, 204)
+		}
+	}
+	h.is("an ordinary meal alone can go", h.dinner(h.ana), mustJSON(dishes))
 	h.is("days without separate food", h.want("GET", "/v1/plan?from=2026-11-02", h.ana, "", 200), `{"meals": []}`)
 	h.is("sent again after a lost answer", plan(nil, soup+`, "ready_at": "19:00", `+forIoana), mustJSON(made))
 
