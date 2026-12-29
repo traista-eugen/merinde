@@ -74,12 +74,12 @@ An AI change can reword, add, remove or reorder steps, so a step's number isn't 
 
 - **Space:** 1,000 photos are about 0.6 GB, and as much again in the backup (estimate).
 - **Limit:** when less than 3 GB is free, new photos are refused (`no_space`) and keep waiting on the phone; the admin website says so. Everything else keeps working.
-- **Backup:** a photo never changes, so each is encrypted once and copied once, instead of being in all 14 nightly files. They are copied before the database.
+- **Backup:** a photo never changes, so each is encrypted once and copied once, instead of being in all 14 nightly files. The database is dumped first, then the photos it names are copied, so none is missing. The backup counts as made only when both are done.
 - **Which photos a backup needs:** the server can't read its own backups, so a plain list of photo ids lies next to each `merinde-…` and `aside-…` file. A photo leaves the backup when no list names it any more.
 - **A new backup key,** by `new-key` or a restore: all photos are encrypted again, from the originals. The file's name says which key it needs.
 - **Files are removed only by `merinde backup`,** after the new backup is made. Never while an update or restore is under way, or while an older database isn't saved yet: going back would find its photos gone. Saving an `aside-…` file saves its photos too.
-- **`fetch-backup.sh`** copies only the photos the Mac doesn't have yet, and deletes one there only when no list there names it.
-- **Restore** takes the photos from the folder next to the backup file; [server.md](server.md) must say to copy it too. It checks that there is room, and puts them in place before the databases are swapped. It says how many are missing; their rows stay, so they can be added later.
+- **`fetch-backup.sh`** first looks which backups there are, then copies the photos they name that the Mac doesn't have yet, and those database files last. So a backup made meanwhile waits for the next time. It deletes a photo there only when no list there names it.
+- **Restore** takes the photos from the folder next to the backup file, and from the server's own backups and photo folder. For a new server, [server.md](server.md) must say to copy the photos too. It checks that there is room, and puts them in place before the databases are swapped. It says how many are missing; their rows stay, so they can be added later.
 
 ## Privacy
 
@@ -93,6 +93,7 @@ An AI change can reword, add, remove or reorder steps, so a step's number isn't 
 |------|-----------|
 | Two people add a photo at the same time | Both stay |
 | The recipe is changed while a photo is waiting to be sent | The photo goes to that step if it's still there, else to Other photos |
+| A photo sent late finds its step full, or the recipe at 60 | It goes to Other photos, also above the limit; it is never dropped |
 | The recipe is deleted before the photo is sent | The photo is dropped, and the app says so |
 | No access to the camera | The library still works; it needs no permission |
 | HEIC, screenshots, panoramas | Turned into JPEG on the phone; very long ones are scaled down |
