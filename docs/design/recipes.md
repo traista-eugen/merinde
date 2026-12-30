@@ -64,6 +64,18 @@ _Approved 2026-12-29 ([#110](https://github.com/traista-eugen/merinde/issues/110
 | Recipe saved earlier | Its total only, and a card: "This recipe only has a total time. It may leave out marinating or resting." Add step times; "Adding times…" while it works; when it fails, the reason and Try again. No new version. In the history, only the total |
 | Servings changed | "The times are for 4 servings. 8 may take longer."; for fewer, only the first sentence. The line above the steps then only says "Amounts in the steps are for 4 servings." |
 
+### Who takes how much
+
+_Rules: [portions.md](../portions.md#set-by-hand) ([#60](https://github.com/traista-eugen/merinde/issues/60)). Follows the approved [Your part of a dish](pantry-plan-list.md#your-part-of-a-dish). Not built yet._
+
+| | |
+|-|-|
+| Under the servings | Only for a dish in the plan, when two or more eat it: "Ana 1½ · Mihai 1 · Ioana ¾", and "¾ serving left" when there is. Tap → the sheet |
+| Too little cooked | "4 servings would be enough for everyone. With 3, each gets a bit less." |
+| Sheet, medium | A row per person with their portion. "How much came out, without the pot?": a number field with g and ml. Below it each row says "about 600 g", and the last one what is left. Clear takes it away |
+| Nobody typed it yet | "Water boils off, so weigh or measure the cooked dish to see grams." |
+| Offline | The rows stay; the field says "Needs internet" |
+
 ### Photos
 
 _Approved 2026-12-29 ([#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://github.com/traista-eugen/merinde/issues/118)). Rules: [recipe-photos.md](../recipe-photos.md). Not built yet._

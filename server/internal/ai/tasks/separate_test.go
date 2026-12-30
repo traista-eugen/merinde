@@ -478,8 +478,10 @@ func TestWhatIsLeftInThePantry(t *testing.T) {
 		item("cheese", 300, "g"), item("butter", 200, "g"), item("cream", 200, "ml"), {ProductID: "jam", Name: "jam", Level: "low"},
 	}}}
 	saved := SavedRecipe{Source: Source{Content: Content{Servings: 4, Ingredients: []Ingredient{uses("rice", 400, "g")}}}}
+	hungry := mihai
+	hungry.Portion = 1.25 // so 3 of the 4 servings, not 2
 	left := in.pantryLeft([]PlannedMeal{{
-		PlannedDish: PlannedDish{Saved: &saved, Eaters: []allergy.Eater{ana, mihai}},
+		PlannedDish: PlannedDish{Saved: &saved, Eaters: []allergy.Eater{ana, hungry}},
 		Own: []PlannedDish{{
 			New: &Recipe{Content: Content{Ingredients: []Ingredient{uses("flour", 0.5, "kg"), uses("milk", 200, "ml"), uses("eggs", 6, "pc"), uses("oil", 2, "tbsp"), uses("salt", 1, "pinch"), uses("honey", 1, "tsp")}}},
 			// Only the reference says that it is used, not how much of it.
@@ -498,7 +500,7 @@ func TestWhatIsLeftInThePantry(t *testing.T) {
 		}
 		got = append(got, one.Name+" "+amount)
 	}
-	if want := []string{"flour 0.7 kg", "milk 0.8 l", "rice 300 g", "salt have", "tea low", "butter 200 g", "jam low"}; !slices.Equal(got, want) {
+	if want := []string{"flour 0.7 kg", "milk 0.8 l", "rice 200 g", "salt have", "tea low", "butter 200 g", "jam low"}; !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 	if *in.Pantry[1].Quantity != 1 {

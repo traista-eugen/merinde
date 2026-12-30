@@ -70,7 +70,7 @@ type group struct {
 	suits  func(allergy.Dish) bool
 }
 
-func (g *group) servings() int { return min(len(g.eaters), 20) }
+func (g *group) servings() int { return allergy.Servings(g.eaters) }
 
 // table is a meal with a group for each of its dishes, the shared one first.
 type table struct {
@@ -498,7 +498,7 @@ func (in Plan) pantryLeft(meals []PlannedMeal) []PantryItem {
 			switch {
 			case dish.Saved != nil:
 				if c = dish.Saved.Source.Content; c.Servings > 0 { // it is cooked for this many
-					times = float64(len(dish.Eaters)) / float64(c.Servings)
+					times = float64(allergy.Servings(dish.Eaters)) / float64(c.Servings)
 				}
 			case dish.New != nil:
 				c = dish.New.Content

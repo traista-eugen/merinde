@@ -1,6 +1,6 @@
 # Portions and cook-once meals
 
-_2026-12-27, sections 5 and 6 added 2026-12-29. In the MVP: cook once ([#57](https://github.com/traista-eugen/merinde/issues/57)), adapting ([#58](https://github.com/traista-eugen/merinde/issues/58)), portion size by hand ([#60](https://github.com/traista-eugen/merinde/issues/60)), calorie goal ([#132](https://github.com/traista-eugen/merinde/issues/132)) and separate food ([#133](https://github.com/traista-eugen/merinde/issues/133)). The rest comes after it. Built so far: separate food, by hand and with the AI, in the server ([section 6](#6-separate-food-for-some-of-you))._
+_2026-12-27, sections 5 and 6 added 2026-12-29. In the MVP: cook once ([#57](https://github.com/traista-eugen/merinde/issues/57)), adapting ([#58](https://github.com/traista-eugen/merinde/issues/58)), portion size by hand ([#60](https://github.com/traista-eugen/merinde/issues/60)), calorie goal ([#132](https://github.com/traista-eugen/merinde/issues/132)) and separate food ([#133](https://github.com/traista-eugen/merinde/issues/133)). The rest comes after it. Built so far: separate food, by hand and with the AI ([section 6](#6-separate-food-for-some-of-you)), and portions by hand in the server ([section 3](#set-by-hand))._
 
 Five features around one question, **how much to cook this time, and for whom**:
 
@@ -148,6 +148,15 @@ When a bought amount differs by more than 10%, the planned meal shows a card: "Y
 
 **Pot size** = sum of portions × meals, rounded up to a whole serving.
 
+### Set by hand
+
+Members only until [#59](https://github.com/traista-eugen/merinde/issues/59). The server has it ([#60](https://github.com/traista-eugen/merinde/issues/60)); the app doesn't yet.
+
+- **Anyone in the household sets anyone's portion:** whoever cooks knows who wants seconds. Diets and allergies stay each person's own. It is a serving size, not body data.
+- **It counts when a dish is planned** or a recipe written: servings start at the portions of who eats it. For now a portion changed later doesn't change what is planned already. With [#132](https://github.com/traista-eugen/merinde/issues/132) it does until the dish is cooked, as in [section 5](#rules-1): plans, those of the AI too, then store servings only when someone chose them.
+- **Splitting a dish:** each person takes their portion, and the rest is left over. When fewer servings are cooked than the portions add up to, everyone gets less in the same proportion.
+- **Grams or millilitres** only after someone types what the cooked dish came to, without the pot: amount × portion ÷ servings cooked, or ÷ everyone's portions together when that is more, rounded to 10. Kept on the planned dish with the servings really cooked, so the whole household sees it.
+
 ## 4. Suggested portion
 
 ### Formula
@@ -247,7 +256,7 @@ Invented people. Roast chicken with salad, about 480 kcal per serving, at dinner
 
 - **`calorie_goal`:** `user_id`, `kcal`, the share of each meal, `consented_at`, `consent_version`. Only that person reads it. No history. Turning it off or deleting the account deletes the row; backups as under [Privacy](#privacy). It belongs to the person, so it stays when they leave the household.
 - **`meal_portion`:** one row per person and planned dish, only when they changed their part for that meal. The household reads it; each person writes only their own.
-- **`cooked_weight_g`** on the planned dish (on `cooking` once section 1 is in). Any member can set it.
+- **`cooked_amount`**, `cooked_unit` and `cooked_servings` on the planned dish, from [section 3](#set-by-hand) (on `cooking` once section 1 is in).
 - **A function in Postgres** returns `person → part`, only for a dish in the plan, and no calories for others. Someone who really wants to can still work out a goal by planning dishes and watching the parts; this is a household, and the consent line says it.
 
 ### Limits

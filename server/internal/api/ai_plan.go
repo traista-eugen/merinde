@@ -294,7 +294,7 @@ func (s *api) planWithAI(w http.ResponseWriter, r *http.Request, session auth.Se
 					}
 				}
 			}
-			in.Servings = min(len(eaters), 20)
+			in.Servings = allergy.Servings(eaters)
 			used := []pgtype.UUID{}
 			for _, e := range plan {
 				if !e.VariantID.Valid {
@@ -459,7 +459,7 @@ func (s *api) savePlan(ctx context.Context, tx db.Tx, m member, leftOut []pgtype
 			place[key].Kept = new("failed")
 			continue
 		}
-		one := planning{PlannedOn: meal.Date, Meal: meal.Meal, Servings: min(max(len(eaters), 1), 20), LeftOut: leftOut, Replaces: replaces[key]}
+		one := planning{PlannedOn: meal.Date, Meal: meal.Meal, Servings: allergy.Servings(eaters), LeftOut: leftOut, Replaces: replaces[key]}
 		var dish allergy.Dish
 		var title string
 		if meal.Saved != nil {
@@ -652,28 +652,30 @@ func (s *api) saveSeparate(
 
 		// Who left while the model worked needs no dish.
 		type ownDish struct {
-			dish      *tasks.PlannedDish
-			forPeople []string
+			dish   *tasks.PlannedDish
+			people []allergy.Eater // as they are now, with today's portions
 		}
 		var owns []ownDish
-		eating := len(without(members, leftOut))
+		eating := without(members, leftOut)
 		for i := range meal.Own {
 			own := ownDish{dish: &meal.Own[i]}
-			for _, e := range own.dish.Eaters {
-				if slices.ContainsFunc(members, func(now allergy.Eater) bool { return now.ID == e.ID }) {
-					own.forPeople = append(own.forPeople, e.ID)
+			ids := idsOf(own.dish.Eaters)
+			isIn := func(now allergy.Eater) bool { return slices.Contains(ids, now.ID) }
+			for _, now := range members {
+				if isIn(now) {
+					own.people = append(own.people, now)
 				}
 			}
-			if own.forPeople != nil {
+			if own.people != nil {
 				owns = append(owns, own)
-				eating -= len(own.forPeople)
+				eating = slices.DeleteFunc(slices.Clone(eating), isIn)
 			}
 		}
 		first := &meal.PlannedDish
-		if eating <= 0 && len(owns) > 0 && !slices.ContainsFunc(owns, func(own ownDish) bool { return own.dish.Changed != nil }) {
+		if len(eating) == 0 && len(owns) > 0 && !slices.ContainsFunc(owns, func(own ownDish) bool { return own.dish.Changed != nil }) {
 			// Nobody is left for the shared dish, and no other is made from it. The plan would put the first own dish in its
 			// place, and leave its recipe behind.
-			first, eating, owns = owns[0].dish, len(owns[0].forPeople), owns[1:]
+			first, eating, owns = owns[0].dish, owns[0].people, owns[1:]
 		}
 
 		one := spec{PlannedOn: meal.Date, Meal: meal.Meal, Replaces: replaces, LeftOut: leftOut}
@@ -686,9 +688,9 @@ func (s *api) saveSeparate(
 			if err != nil {
 				return err
 			}
-			one.OwnDishes = append(one.OwnDishes, spec{ForPeople: own.forPeople, VariantID: id, Servings: min(len(own.forPeople), 20)})
+			one.OwnDishes = append(one.OwnDishes, spec{ForPeople: idsOf(own.people), VariantID: id, Servings: allergy.Servings(own.people)})
 		}
-		one.Servings = min(max(eating, 1), 20)
+		one.Servings = allergy.Servings(eating)
 		raw, err := json.Marshal([]spec{one})
 		if err != nil {
 			return err
