@@ -300,14 +300,21 @@ Migrations live in `server/migrations/`; the tests that prove the access rules a
 | `category_shelf_life` | product category → typical shelf life in days, for expiry estimates; read-only for members |
 | `pantry_event` | item, product, change, amount before, reason (bought, cooked, used, thrown away, corrected), batch (for Undo), list item it was ticked as, receipt line, member, time; feeds waste stats |
 | `recipe` → `recipe_variant` → `recipe_version` | recipe title, cover colour; variant name ("Original", "No eggs") and favourite flag; version content (servings, ingredients, steps), step times (null in older ones) and change note |
-| `meal_plan_entry` | date, meal, `dish` (0 the shared one, 1 and 2 someone's own), recipe variant, servings, `cooked_amount` with `cooked_unit`, `cooked_servings`, `left_out` (members left out of the shared dish by name) or `for_people` (who an own dish is for), `named_at`, cooked_at, `ready_at` or `no_ready_time`, `cook_id` |
+| `meal_plan_entry` | date, meal, `dish` (0 the shared one, 1 and 2 someone's own), recipe variant, servings (null: worked out), `cooked_amount` with `cooked_unit`, `cooked_servings`, `to_cook` and `cooked_parts` (kept once cooked), `left_out` (members left out of the shared dish by name) or `for_people` (who an own dish is for), `named_at`, cooked_at, `ready_at` or `no_ready_time`, `cook_id` |
+| `meal_portion` | person, date, meal, recipe variant, `part`: how much someone takes at that meal, only when they changed it. Members read all of them and write their own |
 | `shopping_list_item` | name, product (once matched), category, whether it is food (when someone said), quantity, checked, checked_by, checked_at, when the tick last changed (by our clock, and by which phone's clock and session), the pantry item the tick made |
 | `receipt` → `receipt_line` | shop, date, total, currency, photo, when its prices were recorded; line: raw text, product, quantity, unit, unit price, discount, loyalty-card discount |
 | `ai_usage` | function, provider, model, whether the answer was usable, duration, prompt and completion tokens per AI call; household when known. Members can't read the provider, model, result or duration |
 
+**Private to a person:**
+
+| Entity | Key fields |
+|--------|------------|
+| `calorie_goal` | kcal a day, share of each meal, `consent_version`, `consented_at`; no household and no history ([portions.md](portions.md#5-your-calorie-goal)) |
+
 - **Units:** `g`, `kg`, `ml`, `l`, `pc`. Money columns sit next to a currency code.
 - **Receipt photos:** private Storage bucket `receipts`, one folder per household (`<household_id>/<file>`).
-- **Live updates:** changes to `pantry_item`, `shopping_list_item`, `meal_plan_entry`, `member` and `recipe` (with its variants and versions), deletes included, and to a household's meal times send a `NOTIFY` with the table and the household ([backend.md](backend.md#live-updates)).
+- **Live updates:** changes to `pantry_item`, `shopping_list_item`, `meal_plan_entry`, `member` and `recipe` (with its variants and versions), deletes included, and to a household's meal times send a `NOTIFY` with the table and the household. `meal_portion` and a member's calorie goal say `meal_plan_entry` ([backend.md](backend.md#live-updates)).
 
 **Price comparison** is a query over `price_observation`: the latest unit price per product per shop, in the same currency, summed over the current shopping list. Money is always stored with its currency (RON first, EUR later).
 
@@ -317,8 +324,9 @@ Migrations live in `server/migrations/`; the tests that prove the access rules a
 |-----|-----|
 | Anon | Nothing |
 | Signed-in user | Read the shared catalogue; read and write their own household's rows. Each history row (`pantry_event`, `recipe_version`) can be added and deleted but not edited, except that `recipe_version.step_times` can be filled in once |
+| The person | Read and write their own `calorie_goal`; nobody else can, not the owner nor the service role. The household gets parts from it, the AI a word |
 | Household owner | Also rename the household, create and revoke invites |
-| Backend (service role) | Everything, except adding prices directly |
+| Backend (service role) | Everything, except adding prices directly and calorie goals |
 
 - **Households:** created and joined only through RPCs. `create_household(name)` makes the caller the owner; `create_invite()` (owner only) returns a code; `join_household(code)` joins with it. A user belongs to one household (unique `member.user_id`). A code works for 48 hours and for 5 people; owners revoke one by deleting it. Errors: `23505` already in a household, `P0002` invalid, used-up or expired code, `42501` not allowed.
 - **No cross-household links:** every household table has `household_id`, and links between them are composite foreign keys on `(id, household_id)`.

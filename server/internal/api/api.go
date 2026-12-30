@@ -73,6 +73,9 @@ func handlerFor(s *api) http.Handler {
 	open("POST /v1/auth/sign-up", s.signUp)
 	open("POST /v1/auth/sign-out", s.signOut)
 	signedIn("GET /v1/me", s.me)
+	signedIn("GET /v1/me/calorie-goal", s.goal)
+	signedIn("PUT /v1/me/calorie-goal", s.setGoal)
+	signedIn("DELETE /v1/me/calorie-goal", s.deleteGoal)
 
 	signedIn("GET /v1/household", s.household)
 	signedIn("POST /v1/household", s.createHousehold)
@@ -101,6 +104,7 @@ func handlerFor(s *api) http.Handler {
 	signedIn("GET /v1/plan", s.plan)
 	signedIn("POST /v1/plan", s.planMeals)
 	signedIn("PATCH /v1/plan/{id}", s.editMeal)
+	signedIn("PUT /v1/plan/{id}/part", s.setPart)
 	signedIn("POST /v1/plan/remove", s.removeMeals)
 
 	signedIn("GET /v1/list", s.list)

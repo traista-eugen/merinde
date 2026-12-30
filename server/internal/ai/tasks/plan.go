@@ -78,6 +78,9 @@ type Plan struct {
 	// Separate are the meals at which some eat something else. Then every dish is for its own number of people, not for
 	// Servings.
 	Separate []SeparateMeal
+	// Sizes are how filling each meal should be: light, medium or hearty. Without a word the prompt says nothing of it.
+	// Never add who it is for or a number: it comes from calorie goals, which nobody else may know.
+	Sizes map[string]string
 }
 
 // PlannedMeal is one meal of the plan: its shared dish, and those that some have instead.
@@ -196,18 +199,29 @@ func (in Plan) promptFor(tables []table, groups []*group) (call ai.Call, pantryR
 		}
 	}
 	var days, planned []string
+	sized := false
 	for _, day := range in.Days {
-		days = append(days, "- "+weekday(day.Date)+" "+day.Date+": "+strings.Join(day.Meals, ", "))
+		meals := make([]string, len(day.Meals))
+		for i, meal := range day.Meals {
+			meals[i] = meal + sizeNote(in.Sizes[meal])
+			sized = sized || in.Sizes[meal] != ""
+		}
+		days = append(days, "- "+weekday(day.Date)+" "+day.Date+": "+strings.Join(meals, ", "))
 	}
 	if groups == nil {
 		list("Plan these meals:", days)
 		parts = append(parts, "Servings per meal: "+strconv.Itoa(in.Servings))
 	} else {
 		var lines []string
+		sized = false
 		for _, t := range tables {
 			lines = append(lines, t.text())
+			sized = sized || slices.ContainsFunc(t.sizes, func(size string) bool { return size != "" })
 		}
 		list("Plan these meals, each dish for its group:", lines)
+	}
+	if sized {
+		parts = append(parts, "Light, medium or hearty next to a dish or meal is how filling a serving should be. "+sizeRule)
 	}
 	for _, m := range in.Planned {
 		planned = append(planned, m.text())
@@ -267,6 +281,22 @@ func (in Plan) promptFor(tables []table, groups []*group) (call ai.Call, pantryR
 		list("Saved recipes:", saved)
 	}
 	return in.call(parts...), pantryRefs, savedRefs, nil
+}
+
+// sizeRule goes with every word on how filling a dish should be.
+const sizeRule = "Allergies and diets come first, then what was asked for, and only then this. It is only for you: don't mention it in your answer."
+
+// sizeNote is the word after a dish or a meal, if there is one.
+func sizeNote(size string) string {
+	if size == "" {
+		return ""
+	}
+	return " (" + size + ")"
+}
+
+// sizeText is the same for a dish alone.
+func sizeText(size string) string {
+	return "How filling a serving should be: " + size + ". " + sizeRule
 }
 
 func weekday(date string) string {

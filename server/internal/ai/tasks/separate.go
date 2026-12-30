@@ -36,6 +36,8 @@ type SeparateMeal struct {
 	Meal string
 	// Wish is for the shared dish, on top of the plan's request. May be "".
 	Wish string
+	// Size is like those of Plan.Sizes, for the shared dish.
+	Size string
 	Own  []OwnDish
 }
 
@@ -43,6 +45,7 @@ type SeparateMeal struct {
 type OwnDish struct {
 	Eaters []allergy.Eater
 	Wish   string
+	Size   string
 }
 
 // Suits says whether a dish may be planned for these people: nothing in it goes against an allergy, and nobody is
@@ -77,6 +80,7 @@ type table struct {
 	date, meal string
 	groups     []*group
 	wishes     []string
+	sizes      []string
 }
 
 // tables works out who eats together at each meal.
@@ -110,7 +114,10 @@ func (in Plan) tables() ([]table, []*group, error) {
 	dishes := 0
 	for _, day := range in.Days {
 		for _, meal := range day.Meals {
-			m := separate[[2]string{day.Date, meal}]
+			m, ok := separate[[2]string{day.Date, meal}]
+			if !ok {
+				m.Size = in.Sizes[meal]
+			}
 			// In the order of the household, so that the same people are the same group.
 			rest := slices.Clone(in.Eaters)
 			own := make([][]allergy.Eater, len(m.Own))
@@ -129,9 +136,9 @@ func (in Plan) tables() ([]table, []*group, error) {
 			if len(rest) == 0 {
 				return nil, nil, ai.Bad("someone must eat the shared dish")
 			}
-			t := table{date: day.Date, meal: meal, groups: []*group{together(rest)}, wishes: []string{m.Wish}}
+			t := table{date: day.Date, meal: meal, groups: []*group{together(rest)}, wishes: []string{m.Wish}, sizes: []string{m.Size}}
 			for i, dish := range m.Own {
-				t.groups, t.wishes = append(t.groups, together(own[i])), append(t.wishes, dish.Wish)
+				t.groups, t.wishes, t.sizes = append(t.groups, together(own[i])), append(t.wishes, dish.Wish), append(t.sizes, dish.Size)
 			}
 			for i, wish := range t.wishes {
 				if strings.TrimSpace(wish) != "" {
@@ -159,7 +166,7 @@ func (t table) text() string {
 		if i > 0 {
 			kind = "; own dish for "
 		}
-		line += kind + g.ref
+		line += kind + g.ref + sizeNote(t.sizes[i])
 		if wish := strings.TrimSpace(t.wishes[i]); wish != "" {
 			line += ` (wish: "` + wish + `")`
 		}
@@ -413,7 +420,7 @@ func (in Plan) vary(t table, c change, meal *PlannedMeal, pantry []PantryItem) V
 	mine := t.groups[c.own+1]
 	kitchen := in.Kitchen
 	kitchen.Eaters, kitchen.Pantry = mine.eaters, pantry
-	v := Vary{Kitchen: kitchen, Request: c.what, Beside: &Beside{Servings: mine.servings(), Wish: t.wishes[c.own+1]}}
+	v := Vary{Kitchen: kitchen, Request: c.what, Beside: &Beside{Servings: mine.servings(), Wish: t.wishes[c.own+1], Size: t.sizes[c.own+1]}}
 	for _, m := range in.Planned {
 		if len(m.Ingredients) > 0 {
 			v.Beside.Planned = append(v.Beside.Planned, m)
@@ -436,6 +443,7 @@ func (in Plan) vary(t table, c change, meal *PlannedMeal, pantry []PantryItem) V
 type Beside struct {
 	Servings int
 	Wish     string
+	Size     string
 	// Others are who eats something else at that meal.
 	Others []allergy.Eater
 	// Planned are meals that use the same pantry.
@@ -446,6 +454,9 @@ func (b Beside) text() string {
 	text := "Servings: " + strconv.Itoa(b.Servings) + ", whatever the current version is for."
 	if wish := strings.TrimSpace(b.Wish); wish != "" {
 		text += "\nTheir wish: " + tidy(wish)
+	}
+	if b.Size != "" {
+		text += "\n" + sizeText(b.Size)
 	}
 	text += "\nThis variant is eaten at the same meal as the current version, which others get. Keep as much of the ingredients and the work the same as you can." +
 		"\n" + apart

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -253,7 +252,7 @@ func (s *api) setPortion(w http.ResponseWriter, r *http.Request, session auth.Se
 		return err
 	}
 	size := body.Portion.Value
-	if !body.Portion.Sent || size != nil && (*size < 0.5 || *size > 2 || *size*4 != math.Trunc(*size*4)) {
+	if !body.Portion.Sent || !isPart(size) {
 		return invalid("portion must be 0.5 to 2 in steps of 0.25, or null.")
 	}
 	return s.asMember(w, r, session, func(ctx context.Context, tx db.Tx, m member) (any, error) {

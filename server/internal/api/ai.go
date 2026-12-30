@@ -373,11 +373,18 @@ func (s *api) makeRecipe(w http.ResponseWriter, r *http.Request, session auth.Se
 		servings = *body.Servings
 	}
 	return s.askAI(w, r, session, body.ID, body, func(ctx context.Context, m member) (save, error) {
-		kitchen, err := s.kitchen(ctx, m, body.kitchenOptions, nil)
+		var size string
+		kitchen, err := s.kitchen(ctx, m, body.kitchenOptions, func(tx db.Tx, eaters []allergy.Eater) (err error) {
+			// A recipe isn't for a certain meal, and how filling it should be depends on that.
+			if meal := mealIn(body.Request); meal != "" {
+				size, err = dishSize(ctx, tx, eaters, meal)
+			}
+			return err
+		})
 		if err != nil {
 			return nil, err
 		}
-		made, err := tasks.Generate{Kitchen: kitchen, Request: body.Request, Servings: servings}.Run(ctx, s.gateway)
+		made, err := tasks.Generate{Kitchen: kitchen, Request: body.Request, Servings: servings, Size: size}.Run(ctx, s.gateway)
 		if err != nil {
 			return nil, err
 		}

@@ -294,6 +294,10 @@ func (s *api) planWithAI(w http.ResponseWriter, r *http.Request, session auth.Se
 					}
 				}
 			}
+			if err := addSizes(ctx, tx, &in, eaters); err != nil {
+				return err
+			}
+			// By the portions set by hand: nobody's goal is in a number the AI gets.
 			in.Servings = allergy.Servings(eaters)
 			used := []pgtype.UUID{}
 			for _, e := range plan {
@@ -366,6 +370,28 @@ func sharing(eaters []allergy.Eater, m tasks.SeparateMeal) []allergy.Eater {
 	})
 }
 
+// addSizes says for each dish how filling it should be. Where everyone eats the same, that depends only on the meal.
+func addSizes(ctx context.Context, tx db.Tx, in *tasks.Plan, eaters []allergy.Eater) (err error) {
+	in.Sizes = map[string]string{}
+	for _, meal := range tasks.Meals {
+		if in.Sizes[meal], err = dishSize(ctx, tx, eaters, meal); err != nil {
+			return err
+		}
+	}
+	for i := range in.Separate {
+		one := &in.Separate[i]
+		if one.Size, err = dishSize(ctx, tx, sharing(eaters, *one), one.Meal); err != nil {
+			return err
+		}
+		for j := range one.Own {
+			if one.Own[j].Size, err = dishSize(ctx, tx, one.Own[j].Eaters, one.Meal); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // fewerDays keeps the first days, as many as have no more dishes together than one request can.
 func fewerDays(days []tasks.PlanDay, separate map[mealKey]tasks.SeparateMeal, drop func(mealKey)) []tasks.PlanDay {
 	dishes := 0
@@ -434,10 +460,9 @@ func (s *api) savePlan(ctx context.Context, tx db.Tx, m member, leftOut []pgtype
 	if err != nil {
 		return nil, err
 	}
-	type planning struct {
+	type planning struct { // without servings: everyone's parts together
 		PlannedOn string           `json:"planned_on"`
 		Meal      string           `json:"meal"`
-		Servings  int              `json:"servings"`
 		LeftOut   []pgtype.UUID    `json:"left_out"`
 		Replaces  *entries         `json:"replaces"`
 		VariantID string           `json:"variant_id,omitempty"`
@@ -459,7 +484,7 @@ func (s *api) savePlan(ctx context.Context, tx db.Tx, m member, leftOut []pgtype
 			place[key].Kept = new("failed")
 			continue
 		}
-		one := planning{PlannedOn: meal.Date, Meal: meal.Meal, Servings: allergy.Servings(eaters), LeftOut: leftOut, Replaces: replaces[key]}
+		one := planning{PlannedOn: meal.Date, Meal: meal.Meal, LeftOut: leftOut, Replaces: replaces[key]}
 		var dish allergy.Dish
 		var title string
 		if meal.Saved != nil {
@@ -588,13 +613,12 @@ func (s *api) saveSeparate(
 			return nil
 		}
 	}
-	type spec struct {
+	type spec struct { // without servings: everyone's parts together
 		PlannedOn string        `json:"planned_on,omitempty"`
 		Meal      string        `json:"meal,omitempty"`
 		Replaces  *entries      `json:"replaces"`
 		LeftOut   []pgtype.UUID `json:"left_out,omitempty"`
 		VariantID pgtype.UUID   `json:"variant_id"`
-		Servings  int           `json:"servings"`
 		ForPeople []string      `json:"for_people,omitempty"`
 		OwnDishes []spec        `json:"own_dishes,omitempty"`
 	}
@@ -653,7 +677,7 @@ func (s *api) saveSeparate(
 		// Who left while the model worked needs no dish.
 		type ownDish struct {
 			dish   *tasks.PlannedDish
-			people []allergy.Eater // as they are now, with today's portions
+			people []allergy.Eater // as they are now
 		}
 		var owns []ownDish
 		eating := without(members, leftOut)
@@ -688,9 +712,8 @@ func (s *api) saveSeparate(
 			if err != nil {
 				return err
 			}
-			one.OwnDishes = append(one.OwnDishes, spec{ForPeople: idsOf(own.people), VariantID: id, Servings: allergy.Servings(own.people)})
+			one.OwnDishes = append(one.OwnDishes, spec{ForPeople: idsOf(own.people), VariantID: id})
 		}
-		one.Servings = allergy.Servings(eating)
 		raw, err := json.Marshal([]spec{one})
 		if err != nil {
 			return err
