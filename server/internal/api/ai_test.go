@@ -1029,7 +1029,10 @@ func TestPlanSavesTheRestWhenAMealIsLeftOut(t *testing.T) {
 	c := newPlanners(t, planOf("2026-10-31", newMeal("lunch", "Omletă", spinach)), planOf("2026-10-31", newMeal("lunch", "Pilaf", spinach)))
 	got := c.ask("plan", twoMeal, 200)
 	c.is("lunch", at(got, "meals", 1, "planned"), `true`)
-	c.is("its title", at(got, "meals", 1, "title"), `"Omletă"`)
+	if title := c.sql(`select r.title from public.meal_plan_entry e join public.recipe_variant v on v.id = e.recipe_variant_id
+		join public.recipe r on r.id = v.recipe_id where e.planned_on = '2026-10-31'`); title != "Omletă" {
+		t.Errorf("planned %s, want only the first lunch", title)
+	}
 	c.is("dinner", at(got, "meals", 0, "planned"), `false`)
 	c.is("why", at(got, "meals", 0, "kept"), `"failed"`)
 	if e := c.entry("2026-10-31", "dinner"); e != "null" {
