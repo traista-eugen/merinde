@@ -2,6 +2,7 @@
 
 - **Status:** accepted; the first primary is still to be set by the test in [#73](https://github.com/traista-eugen/merinde/issues/73)
 - **Date:** 2026-12-27
+- **Updated:** 2026-12-30: Muse Ember 1.1 can be chosen next to Muse Spark, always at high effort ([why](../ai-models.md#muse-ember-tried-as-a-cheaper-model))
 - **Changes:** [0003](0003-meta-muse-models.md). Its backend-only, JSON schema and no-`-contributor` rules stay
 
 ## Context
