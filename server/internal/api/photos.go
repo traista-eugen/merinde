@@ -50,7 +50,7 @@ func (s *api) addPhoto(w http.ResponseWriter, r *http.Request, session auth.Sess
 	if s.photos == nil {
 		return unavailable
 	}
-	leave, ok := s.photos.Arrive()
+	leave, ok := s.photos.Arrive(session.User.ID)
 	if !ok {
 		return unavailable
 	}
@@ -61,6 +61,11 @@ func (s *api) addPhoto(w http.ResponseWriter, r *http.Request, session auth.Sess
 	}
 
 	ctx := r.Context()
+	done, err := s.photos.Turn(ctx)
+	if err != nil {
+		return err
+	}
+	defer done()
 	var m member
 	var stored *photo
 	err = s.db.AsUser(ctx, session.User.ID, func(tx db.Tx) (err error) {
@@ -82,7 +87,7 @@ func (s *api) addPhoto(w http.ResponseWriter, r *http.Request, session auth.Sess
 		return nil
 	}
 
-	size, err := s.photos.Save(ctx, m.household, id, raw)
+	size, err := s.photos.Save(m.household, id, raw)
 	if refused, ok := errors.AsType[photos.Refused](err); ok {
 		if refused == photos.ErrTooLarge {
 			return photoTooLarge

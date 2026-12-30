@@ -286,9 +286,10 @@ A photo is sent first and then put to use, such as on a recipe ([#117](https://g
 | `GET /v1/photos/{id}?size=small` | | At most 400 px on the longer side, for lists | `gone` |
 | `DELETE /v1/photos/{id}` | | 204, and nobody can open it any more | |
 
-- **`id`** is a new UUID made on the phone. The same id again is the same photo: the first picture stays, whatever comes after.
-- **The picture:** baseline JPEG in sRGB or grey, at most 4 MB and 2048 px on a side, stored upright. Refused with `invalid_request`: anything else, progressive JPEG, and a picture that only its metadata turns. The server writes it anew, without metadata.
-- **It has 2 minutes to arrive.** `unavailable`: it was cut off or too slow, or 8 others are arriving. Send it again.
+- **`id`** is a new UUID made on the phone. The same id again is the same photo: the first picture stays, whatever comes after. Never use an id for another picture, also not after deleting it: the backup may keep the first one.
+- **The picture:** baseline JPEG in sRGB or grey, at most 4 MB and 2048 px on a side, stored upright. Refused with `invalid_request`: anything else, progressive JPEG, one stored in more passes than it has colours, and a picture that only its metadata turns. The server writes it anew, without metadata.
+- **Turn the colours into sRGB before sending.** A Display P3 JPEG, as iPhones make, is accepted too, but its profile is dropped with the metadata, so its colours come out duller.
+- **It has 2 minutes to arrive.** `unavailable`: it was cut off or too slow, or 2 others of yours, or 8 in all, are arriving. Send it again.
 - **A picture never changes,** so keep what you have loaded, under its id. Answers are `no-store`.
 - **Keep your copy until the photo is in its place.** One that nothing shows may be deleted after a day. If its place then answers `gone`, send it again.
 - `photo` sends no live update; what shows it does.

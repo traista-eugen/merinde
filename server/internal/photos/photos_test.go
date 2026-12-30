@@ -12,6 +12,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -149,6 +150,8 @@ func TestRefusedPictures(t *testing.T) {
 		binary.BigEndian.PutUint16(b[size+7:], width)
 		return b
 	}
+	fiveColours := bytes.Clone(good)
+	fiveColours[size+9] = 5
 	progressive := bytes.Clone(good)
 	progressive[size+1] = 0xc2
 	for name, c := range map[string]struct {
@@ -163,7 +166,8 @@ func TestRefusedPictures(t *testing.T) {
 		"cut off in the middle": {good[:len(good)-10], "damaged"},
 		"no pixels":             {append(bytes.Clone(good[:size]), 0xff, 0xd9, 0, 0), "isn't a JPEG"},
 		"pixels, no size":       {with(good, []byte{0xff, 0xda, 0, 2}), "isn't a JPEG"},
-		"two sizes":             {with(good, good[size:size+2+int(good[size+3])]), "damaged"},
+		"two sizes":             {with(good, good[size:size+2+int(good[size+3])]), "isn't a JPEG"},
+		"five colours":          {fiveColours, "damaged"},
 		"2049 wide":             {claiming(2049, 48), "larger than 2048"},
 		"2049 high":             {claiming(64, 2049), "larger than 2048"},
 		"huge":                  {claiming(65535, 65535), "larger than 2048"},
@@ -187,6 +191,68 @@ func TestRefusedPictures(t *testing.T) {
 		if _, err := newPicture(raw); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// sizePart says how large a grey picture is.
+func sizePart(marker byte, side uint16) []byte {
+	b := binary.BigEndian.AppendUint16(binary.BigEndian.AppendUint16([]byte{8}, side), side)
+	return part(marker, string(append(b, 1, 1, 0x11, 0)))
+}
+
+// Some markers have no length for Go. A size behind one of them is real for Go, and check, if it skipped it as if it had
+// a length, would only see the harmless one after it.
+func TestAHiddenSize(t *testing.T) {
+	pixels := part(0xda, "\x01\x01\x00\x00\x3f\x00")
+	for marker := range 256 {
+		for _, kind := range []byte{0xc0, 0xc2} {
+			real, decoy := sizePart(kind, 8192), sizePart(0xc0, 64)
+			// The real one, and the beginning of a comment that has the decoy for Go.
+			inside := binary.BigEndian.AppendUint16(append(bytes.Clone(real), 0xff, 0xfe), uint16(2+len(decoy)))
+			raw := binary.BigEndian.AppendUint16([]byte{0xff, 0xd8, 0xff, byte(marker)}, uint16(2+len(inside)))
+			raw = slices.Concat(raw, inside, decoy, pixels)
+			cut, width, height, err := check(raw)
+			if err != nil {
+				continue
+			}
+			if c, err := jpeg.DecodeConfig(bytes.NewReader(cut)); err == nil && (c.Width != width || c.Height != height) {
+				t.Errorf("behind %x: check sees %dx%d, Go %dx%d", marker, width, height, c.Width, c.Height)
+			}
+			if _, err := newPicture(raw); err == nil {
+				t.Errorf("behind %x: taken", marker)
+			}
+		}
+	}
+}
+
+// Each pass takes as long as a whole picture.
+func TestTooManyPasses(t *testing.T) {
+	// Grey, 2048 x 2048: per block two bits, nothing but zeros.
+	table := func(class byte) []byte { return part(0xc4, string([]byte{class << 4, 1})+strings.Repeat("\x00", 16)) }
+	begin := slices.Concat([]byte{0xff, 0xd8}, sizePart(0xc0, MaxSide), part(0xdb, "\x00"+strings.Repeat("\x01", 64)), table(0), table(1))
+	pass := append(part(0xda, "\x01\x01\x00\x00\x3f\x00"), make([]byte, 65536*2/8)...)
+	end := []byte{0xff, 0xd9}
+	if _, err := newPicture(slices.Concat(begin, pass, end)); err != nil {
+		t.Fatalf("one pass: %v", err)
+	}
+	for name, raw := range map[string][]byte{
+		"two":                    slices.Concat(begin, pass, pass, end),
+		"255":                    slices.Concat(begin, bytes.Repeat(pass, 255), end),
+		"no end":                 slices.Concat(begin, pass, pass),
+		"filling":                slices.Concat(begin, pass, []byte{0xff, 0xff}, pass, end),
+		"an end inside a remark": slices.Concat(begin, pass, part(0xfe, "\xff\xd9"), bytes.Repeat(pass, 200), end),
+	} {
+		start := time.Now()
+		if _, err := newPicture(raw); err == nil {
+			t.Errorf("%s: taken after %v", name, time.Since(start))
+		}
+		if _, _, _, err := check(raw); name != "an end inside a remark" && (err == nil || !strings.Contains(err.Error(), "too many passes")) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// What comes after the end, such as the second picture some phones add, isn't a pass.
+	if _, err := newPicture(slices.Concat(begin, pass, end, begin, pass, pass, end)); err != nil {
+		t.Errorf("something after the end: %v", err)
 	}
 }
 
@@ -246,7 +312,7 @@ func TestSaveAndOpen(t *testing.T) {
 		t.Errorf("open: %v", err)
 	}
 	for range 2 {
-		got, err := s.Save(t.Context(), home, photo, made(t, 800, 600))
+		got, err := s.Save(home, photo, made(t, 800, 600))
 		if err != nil || got.Width != 800 || got.Height != 600 || !s.Has(home, photo) {
 			t.Fatal(got, err)
 		}
@@ -272,15 +338,15 @@ func TestSaveAndOpen(t *testing.T) {
 
 func TestARefusedPictureLeavesNoFile(t *testing.T) {
 	s := newStore(t)
-	if _, err := s.Save(t.Context(), home, photo, []byte("x")); err == nil {
+	if _, err := s.Save(home, photo, []byte("x")); err == nil {
 		t.Error("saved")
 	}
 	s.Free = func() (uint64, error) { return MinFree - 1, nil }
-	if _, err := s.Save(t.Context(), home, photo, made(t, 8, 8)); !errors.Is(err, ErrNoSpace) {
+	if _, err := s.Save(home, photo, made(t, 8, 8)); !errors.Is(err, ErrNoSpace) {
 		t.Errorf("disk nearly full: %v", err)
 	}
 	s.Free = func() (uint64, error) { return 0, syscall.EIO }
-	if _, err := s.Save(t.Context(), home, photo, made(t, 8, 8)); !errors.Is(err, syscall.EIO) {
+	if _, err := s.Save(home, photo, made(t, 8, 8)); !errors.Is(err, syscall.EIO) {
 		t.Errorf("not known how full: %v", err)
 	}
 	if got := files(t, s); got != "" {
@@ -295,7 +361,7 @@ func TestTheFullPictureComesLast(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(full, "in the way"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Save(t.Context(), home, photo, made(t, 8, 8)); err == nil {
+	if _, err := s.Save(home, photo, made(t, 8, 8)); err == nil {
 		t.Fatal("saved")
 	}
 	if got := files(t, s); got != homeName+"/"+photoName+".small.jpg" {
@@ -303,54 +369,84 @@ func TestTheFullPictureComesLast(t *testing.T) {
 	}
 }
 
-func TestOneIsDecodedAtATime(t *testing.T) {
+func TestOneTurnAtATime(t *testing.T) {
 	s := newStore(t)
-	s.turn <- struct{}{} // someone else's
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
-	go func() { _, err := s.Save(ctx, home, photo, made(t, 8, 8)); done <- err }()
-	cancel()
-	if err := <-done; !errors.Is(err, context.Canceled) {
+	done, err := s.Turn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := s.Turn(ctx); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("it didn't wait: %v", err)
 	}
-	<-s.turn
-	if _, err := s.Save(t.Context(), home, photo, made(t, 8, 8)); err != nil {
+	done()
+	if _, err := s.Turn(t.Context()); err != nil {
 		t.Error(err)
-	}
-	if _, err := s.Save(t.Context(), home, photo, nil); err == nil || len(s.turn) != 0 {
-		t.Errorf("a refused one keeps the turn: %v", err)
-	}
-
-	// The turn lasts as long as the decoding, not only until it begins.
-	raw := made(t, MaxSide, MaxSide)
-	s.turn <- struct{}{}
-	returned := make(chan time.Time, 1)
-	go func() { s.decode(t.Context(), raw); returned <- time.Now() }()
-	time.Sleep(200 * time.Millisecond) // until it waits
-	<-s.turn
-	start := time.Now()
-	s.turn <- struct{}{}
-	next, end := time.Now(), <-returned
-	if end.Sub(next) > end.Sub(start)/2 {
-		t.Errorf("the next one began %v before the end of %v", end.Sub(next), end.Sub(start))
 	}
 }
 
 func TestOnlySoManyArriveAtOnce(t *testing.T) {
 	s := newStore(t)
-	var leave func()
-	for range atOnce {
+	person := func(n int) pgtype.UUID { return pgtype.UUID{Bytes: [16]byte{byte(n)}, Valid: true} }
+	leave := map[int]func(){}
+	for n := range atOnce {
 		var ok bool
-		if leave, ok = s.Arrive(); !ok {
+		if leave[n], ok = s.Arrive(person(n / eachAtOnce)); !ok {
 			t.Fatal("refused too early")
 		}
+		if _, ok := s.Arrive(person(n / eachAtOnce)); ok && n%eachAtOnce == eachAtOnce-1 {
+			t.Fatal("one person has too many")
+		} else if ok {
+			s.arriving[person(n/eachAtOnce)]-- // it was only a question
+		}
 	}
-	if _, ok := s.Arrive(); ok {
-		t.Error("one too many")
+	if _, ok := s.Arrive(person(99)); ok {
+		t.Error("too many in all")
 	}
-	leave()
-	if _, ok := s.Arrive(); !ok {
+	leave[0]()
+	if _, ok := s.Arrive(person(99)); !ok {
 		t.Error("its place isn't free again")
+	}
+	for n := 1; n < atOnce; n++ {
+		leave[n]()
+	}
+	if len(s.arriving) != 1 {
+		t.Errorf("people who left are still counted: %v", s.arriving)
+	}
+}
+
+// The disk gets full while a picture is written.
+func TestTheDiskGetsFull(t *testing.T) {
+	for _, failing := range []int{1, 2} {
+		s, n := newStore(t), 0
+		s.put = func(path string, data []byte) error {
+			if n++; n == failing {
+				return &fs.PathError{Op: "write", Path: path, Err: syscall.ENOSPC}
+			}
+			return put(path, data)
+		}
+		if _, err := s.Save(home, photo, made(t, 8, 8)); !errors.Is(err, ErrNoSpace) {
+			t.Errorf("file %d: %v", failing, err)
+		}
+		if s.Has(home, photo) {
+			t.Error("half a photo counts")
+		}
+	}
+}
+
+func TestAnEmptyFileDoesntCount(t *testing.T) {
+	for _, small := range []bool{false, true} {
+		s := newStore(t)
+		if _, err := s.Save(home, photo, made(t, 8, 8)); err != nil || !s.Has(home, photo) {
+			t.Fatal(err)
+		}
+		if err := os.Truncate(s.path(home, photo, small), 0); err != nil {
+			t.Fatal(err)
+		}
+		if s.Has(home, photo) {
+			t.Errorf("small %v: it counts", small)
+		}
 	}
 }
 

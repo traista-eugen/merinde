@@ -93,7 +93,7 @@ func furnish(s *server) *homes {
 	}
 	home := testdb.UUID(s.t, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
 	for _, id := range []string{anasPhoto, anasOther} {
-		if _, err := s.photos.Save(s.t.Context(), home, testdb.UUID(s.t, id), []byte(testJPEG)); err != nil {
+		if _, err := s.photos.Save(home, testdb.UUID(s.t, id), []byte(testJPEG)); err != nil {
 			s.t.Fatal(err)
 		}
 	}

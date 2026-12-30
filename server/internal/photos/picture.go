@@ -23,6 +23,8 @@ func (r Refused) Error() string { return "photos: " + string(r) }
 // ErrTooLarge is a picture with more than MaxSide pixels on a side.
 const ErrTooLarge = Refused("The picture is larger than 2048 pixels.")
 
+const damaged = Refused("The picture is damaged.")
+
 // picture is a photo written anew, so it has nothing but pixels: no place, time or phone, and nothing hidden after
 // its end.
 type picture struct {
@@ -31,19 +33,24 @@ type picture struct {
 }
 
 func newPicture(raw []byte) (*picture, error) {
-	if err := check(raw); err != nil {
+	raw, width, height, err := check(raw)
+	if err != nil {
 		return nil, err
+	}
+	// Go reads the parts by its own rules. If it finds another size than check did, the picture is made to deceive.
+	if c, err := jpeg.DecodeConfig(bytes.NewReader(raw)); err != nil || c.Width != width || c.Height != height {
+		return nil, damaged
 	}
 	decoded, err := jpeg.Decode(bytes.NewReader(raw))
 	if err != nil {
 		// Never the decoder's own error: "unexpected EOF" would look like a lost connection.
-		return nil, Refused("The picture is damaged.")
+		return nil, damaged
 	}
 	small := shrink(decoded)
 	if small == nil {
 		return nil, Refused("The picture's colours can't be read. Send it in sRGB.")
 	}
-	p := &picture{width: decoded.Bounds().Dx(), height: decoded.Bounds().Dy()}
+	p := &picture{width: width, height: height}
 	if p.full, err = encode(decoded, 85); err != nil {
 		return nil, err
 	}
@@ -58,52 +65,68 @@ func encode(m image.Image, quality int) ([]byte, error) {
 }
 
 // check reads what stands before the pixels, and refuses what would take too much memory or time to decode, or would
-// lie on its side once its metadata is gone.
-func check(raw []byte) error {
-	notOne := Refused("This isn't a JPEG.")
+// lie on its side once its metadata is gone. Only what it returns may be decoded.
+//
+// Every part it doesn't know is refused: Go would read some of them in another way, and find a size in there that this
+// has skipped.
+func check(raw []byte) (picture []byte, width, height int, err error) {
+	const notOne = Refused("This isn't a JPEG.")
+	refuse := func(why Refused) ([]byte, int, int, error) { return nil, 0, 0, why }
 	if len(raw) < 4 || raw[0] != 0xff || raw[1] != 0xd8 {
-		return notOne
+		return refuse(notOne)
 	}
-	sized := false
+	colours := 0
 	for rest := raw[2:]; ; {
 		for len(rest) > 1 && rest[0] == 0xff && rest[1] == 0xff { // filling
 			rest = rest[1:]
 		}
 		if len(rest) < 4 || rest[0] != 0xff {
-			return notOne
+			return refuse(notOne)
 		}
 		marker, length := rest[1], int(binary.BigEndian.Uint16(rest[2:]))
 		if length < 2 || len(rest) < 2+length {
-			return notOne
+			return refuse(notOne)
 		}
 		part := rest[4 : 2+length]
 		rest = rest[2+length:]
 		switch marker {
 		case 0xc0, 0xc1: // the size, of a picture stored in one go
-			if len(part) < 6 {
-				return notOne
+			if len(part) < 6 || colours > 0 {
+				return refuse(notOne)
 			}
-			height, width := binary.BigEndian.Uint16(part[1:]), binary.BigEndian.Uint16(part[3:])
-			if width == 0 || height == 0 {
-				return notOne
+			height, width, colours = int(binary.BigEndian.Uint16(part[1:])), int(binary.BigEndian.Uint16(part[3:])), int(part[5])
+			if width == 0 || height == 0 || colours == 0 {
+				return refuse(notOne)
 			}
 			if width > MaxSide || height > MaxSide {
-				return ErrTooLarge
+				return refuse(ErrTooLarge)
 			}
-			sized = true
 		case 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf:
 			// One in many passes takes four times the memory, and a small file can ask for so many of them that it
 			// takes minutes. No phone sends that by itself.
-			return Refused("Only baseline JPEG, not progressive or another kind.")
+			return refuse("Only baseline JPEG, not progressive or another kind.")
 		case 0xe1:
 			if exif, ok := bytes.CutPrefix(part, []byte("Exif\x00\x00")); ok && turned(exif) {
-				return Refused("The picture must be stored upright, not turned by its metadata.")
+				return refuse("The picture must be stored upright, not turned by its metadata.")
 			}
+		case 0xc4, 0xdb, 0xdd, 0xfe, 0xe0, 0xe2, 0xe3, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8, 0xe9, 0xea, 0xeb, 0xec, 0xed, 0xee, 0xef:
+			// Tables, comments and metadata.
 		case 0xda: // the pixels
-			if !sized {
-				return notOne
+			if colours == 0 {
+				return refuse(notOne)
 			}
-			return nil
+			// Only up to the first end, so Go finds nothing that isn't counted here. Each pass goes over the whole
+			// picture again, and one per colour is all it takes.
+			pixels := rest
+			if end := bytes.Index(rest, []byte{0xff, 0xd9}); end >= 0 {
+				pixels = rest[:end+2]
+			}
+			if 1+bytes.Count(pixels, []byte{0xff, 0xda}) > colours {
+				return refuse("The picture is stored in too many passes.")
+			}
+			return raw[:len(raw)-len(rest)+len(pixels)], width, height, nil
+		default:
+			return refuse(notOne)
 		}
 	}
 }

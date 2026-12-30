@@ -115,8 +115,8 @@ func TestAPhotoIsStoredOnce(t *testing.T) {
 	}
 	// At the same moment.
 	var all sync.WaitGroup
-	for range 5 {
-		all.Go(func() { h.want("POST", add(nowhere), h.ana, testJPEG, 200) })
+	for _, who := range []string{h.ana, h.ana, h.ioana, h.ioana} {
+		all.Go(func() { h.want("POST", add(nowhere), who, testJPEG, 200) })
 	}
 	all.Wait()
 	if n := h.sql(`select count(*) from public.photo where id in ($1, $2)`, newPhoto, nowhere); n != "2" {
@@ -150,7 +150,7 @@ func TestAFileWithoutItsRow(t *testing.T) {
 	t.Parallel()
 	h := newHomes(t)
 	home := testdb.UUID(t, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
-	if _, err := h.photos.Save(t.Context(), home, testdb.UUID(t, newPhoto), []byte(testJPEG)); err != nil {
+	if _, err := h.photos.Save(home, testdb.UUID(t, newPhoto), []byte(testJPEG)); err != nil {
 		t.Fatal(err)
 	}
 	h.refused("GET", "/v1/photos/"+newPhoto, h.ana, "", 404, "gone")
@@ -264,19 +264,70 @@ func TestWithoutAPhotosFolder(t *testing.T) {
 func TestTooManyUploadsAtOnce(t *testing.T) {
 	t.Parallel()
 	h := newHomes(t)
-	var leave func()
-	for {
-		more, ok := h.photos.Arrive()
-		if !ok {
-			break
+	ana := testdb.UUID(t, h.anaID)
+	one, _ := h.photos.Arrive(ana)
+	defer one()
+	two, ok := h.photos.Arrive(ana)
+	if !ok {
+		t.Fatal("two at once are allowed")
+	}
+	// Refused before the picture is read: this one never comes.
+	never, end := io.Pipe()
+	defer end.Close()
+	r, _ := http.NewRequest("POST", h.URL+add(newPhoto), never)
+	r.Header.Set("Authorization", "Bearer "+h.ana)
+	r.ContentLength = 1 << 20
+	res, err := h.Client().Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 503 || res.Header.Get("Retry-After") == "" {
+		t.Errorf("%d, Retry-After %q", res.StatusCode, res.Header.Get("Retry-After"))
+	}
+	h.want("POST", add(newPhoto), h.ioana, testJPEG, 200) // she isn't in the way of others
+	two()
+	h.want("POST", add(nowhere), h.ana, testJPEG, 200)
+}
+
+// One upload is at work at a time, until its row is written.
+func TestUploadsTakeTurns(t *testing.T) {
+	t.Parallel()
+	h := newHomes(t)
+	var mu sync.Mutex
+	begun := 0
+	h.photos.Free = func() (uint64, error) { // asked at the beginning of each
+		mu.Lock()
+		defer mu.Unlock()
+		if rows := h.sql(`select count(*) from public.photo where id::text like 'dddddddd%'`); rows != strconv.Itoa(begun) {
+			t.Errorf("%d began before, and %s are done", begun, rows)
 		}
-		leave = more
+		begun++
+		return photos.MinFree, nil
 	}
-	if h.refused("POST", add(newPhoto), h.ana, testJPEG, 503, "unavailable").Get("Retry-After") == "" {
-		t.Error("no Retry-After")
+	var all sync.WaitGroup
+	for i, who := range []string{h.ana, h.ana, h.ioana, h.ioana, h.bogdan, h.bogdan} {
+		all.Go(func() { h.want("POST", add("dddddddd-0000-0000-0000-00000000000"+strconv.Itoa(i)), who, testJPEG, 200) })
 	}
-	leave()
-	h.want("POST", add(newPhoto), h.ana, testJPEG, 200)
+	all.Wait()
+
+	// So two different pictures under one id, at the same moment, are never mixed: the first one stays.
+	h.photos.Free = func() (uint64, error) { return photos.MinFree, nil }
+	for i := range 10 {
+		id := "eeeeeeee-0000-0000-0000-00000000000" + strconv.Itoa(i)
+		for _, c := range []struct {
+			who           string
+			width, height int
+		}{{h.ana, 300, 100}, {h.ioana, 100, 300}} {
+			all.Go(func() { h.want("POST", add(id), c.who, jpegOf(c.width, c.height), 200) })
+		}
+		all.Wait()
+		full, _ := h.picture("/v1/photos/"+id, h.ana)
+		small, _ := h.picture("/v1/photos/"+id+"?size=small", h.ana)
+		if row := h.sql(`select width from public.photo where id = $1`, id); widthOf(t, full) != widthOf(t, small) || row != strconv.Itoa(widthOf(t, full)) {
+			t.Fatalf("widths: %d, small %d, row %s", widthOf(t, full), widthOf(t, small), row)
+		}
+	}
 }
 
 // An upload may take longer than other requests, but not forever. One that is cut off isn't a bad picture: the phone

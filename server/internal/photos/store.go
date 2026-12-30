@@ -10,6 +10,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"syscall"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -19,23 +20,28 @@ import (
 // backups. server/deploy/merinde knows the same number.
 const MinFree = 3 << 30
 
-// atOnce is how many uploads may be in memory together, 4 MB each.
-const atOnce = 8
+// atOnce is how many uploads may be in memory together, 4 MB each, and eachAtOnce how many of them one person's.
+const (
+	atOnce     = 8
+	eachAtOnce = 2
+)
 
 // ErrNoSpace: the disk has less than MinFree left.
 var ErrNoSpace = errors.New("photos: too little space on the disk")
 
 type Store struct {
-	dir string
-	// places are for uploads that arrive or wait, and turn is for the one that is decoded: that takes the most memory.
-	places, turn chan struct{}
-	// Free is how many bytes the disk has left. Tests have their own.
+	dir      string
+	mu       sync.Mutex
+	arriving map[pgtype.UUID]int // uploads that are in memory, by person
+	turn     chan struct{}
+	// Free is how many bytes the disk has left. Tests have their own, and their own put.
 	Free func() (uint64, error)
+	put  func(path string, data []byte) error
 }
 
 // New keeps the pictures in dir, which exists.
 func New(dir string) *Store {
-	return &Store{dir: dir, places: make(chan struct{}, atOnce), turn: make(chan struct{}, 1), Free: func() (uint64, error) {
+	return &Store{dir: dir, arriving: map[pgtype.UUID]int{}, turn: make(chan struct{}, 1), put: put, Free: func() (uint64, error) {
 		var disk syscall.Statfs_t
 		if err := syscall.Statfs(dir, &disk); err != nil {
 			return 0, err
@@ -44,13 +50,35 @@ func New(dir string) *Store {
 	}}
 }
 
-// Arrive takes a place for an upload. False: too many are arriving already.
-func (s *Store) Arrive() (leave func(), ok bool) {
-	select {
-	case s.places <- struct{}{}:
-		return func() { <-s.places }, true
-	default:
+// Arrive takes a place for an upload. False: too many are arriving already, of this person or of all.
+func (s *Store) Arrive(person pgtype.UUID) (leave func(), ok bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	all := 0
+	for _, n := range s.arriving {
+		all += n
+	}
+	if all >= atOnce || s.arriving[person] >= eachAtOnce {
 		return nil, false
+	}
+	s.arriving[person]++
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.arriving[person]--; s.arriving[person] == 0 {
+			delete(s.arriving, person)
+		}
+	}, true
+}
+
+// Turn waits until no other upload is at work: decoding takes the most memory. It lasts from asking whether a photo is
+// there until its row is written, or two pictures sent under one id could get mixed.
+func (s *Store) Turn(ctx context.Context) (done func(), err error) {
+	select {
+	case s.turn <- struct{}{}:
+		return func() { <-s.turn }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	}
 }
 
@@ -67,36 +95,26 @@ func (s *Store) path(household, id pgtype.UUID, small bool) string {
 }
 
 // Save checks a picture and stores it with its small copy. Both are safely on the disk when it returns, so the row
-// that makes them count comes after.
-func (s *Store) Save(ctx context.Context, household, id pgtype.UUID, raw []byte) (Size, error) {
+// that makes them count comes after. Only for whoever has the Turn.
+func (s *Store) Save(household, id pgtype.UUID, raw []byte) (Size, error) {
 	if free, err := s.Free(); err != nil {
 		return Size{}, err
 	} else if free < MinFree {
 		return Size{}, ErrNoSpace
 	}
-	p, err := s.decode(ctx, raw)
+	p, err := newPicture(raw)
 	if err != nil {
 		return Size{}, err
 	}
 	// The small one first: where the full one is, there are both.
-	err = put(s.path(household, id, true), p.small)
+	err = s.put(s.path(household, id, true), p.small)
 	if err == nil {
-		err = put(s.path(household, id, false), p.full)
+		err = s.put(s.path(household, id, false), p.full)
 	}
 	if errors.Is(err, syscall.ENOSPC) {
 		err = ErrNoSpace
 	}
 	return Size{len(p.full), p.width, p.height}, err
-}
-
-func (s *Store) decode(ctx context.Context, raw []byte) (*picture, error) {
-	select {
-	case s.turn <- struct{}{}:
-		defer func() { <-s.turn }()
-		return newPicture(raw)
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
 }
 
 // put writes a file under another name first, so there is never half a picture. A power cut can leave the other one
@@ -131,11 +149,14 @@ func syncDir(dir string) error {
 	return d.Sync()
 }
 
-// Has says whether the picture's files are there.
+// Has says whether the picture's files are there, and not empty.
 func (s *Store) Has(household, id pgtype.UUID) bool {
-	_, full := os.Stat(s.path(household, id, false))
-	_, small := os.Stat(s.path(household, id, true))
-	return full == nil && small == nil
+	for _, small := range []bool{false, true} {
+		if f, err := os.Stat(s.path(household, id, small)); err != nil || f.Size() == 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // Open gives the picture or its small copy; fs.ErrNotExist when the file is missing.

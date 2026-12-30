@@ -1,7 +1,7 @@
 -- Photos (#116): only the household has them, nobody learns of another household's, and which of them go by themselves.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(27);
+select plan(29);
 
 -- Ana is in household A, Bogdan in household B. Both have a photo with the same id.
 insert into auth.users (id, email) values
@@ -108,6 +108,15 @@ alter table public.photo drop constraint photo_kind_check;
 insert into public.photo (id, household_id, kind, bytes, width, height, created_at) values
   ('00000000-0000-0000-0000-000000000005', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'later', 9, 60, 40, now() - interval '1 year');
 select is(public.delete_unused_photos(), 0, 'A new kind without a rule stays');
+
+-- Someone puts a photo to use while the clean-up is at it: it asks again before it deletes. The first answer here is no.
+create sequence public.asked owned by none;
+alter sequence public.asked owner to merinde;
+create or replace function private.photo_is_used(one public.photo) returns boolean
+language sql volatile set search_path = ''
+as $$ select case when one.id = '00000000-0000-0000-0000-000000000001' then nextval('public.asked') > 1 end $$;
+select is(public.delete_unused_photos(), 0, 'One that is put to use meanwhile stays');
+select is((select last_value::int from public.asked), 2, 'It was asked about twice');
 
 ---------------------------------------------------------------------------------------------------
 -- What goes with what.
