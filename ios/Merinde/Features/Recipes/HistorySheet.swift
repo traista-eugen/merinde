@@ -271,6 +271,12 @@ private struct VersionView: View {
     @Environment(HouseholdModel.self) private var household
 
     var body: some View {
+        ScrollViewReader { scroll in
+            page { withAnimation { scroll.scrollTo(NutritionSection.id, anchor: .top) } }
+        }
+    }
+
+    private func page(onShowNutrition: @escaping () -> Void) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -294,7 +300,7 @@ private struct VersionView: View {
                 let check = version.check(in: household.household)
                 if !check.conflicts.isEmpty { AllergyCard(check: check, isSaved: true) }
                 if let unsure = check.unsure { UncheckedAllergyCard(text: unsure) }
-                RecipeBody(content: version.content, times: version.times, check: check)
+                RecipeBody(content: version.content, times: version.times, check: check, nutrition: version.nutrition, onShowNutrition: onShowNutrition)
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)

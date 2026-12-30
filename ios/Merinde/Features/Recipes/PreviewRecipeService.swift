@@ -4,7 +4,8 @@ import Foundation
 /// Made-up recipes for SwiftUI previews and sample mode (`SampleMode`). Words in the request pick the
 /// answer: "nuts" or "nuci" conflicts with Mihai's allergy (until he isn't eating or it says "without"
 /// or "fără"), "kiwi" can't be checked, "fail" and "garbled" fail. The bean stew and the trout have no step times yet:
-/// adding them works for the stew, and for the trout the second time. Debug builds only.
+/// adding them works for the stew, and for the trout the second time. The soup has its nutrition; the others get it when asked,
+/// the trout without its lemon. Debug builds only.
 actor PreviewRecipeService: RecipeService {
     private var saved: [Recipe]
     /// Older versions, newest first, by variant.
@@ -77,7 +78,7 @@ actor PreviewRecipeService: RecipeService {
                 let new = RecipeVersion(
                     id: UUID(), number: old.number + 1, content: content, createdBy: PreviewHouseholdService.me, createdAt: Date(),
                     changeNote: language == "ro" ? "Gătită în tigaie, nu la cuptor" : "Cooked in a pan instead of the oven", checks: Self.checks(content),
-                    times: times)
+                    times: times, nutrition: Self.nutrition(content, isAsked: old.nutrition?.canAsk == false))
                 older[request.variantID, default: []].insert(old, at: 0)
                 saved[index].variants[place].current = new
                 return RecipeEditResult(
@@ -116,7 +117,7 @@ actor PreviewRecipeService: RecipeService {
             current: RecipeVersion(
                 id: UUID(), number: 1, content: content, createdBy: PreviewHouseholdService.me, createdAt: Date(),
                 changeNote: language == "ro" ? "Fără \(without)" : "Leaves out the \(without)", checks: Self.checks(content),
-                times: version.times))
+                times: version.times, nutrition: Self.nutrition(content, isAsked: version.nutrition?.canAsk == false)))
         saved[index].variants.append(variant)
         return NewVariantResult(variant: variant, eaters: eaters, checks: [])
     }
@@ -138,6 +139,41 @@ actor PreviewRecipeService: RecipeService {
     }
 
     private var failedToTime = false
+
+    func nutrition(of versions: [RecipeVersion.ID], _ call: AICall) async throws -> NutritionAnswer {
+        try await Task.sleep(for: delay)
+        var answer = NutritionAnswer()
+        for index in saved.indices {
+            for place in saved[index].variants.indices where versions.contains(saved[index].variants[place].current.id) {
+                let nutrition = Self.nutrition(saved[index].variants[place].current.content, isAsked: true)
+                saved[index].variants[place].current.nutrition = nutrition
+                answer.versions[saved[index].variants[place].current.id] = nutrition
+            }
+        }
+        return answer
+    }
+
+    /// Made up, but the same for the same food.
+    private static func nutrition(_ content: RecipeContent, isAsked: Bool) -> RecipeNutrition {
+        guard isAsked else { return RecipeNutrition(isEstimated: true, canAsk: true, lines: content.ingredients.map { _ in .init(missing: .notEstimated) }) }
+        var values = RecipeNutrition.Values(), isIncomplete = false
+        let lines = content.ingredients.map { ingredient -> RecipeNutrition.Line in
+            guard let quantity = ingredient.quantity else { return .init(source: .estimate, isEstimated: true, kcal: 0) }
+            if ["lămâie", "lemon"].contains(ingredient.name) {
+                isIncomplete = true
+                return .init(missing: .noWeight)
+            }
+            let grams = quantity * (["g": 1, "ml": 1, "kg": 1000, "l": 1000, "clove": 4, "tbsp": 14, "bunch": 30][ingredient.unit ?? ""] ?? 60)
+            let one = grams / Double(content.servings), isOil = ["ulei", "oil"].contains(ingredient.name), kcal = one * (isOil ? 8.8 : 1.4)
+            values.kcal += kcal
+            values.protein += isOil ? 0 : one * 0.08
+            values.carbs += isOil ? 0 : one * 0.12
+            values.fat += isOil ? one : one * 0.06
+            values.saturated += one * 0.02
+            return .init(source: ingredient.productID == nil ? .estimate : .openFoodFacts, isEstimated: ingredient.productID == nil, kcal: kcal)
+        }
+        return RecipeNutrition(perServing: values, isEstimated: true, isIncomplete: isIncomplete, lines: lines)
+    }
 
     func rename(variant id: RecipeVariant.ID, to name: String) async throws {
         for index in saved.indices {
@@ -200,7 +236,7 @@ actor PreviewRecipeService: RecipeService {
                 let new = RecipeVersion(
                     id: UUID(), number: variant.current.number + 1, content: version.content,
                     createdBy: PreviewHouseholdService.me, createdAt: Date(), changeNote: ChangeNote.restored(version.number), checks: version.checks,
-                    times: version.times)
+                    times: version.times, nutrition: version.nutrition)
                 older[variant.id, default: []].insert(variant.current, at: 0)
                 saved[index].variants[place].current = new
                 return new
@@ -271,11 +307,11 @@ actor PreviewRecipeService: RecipeService {
             RecipeVersion(
                 id: UUID(), number: 2, content: pie(language, servings: 4), createdBy: PreviewHouseholdService.sample.members.last?.userID,
                 createdAt: Date().addingTimeInterval(-26 * 3600), changeNote: ro ? "Cu telemea în loc de smântână" : "Telemea instead of cream",
-                checks: checks(pie(language, servings: 4))),
+                checks: checks(pie(language, servings: 4)), nutrition: nutrition(pie(language, servings: 4), isAsked: true)),
             RecipeVersion(
                 id: UUID(), number: 1, content: trout(language), createdBy: PreviewHouseholdService.me,
                 createdAt: Date().addingTimeInterval(-90 * 3600), changeNote: "Written from \"\(ro ? "ciorbă ca la mama" : "soup like my mum makes")\"",
-                checks: checks(trout(language))),
+                checks: checks(trout(language)), nutrition: nutrition(trout(language), isAsked: false)),
         ]
     }
 
@@ -289,7 +325,8 @@ actor PreviewRecipeService: RecipeService {
                     id: UUID(), name: "Original",
                     current: RecipeVersion(
                         id: UUID(), number: number, content: content, createdBy: PreviewHouseholdService.me,
-                        createdAt: Date().addingTimeInterval(-hoursAgo * 3600), changeNote: note, checks: checks(content), times: times))
+                        createdAt: Date().addingTimeInterval(-hoursAgo * 3600), changeNote: note, checks: checks(content), times: times,
+                        nutrition: nutrition(content, isAsked: number > 1)))
             ])
     }
 

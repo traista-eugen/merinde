@@ -150,6 +150,7 @@ struct PlanView: View {
             }
             if isPlanned {
                 days(stock)
+                nutrition(stock)
             } else if plan.state == .loaded {
                 if plan.foods.isEmpty { useSoon }
                 PlanSetupSections()
@@ -205,6 +206,21 @@ struct PlanView: View {
             }
         }
         .font(.subheadline)
+    }
+
+    /// The dishes whose numbers aren't there yet, all in one go.
+    @ViewBuilder
+    private func nutrition(_ stock: PlanStock) -> some View {
+        let versions = recipes.openNutrition(of: stock.dishes.compactMap(\.variant))
+        if !versions.isEmpty, !plan.isPlanning {
+            Section {
+                NutritionAsk(
+                    place: .plan, versions: versions, explanation: String(localized: "The nutrition of some dishes isn't complete yet."),
+                    title: "Work out nutrition")
+                    .padding(.vertical, 6)
+            }
+            .listRowBackground(Color.card)
+        }
     }
 
     /// Those eating any of the meals.
@@ -367,24 +383,28 @@ struct PlanView: View {
                 }
                 .listRowBackground(Color.card)
             } header: {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(day.weekdayName)
-                        .font(.title3.bold())
-                        .fontDesign(.serif)
-                        .foregroundStyle(Color.ink)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    let meals = open(plan.meals.filter { $0.place.day == day })
-                    if !meals.isEmpty {
-                        Button { plan.planAgain(meals) } label: {
-                            Image(systemName: "arrow.triangle.2.circlepath")
-                                .frame(width: 44, height: 32)
-                                .contentShape(Rectangle())
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(day.weekdayName)
+                            .font(.title3.bold())
+                            .fontDesign(.serif)
+                            .foregroundStyle(Color.ink)
+                            .accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        let meals = open(plan.meals.filter { $0.place.day == day })
+                        if !meals.isEmpty {
+                            Button { plan.planAgain(meals) } label: {
+                                Image(systemName: "arrow.triangle.2.circlepath")
+                                    .frame(width: 44, height: 32)
+                                    .contentShape(Rectangle())
+                            }
+                            .foregroundStyle(Color.inkSecondary)
+                            .accessibilityLabel("\(day.weekdayName): plan this day again")
+                            .disabled(plan.isPlanning || !connectivity.isOnline)
                         }
-                        .foregroundStyle(Color.inkSecondary)
-                        .accessibilityLabel("\(day.weekdayName): plan this day again")
-                        .disabled(plan.isPlanning || !connectivity.isOnline)
                     }
+                    // Not while its meals change.
+                    if !places.contains(where: planning.contains) { DayTotals(groups: plan.nutrition(on: day, stock)) }
                 }
                 .textCase(nil)
             }
@@ -528,6 +548,30 @@ private struct PlanCard<Lines: View, Actions: View>: View {
         }
         .padding(.vertical, 6)
         .listRowBackground(color.opacity(0.1).background(Color.card))
+    }
+}
+
+/// Under a day's name: what a day of these dishes has, for one person.
+private struct DayTotals: View {
+    @Environment(HouseholdModel.self) private var household
+    let groups: [DayNutrition.Group]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(verbatim: NutritionText.line(group, in: household.household, total: NutritionText.total(group.total)))
+                    if let missing = NutritionText.missing(group.total) { Text(verbatim: missing) }
+                }
+                .font(.footnote)
+                .fontWeight(.regular)
+                .monospacedDigit()
+                .foregroundStyle(Color.inkSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: NutritionText.spoken(group, in: household.household)))
+            }
+        }
     }
 }
 

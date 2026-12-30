@@ -322,6 +322,12 @@ struct RecipePage<Cards: View, Bar: View>: View {
 
     var body: some View {
         let stock = stock
+        ScrollViewReader { scroll in
+            page(stock) { withAnimation { scroll.scrollTo(NutritionSection.id, anchor: UnitPoint(x: 0, y: 0.2)) } }
+        }
+    }
+
+    private func page(_ stock: RecipeStock?, onShowNutrition: @escaping () -> Void) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 header(stock)
@@ -332,8 +338,9 @@ struct RecipePage<Cards: View, Bar: View>: View {
                         cards(check, shown, stock)
                         if let variant { servings(variant) }
                         RecipeBody(
-                            content: shown, times: variant?.current.times ?? unsavedTimes, untimed: variant, stock: stock, check: check,
+                            content: shown, times: variant?.current.times ?? unsavedTimes, variant: variant, stock: stock, check: check,
                             written: content.servings, highlights: variant.map(highlights) ?? RecipeHighlights(),
+                            nutrition: variant?.current.nutrition, onShowNutrition: onShowNutrition,
                             onReadyBy: variant.flatMap { variant in actions.map { actions in { actions.readyBy(variant) } } })
                         if let variant, let actions {
                             Button { actions.cooked(variant) } label: { Text("Cooked it").frame(maxWidth: .infinity) }
@@ -468,8 +475,8 @@ struct RecipeBody: View {
     let content: RecipeContent
     /// How long the steps take, if anybody knows.
     let times: RecipeTimes?
-    /// Without times, the variant they can be added to.
-    var untimed: RecipeVariant?
+    /// The variant it is the current version of: what is missing can be asked for. Nil for an old one, or one that isn't saved.
+    var variant: RecipeVariant?
     var stock: RecipeStock?
     var check = AllergyCheck()
     /// The recipe's own servings: steps can mention amounts too, and those stay as written when the ingredients are
@@ -477,13 +484,26 @@ struct RecipeBody: View {
     var written: Int?
     /// What the last change touched.
     var highlights = RecipeHighlights()
+    /// Of one serving, whatever the number of servings on screen.
+    var nutrition: RecipeNutrition?
+    var onShowNutrition: () -> Void = {}
     /// Only for a recipe that can be planned.
     var onReadyBy: (() -> Void)?
 
+    /// VoiceOver goes along when the strip's tap scrolls to the section.
+    @AccessibilityFocusState private var isNutritionFocused: Bool
+
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
+            if let nutrition, NutritionCard.shows(nutrition, canAsk: variant != nil) {
+                NutritionCard(nutrition: nutrition, content: content, variant: variant) {
+                    onShowNutrition()
+                    isNutritionFocused = true
+                }
+            }
             ingredients
             steps
+            if let nutrition, NutritionSection.shows(nutrition) { NutritionSection(nutrition: nutrition, content: content, isFocused: $isNutritionFocused) }
         }
     }
 
@@ -527,7 +547,7 @@ struct RecipeBody: View {
                     .font(.subheadline.weight(.semibold))
                     .frame(minHeight: 44)
             }
-            if times == nil, let untimed, !content.steps.isEmpty { StepTimesCard(variant: untimed) }
+            if times == nil, let variant, !content.steps.isEmpty { StepTimesCard(variant: variant) }
             ForEach(Array(content.steps.enumerated()), id: \.offset) { index, step in
                 HStack(alignment: .firstTextBaseline, spacing: 14) {
                     Text(index + 1, format: .number)

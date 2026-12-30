@@ -77,6 +77,9 @@ final class RecipesModel {
     /// The last "Add step times" on each variant, until they are there.
     private var stepTimes: [RecipeVariant.ID: StepTimesRequest] = [:]
 
+    /// The last "Work out nutrition" on a recipe and in the plan, until the numbers are there.
+    private var nutrition: [NutritionRequest.Place: NutritionRequest] = [:]
+
     /// The variant picked on each recipe, for as long as the app runs.
     private(set) var selectedVariants: [Recipe.ID: RecipeVariant.ID] = [:]
     /// The variant on the page that is showing, so nothing that arrives meanwhile switches it to another.
@@ -604,6 +607,106 @@ final class RecipesModel {
         }
     }
 
+    // MARK: Nutrition
+
+    /// The versions here that the AI can still tell something about, as many as fit in one request.
+    func openNutrition(of variants: [RecipeVariant]) -> [RecipeVersion.ID] {
+        let open = Set(variants.map(\.current).filter { $0.nutrition?.canAsk == true }.map(\.id))
+        return Array(open.sorted { $0.uuidString < $1.uuidString }.prefix(NutritionRequest.maxVersions))
+    }
+
+    /// What to show in a place about these versions. While it runs, what was tapped in another place shows here too, so
+    /// that the same foods aren't asked about twice.
+    func nutritionRequest(_ place: NutritionRequest.Place, for versions: [RecipeVersion.ID]) -> NutritionRequest? {
+        guard !versions.isEmpty else { return nil }
+        // The numbers of the others may be there by now. One that was changed since isn't asked about again.
+        let own = nutrition[place].flatMap { own in
+            Set(versions).isSubset(of: own.versions) && current(own.versions).count == own.versions.count ? own : nil
+        }
+        // One that runs comes first, wherever it was tapped: "Try again" next to it would pay for the same foods again.
+        let wanted = Set(versions).union(own?.versions ?? [])
+        return nutrition.values.first { $0.status == .running && !wanted.isDisjoint(with: $0.versions) } ?? own
+    }
+
+    /// Only ever on a tap. The rest is asked for as long as fewer foods are open each time: the AI may skip some every
+    /// time. What came of it, in words; nil when there is nothing to say.
+    @discardableResult
+    func workOutNutrition(_ place: NutritionRequest.Place, for versions: [RecipeVersion.ID]) async -> String? {
+        let old = nutritionRequest(place, for: versions)
+        guard !versions.isEmpty, old?.status != .running else { return nil }
+        // Only a call that failed is made again as it was.
+        var request = old.flatMap { $0.status == .partly ? nil : $0 } ?? NutritionRequest(versions: versions)
+        request.status = .running
+        let generation = resetCount, asked = request.versions
+        var left = Int.max, status: NutritionRequest.Status?
+        while status == nil {
+            nutrition[place] = request
+            let before = current(request.versions)
+            do {
+                let answer = try await service.nutrition(of: request.versions, request.call)
+                guard generation == resetCount else { return nil }
+                // The list has the newest numbers; those of an answer that is given again may be older.
+                if await !load(), generation == resetCount { show(answer) }
+                guard generation == resetCount, nutrition[place]?.call == request.call else { return nil }
+                // Not again for a version somebody changed meanwhile.
+                let after = current(request.versions), open = after.filter { $0.nutrition?.canAsk == true }.map(\.id)
+                let stayed = Set(after.map(\.id))
+                // The server doesn't count a weight that nobody is asked about any more, so its number alone may look
+                // like progress when there was none.
+                let isLess = openFoods(in: after) < openFoods(in: before.filter { stayed.contains($0.id) })
+                if answer.left == 0 || answer.left >= left || !isLess || open.isEmpty {
+                    status = .partly
+                } else {
+                    (left, request) = (answer.left, NutritionRequest(versions: open))
+                }
+            } catch {
+                guard generation == resetCount, nutrition[place]?.call == request.call else { return nil }
+                let failure = AIFailure(error)
+                if failure == .changed || failure.mayHaveSaved { await load() }
+                guard generation == resetCount, nutrition[place]?.call == request.call else { return nil }
+                status = .failed(failure)
+            }
+        }
+        // Someone else may have got them meanwhile, or changed the recipes.
+        guard let status, isOpen(request.versions) else {
+            nutrition[place] = nil
+            let done = current(asked)
+            guard done.isEmpty else { return NutritionText.outcome(of: done) }
+            return if case .failed(let failure) = status { failure.explanationOfNutrition } else { nil }
+        }
+        request.status = status
+        nutrition[place] = request
+        return if case .failed(let failure) = status { failure.explanationOfNutrition } else { NutritionText.partly }
+    }
+
+    /// Estimates that are there already stay.
+    func stopNutrition(_ call: AICall) {
+        guard let place = nutrition.first(where: { $0.value.call == call })?.key else { return }
+        nutrition[place] = nil
+        giveUp(call)
+    }
+
+    private func current(_ versions: [RecipeVersion.ID]) -> [RecipeVersion] {
+        recipes.flatMap(\.variants).map(\.current).filter { versions.contains($0.id) }
+    }
+
+    private func isOpen(_ versions: [RecipeVersion.ID]) -> Bool { current(versions).contains { $0.nutrition?.canAsk == true } }
+
+    private func openFoods(in versions: [RecipeVersion]) -> Int {
+        versions.reduce(into: Set<String>()) { $0.formUnion($1.nutrition?.open(in: $1.content) ?? []) }.count
+    }
+
+    private func show(_ answer: NutritionAnswer) {
+        changeCount += 1
+        for index in recipes.indices {
+            for place in recipes[index].variants.indices {
+                let version = recipes[index].variants[place].current
+                guard let nutrition = answer.versions[version.id], nutrition.fits(version.content) else { continue }
+                recipes[index].variants[place].current.nutrition = nutrition
+            }
+        }
+    }
+
     // MARK: Variants
 
     /// The variant that shows when the recipe is opened: the one picked last, else a favourite, else the first.
@@ -737,6 +840,7 @@ final class RecipesModel {
         gone = []
         changes = [:]
         stepTimes = [:]
+        nutrition = [:]
         selectedVariants = [:]
         shownVariants = [:]
         hearts = [:]
