@@ -58,6 +58,7 @@ func TestAnExcuseNeverReachesTheNextFood(t *testing.T) {
 	excused := []string{
 		"paste fără gluten", "gluten-free pasta", "gluten and dairy free bread", "unt vegan", "cașcaval de post", "dairy-free yogurt", "egg-free mayo",
 		"făină de orez", "unt de migdale", "coconut milk", "rice noodles", "pasta (gluten-free)", "coconut", "muffin tin", "butterfly", "fără nuci",
+		"tăiței din hrișcă fără gluten", "noodles made from rice, gluten-free", "smântână vegetală de soia", "plant-based cashew cheese",
 	}
 	for i, food := range foods {
 		has := InName(food)
@@ -199,5 +200,16 @@ func TestEmojiAreRead(t *testing.T) {
 	got := Check(Dish{Ingredients: []Ingredient{{Name: "ouă"}, {Name: "unt"}}}, []Eater{{ID: "a", Allergies: []string{"🥝", "🍉", "🥚", "🧀"}}})
 	if len(got.Conflicts) != 2 || got.Conflicts[0].Allergy != "🥚" || *got.Conflicts[1].Allergen != Milk || len(got.Unchecked) != 3 {
 		t.Errorf("got %+v", got)
+	}
+}
+
+// A look-alike must not hide a keyword it is a part of, as "toasted" once hid "toasted bun".
+func TestEveryKeywordWarns(t *testing.T) {
+	for _, a := range All {
+		for _, keyword := range foodWords[a] {
+			if name := strings.ReplaceAll(keyword, "$", ""); !slices.Contains(InName(name), a) {
+				t.Errorf("%q: no %s", name, a)
+			}
+		}
 	}
 }

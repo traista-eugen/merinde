@@ -238,6 +238,17 @@ enum NutritionText {
         ].joined(separator: ", ")
     }
 
+    /// Said when the asking is over: the same as the card then says.
+    static func outcome(of versions: [RecipeVersion]) -> String {
+        let numbers = versions.map(\.nutrition)
+        guard numbers.contains(where: { $0?.perServing != nil }) else { return cantBeWorkedOut }
+        let isIncomplete = numbers.contains { $0?.perServing == nil || $0?.isIncomplete == true }
+        let one = versions.count == 1 ? versions.first.flatMap { version in version.nutrition.flatMap { missing($0, in: version.content) } } : nil
+        return [String(localized: "Nutrition is worked out"), isIncomplete ? one ?? someMissing : nil].compactMap(\.self).joined(separator: ", ")
+    }
+
+    static var cantBeWorkedOut: String { String(localized: "Nutrition can't be worked out") }
+
     static var partly: String { String(localized: "Merinde couldn't work out every food.") }
 }
 

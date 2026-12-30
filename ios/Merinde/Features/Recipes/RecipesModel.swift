@@ -619,32 +619,46 @@ final class RecipesModel {
     /// that the same foods aren't asked about twice.
     func nutritionRequest(_ place: NutritionRequest.Place, for versions: [RecipeVersion.ID]) -> NutritionRequest? {
         guard !versions.isEmpty else { return nil }
-        // The numbers of the others may be there by now.
-        if let own = nutrition[place], Set(versions).isSubset(of: own.versions) { return own }
-        return nutrition.values.first { $0.status == .running && !Set($0.versions).isDisjoint(with: versions) }
+        // The numbers of the others may be there by now. One that was changed since isn't asked about again.
+        let own = nutrition[place].flatMap { own in
+            Set(versions).isSubset(of: own.versions) && current(own.versions).count == own.versions.count ? own : nil
+        }
+        // One that runs comes first, wherever it was tapped: "Try again" next to it would pay for the same foods again.
+        let wanted = Set(versions).union(own?.versions ?? [])
+        return nutrition.values.first { $0.status == .running && !wanted.isDisjoint(with: $0.versions) } ?? own
     }
 
-    /// Only ever on a tap. The rest is asked for as long as fewer foods are left each time: the AI may skip some every
+    /// Only ever on a tap. The rest is asked for as long as fewer foods are open each time: the AI may skip some every
     /// time. What came of it, in words; nil when there is nothing to say.
     @discardableResult
     func workOutNutrition(_ place: NutritionRequest.Place, for versions: [RecipeVersion.ID]) async -> String? {
         let old = nutritionRequest(place, for: versions)
         guard !versions.isEmpty, old?.status != .running else { return nil }
-        var request = old ?? NutritionRequest(versions: versions)
+        // Only a call that failed is made again as it was.
+        var request = old.flatMap { $0.status == .partly ? nil : $0 } ?? NutritionRequest(versions: versions)
         request.status = .running
-        let generation = resetCount
-        var left = openFoods(of: request.versions), status: NutritionRequest.Status?
+        let generation = resetCount, asked = request.versions
+        var left = Int.max, status: NutritionRequest.Status?
         while status == nil {
             nutrition[place] = request
+            let before = current(request.versions)
             do {
                 let answer = try await service.nutrition(of: request.versions, request.call)
                 guard generation == resetCount else { return nil }
                 // The list has the newest numbers; those of an answer that is given again may be older.
                 if await !load(), generation == resetCount { show(answer) }
                 guard generation == resetCount, nutrition[place]?.call == request.call else { return nil }
-                request.call = AICall()
-                if answer.left == 0 || answer.left >= left { status = .partly }
-                left = answer.left
+                // Not again for a version somebody changed meanwhile.
+                let after = current(request.versions), open = after.filter { $0.nutrition?.canAsk == true }.map(\.id)
+                let stayed = Set(after.map(\.id))
+                // The server doesn't count a weight that nobody is asked about any more, so its number alone may look
+                // like progress when there was none.
+                let isLess = openFoods(in: after) < openFoods(in: before.filter { stayed.contains($0.id) })
+                if answer.left == 0 || answer.left >= left || !isLess || open.isEmpty {
+                    status = .partly
+                } else {
+                    (left, request) = (answer.left, NutritionRequest(versions: open))
+                }
             } catch {
                 guard generation == resetCount, nutrition[place]?.call == request.call else { return nil }
                 let failure = AIFailure(error)
@@ -656,7 +670,8 @@ final class RecipesModel {
         // Someone else may have got them meanwhile, or changed the recipes.
         guard let status, isOpen(request.versions) else {
             nutrition[place] = nil
-            guard current(request.versions).isEmpty else { return String(localized: "Nutrition is worked out") }
+            let done = current(asked)
+            guard done.isEmpty else { return NutritionText.outcome(of: done) }
             return if case .failed(let failure) = status { failure.explanationOfNutrition } else { nil }
         }
         request.status = status
@@ -677,8 +692,8 @@ final class RecipesModel {
 
     private func isOpen(_ versions: [RecipeVersion.ID]) -> Bool { current(versions).contains { $0.nutrition?.canAsk == true } }
 
-    private func openFoods(of versions: [RecipeVersion.ID]) -> Int {
-        current(versions).reduce(into: Set<String>()) { $0.formUnion($1.nutrition?.open(in: $1.content) ?? []) }.count
+    private func openFoods(in versions: [RecipeVersion]) -> Int {
+        versions.reduce(into: Set<String>()) { $0.formUnion($1.nutrition?.open(in: $1.content) ?? []) }.count
     }
 
     private func show(_ answer: NutritionAnswer) {

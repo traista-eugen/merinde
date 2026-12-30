@@ -6,7 +6,7 @@ _Checked 2026-10-28 against Meta's docs. Pay-as-you-go prices in USD, Standard m
 
 | Model | Used for | Why | Cost per call (est.) |
 |-------|----------|-----|----------------------|
-| `muse-spark-1.3` | Recipes (generate, edit, variant), pantry parsing, meal plans, receipts, expiry labels, nutrition gaps, allergen labels, stock scan photos | One model reads text, photos and PDFs and returns schema-checked JSON. Meta's recommended version, same price as 1.2 | $0.004–0.05 |
+| `muse-spark-1.3` | Recipes (generate, edit, variant), pantry parsing, meal plans, receipts, expiry labels, nutrition gaps, allergen labels, stock scan photos | One model reads text, photos and PDFs and returns schema-checked JSON. Meta's recommended version, same price as 1.2 | $0.004–0.06 |
 | `muse-image-1.0` | Recipe photos (optional, `new` in brainstorm) | Flat $0.01 per image, generates and edits | $0.01 |
 | On-device (Apple) | Barcode scanning, speech-to-text | No Meta model runs on an iPhone, and Muse Voice Transcribe doesn't support Romanian | $0 |
 
@@ -37,20 +37,20 @@ _Checked 2026-10-28 against Meta's docs. Pay-as-you-go prices in USD, Standard m
 
 ## Task → model
 
-All calls go through our backend, with each provider's JSON schema mode and the app's `locale` ([0006](decisions/0006-app-languages.md)). Token counts are estimates and include reasoning.
+All calls go through our backend, with each provider's JSON schema mode and the app's `locale` ([0006](decisions/0006-app-languages.md)). Tokens and costs are estimates that include reasoning, except the rows with seconds: those were measured on 30 Dec 2026 with Muse Spark 1.3 (made-up households). "At medium" is from before new recipes and plans went to low effort.
 
 | Function | Model, effort | Tokens in / out | Cost | Notes |
 |----------|---------------|-----------------|------|-------|
-| `recipe-generate` | Spark 1.3, medium | 3,500 / 3,000 | $0.017 | Prompt carries pantry, household diets and allergies |
-| `recipe-edit`, `recipe-variant` | Spark 1.3, low | 3,500 / 2,500 | $0.015 | Send the current version only, never the chat history |
+| `recipe-generate` | Spark 1.3, low | at medium 1,400–1,650 / 2,800–8,800 | at medium mostly $0.03 | 16–34 s; at medium 21–69 s. Prompt carries pantry, household diets and allergies |
+| `recipe-edit`; `recipe-variant` | Spark 1.3, low | 2,200 / 3,000; 2,500 / 2,400–3,400 | $0.015 | 22 s; 15–23 s. Send the current version only, never the chat history |
 | `recipe-times` | Spark 1.3, low | 1,000 / 800 | $0.005 | Once per recipe saved before step times |
-| `pantry-parse` | Spark 1.3, low | 2,500 / 800 | $0.007 | Same function for typed and transcribed text |
-| `meal-plan`, 1 day / 7 days | Spark 1.3, medium | 5,500 / 5,500; 7,500 / 17,000 | $0.03 / $0.08 | Pantry sorted by expiry; returns meals and missing items. A week with step times isn't timed against the 120 s yet |
-| `meal-plan` with [separate food](portions.md#what-the-ai-gets) | the same, and `recipe-variant` for each change of a saved recipe | about 1,100 more in, prompt and schema; out like a plan with as many dishes | as above, plus $0.015 per change | Not tried with a real model yet |
+| `pantry-parse` | Spark 1.3, low | 1,300 / 1,200–1,800 | $0.008 | 8–10 s. Same function for typed and transcribed text |
+| `meal-plan`, 14 meals | Spark 1.3, low | out about 11,000–13,000, before the rule on accents | about $0.05 for the output | 60–100 s; at medium over the 120 s, and 7 dinners took 90 s (2,400 / 13,700). Safe up to about 14 dishes, not for 28: the app will ask in parts ([#147](https://github.com/traista-eugen/merinde/issues/147)). Pantry sorted by expiry; returns meals and missing items |
+| `meal-plan` with [separate food](portions.md#what-the-ai-gets) | the same, and `recipe-variant` for each change of a saved recipe | one dinner: 3,700 / 4,300, plus the variant | $0.04 | At medium: 37 s, plus 23 s for one variant: 60 s in all. More days aren't tried |
 | `receipt-parse` | Spark 1.3 + photo, low–medium | 6,000 / 3,000 | $0.02 | Shop, date, lines, discounts and loyalty-card prices; schema has no field for card or loyalty numbers |
 | `label-read` | Spark 1.3 + photo, low | 2,000 / 400 | $0.004 | Could try Apple Vision OCR first and call AI only when that fails |
 | Stock scan (optional) | Spark 1.3 + 1–5 photos, low | 7,000 / 3,000 | $0.02 | See [Stock scan](#stock-scan-photos-not-video-for-now) |
-| `nutrition-estimate`, 12 foods / 40 | the product's own values first; Spark 1.3 for the rest, low | 1,600 / 1,400; 2,000 / 4,200 | $0.008 / $0.02 | With Haiku 5.5 or Luna $0.0008 / $0.002. Each food once per household ([when](nutrition.md#asking-the-ai)) |
+| `nutrition-estimate`, 14 foods | the product's own values first; Spark 1.3 for the rest, low | 1,000 / 4,300 | $0.02 | 28 s. 40 foods aren't tried: at this rate about 12,000 out (limit 16,000) and 80 s, which is too long for a provider with a [backup](#gateway) behind it (72 s). With Haiku 5.5 or Luna about $0.002, if they need as many tokens. Each food once per household ([when](nutrition.md#asking-the-ai)) |
 | Allergy check | Code first, plus Spark inside recipe calls | — | $0 extra | Model labels allergens per ingredient; code adds the tags of the pantry product used (`product.allergens`, empty until barcodes fill it) and re-checks tags, names and steps against the 14 EU allergens. Never trust the model alone |
 | Recipe photo (optional) | Muse Image, `reasoning_strength: low` | — | $0.01 | Generate once per recipe, store with the other photos |
 
@@ -94,9 +94,9 @@ All calls go through our backend, with each provider's JSON schema mode and the 
 |-----|--------|------|
 | Hackathon build: prompt tuning, tests, demo runs | ~3,000 calls | ~$45 |
 | Demo recipe photos | ~200 images | ~$2 |
-| One family (4 people), daily: 2 recipes, 4 edits, 1 day plan, 2 pantry lists, ½ receipt, 1 label, 2 nutrition, 2 photos | ~14 calls/day | ~$0.17/day ≈ $5/month |
+| One family (4 people), daily: 2 recipes, 4 edits, 1 day plan, 2 pantry lists, ½ receipt, 1 label, 2 nutrition, 2 photos | ~14 calls/day | ~$0.24/day ≈ $7/month |
 
-- About $100 is left after the hackathon: roughly 20 months for one family, or about 600 household-days of use.
+- About $100 is left after the hackathon: roughly 14 months for one family, or about 400 household-days of use.
 - High reasoning effort can triple output tokens, so plan for up to ~$15 per family per month.
 - Per-household AI limits (`new` in brainstorm) keep other households from using up the credit.
 - Contributor tier would be 12–20× cheaper, but Meta may train on what we send, so it's ruled out.
@@ -115,7 +115,7 @@ _Checked 2026-12-27. Decided in [0008](decisions/0008-ai-providers.md). USD per 
 | Stronger: GPT-6.1 Terra | `gpt-6.1-terra` | $1 / $5 | — | $4.55 |
 | Stronger: Claude Sonnet 5.6 | `claude-sonnet-5-6` | $2 / $10 | — | $9.10 |
 
-- **Estimate:** the daily calls in [Budget](#budget-for-the-150-credit) without recipe photos, about 37,000 tokens in and 22,900 out. The same text gives different token counts on each model, so measure before trusting it.
+- **Estimate:** the daily calls in [Budget](#budget-for-the-150-credit) without recipe photos, about 37,000 tokens in and 22,900 out. Older than the measurements: Muse Spark needs about 27,000 in and 44,000 out, $6.60 a month, so the others may cost more too. The same text gives different token counts on each model, so measure before trusting it.
 - **Small is likely enough** for pantry text, labels, nutrition gaps, single recipes and edits. **Test first:** 7-day plans, long or crumpled receipts, Romanian wording.
 - **Audio:** Haiku and Luna don't list it. Speech-to-text stays on the phone.
 
@@ -148,7 +148,7 @@ _Checked 2026-12-27. Decided in [0008](decisions/0008-ai-providers.md). USD per 
 | Order and keys | From the [admin website](architecture.md#web-admin), read at most once a minute. A task can have its own first provider. A change there works at once. No key saved there: the one in the server's settings. No order saved there yet: the providers with a key in the settings, in the order Anthropic, OpenAI, Meta. A saved order of which nothing can be used: no provider, never one the admin didn't choose. Settings that can't be read: the last ones, but none before a first success or after a change; the next call reads again |
 | No `-contributor` | Any model ID containing `contributor` is refused before a request is sent, and no backup is tried |
 | Input | Text, images (JPEG/PNG/WebP/GIF, ≤ 50) and audio (WAV/MP3), always as bytes, never as an address. Audio goes only to Meta's `muse-spark-1.2` |
-| Language | `locale` (`ro`, `en-GB`, `ro_RO`…) adds "write text values in Romanian (ro)" after the task's fixed system prompt |
+| Language | `locale` (`ro`, `en-GB`, `ro_RO`…) adds "write text values in Romanian (ro), with all the accents" after the task's fixed system prompt |
 | Output | Each provider's JSON schema mode; the reply is re-validated against the full schema. Anthropic refuses number and array limits, so they go in the description instead |
 | Retry | Invalid JSON, schema mismatch, an empty reply or a refusal → one identical retry on the primary (Anthropic refusals aren't retried). A reply cut off at `max_tokens` isn't retried either (raise the task's `MaxTokens`) |
 | Backup | After that, or when the provider is down, too slow or refuses the key: one try on each next provider while time is left. 120 s for everything; a provider with another behind it gets 60% of what's left. If all fail, the primary's error is the answer, or the refusal if any of them refused. Input no provider can take is refused before the first call |
@@ -163,10 +163,10 @@ _Checked 2026-12-27. Decided in [0008](decisions/0008-ai-providers.md). USD per 
 ## Unverified
 
 - **$150 credit:** the amount and expiry aren't on the official hackathon page (third-party reports only). Partner credits for Baseten, Modal and Fireworks weren't found either.
-- **Costs:** all per-call token counts and costs are estimates. Check them against `usage` once we have a key.
+- **Costs:** one-day plans, step times, receipts, labels and stock scans are still estimates, and all costs of the other providers. What is measured comes from a few requests each.
 - **Other providers against the real APIs:** the OpenAI, Anthropic and Gemini adapters follow the docs and are tested only with a made-up provider. With keys, run "Test on sample data" for each on the admin website.
-- **Gateway against the real API:** tested only with a made-up provider. With a key, save it on the admin website, which tests it, and check that `completion_tokens` includes reasoning tokens, and whether strict mode accepts `minimum`, `pattern` and `format` (the gateway checks them either way).
-- **Separate food with a real model:** whether it writes the shared dish changed in one answer with right `from_ref`s, keeps pots apart in its steps, leaves out names, and does a week with several changes in the 120 s. "Test on sample data" has one dinner of it.
+- **Gateway against the real API:** only Meta's has answered, for the tasks measured [above](#task--model). Still to check there: that `completion_tokens` includes reasoning tokens, and whether strict mode accepts `minimum`, `pattern` and `format` (the gateway checks them either way).
+- **Separate food with a real model:** one dinner answered in 60 s. Still to check: whether it writes the shared dish changed in one answer with right `from_ref`s, keeps pots apart in its steps, leaves out names, and does a week with several changes in the 120 s. "Test on sample data" has one dinner of it.
 - **Romanian quality:** receipt reading (diacritics, discount and VAT lines) and Spark 1.2 audio in Romanian are untested.
 - **On-device speech:** iOS 26 and newer have on-device Romanian (`DictationTranscriber`); how well it hears food lists is untested, check on a device. iOS 17 and 18 have none ([architecture.md](architecture.md#ios-app)).
 - **Data handling:** how long Meta keeps Standard-mode content, where it's processed, and whether a DPA exists aren't published in what I found. Check before opening to other households (GDPR).

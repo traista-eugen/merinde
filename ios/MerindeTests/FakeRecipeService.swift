@@ -102,7 +102,15 @@ final class FakeRecipeService: RecipeService, @unchecked Sendable {
         calls.append(call)
         nutritionAskedFor.append(versions)
         try await whileWaiting?()
-        return try next(&estimates)
+        let answer = try next(&estimates)
+        // As the server does: whoever reads the recipes next gets them too.
+        for index in saved.indices {
+            for place in saved[index].variants.indices {
+                guard let nutrition = answer.versions[saved[index].variants[place].current.id] else { continue }
+                saved[index].variants[place].current.nutrition = nutrition
+            }
+        }
+        return answer
     }
 
     func rename(variant id: RecipeVariant.ID, to name: String) async throws {

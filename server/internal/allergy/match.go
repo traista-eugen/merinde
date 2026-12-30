@@ -210,7 +210,7 @@ func allergenWords(w words, a Allergen, inStep, namingOnly bool) map[int]bool {
 			drop(start)
 		}
 		for _, phrase := range notByStart[a][beginning(word)] {
-			if n := len(phrase.parts); phrase.at(w.list, start) && (n == 1 || w.sure(start, n)) {
+			if n := len(phrase.parts); phrase.at(w.list, start) && (n == 1 && !w.isToastedBread(start) || n > 1 && w.sure(start, n)) {
 				for k := range n {
 					drop(start + k)
 				}

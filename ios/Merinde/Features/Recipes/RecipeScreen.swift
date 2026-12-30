@@ -490,14 +490,20 @@ struct RecipeBody: View {
     /// Only for a recipe that can be planned.
     var onReadyBy: (() -> Void)?
 
+    /// VoiceOver goes along when the strip's tap scrolls to the section.
+    @AccessibilityFocusState private var isNutritionFocused: Bool
+
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             if let nutrition, NutritionCard.shows(nutrition, canAsk: variant != nil) {
-                NutritionCard(nutrition: nutrition, content: content, variant: variant, onShowMore: onShowNutrition)
+                NutritionCard(nutrition: nutrition, content: content, variant: variant) {
+                    onShowNutrition()
+                    isNutritionFocused = true
+                }
             }
             ingredients
             steps
-            if let nutrition, NutritionSection.shows(nutrition) { NutritionSection(nutrition: nutrition, content: content) }
+            if let nutrition, NutritionSection.shows(nutrition) { NutritionSection(nutrition: nutrition, content: content, isFocused: $isNutritionFocused) }
         }
     }
 

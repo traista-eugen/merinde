@@ -244,6 +244,23 @@ func TestTheModelIsToldWhatUsesCounts(t *testing.T) {
 	}
 }
 
+// What the first trial with a real model got wrong (#146).
+func TestTheModelIsToldWhatTheTrialGotWrong(t *testing.T) {
+	for rule, tasks := range map[string][]ai.Task{
+		weighed:   {generateTask, editTask, variantTask, planTask, separateTask},
+		dishFirst: {generateTask},
+		fullMeals: {planTask, separateTask},
+		varied:    {planTask, separateTask},
+		packaged:  {pantryTask},
+	} {
+		for _, task := range tasks {
+			if !strings.Contains(task.System, rule) {
+				t.Errorf("%s doesn't say: %s", task.Name, rule)
+			}
+		}
+	}
+}
+
 func TestTimesForASavedRecipe(t *testing.T) {
 	one := `{"name":"Tăiere","minutes":10,"hands_off":false,"during":null,"uses":[2,3],"cook_through":false}`
 	two := `{"name":"Fierbere","minutes":45,"hands_off":true,"during":null,"uses":[1,2],"cook_through":false}`

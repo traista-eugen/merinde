@@ -222,6 +222,40 @@ ginger ale: -
 ginger beer: -
 spaghetti squash: -
 toasted sesame oil: sesame
+toasted pumpkin seeds: -
+toasted coconut flakes: -
+# "Toasted" is no toast, but what is toasted may be bread.
+toasted bun: gluten
+toasted buns: gluten
+toasted sesame seed bun: gluten,sesame
+toasted white roll: gluten
+toasted bread: gluten
+toasted sourdough slices: gluten
+toasted sandwich: gluten
+toasted baguette: gluten
+toasted bagel: gluten
+toasted pita: gluten
+toasted tortilla: gluten
+toasted crumbs: gluten
+toasted sub: gluten
+toasted corn cob: -
+flourless toasted bun: gluten
+gluten-free toasted bun: -
+toasted gluten-free buns: -
+toasted walnuts on a bun: nuts
+chiflă prăjită: gluten
+chifle prăjite: gluten
+pâine prăjită: gluten
+felii de pâine prăjită: gluten
+lipie prăjită: gluten
+lipii rumenite: gluten
+baghetă prăjită: gluten
+sandviș prăjit: gluten
+tortilla prăjită: gluten
+tost: gluten
+tostul: gluten
+tosturi cu brânză: gluten,milk
+semințe prăjite: -
 # What an "X-free" must not excuse
 amidon din grâu fără gluten: gluten
 gluten-free wheat starch: gluten
@@ -454,6 +488,100 @@ roșii polpa: -
 polpa di pomodoro: -
 polpo: molluscs
 
+# What the food is made of may stand between it and "fără gluten" (#146).
+tăiței din hrișcă fără gluten: -
+tăițeii din hrișcă fără gluten: -
+tăițeilor din hrișcă, fără gluten: -
+taitei din hrisca (fara gluten): -
+tăiței de hrișcă fără gluten: -
+tăiței fără gluten din hrișcă: -
+paste din linte fără gluten: -
+fusilli din linte roșie fără gluten: -
+penne din făină de orez fără gluten: -
+tăiței de orez fără gluten: -
+pâine din făină integrală de hrișcă fără gluten: -
+clătite din hrișcă fără gluten: eggs,milk
+sos de soia fără gluten din soia: soy
+noodles made from buckwheat, gluten-free: -
+pasta made of red lentils (gluten-free): -
+pasta from rice flour without gluten: -
+# Not without the words, nor for any other food in the name.
+tăiței din hrișcă: gluten
+noodles from buckwheat: gluten
+tăiței din grâu fără gluten: gluten
+tăiței fără gluten din grâu: gluten
+tăiței din făină de grâu fără gluten: gluten
+tăiței din hrișcă și grâu fără gluten: gluten
+tăiței din hrișcă cu grâu fără gluten: gluten
+tăiței din hrișcă cu pesmet fără gluten: gluten
+tăiței din hrișcă fără gluten cu pesmet: gluten
+tăiței din hrișcă fără gluten și pesmet: gluten
+pâine cu tăiței din hrișcă fără gluten: gluten
+pâine, tăiței din hrișcă fără gluten: gluten
+tăiței cu ou din hrișcă fără gluten: gluten,eggs
+tăiței din hrișcă sau grâu fără gluten: gluten
+tăiței din hrișcă fără gluten sau normali: gluten
+tăiței din hrișcă fără gluten pentru Ana: gluten
+tăiței din hrișcă fără gluten adăugat: gluten
+biscuiți din ovăz fără gluten: gluten
+noodles from buckwheat and wheat, gluten-free: gluten
+noodles from wheat, gluten-free: gluten
+
+# "Vegetală" with a plant it is made of isn't milk. The plant keeps its own allergen.
+smântână vegetală de soia: soy
+smântâna vegetală din soia: soy
+smântânii vegetale de soia: soy
+smantana vegetala pe baza de soia: soy
+smântână vegetală de ovăz: gluten
+smântână vegetală de orez: -
+frișcă vegetală de cocos: -
+friștii vegetale de cocos: -
+brânză vegetală de caju: nuts
+brânzei vegetale din migdale: nuts
+brânză vegetală de soia: soy
+brânză vegetală din macadamia: nuts
+iaurt vegetal de ovăz: gluten
+lapte vegetal de migdale: nuts
+unt vegetal de caju: nuts
+plant-based soy cream: soy
+plant-based soy sour cream: soy
+plant-based oat whipping cream: gluten
+plant-based cashew cheese: nuts
+plant-based almond cream cheese: nuts
+plant-based soy cheese: soy
+plant-based coconut yogurt: -
+# Such products often have milk protein, and "unt vegetal" of an oil is margarine.
+smântână vegetală: milk
+brânză vegetală: milk
+cașcaval vegetal: milk
+cașcaval vegetal din ulei de cocos: milk
+cașcaval vegetal de cocos: milk
+cașcaval vegetal din caju: milk,nuts
+cașcavalul vegetal de soia: soy,milk
+brânză vegetală de cocos: milk
+brânză vegetală din orez: milk
+brânză vegetală de ovăz: gluten,milk
+brânză vegetală de nuci: milk,nuts
+brânză vegetală din amidon și ulei de cocos: milk
+brânză vegetală de caju sau de capră: milk,nuts
+plant-based coconut cheese: milk
+plant-based oat cream cheese: gluten,milk
+plant-based coconut cream cheese: milk
+plant-based hazelnut cheese: milk,nuts
+unt vegetal: milk
+unt vegetal de soia: soy,milk
+unt vegetal de floarea soarelui: milk
+smântână vegetală cu soia: soy,milk
+plant-based cheese: milk
+plant-based sour cream: milk
+smântână vegetală de soia sau de vacă: soy,milk
+smântână vegetală de soia / de vacă: soy,milk
+smântână de vacă sau vegetală de soia: soy,milk
+smântână vegetală de soia și de vacă: soy,milk
+smântână vegetală de soia cu lapte: soy,milk
+smântână vegetală de soia, smântână: soy,milk
+plant-based cashew cheese or regular: milk,nuts
+
 [steps]
 Fry the vegan sausages using butter.: milk
 Prăjește cârnații vegani folosind unt.: milk
@@ -566,6 +694,12 @@ Presară brioșe sfărâmate.: gluten,eggs,milk
 Stir in the curry paste.: mustard
 Serve on toast.: gluten
 Toast the bread.: gluten
+Put the patty on the toasted bun.: gluten
+Fill the toasted rolls.: gluten
+Fill the toasted gluten-free buns.: -
+Pune carnea în chifla prăjită.: gluten
+Servește pe tosturi.: gluten
+Scatter the toasted seeds over the roll.: -
 Add the cookies.: gluten
 Serve over pasta.: gluten
 Fierbe pastele al dente.: gluten
@@ -597,6 +731,20 @@ Add the coconut milk/whole milk.: milk
 Stir once or twice, then add the coconut milk or the regular.: milk
 Adaugă laptele de cocos sau smântâna.: milk
 Boil the gluten-free pasta or the regular one.: gluten
+# What a food is made of, before "fără gluten". It reaches the food itself and no further.
+Fierbe tăițeii din hrișcă fără gluten 5 minute.: -
+Fierbe tăițeii de hrișcă fără gluten.: -
+Fierbe penne din linte roșie fără gluten.: -
+Cook the noodles made from buckwheat without gluten.: -
+Fierbe tăițeii din hrișcă.: gluten
+Servește pâinea alături de orez fără gluten.: gluten
+Pune pesmet peste tăițeii din hrișcă fără gluten.: gluten
+Fierbe tăițeii din hrișcă fără gluten și adaugă pesmet.: gluten
+Fierbe tăițeii din hrișcă fără gluten sau pe cei normali.: gluten
+Adaugă smântâna vegetală de soia.: soy
+Adaugă smântâna vegetală.: milk
+Adaugă smântâna vegetală de soia sau pe cea de vacă.: soy,milk
+Stir in the plant-based soy sour cream.: soy
 
 # Without diacritics "peste" counts as fish, but not in "peste noapte".
 Pune semintele de chia in laptele de cocos si lasa 4 ore sau peste noapte.: -

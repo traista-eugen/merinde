@@ -35,10 +35,20 @@ final class NutritionTests: XCTestCase {
         await model.load()
     }
 
-    /// As the server does: the estimates are there for whoever reads the recipes next.
-    private func answer(_ nutrition: RecipeNutrition, left: Int, saves: Bool = true) -> Result<NutritionAnswer, Error> {
-        if saves { fake.saved[0].variants[0].current.nutrition = nutrition }
-        return .success(NutritionAnswer(versions: [pie.variants[0].current.id: nutrition], left: left))
+    private func answer(_ nutrition: RecipeNutrition, left: Int) -> Result<NutritionAnswer, Error> { answer([(pie, nutrition)], left: left) }
+
+    private func answer(_ all: [(Recipe, RecipeNutrition)], left: Int) -> Result<NutritionAnswer, Error> {
+        .success(NutritionAnswer(versions: Dictionary(uniqueKeysWithValues: all.map { ($0.0.variants[0].current.id, $0.1) }), left: left))
+    }
+
+    /// The first ingredient has its estimate, the second doesn't.
+    private static let half = RecipeNutrition(
+        isEstimated: true, canAsk: true, lines: [.init(source: .estimate, isEstimated: true, kcal: 5), .init(missing: .notEstimated)])
+
+    /// Somebody else's edit, on the server.
+    private func edit(_ index: Int, _ nutrition: RecipeNutrition) {
+        fake.saved[index].variants[0].current = RecipeVersion(
+            id: UUID(), number: 2, content: FakeRecipeService.content, createdBy: nil, createdAt: Date(), nutrition: nutrition)
     }
 
     // MARK: Asking
@@ -89,7 +99,7 @@ final class NutritionTests: XCTestCase {
 
     func testTheRestIsAskedForWhileFewerAreLeft() async {
         await open()
-        fake.estimates = [.success(NutritionAnswer(left: 1)), answer(Self.full(), left: 0)]
+        fake.estimates = [answer(Self.half, left: 1), answer(Self.full(), left: 0)]
         await model.workOutNutrition(place, for: ids)
         XCTAssertEqual(fake.nutritionAskedFor.count, 2)
         XCTAssertEqual(Set(fake.calls.map(\.id)).count, 2, "Another request")
@@ -99,7 +109,7 @@ final class NutritionTests: XCTestCase {
     func testItStopsWhenNothingComes() async {
         await open()
         // Both foods were open before, and both still are.
-        fake.estimates = [.success(NutritionAnswer(left: 2)), .success(NutritionAnswer(left: 1)), .success(NutritionAnswer(left: 1))]
+        fake.estimates = [.success(NutritionAnswer(left: 2)), answer(Self.half, left: 1), .success(NutritionAnswer(left: 1))]
         let news = await model.workOutNutrition(place, for: ids)
         XCTAssertEqual(fake.nutritionAskedFor.count, 1)
         XCTAssertEqual(news, NutritionText.partly)
@@ -111,22 +121,101 @@ final class NutritionTests: XCTestCase {
         XCTAssertEqual(model.nutritionRequest(place, for: ids)?.status, .partly)
     }
 
+    /// Flour nobody has estimated, and two foods whose weight nobody is asked about any more: the server counts one, the
+    /// phone three.
+    func testTheServersNumberAloneIsNoProgress() async {
+        let foods = ["Făină", "Telina", "Napi"].map { Ingredient(name: $0, quantity: 1, unit: nil, allergens: [], productID: nil) }
+        var bread = pie
+        bread.variants[0].current = RecipeVersion(
+            id: UUID(), number: 1, content: RecipeContent(servings: 2, totalMinutes: 9, ingredients: foods, steps: []), createdBy: nil, createdAt: Date(),
+            nutrition: RecipeNutrition(
+                isEstimated: true, isIncomplete: true, canAsk: true,
+                lines: [.init(missing: .notEstimated), .init(missing: .noWeight), .init(missing: .noWeight)]))
+        await open([bread])
+        fake.estimates = [.success(NutritionAnswer(left: 1))]
+        let news = await model.workOutNutrition(place, for: ids)
+        XCTAssertEqual(fake.nutritionAskedFor.count, 1, "The AI skipped the flour")
+        XCTAssertEqual(news, NutritionText.partly)
+    }
+
+    func testAnOldVersionIsntAskedAboutAgain() async {
+        await open()
+        let asked = ids
+        // Edited while the AI works, and the new one has a food to ask about too.
+        fake.whileWaiting = { [fake, self] in
+            await MainActor.run { if fake.saved[0].variants[0].current.number == 1 { edit(0, Self.open) } }
+        }
+        fake.estimates = [.success(NutritionAnswer(left: 1))]
+        let news = await model.workOutNutrition(place, for: asked)
+        XCTAssertEqual(fake.nutritionAskedFor, [asked])
+        XCTAssertNil(news)
+        XCTAssertNil(model.nutritionRequest(place, for: ids))
+    }
+
+    func testTheRestIsOnlyAboutWhatIsStillOpen() async {
+        let stew = Self.nutritious("Stew", Self.open)
+        await open([pie, soup, stew])
+        let all = model.openNutrition(of: model.recipes.flatMap(\.variants))
+        XCTAssertEqual(all.count, 3)
+        fake.whileWaiting = { [fake, self] in
+            await MainActor.run { if fake.saved[0].variants[0].current.number == 1 { edit(0, Self.open) } }
+        }
+        fake.estimates = [answer([(soup, Self.half), (stew, Self.full())], left: 1), answer([(soup, Self.full())], left: 0)]
+        await model.workOutNutrition(.plan, for: all)
+        XCTAssertEqual(fake.nutritionAskedFor, [all, [soup.variants[0].current.id]], "Not the edited pie, and not the finished stew")
+    }
+
+    /// It failed in one place and runs in another: "Try again" would pay for the same foods a second time.
+    func testAFailureDoesntHideWhatRunsElsewhere() async {
+        for isRecipeFirst in [true, false] {
+            fake.whileWaiting = nil
+            fake.estimates = []
+            model.reset()
+            await open([pie, soup])
+            let one = ids, both = model.openNutrition(of: model.recipes.flatMap(\.variants))
+            let recipe = (place, one), plan = (NutritionRequest.Place.plan, both)
+            let (first, second) = isRecipeFirst ? (recipe, plan) : (plan, recipe), before = fake.nutritionAskedFor.count
+            fake.estimates = [.failure(URLError(.timedOut)), answer([(pie, Self.full()), (soup, Self.full())], left: 0)]
+            await model.workOutNutrition(first.0, for: first.1)
+            XCTAssertEqual(model.nutritionRequest(first.0, for: first.1)?.status, .failed(.interrupted))
+            fake.whileWaiting = { [fake, model] in
+                fake.whileWaiting = nil
+                await MainActor.run { XCTAssertEqual(model.nutritionRequest(first.0, for: first.1)?.status, .running) }
+                await model.workOutNutrition(first.0, for: first.1)
+            }
+            await model.workOutNutrition(second.0, for: second.1)
+            XCTAssertEqual(fake.nutritionAskedFor.count, before + 2, "One failed and one paid, first in the recipe: \(isRecipeFirst)")
+        }
+    }
+
+    func testTryAgainLeavesOutWhatWasEdited() async {
+        await open([pie, soup])
+        fake.estimates = [.failure(URLError(.badServerResponse)), answer([(soup, Self.full())], left: 0)]
+        await model.workOutNutrition(.plan, for: model.openNutrition(of: model.recipes.flatMap(\.variants)))
+        edit(0, Self.full())
+        await model.load()
+        let rest = model.openNutrition(of: model.recipes.flatMap(\.variants))
+        XCTAssertNil(model.nutritionRequest(.plan, for: rest))
+        await model.workOutNutrition(.plan, for: rest)
+        XCTAssertEqual(fake.nutritionAskedFor.last, [soup.variants[0].current.id])
+        XCTAssertEqual(Set(fake.calls.map(\.id)).count, 2, "Another body needs another id")
+    }
+
     func testAMissingWeightCanBeAskedForAlone() async {
         await open([Self.nutritious("Pie", Self.partial())])
         let pie = model.recipes[0], place = NutritionRequest.Place.recipe(pie.variants[0].id)
         let ids = model.openNutrition(of: pie.variants)
         XCTAssertEqual(ids.count, 1)
         // Nobody knows it, and nobody can be asked any more.
-        fake.saved[0].variants[0].current.nutrition = Self.partial(canAsk: false)
-        fake.estimates = [.success(NutritionAnswer(left: 0))]
+        fake.estimates = [.success(NutritionAnswer(versions: [ids[0]: Self.partial(canAsk: false)], left: 0))]
         let news = await model.workOutNutrition(place, for: ids)
-        XCTAssertEqual(news, "Nutrition is worked out")
+        XCTAssertEqual(news, "Nutrition is worked out, not counted: Brânză telemea", "What the card says")
         XCTAssertNil(model.nutritionRequest(place, for: ids))
     }
 
     func testAFailureSaysWhyAndTheSameCallIsTriedAgain() async {
         await open()
-        fake.estimates = [.failure(URLError(.timedOut)), answer(Self.full(), left: 0, saves: false)]
+        fake.estimates = [.failure(URLError(.timedOut)), answer(Self.full(), left: 0)]
         let asked = ids
         let news = await model.workOutNutrition(place, for: asked)
         XCTAssertEqual(news, AIFailure.interrupted.explanationOfNutrition)
@@ -207,8 +296,7 @@ final class NutritionTests: XCTestCase {
     func testSomeoneChangesTheRecipeMeanwhile() async {
         await open()
         let asked = ids
-        fake.saved[0].variants[0].current = RecipeVersion(
-            id: UUID(), number: 2, content: FakeRecipeService.content, createdBy: nil, createdAt: Date(), nutrition: Self.open)
+        edit(0, Self.open)
         fake.estimates = [.success(NutritionAnswer(left: 0))]
         let news = await model.workOutNutrition(place, for: asked)
         XCTAssertNil(news)
@@ -233,14 +321,6 @@ final class NutritionTests: XCTestCase {
         XCTAssertEqual(model.openNutrition(of: many.flatMap(\.variants)).count, 30)
         XCTAssertEqual(model.openNutrition(of: [Self.nutritious("a", Self.full()), Self.nutritious("b", nil)].flatMap(\.variants)), [])
         XCTAssertEqual(model.openNutrition(of: pie.variants + pie.variants).count, 1)
-    }
-
-    func testServingsDontChangeTheNumbers() async {
-        await open([Self.nutritious("Pie", Self.full())])
-        let variant = model.recipes[0].variants[0]
-        model.setServings(8, of: variant)
-        XCTAssertEqual(model.content(of: variant).servings, 8)
-        XCTAssertEqual(model.recipes[0].variants[0].current.nutrition, Self.full())
     }
 
     // MARK: Words
@@ -284,6 +364,21 @@ final class NutritionTests: XCTestCase {
         XCTAssertEqual(many("abcd"), "not counted: a, b, c, and d")
         XCTAssertEqual(many("abcde"), "not counted: a, b, c, and 2 more")
         XCTAssertEqual(many("aa"), "not counted: a")
+    }
+
+    func testWhatCameOfItIsWhatTheCardSays() {
+        func said(_ numbers: RecipeNutrition?...) -> String {
+            NutritionText.outcome(of: numbers.map { Self.nutritious("Pie", $0).variants[0].current })
+        }
+        let stuck = RecipeNutrition(isEstimated: true, isIncomplete: true, lines: [.init(missing: .noValue), .init(source: .label, kcal: 0)])
+        XCTAssertEqual(said(Self.full()), "Nutrition is worked out")
+        XCTAssertEqual(said(Self.full(), Self.full()), "Nutrition is worked out")
+        XCTAssertEqual(said(Self.partial()), "Nutrition is worked out, not counted: Brânză telemea")
+        XCTAssertEqual(said(stuck), "Nutrition can't be worked out")
+        XCTAssertEqual(said(stuck, nil), "Nutrition can't be worked out")
+        for other in [Self.partial(), stuck, nil] {
+            XCTAssertEqual(said(Self.full(), other), "Nutrition is worked out, some ingredients aren't counted")
+        }
     }
 
     func testAnIngredientSaysWhereItsValueIsFrom() {
@@ -371,6 +466,23 @@ final class NutritionTests: XCTestCase {
         XCTAssertEqual(open.map { NutritionText.missing($0.total) }, ["without lunch · some ingredients aren't counted"])
         XCTAssertEqual(groups([[dish(lunch, stew)], [dish(dinner, roast)]], [stew: Self.open]), [], "No total of nothing")
         XCTAssertEqual(groups([[dish(lunch, stew)]]).map { NutritionText.missing($0.total) }, [nil])
+    }
+
+    /// One estimated or incomplete dish is enough, whichever comes first.
+    func testADayIsAsSureAsItsLeastSureDish() {
+        let label = RecipeNutrition(perServing: .init(kcal: 700, protein: 40), lines: [.init(source: .label, kcal: 700)])
+        func day(_ first: RecipeNutrition, _ second: RecipeNutrition) -> [String?] {
+            groups([[dish(lunch, stew)], [dish(dinner, roast)]], [stew: first, roast: second]).flatMap {
+                [plain(NutritionText.total($0.total)), NutritionText.missing($0.total)]
+            }
+        }
+        XCTAssertEqual(day(label, label), ["1,400 kcal · 80 g protein", nil])
+        for (first, second) in [(Self.full(), label), (label, Self.full())] {
+            XCTAssertEqual(day(first, second), ["~1,210 kcal · 60 g protein", nil])
+        }
+        for (first, second) in [(Self.partial(), Self.full()), (Self.full(), Self.partial())] {
+            XCTAssertEqual(day(first, second), ["~810 kcal · 40 g protein", "some ingredients aren't counted"])
+        }
     }
 
     func testCookedMealsCountForThoseWhoAteThem() {

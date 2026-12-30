@@ -23,7 +23,7 @@ struct NutritionCard: View {
             } else if !nutrition.canAsk {
                 more {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Nutrition can't be worked out").foregroundStyle(Color.ink)
+                        Text(verbatim: NutritionText.cantBeWorkedOut).foregroundStyle(Color.ink)
                         missing
                     }
                     .font(.subheadline)
@@ -156,6 +156,8 @@ struct NutritionSection: View {
 
     let nutrition: RecipeNutrition
     let content: RecipeContent
+    /// Of VoiceOver, on the heading.
+    let isFocused: AccessibilityFocusState<Bool>.Binding
 
     /// Only once somebody has asked: until then each row would say the same.
     static func shows(_ nutrition: RecipeNutrition) -> Bool { nutrition.perServing != nil || !nutrition.canAsk }
@@ -168,6 +170,7 @@ struct NutritionSection: View {
                     .fontDesign(.serif)
                     .foregroundStyle(Color.ink)
                     .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused(isFocused)
                 Text("Per serving").font(.subheadline).foregroundStyle(Color.inkSecondary)
                 if let missing = NutritionText.missing(nutrition, in: content) {
                     Text(verbatim: missing).font(.subheadline).foregroundStyle(Color.ink)

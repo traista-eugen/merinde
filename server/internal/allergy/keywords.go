@@ -36,8 +36,8 @@ var foodWords = map[Allergen][]string{
 		napolitane, clatita$, clatite$, clatitei$, clatitele$, clatitelor$, pancake, pizza, placinta, prajitura, chec$,
 		tort$, tarta$, tarte$, tartei$, tartele$, cake, pie, gogoasa, gogosi, croissant, sos de soia, soy sauce, beri$,
 		berile$, lager$, stout$, pilsner, sandwich, sandvis, sandvici, sendvis, wholemeal, wholewheat, durum, graham$,
-		digestive, stixuri, bageta, pateuri$, pateurile$, pateurilor$, patiserie, franzel, jimbla, jemla, chiflut,
-		cornulet, merdene, sesame bun, brioche bun, soft bun, toasted bun, steamed bun, bao$, milk bun, potato bun,
+		digestive, tost$, stixuri, bageta, pateuri$, pateurile$, pateurilor$, patiserie, franzel, jimbla, jemla, chiflut,
+		cornulet, merdene, sesame bun, brioche bun, soft bun, steamed bun, bao$, milk bun, potato bun,
 		bread bun, slider bun, crepe$, crepes$, blini, blinis, burek, borek, yufka, spanakopita, cataif, kataif, kadaif,
 		saralie, saralii, poale in brau, poalen brau, minciunele, scoverg, alivenci, alivanca, mucenici, coliva, blat de
 		tort, eclair, profiterol, choux, madeleine, savoiardi, ladyfinger, lady finger, yorkshire pudding, popover,

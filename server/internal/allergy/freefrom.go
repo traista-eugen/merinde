@@ -9,7 +9,8 @@ import (
 // Anything unusual warns:
 //   - "Fără X" and "X-free" (this file) excuse foods of X beside them, when X is a plain name of the allergen and
 //     nothing narrows it: "fără lapte", not "fără lapte de vacă" or "fără lapte praf". Nor when it is for someone:
-//     "paste (fără gluten pentru Ana)" are normal for the others.
+//     "paste (fără gluten pentru Ana)" are normal for the others. "Beside" may have what the food is made of in between:
+//     "tăiței din hrișcă fără gluten".
 //   - Look-alikes (lookalikes.go) are whole phrases: "lapte de cocos".
 //
 // A choice in the text cancels both ("paste fără gluten sau normale", "rice noodles or regular"). An excuse never
@@ -69,6 +70,15 @@ var (
 	`)...)
 	// glutenOf narrow even gluten: "fără gluten adăugat". Any other word after it only describes the food.
 	glutenOf = set("de", "din", "from", "of", "adaugat", "added")
+	// withoutGluten are what noodles, bread and the like are made of when it isn't wheat or its kin. Not oats.
+	withoutGluten = set(strings.Fields(`
+		hrisca orez porumb malai naut linte mazare fasole soia quinoa mei sorg amarant teff tapioca manioc cartof cartofi konjac dovlecel
+		migdale cocos castane canepa psyllium
+		buckwheat rice corn maize chickpea chickpeas lentil lentils pea peas bean beans soy soya millet sorghum amaranth cassava potato potatoes
+		almond almonds coconut chestnut
+	`)...)
+	flours  = set("faina", "amidon")
+	colours = set("red", "green", "yellow", "brown", "black", "white")
 )
 
 // near is how many words an excuse reaches in a step. In a name it is all, up to a gap or a stop.
@@ -186,14 +196,14 @@ func (w *words) findFree(isStep bool) {
 				continue
 			}
 			// In a step "without milk" may well be an order: "beat the butter without milk". "Without gluten" isn't.
-			w.excuse(x, w.back(i, isStep), !isStep || w.list[x] == "gluten")
+			w.excuse(x, w.back(i, isStep, w.list[x] == "gluten"), !isStep || w.list[x] == "gluten")
 		case word == "free" && i > 0 && w.gaps[i] == noGap && !w.next(i, "range"):
 			if plainNames[w.list[i-1]] == "" || w.narrowedBefore(i-1, isStep) || w.isForSomeone(i+1, isStep) {
 				continue
 			}
 			beside := w.ahead(i+1, isStep)
 			if beside == nil && !isStep { // "pasta, gluten-free"
-				beside = w.back(i-1, false)
+				beside = w.back(i-1, false, w.list[i-1] == "gluten")
 			}
 			w.excuse(i-1, beside, true)
 		case plainNames[strings.TrimSuffix(word, "free")] != "" && strings.HasSuffix(word, "free") && !w.isForSomeone(i+1, isStep): // "glutenfree"
@@ -213,7 +223,7 @@ func (w words) narrowedAfter(x int) bool {
 	}
 	after := w.list[x+1]
 	if w.list[x] == "gluten" {
-		return glutenOf[after]
+		return glutenOf[after] && !w.isMadeOf(x+1) // "tăiței fără gluten din hrișcă"
 	}
 	return after != "si" && after != "and" && after != "cu" && after != "with"
 }
@@ -224,18 +234,54 @@ func (w words) narrowedBefore(x int, isStep bool) bool {
 		!(isStep && (x == 1 || w.gaps[x-1] == sentence))
 }
 
-// back lists the words before i, up to a gap or a stop. Right before i a gap may stand: "paste (fără gluten)".
-func (w words) back(i int, isStep bool) (all []int) {
+// back lists the words before i, up to a gap or a stop. Right before i a gap may stand: "paste (fără gluten)". For
+// gluten it goes on over what the food is made of: "tăiței din hrișcă fără gluten". In a step just to the word before
+// that: "pâinea alături de orez fără gluten" is any bread.
+func (w words) back(i int, isStep, gluten bool) (all []int) {
 	if isStep && w.gaps[i] != noGap {
 		return nil
 	}
-	for i--; i >= 0 && !stops[w.list[i]] && !(isStep && len(all) == near); i-- {
+	left := near
+	for i--; i >= 0; i-- {
+		if gluten && w.isMadeOf(i) {
+			left = 1
+		} else if stops[w.list[i]] || isStep && left == 0 {
+			break
+		} else {
+			left--
+		}
 		all = append(all, i)
 		if w.gaps[i] != noGap {
 			break
 		}
 	}
 	return all
+}
+
+// isMadeOf tells whether "din hrișcă", "de linte", "din făină de orez" or "made from red lentils" begins at i.
+func (w words) isMadeOf(i int) bool {
+	switch w.word(i) {
+	case "made":
+		return (w.next(i, "from") || w.next(i, "of")) && w.isMadeOf(i+1)
+	case "of":
+		if w.word(i-1) != "made" {
+			return false
+		}
+	case "de", "din", "from":
+	default:
+		return false
+	}
+	of := i + 1
+	if flours[w.word(of)] {
+		if of++; w.word(of) == "integrala" {
+			of++
+		}
+		return (w.word(of) == "de" || w.word(of) == "din") && withoutGluten[w.word(of+1)]
+	}
+	if colours[w.word(of)] {
+		of++
+	}
+	return withoutGluten[w.word(of)]
 }
 
 // ahead lists the words from i on, up to a gap or a stop.
