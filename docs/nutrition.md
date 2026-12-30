@@ -89,7 +89,8 @@ A day has no single number for everyone, so **a total is always what one person 
 - **A dish without numbers** (not estimated, or its recipe is deleted) is named by its meal: "without lunch". No total when no dish has any, and none while the day is being planned.
 - **Cooked meals count,** snacks too. What wasn't planned doesn't: this isn't a food diary.
 - **Worked out on the phone** from the plan and the recipes it shows, like what a plan needs. So it is right at once after a change or Undo.
-- One serving each, until people have portions ([#60](https://github.com/traista-eugen/merinde/issues/60)).
+- **One serving each,** also when people have portions: the parts of someone with a calorie goal would tell their calories.
+- **Your own day,** with a calorie goal: your parts × the calories per serving, only on your phone ([screens](design/pantry-plan-list.md#your-part-of-a-dish)).
 
 ## Not in this part
 

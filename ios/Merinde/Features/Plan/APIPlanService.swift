@@ -43,12 +43,31 @@ struct APIPlanService: PlanService {
             .patch, "v1/plan/\(id)", query: showsDishes, body: TimingBody(ready: change.ready, cook: change.cook, sendsCook: change.cook != nil))
     }
 
-    func setCooked(_ isCooked: Bool, _ id: PlannedMeal.ID) async throws {
-        let _: PlannedMealRow = try await client.call(.patch, "v1/plan/\(id)", query: showsDishes, body: ["cooked": isCooked])
+    func setCooked(_ isCooked: Bool, _ cooked: CookedDish, _ id: PlannedMeal.ID) async throws -> PlannedMeal {
+        try await change(id, CookedBody(isCooked: isCooked, amount: cooked.amount, sendsAmount: cooked.amount != nil, servings: cooked.servings))
+    }
+
+    func setAmount(_ amount: CookedDish.Amount?, servings: Int?, _ id: PlannedMeal.ID) async throws -> PlannedMeal {
+        try await change(id, CookedBody(isCooked: nil, amount: amount, sendsAmount: true, servings: servings))
+    }
+
+    private func change(_ id: PlannedMeal.ID, _ body: CookedBody) async throws -> PlannedMeal {
+        let row: PlannedMealRow = try await client.call(.patch, "v1/plan/\(id)", query: showsDishes, body: body)
+        return row.planned
+    }
+
+    func setPart(_ size: Double?, _ id: PlannedMeal.ID) async throws -> PlannedMeal {
+        let row: PlannedMealRow = try await client.call(.put, "v1/plan/\(id)/part", body: ["part": size])
+        return row.planned
     }
 }
 
 struct PlannedMealRow: Decodable {
+    struct Part: Decodable {
+        let user_id: UUID
+        let part: Double
+    }
+
     let id: UUID
     let planned_on: Day
     let meal: Meal
@@ -57,6 +76,10 @@ struct PlannedMealRow: Decodable {
     /// Nil when nobody chose a number; `to_cook` is then worked out from who eats how much.
     let servings: Int?
     let to_cook: Int?
+    let parts: [Part]?
+    let cooked_amount: Int?
+    let cooked_unit: String?
+    let cooked_servings: Int?
     let left_out: [UUID]
     /// Nil for the shared dish.
     let for_people: [UUID]?
@@ -73,10 +96,16 @@ struct PlannedMealRow: Decodable {
         MealTiming(ready: no_ready_time ? .never : ready_at.map(ReadyTime.at) ?? .usual, cook: cook_id)
     }
 
+    /// Nothing without a unit this app knows.
+    private var cooked: CookedDish {
+        let unit = cooked_unit.flatMap(CookedDish.Unit.init)
+        return CookedDish(amount: cooked_amount.flatMap { value in unit.map { CookedDish.Amount(value: value, unit: $0) } }, servings: cooked_servings)
+    }
+
     var planned: PlannedMeal {
         PlannedMeal(
             id: id, place: MealPlace(day: planned_on, meal: meal), dish: dish, forPeople: for_people.map(Set.init), variantID: variant_id,
-            servings: to_cook ?? servings, leftOut: Set(left_out), eaters: eaters.map(Set.init), isCooked: cooked_at != nil, timing: timing)
+            servings: servings, toCook: to_cook, parts: (parts ?? []).map { EaterPart(person: $0.user_id, size: $0.part) }, cooked: cooked, leftOut: Set(left_out), eaters: eaters.map(Set.init), isCooked: cooked_at != nil, timing: timing)
     }
 }
 
@@ -109,6 +138,28 @@ private struct TimingBody: Encodable {
             try container.encode(ready == .never, forKey: .no_ready_time)
         }
         if sendsCook { try container.encode(cook, forKey: .cook_id) }
+    }
+}
+
+/// Whether a dish is cooked, and how much of it there is. Only what is said changes, and null takes the amount away.
+private struct CookedBody: Encodable {
+    let isCooked: Bool?
+    let amount: CookedDish.Amount?
+    let sendsAmount: Bool
+    let servings: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case isCooked = "cooked"
+        case cooked_amount, cooked_unit, cooked_servings
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(isCooked, forKey: .isCooked)
+        try container.encodeIfPresent(servings, forKey: .cooked_servings)
+        guard sendsAmount else { return }
+        try container.encode(amount?.value, forKey: .cooked_amount)
+        try container.encode(amount?.unit.rawValue, forKey: .cooked_unit)
     }
 }
 

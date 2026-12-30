@@ -24,6 +24,7 @@ struct MemberNeedsView: View {
                             .font(.callout)
                             .foregroundStyle(Color.beet)
                     }
+                    PortionSection(member: member, isMe: isMe)
                     if isMe {
                         editor(member.needs)
                     } else {

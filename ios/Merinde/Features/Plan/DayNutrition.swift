@@ -1,12 +1,13 @@
 import Foundation
 
-/// What one person eats on a day who takes one serving of each of their dishes
+/// What one person eats on a day: one serving of each of their dishes, or on their own phone the parts they take
 /// ([rules](../../../../docs/nutrition.md#per-day)). A day has no single number for everyone.
 struct DayNutrition: Equatable, Sendable {
     struct Dish: Equatable, Sendable {
         let meal: Meal
         /// Nil for a recipe that was deleted or couldn't be loaded, or that the server says nothing about.
         let nutrition: RecipeNutrition?
+        var servings = 1.0
     }
 
     private(set) var values = RecipeNutrition.Values()
@@ -25,11 +26,11 @@ struct DayNutrition: Equatable, Sendable {
                 continue
             }
             isEmpty = false
-            values.kcal += one.kcal
-            values.protein += one.protein
-            values.carbs += one.carbs
-            values.fat += one.fat
-            values.saturated += one.saturated
+            values.kcal += one.kcal * dish.servings
+            values.protein += one.protein * dish.servings
+            values.carbs += one.carbs * dish.servings
+            values.fat += one.fat * dish.servings
+            values.saturated += one.saturated * dish.servings
             isEstimated = isEstimated || nutrition.isEstimated
             isIncomplete = isIncomplete || nutrition.isIncomplete
         }

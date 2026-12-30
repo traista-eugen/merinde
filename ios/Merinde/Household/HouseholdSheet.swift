@@ -6,6 +6,7 @@ struct HouseholdSheet: View {
     @Environment(AuthModel.self) private var auth
     @Environment(HouseholdModel.self) private var household
     @Environment(RemindersModel.self) private var reminders
+    @Environment(CalorieGoalModel.self) private var calories
     @Environment(\.dismiss) private var dismiss
 
     @State private var isRenaming = false
@@ -88,7 +89,7 @@ struct HouseholdSheet: View {
                     }
                 }
                 .accessibilityElement(children: .combine)
-                .accessibilityHint("Shows diets and allergies")
+                .accessibilityHint("Shows how much they eat, diets and allergies")
                 .listRowBackground(Color.card)
             }
         } header: {
@@ -98,10 +99,11 @@ struct HouseholdSheet: View {
         }
     }
 
-    /// "Owner · Vegetarian"; without an allergy or a diet it says so, because that is worth checking too.
+    /// "Owner · Large portion, 1½ · Vegetarian"; without an allergy or a diet it says so, because that is worth checking too.
     private func details(of member: HouseholdMember) -> String? {
         let parts = [
             member.role == .owner ? String(localized: "Owner") : nil,
+            PortionText.named(member.portion),
             member.needs.isEmpty ? String(localized: "No diets or allergies") : member.needs.dietSummary,
         ].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
@@ -172,6 +174,11 @@ struct HouseholdSheet: View {
                 .disabled(household.isWorking)
                 .listRowBackground(Color.card)
             }
+            NavigationLink { CaloriesView() } label: {
+                // Not the number: this sheet gets shown to others, with the invite code.
+                LabeledContent("Daily calories", value: calories.isKnown ? calories.goal == nil ? String(localized: "Off") : String(localized: "On") : "")
+            }
+            .listRowBackground(Color.card)
             NavigationLink { ReminderSettingsView() } label: {
                 LabeledContent("Expiry reminders", value: reminders.summary)
             }

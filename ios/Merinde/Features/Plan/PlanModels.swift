@@ -43,7 +43,14 @@ struct PlannedMeal: Identifiable, Equatable, Sendable {
     var forPeople: Set<UUID>?
     /// Nil when its recipe was deleted.
     let variantID: RecipeVariant.ID?
+    /// How many to cook, when someone chose it. Only such a number is ever sent. Nil when it is worked out: see `toCook`.
     let servings: Int?
+    /// What to cook either way, as the server says: the recipe and the missing list are for this many.
+    var toCook: Int?
+    /// Who takes how many servings, in the order they joined. It doesn't say where that comes from.
+    var parts: [EaterPart] = []
+    /// What came out of the pot, once someone said it.
+    var cooked = CookedDish()
     /// Those who were left out by name. Everyone else eats it, also who joins after it was planned.
     var leftOut: Set<UUID> = []
     /// Who the others are, when the server was asked. Nil for everyone. Who ate a cooked meal doesn't change any more.
@@ -53,6 +60,35 @@ struct PlannedMeal: Identifiable, Equatable, Sendable {
     var timing = MealTiming()
 
     var isShared: Bool { dish == 0 }
+    /// What the recipe is for. Nil only for a dish nobody has said anything about.
+    var planned: Int? { toCook ?? servings }
+}
+
+/// How many servings of a dish someone takes, ½ to 2 in quarters.
+struct EaterPart: Equatable, Sendable {
+    let person: UUID
+    var size: Double
+}
+
+/// How much was really cooked.
+struct CookedDish: Equatable, Sendable {
+    enum Unit: String, CaseIterable, Sendable { case g, ml }
+
+    struct Amount: Equatable, Sendable {
+        static let range = 1...50_000
+
+        var value: Int
+        var unit: Unit
+    }
+
+    static let servingsRange = 1...100
+
+    /// Of the whole dish, without the pot.
+    var amount: Amount?
+    /// Nil: as many as planned.
+    var servings: Int?
+
+    var isEmpty: Bool { self == CookedDish() }
 }
 
 /// Something else for some of the people at a meal, that the AI plans with the shared dish.
@@ -145,7 +181,11 @@ struct BlockedMeal: Equatable, Sendable, Identifiable {
 
 /// Meals that were asked for and aren't planned, for no reason of anyone's.
 struct UnplannedMeals: Equatable, Sendable, Identifiable {
-    enum Reason: Equatable, Sendable { case failed, tooMany }
+    enum Reason: Equatable, Sendable {
+        case failed, tooMany
+        /// The AI won't plan them.
+        case refused
+    }
 
     let reason: Reason
     var slots: [MealSlot]
@@ -164,7 +204,7 @@ struct DishChoice: Equatable, Sendable {
     }
 
     var food: Food
-    /// Nil keeps those of one that stays.
+    /// Only a number that someone chose. Nil keeps those of one that stays, and is worked out for a recipe.
     var servings: Int?
     /// Whom an own dish is for. Nil on the shared one, and for the people of one that stays.
     var people: Set<UUID>?
@@ -184,7 +224,7 @@ struct MealChoice: Equatable, Sendable {
 
 extension MealChoice {
     /// One recipe for everyone at the meal.
-    init(slot: MealSlot, variantID: RecipeVariant.ID, servings: Int, timing: MealTiming? = nil) {
+    init(slot: MealSlot, variantID: RecipeVariant.ID, servings: Int?, timing: MealTiming? = nil) {
         self.init(
             slot: slot, shared: DishChoice(food: .recipe(variantID), servings: servings, cook: timing.map(\.cook)), ready: timing?.ready)
     }

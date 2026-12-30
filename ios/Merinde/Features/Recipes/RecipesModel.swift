@@ -100,6 +100,9 @@ final class RecipesModel {
     /// Like `onFinishedAway`, for a change to a saved recipe.
     @ObservationIgnored var onChangeFinishedAway: ((Recipe, RecipeChange) -> Void)?
 
+    /// The portions of these people together, or of everyone. Nil until the household is known.
+    @ObservationIgnored var portions: (Set<UUID>?) -> Int? = { _ in nil }
+
     private let service: any RecipeService
     /// The saved recipe whose screen is showing.
     @ObservationIgnored private var visibleRecipe: Recipe.ID?
@@ -281,6 +284,9 @@ final class RecipesModel {
     func servings(of variant: RecipeVariant, meal: OpenMeal? = nil) -> Int {
         meal?.servings(of: variant) ?? servings[variant.id] ?? variant.current.content.servings
     }
+
+    /// Only a number that someone picked on its page.
+    func pickedServings(of variant: RecipeVariant) -> Int? { servings[variant.id] }
 
     func setServings(_ count: Int, of variant: RecipeVariant) {
         servings[variant.id] = count == variant.current.content.servings ? nil : count
@@ -515,7 +521,7 @@ final class RecipesModel {
     /// The same for a new recipe.
     func writeRecipe(_ text: String, for people: Set<UUID>, _ call: AICall) async throws -> Written {
         try await writing { generation in
-            let request = RecipeRequest(text: text, servings: max(people.count, 1), away: self.knownPeople.subtracting(people), eaters: people)
+            let request = RecipeRequest(text: text, servings: self.portions(people) ?? max(people.count, 1), away: self.knownPeople.subtracting(people), eaters: people)
             let result = try await self.service.generate(request, call)
             guard let new = result.saved?.variants.first else { return .conflict(result.checks) }
             try await self.loadBeforeShowing(generation)

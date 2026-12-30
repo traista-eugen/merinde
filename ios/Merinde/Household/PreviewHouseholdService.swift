@@ -21,7 +21,7 @@ actor PreviewHouseholdService: HouseholdService {
             HouseholdMember(userID: UUID(uuidString: "33333333-3333-3333-3333-333333333333")!, displayName: "Ioana", role: .member,
                 needs: MemberNeeds(diets: ["vegetarian"])),
             HouseholdMember(userID: UUID(uuidString: "44444444-4444-4444-4444-444444444444")!, displayName: "Mihai", role: .member,
-                needs: MemberNeeds(diets: ["no pork"], allergies: ["nuts"])),
+                needs: MemberNeeds(diets: ["no pork"], allergies: ["nuts"]), portion: 1.5),
         ],
         currentUserID: me, mealTimes: [.dinner: TimeOfDay(minutes: 19 * 60)])
 
@@ -44,7 +44,7 @@ actor PreviewHouseholdService: HouseholdService {
         household = HouseholdInfo(
             id: old.id, name: old.name,
             members: old.members.map {
-                $0.userID == Self.me ? HouseholdMember(userID: Self.me, displayName: name, role: $0.role, needs: $0.needs) : $0
+                $0.userID == Self.me ? HouseholdMember(userID: Self.me, displayName: name, role: $0.role, needs: $0.needs, portion: $0.portion) : $0
             },
             currentUserID: Self.me, mealTimes: old.mealTimes)
     }
@@ -61,6 +61,12 @@ actor PreviewHouseholdService: HouseholdService {
         household = household?.with(myNeeds: needs)
     }
 
+    func setPortion(_ portion: Double?, of member: UUID) async throws {
+        try await Task.sleep(for: .milliseconds(300))
+        guard household?.memberIDs.contains(member) == true else { throw APIError.refused(.gone) }
+        household = household?.with(portion: portion, of: member)
+    }
+
     func newInvite() async throws -> InviteInfo {
         let made = InviteInfo(code: InviteCode("K7M2QX9P")!, expiresAt: Date().addingTimeInterval(48 * 3600), uses: 0, maxUses: 5)
         invite = made
@@ -73,7 +79,8 @@ actor PreviewHouseholdService: HouseholdService {
 /// Everything the app's views expect in the environment, on made-up data.
 struct PreviewEnvironment: ViewModifier {
     @State private var auth = AuthModel(service: PreviewAuthService())
-    @State private var household = HouseholdModel(service: PreviewHouseholdService())
+    @State private var household: HouseholdModel
+    @State private var calories: CalorieGoalModel
     @State private var recipes: RecipesModel
     @State private var plan: PlanModel
     @State private var pantry = PantryModel(service: PreviewPantryService())
@@ -85,13 +92,17 @@ struct PreviewEnvironment: ViewModifier {
     init() {
         let samples = PreviewRecipeService()
         _recipes = State(initialValue: RecipesModel(service: samples))
-        _plan = State(initialValue: PlanModel(service: PreviewPlanService(recipes: samples)))
+        let home = PreviewHouseholdService(), goal = PreviewCalorieGoalService()
+        _household = State(initialValue: HouseholdModel(service: home))
+        _calories = State(initialValue: CalorieGoalModel(service: goal))
+        _plan = State(initialValue: PlanModel(service: PreviewPlanService(recipes: samples, household: home, goal: goal)))
     }
 
     func body(content: Content) -> some View {
         content
             .environment(auth)
             .environment(household)
+            .environment(calories)
             .environment(recipes)
             .environment(pantry)
             .environment(plan)

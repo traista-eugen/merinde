@@ -251,7 +251,7 @@ final class RecipesModelTests: XCTestCase {
         let pie = FakeRecipeService.recipe("Pie"), variant = pie.variants[0], written = variant.current.content.servings
         fake.saved = [pie]
         await model.load()
-        var meal = OpenMeal(servings: written + 3, of: variant)
+        var meal = OpenMeal(planned: written + 3, of: variant)
         XCTAssertEqual(model.servings(of: variant, meal: meal), written + 3)
         XCTAssertEqual(model.content(of: variant, meal: meal).servings, written + 3)
         XCTAssertEqual(model.servings(of: variant), written, "The list and Add to plan")
@@ -273,7 +273,7 @@ final class RecipesModelTests: XCTestCase {
         let planned = PlannedMeal(id: UUID(), place: MealPlace(day: Day(), meal: .dinner), variantID: pie.variants[0].id, servings: 2, leftOut: [ana])
         fakePlan.saved = [planned]
         await plan.load()
-        var meal = OpenMeal(servings: nil, of: pie.variants[0], id: planned.id, place: planned.place)
+        var meal = OpenMeal(planned: nil, of: pie.variants[0], id: planned.id, place: planned.place)
         model.leaveOut(mihai, of: pie.id)
         meal.leaveOut(mihai)
         meal.count(model.leftOut(of: pie.id))

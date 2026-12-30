@@ -45,7 +45,7 @@ In the pantry's Update pantry (`PreviewPantryService`), a list is split at its c
 | `fail` | "Couldn't read that" |
 | `nothing` | "No food found" |
 
-Planning works too. `-samplePlan` picks how it ends: `fail`, `nuts` (one meal breaks an allergy), `someone` (changed a meal meanwhile), `half` (two meals aren't planned), `rest` (one meal is left out, and a long plan stops after its first part, once) or `separate` (Ioana has her own dish at a dinner that is planned already).
+Planning works too. `-samplePlan` picks how it ends: `fail`, `nuts` (one meal breaks an allergy), `someone` (changed a meal meanwhile), `half` (two meals aren't planned), `rest` (one meal is left out, and a long plan stops after its first part, once) or `separate` (Ioana has her own dish at a dinner that is planned already). Mihai has a large portion there. `-sampleGoal 2000` starts with that daily calorie goal, also with `no-household`.
 
 The microphone is made up too. `-speech-file <path to an audio file>` plays a recording into the real recogniser instead. The simulator has no speech models, so there it ends in "This iPhone can't turn your language into text"; real dictation needs a device.
 

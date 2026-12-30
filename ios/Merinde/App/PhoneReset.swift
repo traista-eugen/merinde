@@ -10,6 +10,7 @@ struct PhoneReset {
     let pantry: PantryModel
     let plan: PlanModel
     let shoppingList: ShoppingListModel
+    let calories: CalorieGoalModel
     let toasts: ToastCenter
 
     func signedOut() {
@@ -17,12 +18,14 @@ struct PhoneReset {
         recipes.reset()
         pantry.reset()
         plan.reset()
+        calories.reset()
         // Ticks that weren't sent wait on the phone, unless the person chose to go.
         if auth.choseSignOut { shoppingList.reset() } else { shoppingList.pause() }
         toasts.dismiss()
     }
 
-    /// Left or removed: what belongs to the old household goes from the phone.
+    /// Left or removed: what belongs to the old household goes from the phone. The calorie goal is the person's own, so it
+    /// stays.
     func leftHousehold() {
         recipes.reset()
         pantry.reset()

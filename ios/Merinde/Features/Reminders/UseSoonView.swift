@@ -75,7 +75,7 @@ struct UseSoonView: View {
         // Someone may have cooked since the reminder was planned.
         .task { await pantry.load() }
         .sheet(item: $request) { prefilled in
-            NewRecipeSheet(request: prefilled.request) {
+            NewRecipeSheet(prefilled.request) {
                 recipes.path = [.job(recipes.write($0))]
                 selectedTab.wrappedValue = .recipes
             }

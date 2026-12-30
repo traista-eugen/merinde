@@ -18,8 +18,7 @@ struct AddToPlanSheet: View {
     let onUndo: (Set<UUID>) -> Void
 
     @State private var place = MealPlace(day: Day(), meal: .dinner)
-    /// For this meal only. Nil until it is changed: as many as the recipe shows.
-    @State private var servings: Int?
+    @State private var servings = PlanServings()
     @State private var isSaving = false
     @State private var didFail = false
 
@@ -27,6 +26,8 @@ struct AddToPlanSheet: View {
     private var current: RecipeVariant {
         recipes.recipe(recipe.id)?.variants.first { $0.id == variant.id } ?? variant
     }
+
+    private var portions: Int { recipes.portions(recipes.knownPeople.subtracting(recipes.leftOut(of: recipe.id))) ?? 1 }
 
     var body: some View {
         let replaced = plan.dishes(at: place)
@@ -41,9 +42,7 @@ struct AddToPlanSheet: View {
                 }
                 Section {
                     MealPlacePicker(place: $place)
-                    ServingsStepper(
-                        written: current.current.content.servings,
-                        count: Binding { servings ?? recipes.servings(of: current) } set: { servings = $0 })
+                    PlanServingsStepper(servings: $servings, picked: recipes.pickedServings(of: current), portions: portions)
                 } footer: {
                     PlanningNotes(replaced: replaced, check: check, didFail: didFail)
                 }
@@ -79,7 +78,7 @@ struct AddToPlanSheet: View {
     }
 
     private func save(replacing replaced: [PlannedMeal]) {
-        let place = place, servings = servings ?? recipes.servings(of: current)
+        let place = place, servings = servings.chosen(picked: recipes.pickedServings(of: current), portions: portions)
         let seen = recipes.check(current, of: recipe.id, in: household.household).planQuestion
         (isSaving, didFail) = (true, false)
         Task {
@@ -97,6 +96,37 @@ struct AddToPlanSheet: View {
                 }
             }
             isSaving = false
+        }
+    }
+}
+
+/// For how many to plan a recipe. Only a number that someone chose goes to the server: else it adds up everyone's portions,
+/// also when those change later.
+struct PlanServings: Equatable {
+    /// Set in the sheet.
+    private var set: Int?
+
+    /// `picked` is what someone chose on the recipe's own page. Nil when nobody chose: going back to the portions is no
+    /// choice either.
+    func chosen(picked: Int?, portions: Int) -> Int? { (set ?? picked).flatMap { $0 == portions ? nil : $0 } }
+    func shown(picked: Int?, portions: Int) -> Int { set ?? picked ?? portions }
+    mutating func choose(_ count: Int) { set = count }
+}
+
+struct PlanServingsStepper: View {
+    @Binding var servings: PlanServings
+    let picked: Int?
+    let portions: Int
+
+    var body: some View {
+        let count = servings.shown(picked: picked, portions: portions), range = RecipeRequest.servingsRange
+        Stepper(value: Binding { count } set: { servings.choose($0) }, in: range.lowerBound...max(range.upperBound, count)) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Serves \(count)").font(.headline).monospacedDigit().foregroundStyle(Color.ink)
+                if servings.chosen(picked: picked, portions: portions) == nil {
+                    Text("Everyone's portions together").font(.footnote).foregroundStyle(Color.inkSecondary)
+                }
+            }
         }
     }
 }
@@ -169,7 +199,7 @@ extension PlanModel {
     /// Plans a recipe from its own page. Who is left out of it by hand is asked after the household is read, as `question`
     /// is: when someone has left, everyone counts.
     func add(
-        _ recipe: Recipe.ID, _ variant: RecipeVariant, servings: Int, at place: MealPlace, replacing: [PlannedMeal.ID], timing: MealTiming? = nil,
+        _ recipe: Recipe.ID, _ variant: RecipeVariant, servings: Int?, at place: MealPlace, replacing: [PlannedMeal.ID], timing: MealTiming? = nil,
         seen: String?, _ recipes: RecipesModel, _ household: HouseholdModel
     ) async -> Saved {
         await set(at: place, seen: seen, question: {

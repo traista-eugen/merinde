@@ -3388,16 +3388,6 @@
         }
       }
     },
-    "Shows diets and allergies": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Arată dietele și alergiile"
-          }
-        }
-      }
-    },
     "Recipes and plans respect everyone who's eating.": {
       "localizations": {
         "ro": {
@@ -9164,6 +9154,812 @@
           "stringUnit": {
             "state": "translated",
             "value": "Planifică restul"
+          }
+        }
+      }
+    },
+    "Everyone's portions together": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porțiile tuturor, împreună"
+          }
+        }
+      }
+    },
+    "Couldn't load it. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s‑a putut încărca. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "For less than 1,200 kcal, follow a doctor's plan.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sub 1.200 kcal, urmează planul unui medic."
+          }
+        }
+      }
+    },
+    "Your goal wasn't deleted. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obiectivul nu s‑a șters. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Your last change wasn't saved. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ultima modificare nu s‑a salvat. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "At most 4,500 kcal.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cel mult 4.500 kcal."
+          }
+        }
+      }
+    },
+    "Back to the usual split": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Înapoi la împărțirea obișnuită"
+          }
+        }
+      }
+    },
+    "Between 1,200 and 4,500. The app doesn't suggest a number.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Între 1.200 și 4.500. Aplicația nu îți propune un număr."
+          }
+        }
+      }
+    },
+    "By meal": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pe mese"
+          }
+        }
+      }
+    },
+    "Calories a day": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calorii pe zi"
+          }
+        }
+      }
+    },
+    "Daily calories": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calorii pe zi"
+          }
+        }
+      }
+    },
+    "Delete it any time": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Îl ștergi când vrei"
+          }
+        }
+      }
+    },
+    "Delete your calorie goal?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ștergi obiectivul de calorii?"
+          }
+        }
+      }
+    },
+    "Every meal gets its share of your goal. Your part is as many servings of the dish as come to that, in quarters, from ½ to 2.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fiecare masă primește procentul ei din obiectiv. Partea ta e numărul de porții care ajunge la atât, în sferturi de porție, de la ½ la 2."
+          }
+        }
+      }
+    },
+    "For a dish without calories, your usual portion counts. On a recipe opened from the plan you can take more or less, for that meal only.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La o mâncare fără calorii contează porția ta obișnuită. Într‑o rețetă deschisă din plan poți lua mai mult sau mai puțin, doar la masa aceea."
+          }
+        }
+      }
+    },
+    "For adults only. Not for pregnancy, breastfeeding or eating disorders; ask a doctor then.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doar pentru adulți. Nu e pentru sarcină, alăptare sau tulburări de alimentație; atunci întreabă un medic."
+          }
+        }
+      }
+    },
+    "How it's worked out": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cum se calculează"
+          }
+        }
+      }
+    },
+    "How much of the food is yours": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cât din mâncare e pentru tine"
+          }
+        }
+      }
+    },
+    "I'm over 18 and I agree": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Am peste 18 ani și sunt de acord"
+          }
+        }
+      }
+    },
+    "It's gone at once, and there's no history.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dispare imediat, fără istoric."
+          }
+        }
+      }
+    },
+    "It's gone at once. In the plan, your usual portion counts again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dispare imediat. În plan contează din nou porția ta obișnuită."
+          }
+        }
+      }
+    },
+    "It's only told whether a dish should be light, medium or hearty.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Află doar dacă o mâncare să fie ușoară, medie sau consistentă."
+          }
+        }
+      }
+    },
+    "Not now": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu acum"
+          }
+        }
+      }
+    },
+    "Only you see this": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vezi doar tu"
+          }
+        }
+      }
+    },
+    "Only you see your goal": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obiectivul îl vezi doar tu"
+          }
+        }
+      }
+    },
+    "Tap a meal to change its share.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atinge o masă ca să‑i schimbi procentul."
+          }
+        }
+      }
+    },
+    "The AI doesn't get the number": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI‑ul nu primește numărul"
+          }
+        }
+      }
+    },
+    "The numbers are approximate. For medical needs, follow your doctor's advice. Not for pregnancy, breastfeeding or eating disorders.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Valorile sunt aproximative. Pentru nevoi medicale, urmează sfatul medicului. Nu e pentru sarcină, alăptare sau tulburări de alimentație."
+          }
+        }
+      }
+    },
+    "The others see how many servings you take, to fill the plates. Over several meals they can work the goal out fairly closely.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ceilalți văd câte porții iei, ca să umple farfuriile. Din mai multe mese își pot da seama destul de bine de obiectiv."
+          }
+        }
+      }
+    },
+    "Turn off and delete": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oprește și șterge"
+          }
+        }
+      }
+    },
+    "Turn off and delete the goal": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oprește și șterge obiectivul"
+          }
+        }
+      }
+    },
+    "Type how many calories you want a day. At every meal you'll see your part of what everyone eats.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scrii câte calorii vrei pe zi. La fiecare masă vezi ce parte iei din mâncarea tuturor."
+          }
+        }
+      }
+    },
+    "Back to %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Înapoi la %@"
+          }
+        }
+      }
+    },
+    "Between 1 and 50,000.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Între 1 și 50.000."
+          }
+        }
+      }
+    },
+    "Clear": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Șterge"
+          }
+        }
+      }
+    },
+    "Even %@ is about %@ kcal.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chiar și %1$@ înseamnă cam %2$@ kcal."
+          }
+        }
+      }
+    },
+    "How much came out, without the pot?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cât a ieșit, fără oală?"
+          }
+        }
+      }
+    },
+    "It isn't in the plan any more": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu mai e în plan"
+          }
+        }
+      }
+    },
+    "See grams: weigh the cooked dish": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vezi în grame: cântărește mâncarea gătită"
+          }
+        }
+      }
+    },
+    "Shows who takes how much": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arată cât ia fiecare"
+          }
+        }
+      }
+    },
+    "Water boils off, so weigh or measure the cooked dish to see grams.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apa se evaporă la gătit, așa că trebuie să cântărești sau să măsori mâncarea gătită ca să vezi gramele."
+          }
+        }
+      }
+    },
+    "What is left": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce rămâne"
+          }
+        }
+      }
+    },
+    "Who takes how much": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cât ia fiecare"
+          }
+        }
+      }
+    },
+    "Your part": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partea ta"
+          }
+        }
+      }
+    },
+    "about %@ kcal": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cam %@ kcal"
+          }
+        }
+      }
+    },
+    "The portion wasn't saved. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porția nu s‑a salvat. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "If you have a calorie goal, it stays on. The people there will see how many servings you take, and over several meals they can work the goal out fairly closely.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dacă ai un obiectiv de calorii, rămâne pornit. Cei de acolo vor vedea câte porții iei și, din mai multe mese, își pot da seama destul de bine de el."
+          }
+        }
+      }
+    },
+    "Your calorie goal stays on. The people there will see how many servings you take, and over several meals they can work the goal out fairly closely. You can turn it off first.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obiectivul tău de calorii rămâne pornit. Cei de acolo vor vedea câte porții iei și, din mai multe mese, își pot da seama destul de bine de el. Îl poți opri înainte."
+          }
+        }
+      }
+    },
+    "On": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pornit"
+          }
+        }
+      }
+    },
+    "Shows how much they eat, diets and allergies": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arată cât mănâncă, dietele și alergiile"
+          }
+        }
+      }
+    },
+    "%@ of %@ kcal": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ din %2$@ kcal"
+          }
+        }
+      }
+    },
+    "%@ planned of %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ în plan, din %2$@"
+          }
+        }
+      }
+    },
+    "%@ · not eating": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · nu mănânci"
+          }
+        }
+      }
+    },
+    "%@ · not planned": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · neplanificat"
+          }
+        }
+      }
+    },
+    "Only you see this: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vezi doar tu: %@"
+          }
+        }
+      }
+    },
+    "Your %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ziua ta: %@"
+          }
+        }
+      }
+    },
+    "Your %@, only you see this": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ziua ta: %@, vezi doar tu"
+          }
+        }
+      }
+    },
+    "Your part: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partea ta: %@"
+          }
+        }
+      }
+    },
+    "Merinde won't plan these. You can still pick saved recipes for them.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu planifică mesele acestea. Poți alege totuși rețete salvate pentru ele."
+          }
+        }
+      }
+    },
+    "Only you see your goal and the day's total. The others only see how many servings you take.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obiectivul și totalul zilei le vezi doar tu. Ceilalți văd doar câte porții iei."
+          }
+        }
+      }
+    },
+    "Anyone here can change this. It decides how much to cook.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oricine din casă poate schimba asta. De ea depinde cât gătiți."
+          }
+        }
+      }
+    },
+    "How much they eat": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cât mănâncă"
+          }
+        }
+      }
+    },
+    "How much you eat": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cât mănânci"
+          }
+        }
+      }
+    },
+    "It decides how much to cook. Anyone in your household can change it.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De asta depinde cât gătiți. Oricine din casă o poate schimba."
+          }
+        }
+      }
+    },
+    "Large": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mare"
+          }
+        }
+      }
+    },
+    "Normal": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normală"
+          }
+        }
+      }
+    },
+    "Small": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mică"
+          }
+        }
+      }
+    },
+    "Your calorie goal comes first. This counts for dishes without calories.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obiectivul tău de calorii are prioritate. Porția asta contează la mâncărurile fără calorii."
+          }
+        }
+      }
+    },
+    "%@ left": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rămâne: %@"
+          }
+        }
+      }
+    },
+    "%@ would be enough for everyone. With %lld, each gets a bit less.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ ar ajunge pentru toți. Cu %2$lld, fiecare primește ceva mai puțin."
+          }
+        }
+      }
+    },
+    "Large portion, %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porție mare, %@"
+          }
+        }
+      }
+    },
+    "Small portion, %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porție mică, %@"
+          }
+        }
+      }
+    },
+    "about %@ %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cam %1$@ %2$@"
+          }
+        }
+      }
+    },
+    "%lld servings": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld serving"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld servings"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld porție"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld porții"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de porții"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Even %@ are about %@ kcal.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chiar și %1$@ înseamnă cam %2$@ kcal."
+          }
+        }
+      }
+    },
+    "Together: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Împreună: %@"
+          }
+        }
+      }
+    },
+    "Together: %@. They have to make %@.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Împreună: %1$@. Trebuie să facă %2$@."
           }
         }
       }

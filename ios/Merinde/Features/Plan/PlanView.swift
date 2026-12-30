@@ -9,6 +9,7 @@ struct PlanView: View {
     @Environment(ShoppingListModel.self) private var shoppingList
     @Environment(HouseholdModel.self) private var household
     @Environment(RemindersModel.self) private var reminders
+    @Environment(CalorieGoalModel.self) private var calories
     @Environment(Connectivity.self) private var connectivity
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.selectedTab) private var selectedTab
@@ -150,6 +151,11 @@ struct PlanView: View {
             if isPlanned {
                 days(stock)
                 nutrition(stock)
+                if calories.goal != nil, !plan.meals.isEmpty {
+                    Section {} footer: {
+                        Label("Only you see your goal and the day's total. The others only see how many servings you take.", systemImage: "lock")
+                    }
+                }
             } else if plan.state == .loaded {
                 if plan.foods.isEmpty { useSoon }
                 PlanSetupSections()
@@ -338,10 +344,16 @@ struct PlanView: View {
         Section {
             PlanCard(color: .saffron, symbol: "exclamationmark.circle", title: String(localized: "\(meals.slots.count) meals aren't planned")) {
                 Text(verbatim: meals.slots.map(\.place.title).formatted(.list(type: .and)))
-                Text(meals.reason == .failed
-                    ? "The plan came back incomplete, so nothing changed there." : "These were too many dishes to plan at once.")
+                switch meals.reason {
+                case .failed: Text("The plan came back incomplete, so nothing changed there.")
+                case .tooMany: Text("These were too many dishes to plan at once.")
+                case .refused: Text("Merinde won't plan these. You can still pick saved recipes for them.")
+                }
             } actions: {
-                Button(meals.reason == .failed ? "Try again" : "Plan now") { plan.planAgain(meals, stock) }.buttonStyle(.borderedProminent)
+                // What it won't do, it won't do the second time.
+                if meals.reason != .refused {
+                    Button(meals.reason == .failed ? "Try again" : "Plan now") { plan.planAgain(meals, stock) }.buttonStyle(.borderedProminent)
+                }
                 Button("Dismiss") { plan.dismiss(meals) }.buttonStyle(.bordered)
             }
             .disabled(plan.isPlanning || !connectivity.isOnline)
@@ -388,14 +400,32 @@ struct PlanView: View {
                 }
                 .listRowBackground(Color.card)
             } header: {
+                // Not while its meals change.
+                let isPlanning = places.contains(where: planning.contains)
+                let own = isPlanning ? nil : ownDay(day, stock)
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(day.weekdayName)
+                        let name = Text(day.weekdayName)
                             .font(.title3.bold())
                             .fontDesign(.serif)
                             .foregroundStyle(Color.ink)
                             .accessibilityAddTraits(.isHeader)
-                        Spacer()
+                        if let own {
+                            ViewThatFits(in: .horizontal) {
+                                HStack(alignment: .firstTextBaseline) {
+                                    name
+                                    Spacer(minLength: 12)
+                                    OwnDayTotal(total: own.total, goal: own.goal)
+                                }
+                                VStack(alignment: .leading, spacing: 2) {
+                                    name
+                                    OwnDayTotal(total: own.total, goal: own.goal)
+                                }
+                            }
+                        } else {
+                            name
+                        }
+                        Spacer(minLength: 0)
                         let meals = open(plan.meals.filter { $0.place.day == day })
                         if !meals.isEmpty {
                             Button { plan.planAgain(meals) } label: {
@@ -408,12 +438,29 @@ struct PlanView: View {
                             .disabled(plan.isPlanning || !connectivity.isOnline)
                         }
                     }
-                    // Not while its meals change.
-                    if !places.contains(where: planning.contains) { DayTotals(groups: plan.nutrition(on: day, stock)) }
+                    if let own {
+                        if let missing = NutritionText.missing(own.total) {
+                            Text(verbatim: missing).font(.footnote).fontWeight(.regular).foregroundStyle(Color.inkSecondary)
+                        }
+                    } else if !isPlanning, calories.goal == nil {
+                        DayTotals(groups: plan.nutrition(on: day, stock))
+                    }
                 }
                 .textCase(nil)
             }
         }
+    }
+
+    /// Someone's own parts against their own goal. Nil without a goal, and for a day without numbers.
+    private func ownDay(_ day: Day, _ stock: PlanStock) -> (total: DayNutrition, goal: CalorieGoal)? {
+        guard let goal = calories.goal, let me = household.household?.currentUserID else { return nil }
+        return plan.nutrition(of: me, on: day) { meal in stock.dishes.first { $0.id == meal.id }?.variant?.current.nutrition }.map { ($0, goal) }
+    }
+
+    /// "Your part: 1¼ · ~700 kcal", only with a goal: else the plan is as without.
+    private func ownPart(_ dish: PlannedDish) -> OwnPart? {
+        guard calories.goal != nil, let me = household.household?.currentUserID else { return nil }
+        return OwnPart(dish.meal, of: me, dish.variant?.current.nutrition)
     }
 
     /// `dishes` are all of its meal.
@@ -430,7 +477,7 @@ struct PlanView: View {
             initials: members.filter { people?.contains($0.userID) ?? false }.map(\.initials), isFirst: dish.id == dishes.first?.id,
             notices: check(dish).notices, apart: apart.uniqued(),
             time: start.map { ReadyByText.row($0, on: dish.meal.place.day) } ?? (isWithout ? String(localized: "No set time") : nil),
-            hasStart: start != nil, cook: members.first { $0.userID == plan.cook(of: dish.meal) }.flatMap { $0.displayName ?? home?.shownName(of: $0) },
+            part: ownPart(dish), hasStart: start != nil, cook: members.first { $0.userID == plan.cook(of: dish.meal) }.flatMap { $0.displayName ?? home?.shownName(of: $0) },
             onOpen: { show(dish) }, onTime: { time(dish) }
         )
         .disabled(dish.recipe == nil)
@@ -594,6 +641,8 @@ private struct MealRow: View {
     let apart: [AllergyCheck.Notice]
     /// When to start, or that there is no set time.
     let time: String?
+    /// What the person themselves takes, when they have a goal.
+    let part: OwnPart?
     let hasStart: Bool
     let cook: String?
     let onOpen: () -> Void
@@ -632,6 +681,13 @@ private struct MealRow: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                }
+                if let part {
+                    Text(verbatim: part.shown)
+                        .font(.footnote.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(Color.accentColor)
+                        .accessibilityLabel(Text(verbatim: part.spoken))
                 }
                 if !dish.expiring.isEmpty {
                     Text("uses \(dish.expiring.joined(separator: ", "))")

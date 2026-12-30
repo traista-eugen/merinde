@@ -120,9 +120,10 @@ final class SeparateFoodTests: XCTestCase {
 
     // MARK: Giving someone something else
 
-    func testServingsFollowThePeopleUnlessSomeoneSetThem() {
+    /// The server works them out for the new people, or keeps the number someone chose.
+    func testServingsArentSentWhenADishGetsOtherPeople() {
         var choice = table.giving(.dish(shared.id), to: ioana)
-        XCTAssertEqual(choice?.shared, DishChoice(food: .stays(shared.id), servings: 3))
+        XCTAssertEqual(choice?.shared, DishChoice(food: .stays(shared.id)))
         XCTAssertEqual(choice?.own, [], "Nobody is left for hers")
         XCTAssertEqual(Set(choice?.slot.replaces ?? []), [shared.id, own.id])
         fake.saved[0] = PlannedMeal(id: shared.id, place: dinner, variantID: roast.variants[0].id, servings: 6)
@@ -133,7 +134,7 @@ final class SeparateFoodTests: XCTestCase {
     func testNotEatingLeavesSomeoneOutByName() {
         let choice = table.giving(.nothing, to: mihai)
         XCTAssertEqual(choice?.slot.leftOut, [mihai])
-        XCTAssertEqual(choice?.shared, DishChoice(food: .stays(shared.id), servings: 1))
+        XCTAssertEqual(choice?.shared, DishChoice(food: .stays(shared.id)))
         XCTAssertEqual(choice?.own, [DishChoice(food: .stays(own.id), people: [ioana])])
     }
 
@@ -148,16 +149,16 @@ final class SeparateFoodTests: XCTestCase {
         let table = MealTable(fake.saved, members: home)!
         XCTAssertNil(table.giving(.recipe(soup.variants[0].id), to: ioana))
         XCTAssertNil(table.giving(.dish(own.id), to: mihai))
-        XCTAssertNil(table.replacing(own.id, with: soup.variants[0].id, servings: 1))
+        XCTAssertNil(table.replacing(own.id, with: soup.variants[0].id))
         // The rest can change, and the cooked one is sent only by its id.
         let choice = table.giving(.recipe(soup.variants[0].id), to: mihai)
         XCTAssertEqual(choice?.own, [
-            DishChoice(food: .stays(own.id)), DishChoice(food: .recipe(soup.variants[0].id), servings: 1, people: [mihai]),
+            DishChoice(food: .stays(own.id)), DishChoice(food: .recipe(soup.variants[0].id), people: [mihai]),
         ])
     }
 
     func testAnotherRecipeForOneDishKeepsTheOthers() async {
-        let choice = table.replacing(own.id, with: soup.variants[0].id, servings: 1)!, before = shared.id
+        let choice = table.replacing(own.id, with: soup.variants[0].id)!, before = shared.id
         let saved = await plan.set([choice])
         XCTAssertEqual(saved, .all)
         XCTAssertEqual(plan.dishes(at: dinner).map(\.variantID), [roast.variants[0].id, soup.variants[0].id])
@@ -764,8 +765,7 @@ final class SeparateFoodTests: XCTestCase {
         XCTAssertEqual(fakeRecipes.variantRequests.map(\.eaters), [[mihai]])
         XCTAssertEqual(eaters, [[ana], [ioana], [mihai]])
         XCTAssertEqual(table.dish(of: mihai)?.variantID, new.id)
-        XCTAssertEqual(table.dish(of: mihai)?.servings, 1)
-        XCTAssertEqual(shared.servings, 1)
+        XCTAssertNil(table.dish(of: mihai)?.servings, "Worked out from his portion")
     }
 
     func testANewRecipeIsForThemAlone() async {

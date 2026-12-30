@@ -186,14 +186,90 @@ final class ServiceTests: XCTestCase {
 
     func testThePlan() async throws {
         answer(#"""
-            {"meals":[{"id":"\#(id)","planned_on":"2026-10-30","meal":"lunch","dish":0,"variant_id":null,"servings":null,"to_cook":2,"left_out":["\#(id)"],"for_people":null,"eaters":["\#(me)"],
+            {"meals":[{"id":"\#(id)","planned_on":"2026-10-30","meal":"lunch","dish":0,"variant_id":null,"servings":null,"to_cook":2,"parts":[{"user_id":"\#(me)","part":1.25}],"cooked_amount":1600,"cooked_unit":"g","cooked_servings":3,"left_out":["\#(id)"],"for_people":null,"eaters":["\#(me)"],
             "cooked_at":"2026-10-30T10:00:00.000Z","ready_at":"07:05","no_ready_time":false,"cook_id":"\#(me)"}]}
             """#)
         let meals = try await plans.meals(from: Day("2026-10-30")!)
         XCTAssertEqual(last.query, "from=2026-10-30&dishes=all")
         XCTAssertEqual(meals, [PlannedMeal(
-            id: id, place: MealPlace(day: Day("2026-10-30")!, meal: .lunch), variantID: nil, servings: 2, leftOut: [id], eaters: [me], isCooked: true,
+            id: id, place: MealPlace(day: Day("2026-10-30")!, meal: .lunch), variantID: nil, servings: nil, toCook: 2,
+            parts: [EaterPart(person: me, size: 1.25)], cooked: CookedDish(amount: .init(value: 1_600, unit: .g), servings: 3), leftOut: [id],
+            eaters: [me], isCooked: true,
             timing: MealTiming(ready: .at(TimeOfDay(minutes: 7 * 60 + 5)), cook: me))])
+    }
+
+    private var dish: String {
+        #"""
+        {"id":"\#(id)","planned_on":"2026-10-30","meal":"lunch","dish":0,"variant_id":null,"servings":null,"to_cook":4,"parts":[],"cooked_amount":null,
+        "cooked_unit":null,"cooked_servings":null,"left_out":[],"for_people":null,"eaters":null,"cooked_at":null,"ready_at":null,"no_ready_time":false,"cook_id":null}
+        """#
+    }
+
+    func testThePartsOfADish() async throws {
+        answer(dish)
+        let meal = try await plans.setPart(1.25, id)
+        XCTAssertEqual(meal.toCook, 4)
+        XCTAssertNil(meal.servings)
+        XCTAssertEqual(last.line, "PUT /v1/plan/\(id)/part")
+        XCTAssertEqual(last.json, ["part": 1.25])
+        _ = try await plans.setPart(nil, id)
+        XCTAssertEqual(last.json, ["part": NSNull()], "Worked out again")
+    }
+
+    /// What isn't said stays as it is on the server.
+    func testWhatCameOutOfThePot() async throws {
+        answer(dish)
+        _ = try await plans.setAmount(.init(value: 1_600, unit: .ml), servings: nil, id)
+        XCTAssertEqual(last.line, "PATCH /v1/plan/\(id)")
+        XCTAssertEqual(last.query, "dishes=all")
+        XCTAssertEqual(last.json, ["cooked_amount": 1_600, "cooked_unit": "ml"])
+        _ = try await plans.setAmount(nil, servings: nil, id)
+        XCTAssertEqual(last.json, ["cooked_amount": NSNull(), "cooked_unit": NSNull()])
+        _ = try await plans.setCooked(true, CookedDish(servings: 6), id)
+        XCTAssertEqual(last.json, ["cooked": true, "cooked_servings": 6])
+        _ = try await plans.setCooked(true, CookedDish(amount: .init(value: 900, unit: .g), servings: 6), id)
+        XCTAssertEqual(last.json, ["cooked": true, "cooked_servings": 6, "cooked_amount": 900, "cooked_unit": "g"])
+    }
+
+    func testARecipeWithoutAChosenNumberSaysNone() async throws {
+        answer(#"{"meals":[]}"#)
+        _ = try await plans.set([MealChoice(slot: MealSlot(MealPlace(day: Day("2026-10-30")!, meal: .lunch)), variantID: id, servings: nil)])
+        XCTAssertNil(((last.json["meals"] as? [[String: Any]])?.first)?["servings"])
+    }
+
+    // MARK: Portions and the calorie goal
+
+    func testThePortionOfAMember() async throws {
+        answer(#"{"user_id":"\#(id)","display_name":null,"role":"member","diets":[],"allergies":[],"allergy_checks":[],"portion":1.5}"#)
+        try await households.setPortion(1.5, of: id)
+        XCTAssertEqual(last.line, "PATCH /v1/household/members/\(id)")
+        XCTAssertEqual(last.json, ["portion": 1.5])
+        let error = await thrown { try await households.setPortion(2, of: id) }
+        XCTAssertNotNil(error, "The server has another one")
+    }
+
+    private var goals: APICalorieGoalService { APICalorieGoalService(client: server.client) }
+
+    func testTheCalorieGoal() async throws {
+        answer(#"{"goal":null}"#)
+        let none = try await goals.goal()
+        XCTAssertNil(none)
+        XCTAssertEqual(last.line, "GET /v1/me/calorie-goal")
+        answer(#"{"goal":{"kcal":1850,"shares":{"breakfast":20,"lunch":40,"dinner":40,"snack":0},"consent_version":"7","consented_at":"2026-10-30T10:00:00.000Z"}}"#)
+        let goal = try await goals.goal()
+        XCTAssertEqual(goal?.kcal, 1_850)
+        XCTAssertEqual(goal.map { goal in Meal.allCases.map { goal.shares[$0] } }, [20, 40, 40, 0])
+        var next = goal!
+        next.kcal = 1_900
+        let saved = try await goals.save(next)
+        XCTAssertEqual(saved, goal, "What the server says counts")
+        XCTAssertEqual(last.line, "PUT /v1/me/calorie-goal")
+        XCTAssertEqual(last.json, [
+            "kcal": 1_900, "shares": ["breakfast": 20, "lunch": 40, "dinner": 40, "snack": 0], "consent_version": "7",
+        ])
+        answer("", status: 204)
+        try await goals.delete()
+        XCTAssertEqual(last.line, "DELETE /v1/me/calorie-goal")
     }
 
     func testPickingMealsSaysWhatWasThere() async throws {
@@ -286,7 +362,7 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(last.query, "dishes=all")
         XCTAssertEqual(last.json, ["ids": [id.uuidString]])
         answer(#"{"id":"\#(id)","planned_on":"2026-10-30","meal":"lunch","dish":0,"variant_id":null,"servings":null,"left_out":[],"for_people":null,"eaters":null,"cooked_at":null,"ready_at":null,"no_ready_time":true,"cook_id":null}"#)
-        try await plans.setCooked(false, id)
+        _ = try await plans.setCooked(false, CookedDish(), id)
         XCTAssertEqual(last.line, "PATCH /v1/plan/\(id)")
         XCTAssertEqual(last.query, "dishes=all")
         XCTAssertEqual(last.json, ["cooked": false])

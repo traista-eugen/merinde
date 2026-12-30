@@ -7,6 +7,7 @@ struct MainTabView: View {
     @Environment(ShoppingListModel.self) private var shoppingList
     @Environment(HouseholdModel.self) private var household
     @Environment(RemindersModel.self) private var reminders
+    @Environment(CalorieGoalModel.self) private var calories
     @Environment(ToastCenter.self) private var toasts
     @Environment(Connectivity.self) private var connectivity
     @Environment(\.scenePhase) private var scenePhase
@@ -47,8 +48,9 @@ struct MainTabView: View {
             // Someone may have added an allergy meanwhile.
             async let members: Void = household.load()
             async let checks = recipes.load()
+            async let goal: Void = calories.load()
             await pantry.load()
-            _ = await (meals, list, members, checks)
+            _ = await (meals, list, members, checks, goal)
             await reminders.refresh()
         }
         // What others change shows at once, while the app is open.
@@ -59,7 +61,9 @@ struct MainTabView: View {
                 if tables.contains(.recipes) { await recipes.load() }
                 if tables.contains(.list) { await shoppingList.load() }
                 if tables.contains(.pantry) { await pantry.load() }
-                if tables.contains(.plan) { await plan.load() }
+                if !tables.isDisjoint(with: LiveTable.ofPlan) { await plan.load() }
+                // Changed on another phone of theirs, that only says the plan.
+                if tables.contains(.plan) { await calories.load() }
             }
         }
         .onChange(of: household.storedAllergies) { _, stored in
@@ -99,6 +103,7 @@ struct MainTabView: View {
         }
         .onAppear {
             household.connect(recipes, plan)
+            calories.onChanged = { await plan.load() }
             shoppingList.onTicksSaved = { await pantry.load() }
             plan.reloadRecipes = { await recipes.load() }
             plan.knowsRecipe = { recipes.recipe(ofVariant: $0) != nil }
