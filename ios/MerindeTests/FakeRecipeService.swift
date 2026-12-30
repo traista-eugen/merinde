@@ -1,4 +1,4 @@
-import Foundation
+import XCTest
 @testable import Merinde
 
 /// Scripted stand-in for the backend's recipes.
@@ -14,6 +14,15 @@ final class FakeRecipeService: RecipeService, @unchecked Sendable {
     private(set) var requests: [RecipeRequest] = []
     private(set) var deleted: [UUID] = []
     private(set) var restored: [(RecipeVersion.ID, over: RecipeVersion.ID)] = []
+
+    /// The next scripted answer. A call without one is one too many, which would cost money: the test fails, without a crash.
+    private func next<Answer>(_ answers: inout [Result<Answer, Error>], _ call: String = #function) throws -> Answer {
+        guard !answers.isEmpty else {
+            XCTFail("One call too many: \(call)")
+            throw URLError(.badServerResponse)
+        }
+        return try answers.removeFirst().get()
+    }
 
     /// Of everything asked of the AI, in order.
     private(set) var calls: [AICall] = []
@@ -66,7 +75,7 @@ final class FakeRecipeService: RecipeService, @unchecked Sendable {
         calls.append(call)
         variantRequests.append(request)
         try await whileWaiting?()
-        let result = try newVariants.removeFirst().get()
+        let result = try next(&newVariants)
         // As the server does, unless it is an old answer to a variant that is there or was deleted.
         if let new = result.variant, savesVariants, !saved.contains(where: { $0.variants.contains { $0.id == new.id } }) {
             for index in saved.indices where saved[index].variants.contains(where: { $0.id == request.variantID }) { saved[index].variants.append(new) }
@@ -82,7 +91,7 @@ final class FakeRecipeService: RecipeService, @unchecked Sendable {
         calls.append(call)
         timesAskedFor.append(version)
         try await whileWaiting?()
-        return try timed.removeFirst().get()
+        return try next(&timed)
     }
 
     /// The answers to `nutrition`, in order.
@@ -93,7 +102,7 @@ final class FakeRecipeService: RecipeService, @unchecked Sendable {
         calls.append(call)
         nutritionAskedFor.append(versions)
         try await whileWaiting?()
-        return try estimates.removeFirst().get()
+        return try next(&estimates)
     }
 
     func rename(variant id: RecipeVariant.ID, to name: String) async throws {

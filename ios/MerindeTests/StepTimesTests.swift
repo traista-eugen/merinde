@@ -91,10 +91,11 @@ final class StepTimesTests: XCTestCase {
         XCTAssertEqual(news, AIFailure.interrupted.explanationOfTimes)
         XCTAssertEqual(model.stepTimesRequest(of: variant)?.failure, .interrupted)
         XCTAssertNil(variant.current.times)
+        let first = fake.calls
         await model.addStepTimes(to: variant)
         XCTAssertEqual(variant.current.times, times)
-        XCTAssertEqual(fake.calls.count, 2)
-        XCTAssertEqual(fake.calls[0], fake.calls[1], "Paid for once")
+        XCTAssertEqual(first.count, 1)
+        XCTAssertEqual(fake.calls, first + first, "Paid for once")
     }
 
     /// They were saved, and only the answer got lost.

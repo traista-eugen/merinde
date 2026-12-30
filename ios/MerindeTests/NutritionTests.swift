@@ -92,7 +92,7 @@ final class NutritionTests: XCTestCase {
         fake.estimates = [.success(NutritionAnswer(left: 1)), answer(Self.full(), left: 0)]
         await model.workOutNutrition(place, for: ids)
         XCTAssertEqual(fake.nutritionAskedFor.count, 2)
-        XCTAssertNotEqual(fake.calls[0].id, fake.calls[1].id, "Another request")
+        XCTAssertEqual(Set(fake.calls.map(\.id)).count, 2, "Another request")
         XCTAssertEqual(variant.current.nutrition, Self.full())
     }
 
@@ -131,11 +131,12 @@ final class NutritionTests: XCTestCase {
         let news = await model.workOutNutrition(place, for: asked)
         XCTAssertEqual(news, AIFailure.interrupted.explanationOfNutrition)
         XCTAssertEqual(model.nutritionRequest(place, for: asked)?.status, .failed(.interrupted))
+        let first = fake.calls
         fake.saved[0].variants[0].current.nutrition = Self.full()
         await model.workOutNutrition(place, for: asked)
-        XCTAssertEqual(fake.calls.count, 2)
-        XCTAssertEqual(fake.calls[0], fake.calls[1], "Paid for once")
-        XCTAssertEqual(fake.nutritionAskedFor[0], fake.nutritionAskedFor[1], "And with the same versions")
+        XCTAssertEqual(first.count, 1)
+        XCTAssertEqual(fake.calls, first + first, "Paid for once")
+        XCTAssertEqual(fake.nutritionAskedFor, [asked, asked], "And with the same versions")
         XCTAssertEqual(variant.current.nutrition, Self.full())
     }
 
@@ -145,6 +146,7 @@ final class NutritionTests: XCTestCase {
         let both = model.openNutrition(of: model.recipes.flatMap(\.variants))
         fake.estimates = [.failure(URLError(.timedOut)), .success(NutritionAnswer())]
         await model.workOutNutrition(.plan, for: both)
+        let first = fake.calls
         fake.saved[0].variants[0].current.nutrition = Self.full()
         await model.load()
         let left = model.openNutrition(of: model.recipes.flatMap(\.variants))
@@ -153,7 +155,7 @@ final class NutritionTests: XCTestCase {
         XCTAssertNil(model.nutritionRequest(.recipe(soup.variants[0].id), for: left), "Only where it was tapped")
         await model.workOutNutrition(.plan, for: left)
         XCTAssertEqual(fake.nutritionAskedFor, [both, both])
-        XCTAssertEqual(fake.calls[0], fake.calls[1])
+        XCTAssertEqual(fake.calls, first + first)
     }
 
     func testALostAnswerIsFoundInTheList() async {
@@ -330,13 +332,13 @@ final class NutritionTests: XCTestCase {
         groups.map { plain(NutritionText.line($0, in: household, total: NutritionText.total($0.total))) }
     }
 
-    func testEveryoneEatsTheSame() {
+    func testEveryoneEatsTheSame() throws {
         let day = groups([[dish(lunch, stew)], [dish(dinner, roast)]])
         XCTAssertEqual(day.map(\.people), [nil])
-        XCTAssertEqual(day[0].total.values.kcal, 1200, "One serving each, not three")
+        XCTAssertEqual(day.map(\.total.values.kcal), [1200], "One serving each, not three")
         XCTAssertEqual(lines(day), ["~1,200 kcal · 70 g protein per person"])
         XCTAssertEqual(
-            plain(NutritionText.spoken(day[0], in: household)), "One serving of each dish: about 1,200 kilocalories, protein: 70 grams per person")
+            plain(NutritionText.spoken(try XCTUnwrap(day.first), in: household)), "One serving of each dish: about 1,200 kilocalories, protein: 70 grams per person")
     }
 
     func testSomeoneHasAnotherDish() {
@@ -363,12 +365,12 @@ final class NutritionTests: XCTestCase {
     func testWhatHasNoNumbersIsNamed() {
         let day = groups([[dish(lunch, nil)], [dish(dinner, roast)]])
         XCTAssertEqual(day.map(\.total.without), [[.lunch]])
-        XCTAssertEqual(NutritionText.missing(day[0].total), "without lunch")
+        XCTAssertEqual(day.map { NutritionText.missing($0.total) }, ["without lunch"])
         let open = groups([[dish(lunch, stew)], [dish(dinner, roast)]], [stew: Self.open, roast: Self.partial()])
         XCTAssertEqual(open.map(\.total.values.kcal), [300])
-        XCTAssertEqual(NutritionText.missing(open[0].total), "without lunch · some ingredients aren't counted")
+        XCTAssertEqual(open.map { NutritionText.missing($0.total) }, ["without lunch · some ingredients aren't counted"])
         XCTAssertEqual(groups([[dish(lunch, stew)], [dish(dinner, roast)]], [stew: Self.open]), [], "No total of nothing")
-        XCTAssertNil(NutritionText.missing(groups([[dish(lunch, stew)]])[0].total))
+        XCTAssertEqual(groups([[dish(lunch, stew)]]).map { NutritionText.missing($0.total) }, [nil])
     }
 
     func testCookedMealsCountForThoseWhoAteThem() {
