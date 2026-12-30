@@ -136,15 +136,16 @@ func planSchema() *ai.Schema {
 	return planOf(ai.AnyOf(
 		meal(ai.Prop("saved_recipe_ref", ai.Pattern("^r[0-9]+$"))),
 		meal(ai.Prop("recipe", recipeSchema(ai.Prop("title", titleSchema), ai.Prop("cover", coverSchema)))),
-	), len(Meals))
+	), 0, len(Meals))
 }
 
-// planOf is a plan with up to so many of these a day.
-func planOf(meal *ai.Schema, perDay int) *ai.Schema {
+// planOf is a plan with this many of these a day. An empty day is only allowed where the meals left out are asked for
+// again; elsewhere the gateway asks again for the whole plan.
+func planOf(meal *ai.Schema, fewest, most int) *ai.Schema {
 	return ai.Object(
 		ai.Prop("days", ai.Array(ai.Object(
 			ai.Prop("date", ai.Date()),
-			ai.Prop("meals", ai.Array(meal, 0, perDay)),
+			ai.Prop("meals", ai.Array(meal, fewest, most)),
 		), 1, 2*maxPlanDays)), // some models write a day in two pieces, or an empty one: no reason to lose the rest
 		ai.Prop("missing", ai.Array(ai.Object(
 			ai.Prop("name", ai.String(1, 80)),
@@ -357,10 +358,13 @@ func (in Plan) Run(ctx context.Context, g *ai.Gateway) (Planned, error) {
 			out.Meals = append(out.Meals, meal)
 		}
 	}
-	if len(lacking) == len(out.Meals) {
-		return Planned{}, ai.Invalid("meal-plan: the plan has none of the meals")
+	err = in.askAgain(ctx, g, started, &out, lacking)
+	if !slices.ContainsFunc(out.Meals, func(m PlannedMeal) bool { return !m.Failed }) {
+		if err == nil {
+			err = ai.Invalid("meal-plan: the plan has none of the meals")
+		}
+		return Planned{}, err
 	}
-	in.askAgain(ctx, g, started, &out, lacking)
 	return out, nil
 }
 
@@ -388,10 +392,10 @@ func (in Plan) read(answer modelPlan, date, name string, pantry map[string]Pantr
 }
 
 // askAgain asks once more for the meals the model left out, and only for those: the others are paid for and stay, also
-// when this fails (#152).
-func (in Plan) askAgain(ctx context.Context, g *ai.Gateway, started time.Time, out *Planned, lacking []int) {
+// when this fails (#152). The error is only for a plan that has nothing else.
+func (in Plan) askAgain(ctx context.Context, g *ai.Gateway, started time.Time, out *Planned, lacking []int) error {
 	if len(lacking) == 0 {
-		return
+		return nil
 	}
 	g.Log.WarnContext(ctx, "ai: the plan lacks meals", "task", planTask.Name, "lacking", len(lacking), "of", len(out.Meals))
 	slow := func() {
@@ -402,7 +406,7 @@ func (in Plan) askAgain(ctx context.Context, g *ai.Gateway, started time.Time, o
 	left := g.Limit() - time.Since(started)
 	if left < min(timeForMeals, g.Limit()/4) {
 		slow()
-		return
+		return nil
 	}
 	all := slices.Clone(out.Meals)
 	for i := range all { // pantryLeft counts per eater, and nothing for a meal that won't be saved
@@ -436,10 +440,11 @@ func (in Plan) askAgain(ctx context.Context, g *ai.Gateway, started time.Time, o
 			}
 		}
 		g.Log.WarnContext(ctx, "ai: the lacking meals failed", "task", planTask.Name, "error", text)
-		return
+		return err
 	}
 	for _, i := range lacking {
 		out.Meals[i] = in.read(result.Data, out.Meals[i].Date, out.Meals[i].Meal, pantryRefs, savedRefs)
 	}
 	out.Missing = append(out.Missing, result.Data.Missing...)
+	return nil
 }

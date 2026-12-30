@@ -201,10 +201,32 @@ func TestAnUnknownSavedRecipeIsAskedForAgain(t *testing.T) {
 }
 
 func TestAPlanWithNoneOfTheMeals(t *testing.T) {
-	f := aitest.New(days(day("2026-11-05", planned("lunch", "Supă", "ceapă", ""))))
+	wrong := days(day("2026-11-05", planned("lunch", "Supă", "ceapă", "")))
+	f := aitest.New(wrong, wrong)
 	_, err := twoDays().Run(t.Context(), f.Gateway(aitest.Spark))
-	if failed, ok := errors.AsType[*ai.Error](err); !ok || failed.Code != ai.InvalidOutput || len(f.Requests()) != 1 {
+	if failed, ok := errors.AsType[*ai.Error](err); !ok || failed.Code != ai.InvalidOutput || len(f.Requests()) != 2 {
 		t.Errorf("got %v after %d requests", err, len(f.Requests()))
+	}
+	// The app says what went wrong: here that the AI can't be reached.
+	f = aitest.New(wrong, aitest.Status(500, "{}"), aitest.Status(500, "{}"))
+	_, err = twoDays().Run(t.Context(), f.Gateway(aitest.Spark))
+	if failed, ok := errors.AsType[*ai.Error](err); !ok || failed.Code != ai.Upstream {
+		t.Errorf("got %v", err)
+	}
+}
+
+// One meal is asked for and the day comes empty: it gets a second try, also with separate food.
+func TestTheOnlyMealIsLeftOut(t *testing.T) {
+	in := twoDays()
+	in.Days = []PlanDay{{"2026-10-30", []string{"dinner"}}}
+	made, f := run(t, in, days(day("2026-10-30")), days(day("2026-10-30", planned("dinner", "Pilaf", "orez", ""))))
+	wantTitles(t, made, "30 dinner Pilaf")
+	if len(f.Requests()) != 2 {
+		t.Errorf("%d requests, want 2", len(f.Requests()))
+	}
+	made, f = run(t, dinnerFor(), dayWith(), dayWith(dishFor("g1", reused), dishFor("g2", newDish(food("-", "orez")))))
+	if len(f.Requests()) != 2 || made.Meals[0].Failed {
+		t.Errorf("separate food: %d requests, %+v", len(f.Requests()), made.Meals)
 	}
 }
 

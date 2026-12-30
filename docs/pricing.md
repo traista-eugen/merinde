@@ -70,7 +70,7 @@ Tokens only, Muse Spark 1.3 at $1.25 in and $4.25 out per 1M [S]; $1 is 5.02 lei
 
 So let people regenerate recipes freely, and offer "only these days" before "the whole week".
 
-**Other models:** lei per month. **Token use is measured only for the two Muse models** (Ember's photos at twice Spark's estimate [A]). For the others the range is 0.7 to 2 times Spark's tokens [A], and quality isn't tested.
+**Other models:** lei per month. **Token use is measured only for the two Muse models** (Ember's photos at twice Spark's estimate [A]). Ember's week is counted in 3 parts, Spark's as one request, so in parts Spark would cost more than here. For the others the range is 0.7 to 2 times Spark's tokens [A], and quality isn't tested.
 
 | Model | Light | Normal | Heavy |
 |-------|-------|--------|-------|
