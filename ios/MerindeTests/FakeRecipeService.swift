@@ -1,4 +1,4 @@
-import Foundation
+import XCTest
 @testable import Merinde
 
 /// Scripted stand-in for the backend's recipes.
@@ -15,6 +15,15 @@ final class FakeRecipeService: RecipeService, @unchecked Sendable {
     private(set) var deleted: [UUID] = []
     private(set) var restored: [(RecipeVersion.ID, over: RecipeVersion.ID)] = []
 
+    /// The next scripted answer. A call without one is one too many, which would cost money: the test fails, without a crash.
+    private func next<Answer>(_ answers: inout [Result<Answer, Error>], _ call: String = #function) throws -> Answer {
+        guard !answers.isEmpty else {
+            XCTFail("One call too many: \(call)")
+            throw URLError(.badServerResponse)
+        }
+        return try answers.removeFirst().get()
+    }
+
     /// Of everything asked of the AI, in order.
     private(set) var calls: [AICall] = []
     /// Calls given up, and whether they were still running.
@@ -26,7 +35,10 @@ final class FakeRecipeService: RecipeService, @unchecked Sendable {
         return stopWorks
     }
 
+    private(set) var loads = 0
+
     func recipes() async throws -> [Recipe] {
+        loads += 1
         let answer = saved
         try await whileWaiting?()
         if let loadError { throw loadError }
@@ -63,7 +75,7 @@ final class FakeRecipeService: RecipeService, @unchecked Sendable {
         calls.append(call)
         variantRequests.append(request)
         try await whileWaiting?()
-        let result = try newVariants.removeFirst().get()
+        let result = try next(&newVariants)
         // As the server does, unless it is an old answer to a variant that is there or was deleted.
         if let new = result.variant, savesVariants, !saved.contains(where: { $0.variants.contains { $0.id == new.id } }) {
             for index in saved.indices where saved[index].variants.contains(where: { $0.id == request.variantID }) { saved[index].variants.append(new) }
@@ -79,7 +91,26 @@ final class FakeRecipeService: RecipeService, @unchecked Sendable {
         calls.append(call)
         timesAskedFor.append(version)
         try await whileWaiting?()
-        return try timed.removeFirst().get()
+        return try next(&timed)
+    }
+
+    /// The answers to `nutrition`, in order.
+    var estimates: [Result<NutritionAnswer, Error>] = []
+    private(set) var nutritionAskedFor: [[RecipeVersion.ID]] = []
+
+    func nutrition(of versions: [RecipeVersion.ID], _ call: AICall) async throws -> NutritionAnswer {
+        calls.append(call)
+        nutritionAskedFor.append(versions)
+        try await whileWaiting?()
+        let answer = try next(&estimates)
+        // As the server does: whoever reads the recipes next gets them too.
+        for index in saved.indices {
+            for place in saved[index].variants.indices {
+                guard let nutrition = answer.versions[saved[index].variants[place].current.id] else { continue }
+                saved[index].variants[place].current.nutrition = nutrition
+            }
+        }
+        return answer
     }
 
     func rename(variant id: RecipeVariant.ID, to name: String) async throws {

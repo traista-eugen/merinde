@@ -129,10 +129,10 @@ final class ServiceTests: XCTestCase {
     // MARK: Recipes
 
     private var recipes: APIRecipeService { APIRecipeService(client: server.client) }
-    private func versionJSON(_ number: Int, _ content: String? = nil, times: String = "null") -> String {
+    private func versionJSON(_ number: Int, _ content: String? = nil, times: String = "null", more: String = "") -> String {
         #"""
         {"id":"\#(id)","number":\#(number),"content":\#(content ?? version),"change_note":"Less salt","created_by":null,
-        "created_at":"2026-10-30T10:00:00.123Z","checks":[\#(checkJSON)],"times":\#(times)}
+        "created_at":"2026-10-30T10:00:00.123Z","checks":[\#(checkJSON)],"times":\#(times)\#(more)}
         """#
     }
     private var checkJSON: String {
@@ -432,6 +432,71 @@ final class ServiceTests: XCTestCase {
         return [
             #"{"total_minutes":5}"#, #"{"total_minutes":5,"hands_on_minutes":5,"steps":[]}"#, of(0), of(-5), of(1441), of(.max), of(5, total: .max),
         ]
+    }
+
+    // MARK: Nutrition
+
+    private let numbers = #"{"kcal":512.4,"protein":20,"carbs":30.5,"fat":10,"saturated_fat":4}"#
+    private func nutritionJSON(_ values: String, _ lines: String, _ more: String = #","estimated":true,"incomplete":false,"can_ask":false"#) -> String {
+        #"{"per_serving":\#(values),"ingredients":[\#(lines)]\#(more)}"#
+    }
+    private let oneFood = #"{"servings":2,"total_minutes":10,"ingredients":[{"name":"ulei","quantity":1,"unit":"l","allergens":[],"product_id":null}],"steps":[]}"#
+    private let oil = #"{"source":"label","estimated":false,"kcal":240,"left_in_pan":true,"missing":null}"#
+
+    private func read(_ nutrition: String?) async throws -> RecipeVersion {
+        answer(#"{"versions":[\#(versionJSON(2, oneFood, more: nutrition.map { ",\"nutrition\":" + $0 } ?? ""))]}"#)
+        let versions = try await recipes.versions(of: id)
+        XCTAssertEqual(versions.first?.checks, [check], "Whatever the numbers are")
+        return try XCTUnwrap(versions.first)
+    }
+
+    func testNutritionIsRead() async throws {
+        let full = try await read(nutritionJSON(numbers, oil)).nutrition
+        XCTAssertEqual(full, RecipeNutrition(
+            perServing: .init(kcal: 512.4, protein: 20, carbs: 30.5, fat: 10, saturated: 4), isEstimated: true,
+            lines: [.init(source: .label, kcal: 240, isLeftInPan: true)]))
+        let open = try await read(nutritionJSON(
+            "null", #"{"source":null,"estimated":false,"kcal":null,"left_in_pan":false,"missing":"not_estimated"}"#, #","estimated":true,"incomplete":true,"can_ask":true"#)).nutrition
+        XCTAssertEqual(open, RecipeNutrition(isEstimated: true, isIncomplete: true, canAsk: true, lines: [.init(missing: .notEstimated)]))
+    }
+
+    /// From a server that doesn't have them yet, or that says something this app can't read.
+    func testNutritionThatCantBeReadIsNone() async throws {
+        for odd in [nil, "null", "5", "{}", nutritionJSON(numbers, ""), nutritionJSON(numbers, oil + "," + oil), #"{"per_serving":\#(numbers),"ingredients":null}"#] {
+            let version = try await read(odd)
+            XCTAssertNil(version.nutrition, odd ?? "none")
+        }
+    }
+
+    /// Never a number that looks whole.
+    func testANullIsUnknownAndNotZero() async throws {
+        for odd in [#""fat":10"#: #""fat":null"#, "20": "-1", "512.4": "1e300", #","saturated_fat":4"#: ""] {
+            let nutrition = try await read(nutritionJSON(numbers.replacingOccurrences(of: odd.key, with: odd.value), oil)).nutrition
+            XCTAssertNotNil(nutrition)
+            XCTAssertNil(nutrition?.perServing, odd.value)
+        }
+        let bare = try await read(nutritionJSON(numbers, oil, #","estimated":null,"incomplete":null,"can_ask":null"#)).nutrition
+        XCTAssertEqual([bare?.isEstimated, bare?.isIncomplete, bare?.canAsk], [true, true, false])
+        let unsure = try await read(nutritionJSON(numbers, oil, #","estimated":null,"incomplete":false,"can_ask":false"#)).nutrition
+        XCTAssertEqual([unsure?.isEstimated, unsure?.isIncomplete], [true, false])
+        for line in ["null", "{}", oil.replacingOccurrences(of: "240", with: "null"), #"{"kcal":5,"missing":"no_value"}"#, #"{"kcal":5,"missing":"something_new"}"#] {
+            let nutrition = try await read(nutritionJSON(numbers, line, #","estimated":false,"incomplete":false,"can_ask":false"#)).nutrition
+            XCTAssertEqual(nutrition?.lines, [.init(missing: .noValue)], line)
+            XCTAssertEqual([nutrition?.isIncomplete, nutrition?.isEstimated], [true, true], line)
+        }
+        let source = try await read(nutritionJSON(numbers, #"{"source":"new","kcal":5}"#)).nutrition
+        XCTAssertEqual(source?.lines, [.init(isEstimated: true, kcal: 5)])
+    }
+
+    func testAskingForNutrition() async throws {
+        let other = UUID()
+        answer(#"{"versions":[{"id":"\#(id)","nutrition":\#(nutritionJSON(numbers, oil))},{"id":"\#(other)","nutrition":null}],"left":3}"#)
+        let made = try await recipes.nutrition(of: [id, other], call)
+        XCTAssertEqual(last.line, "POST /v1/ai/nutrition")
+        XCTAssertEqual(last.json, body(["version_ids": [id.uuidString, other.uuidString]]))
+        XCTAssertEqual(made.versions.keys.map { $0 }, [id])
+        XCTAssertEqual(made.versions[id]?.perServing?.saturated, 4)
+        XCTAssertEqual(made.left, 3)
     }
 
     func testTheLongestStepIsADay() async throws {
