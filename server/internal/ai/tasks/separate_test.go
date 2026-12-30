@@ -121,6 +121,45 @@ func TestSeparatePrompt(t *testing.T) {
 	}
 }
 
+// How filling a dish should be is a word next to it, also when a dish is changed or a meal asked for again. Without any
+// the prompts are as they were: the recorded requests check that.
+func TestPromptsWithSizes(t *testing.T) {
+	has := func(what string, r aitest.Request, parts ...string) {
+		t.Helper()
+		for _, part := range append(parts, sizeRule) {
+			if text := userText(r); strings.Count(text, part) != 1 {
+				t.Errorf("%s: not one %q in\n%s", what, part, text)
+			}
+		}
+	}
+	in := dinnerFor()
+	in.Days = append(in.Days, PlanDay{"2026-10-31", []string{"dinner"}})
+	in.Sizes = map[string]string{"dinner": "hearty", "lunch": "light"}
+	in.Separate[0].Size, in.Separate[0].Own[0].Size = "medium", "light"
+	_, f := run(t, in, dayWith(dishFor("g1", reused), dishFor("g2", `"change_saved":"Fără amestec"`)), aitest.Chat(variantOf(`"i1"`, food("i2", "morcovi"))))
+	has("separate food", f.Requests()[0], "dinner: shared dish for g1 (medium); own dish for g2 (light) (wish: \"fără carne\")\n", "2026-10-31 dinner: shared dish for g3 (hearty)\n")
+	has("the change", f.Requests()[1], "How filling a serving should be: light. ")
+
+	in.Separate[0].Size, in.Separate[0].Own[0].Size, in.Sizes = "", "", map[string]string{"lunch": "light", "dinner": ""}
+	_, f = run(t, in, dayWith(dishFor("g1", reused), dishFor("g2", `"change_saved":"Fără amestec"`)), aitest.Chat(variantOf(`"i1"`, food("i2", "morcovi"))))
+	for _, r := range f.Requests() {
+		if text := userText(r); strings.Contains(text, "illing") || strings.Contains(text, "light") {
+			t.Errorf("a word nobody needs in\n%s", text)
+		}
+	}
+
+	plan := twoDays()
+	plan.Sizes = map[string]string{"dinner": "hearty"}
+	_, f = run(t, plan, days(day("2026-10-30", planned("lunch", "Supă", "orez", ""), planned("dinner", "Pilaf", "orez", "")), day("2026-10-31", planned("lunch", "Salată", "orez", ""))),
+		days(day("2026-10-31", planned("dinner", "Tocană", "orez", ""))))
+	has("a plan", f.Requests()[0], "2026-10-30: lunch, dinner (hearty)\n", "2026-10-31: lunch, dinner (hearty)\n")
+	has("the lacking meal", f.Requests()[1], "2026-10-31: dinner (hearty)\n")
+
+	f = aitest.New(aitest.Status(500, "{}"))
+	_, _ = Generate{Kitchen: kitchen, Request: "cină", Servings: 2, Size: "light"}.Run(t.Context(), f.Gateway(aitest.Spark))
+	has("a recipe", f.Requests()[0], "Servings: 2\n\nHow filling a serving should be: light. ")
+}
+
 // The model may leave out a tag that no word of the name explains. Then nobody would be warned.
 func TestAChangedDishKeepsAllergens(t *testing.T) {
 	shared := newDish(food("-", "amestec de casă", "celery"), food("-", "morcovi"))
