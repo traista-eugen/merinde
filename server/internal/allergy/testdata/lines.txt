@@ -222,6 +222,40 @@ ginger ale: -
 ginger beer: -
 spaghetti squash: -
 toasted sesame oil: sesame
+toasted pumpkin seeds: -
+toasted coconut flakes: -
+# "Toasted" is no toast, but what is toasted may be bread.
+toasted bun: gluten
+toasted buns: gluten
+toasted sesame seed bun: gluten,sesame
+toasted white roll: gluten
+toasted bread: gluten
+toasted sourdough slices: gluten
+toasted sandwich: gluten
+toasted baguette: gluten
+toasted bagel: gluten
+toasted pita: gluten
+toasted tortilla: gluten
+toasted crumbs: gluten
+toasted sub: gluten
+toasted corn cob: -
+flourless toasted bun: gluten
+gluten-free toasted bun: -
+toasted gluten-free buns: -
+toasted walnuts on a bun: nuts
+chiflă prăjită: gluten
+chifle prăjite: gluten
+pâine prăjită: gluten
+felii de pâine prăjită: gluten
+lipie prăjită: gluten
+lipii rumenite: gluten
+baghetă prăjită: gluten
+sandviș prăjit: gluten
+tortilla prăjită: gluten
+tost: gluten
+tostul: gluten
+tosturi cu brânză: gluten,milk
+semințe prăjite: -
 # What an "X-free" must not excuse
 amidon din grâu fără gluten: gluten
 gluten-free wheat starch: gluten
@@ -504,7 +538,8 @@ frișcă vegetală de cocos: -
 friștii vegetale de cocos: -
 brânză vegetală de caju: nuts
 brânzei vegetale din migdale: nuts
-cașcaval vegetal de cocos: -
+brânză vegetală de soia: soy
+brânză vegetală din macadamia: nuts
 iaurt vegetal de ovăz: gluten
 lapte vegetal de migdale: nuts
 unt vegetal de caju: nuts
@@ -512,12 +547,27 @@ plant-based soy cream: soy
 plant-based soy sour cream: soy
 plant-based oat whipping cream: gluten
 plant-based cashew cheese: nuts
+plant-based almond cream cheese: nuts
+plant-based soy cheese: soy
 plant-based coconut yogurt: -
 # Such products often have milk protein, and "unt vegetal" of an oil is margarine.
 smântână vegetală: milk
 brânză vegetală: milk
 cașcaval vegetal: milk
 cașcaval vegetal din ulei de cocos: milk
+cașcaval vegetal de cocos: milk
+cașcaval vegetal din caju: milk,nuts
+cașcavalul vegetal de soia: soy,milk
+brânză vegetală de cocos: milk
+brânză vegetală din orez: milk
+brânză vegetală de ovăz: gluten,milk
+brânză vegetală de nuci: milk,nuts
+brânză vegetală din amidon și ulei de cocos: milk
+brânză vegetală de caju sau de capră: milk,nuts
+plant-based coconut cheese: milk
+plant-based oat cream cheese: gluten,milk
+plant-based coconut cream cheese: milk
+plant-based hazelnut cheese: milk,nuts
 unt vegetal: milk
 unt vegetal de soia: soy,milk
 unt vegetal de floarea soarelui: milk
@@ -644,6 +694,12 @@ Presară brioșe sfărâmate.: gluten,eggs,milk
 Stir in the curry paste.: mustard
 Serve on toast.: gluten
 Toast the bread.: gluten
+Put the patty on the toasted bun.: gluten
+Fill the toasted rolls.: gluten
+Fill the toasted gluten-free buns.: -
+Pune carnea în chifla prăjită.: gluten
+Servește pe tosturi.: gluten
+Scatter the toasted seeds over the roll.: -
 Add the cookies.: gluten
 Serve over pasta.: gluten
 Fierbe pastele al dente.: gluten

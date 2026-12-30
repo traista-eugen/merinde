@@ -50,7 +50,7 @@ All calls go through our backend, with each provider's JSON schema mode and the 
 | `receipt-parse` | Spark 1.3 + photo, low–medium | 6,000 / 3,000 | $0.02 | Shop, date, lines, discounts and loyalty-card prices; schema has no field for card or loyalty numbers |
 | `label-read` | Spark 1.3 + photo, low | 2,000 / 400 | $0.004 | Could try Apple Vision OCR first and call AI only when that fails |
 | Stock scan (optional) | Spark 1.3 + 1–5 photos, low | 7,000 / 3,000 | $0.02 | See [Stock scan](#stock-scan-photos-not-video-for-now) |
-| `nutrition-estimate`, 14 foods | the product's own values first; Spark 1.3 for the rest, low | 1,000 / 4,300 | $0.02 | 28 s. 40 foods aren't tried: at this rate about 12,000 out, more than the task's limit of 10,000. With Haiku 5.5 or Luna about $0.002, if they need as many tokens. Each food once per household ([when](nutrition.md#asking-the-ai)) |
+| `nutrition-estimate`, 14 foods | the product's own values first; Spark 1.3 for the rest, low | 1,000 / 4,300 | $0.02 | 28 s. 40 foods aren't tried: at this rate about 12,000 out (limit 16,000) and 80 s, which is too long for a provider with a [backup](#gateway) behind it (72 s). With Haiku 5.5 or Luna about $0.002, if they need as many tokens. Each food once per household ([when](nutrition.md#asking-the-ai)) |
 | Allergy check | Code first, plus Spark inside recipe calls | — | $0 extra | Model labels allergens per ingredient; code adds the tags of the pantry product used (`product.allergens`, empty until barcodes fill it) and re-checks tags, names and steps against the 14 EU allergens. Never trust the model alone |
 | Recipe photo (optional) | Muse Image, `reasoning_strength: low` | — | $0.01 | Generate once per recipe, store with the other photos |
 

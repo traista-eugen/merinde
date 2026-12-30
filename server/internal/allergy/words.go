@@ -144,6 +144,27 @@ func isVerbCream(spelled []string, gaps []gap, i int) bool {
 // listed is for an allergy text: "fără gluten" is how some people type a gluten allergy, so nothing is excused.
 func listed(list []string) words { return words{list: list} }
 
+// toastedBreads are what is bread after "toasted", though the word alone warns of nothing: "bun" is good in Romanian.
+// Other breads have keywords.
+var toastedBreads = set(strings.Fields(`bun buns roll rolls bap baps barm barms sub subs hoagie hoagies crumb crumbs`)...)
+
+// isToastedBread: "toasted" isn't toast in "toasted walnuts", but it is in "toasted bun" and "toasted sesame seed buns", unless
+// they are gluten-free.
+func (w words) isToastedBread(i int) bool {
+	if w.list[i] != "toasted" {
+		return false
+	}
+	for i++; i < len(w.list) && (w.gaps == nil || w.gaps[i] == noGap); i++ {
+		if toastedBreads[w.list[i]] && (w.free == nil || w.free[i]&bits[Gluten] == 0) {
+			return true
+		}
+		if stops[w.list[i]] { // after the breads, as "sub" is under in Romanian
+			break
+		}
+	}
+	return false
+}
+
 // sure tells whether the look-alike phrase of n words at i can be believed.
 func (w words) sure(i, n int) bool {
 	return w.gaps == nil || !w.isList && !w.open[i] && !slices.ContainsFunc(w.gaps[i+1:i+n], func(g gap) bool { return g != noGap })

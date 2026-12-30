@@ -277,7 +277,7 @@ func noTimeFields(schema any) any {
 }
 
 // raised are the limits that went up, as an answer with step times is longer.
-var raised = map[string]int{"recipe-generate": 10_000, "recipe-edit": 8_000, "recipe-variant": 8_000, "meal-plan": 32_000}
+var raised = map[string]int{"recipe-generate": 14_000, "recipe-edit": 8_000, "recipe-variant": 8_000, "meal-plan": 32_000}
 
 func (in oldInput) source() Source {
 	return Source{Title: in.Recipe.Title, VariantName: in.Recipe.VariantName, Content: in.Recipe.Content}

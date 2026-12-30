@@ -202,3 +202,14 @@ func TestEmojiAreRead(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 }
+
+// A look-alike must not hide a keyword it is a part of, as "toasted" once hid "toasted bun".
+func TestEveryKeywordWarns(t *testing.T) {
+	for _, a := range All {
+		for _, keyword := range foodWords[a] {
+			if name := strings.ReplaceAll(keyword, "$", ""); !slices.Contains(InName(name), a) {
+				t.Errorf("%q: no %s", name, a)
+			}
+		}
+	}
+}
