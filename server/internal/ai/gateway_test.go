@@ -296,6 +296,19 @@ func TestEmberAlwaysThinksHard(t *testing.T) {
 	equal(t, "audio", []any{f.Requests()[0].Body["model"], f.Requests()[0].Body["reasoning_effort"]}, []any{ai.AudioModel, "low"})
 }
 
+func TestOnlyEmberHasItsOwnEffort(t *testing.T) {
+	for _, p := range ai.Providers {
+		for _, m := range ai.Catalogue[p].Models {
+			if want := map[string]ai.Effort{"muse-ember-1.1": ai.High}[m.ID]; m.Effort != want {
+				t.Errorf("%s: %q, want %q", m.ID, m.Effort, want)
+			}
+			if m.ID == "muse-ember-1.1" && m.Price != (ai.Price{Input: 0.07, Output: 0.35}) {
+				t.Errorf("Ember costs %v", m.Price)
+			}
+		}
+	}
+}
+
 func TestNewProvidersStartOnTheSafeModel(t *testing.T) {
 	equal(t, "Meta starts on", ai.DefaultModel(ai.Meta), "muse-spark-1.3")
 }

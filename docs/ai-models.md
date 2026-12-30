@@ -18,7 +18,7 @@ _Checked 2026-10-28 against Meta's docs. Pay-as-you-go prices in USD, Standard m
 |-------|----|----------------|-------|-----------------------|
 | Muse Spark 1.3 | `muse-spark-1.3` | text, image, video, PDF → text (audio "not fully supported") | $1.25 in, $0.15 cached in, $4.25 out per 1M tokens | 3,000 RPM, 4M TPM |
 | Muse Spark 1.2 | `muse-spark-1.2` | text, image, video, audio, PDF → text | same as 1.3 | 3,000 RPM, 4M TPM |
-| Muse Ember 1.1 | `muse-ember-1.1` | text, image, video, audio, PDF → text | $0.07 in, $0.002 cached, $0.35 out per 1M | — |
+| Muse Ember 1.1 | `muse-ember-1.1` | text, image, video, audio, PDF → text | $0.07 in, $0.002 cached, $0.35 out per 1M | 3,000 RPM, 4M TPM |
 | Muse Wonder (preview) | `muse-wonder-1.0` | same as Spark | $4 in, $0.20 cached, $20 out per 1M | 3,000 RPM, 4M TPM |
 | Muse Image | `muse-image-1.0` | text, image → image (WebP, PNG, JPEG) | $0.01 per image | 150 RPM |
 | Muse Voice Transcribe | `muse-voice-transcribe-1.0` | audio (16-bit PCM WAV ≤ 10 min, or a live stream) → text | $0.18 per audio hour | 256 concurrent streams |
@@ -133,7 +133,7 @@ _Checked 2026-12-27. Decided in [0008](decisions/0008-ai-providers.md). USD per 
 | Gemini 3.1 Flash-Lite | `gemini-3.1-flash-lite` | $0.25 / $1.50 | text, images, audio | $1.30 |
 | Gemini 3.5 Flash-Lite | `gemini-3.5-flash-lite` | $0.30 / $2.50 | text, images, audio | $2.05 |
 | Muse Spark 1.3 | `muse-spark-1.3` | $1.25 / $4.25 | text, images | $4.30 |
-| Muse Ember 1.1, [always at high effort](#muse-ember-tried-as-a-cheaper-model) | `muse-ember-1.1` | $0.07 / $0.35 | text, images | about 1.1 lei ([pricing.md](pricing.md)) |
+| Muse Ember 1.1, [always at high effort](#muse-ember-tried-as-a-cheaper-model) | `muse-ember-1.1` | $0.07 / $0.35 | text, images | measured another way: [pricing.md](pricing.md) |
 | Stronger: GPT-6.1 Terra | `gpt-6.1-terra` | $1 / $5 | — | $4.55 |
 | Stronger: Claude Sonnet 5.6 | `claude-sonnet-5-6` | $2 / $10 | — | $9.10 |
 
