@@ -566,6 +566,8 @@ final class ServiceTests: XCTestCase {
             ],
             "request": "Use dill", "prefer_favourites": true, "left_out": [id.uuidString],
         ]))
+        _ = try await plans.plan(PlanRequest(slots: [], preferFavourites: true, wish: nil, replaced: [id]), call)
+        XCTAssertEqual((last.json as? [String: Any])?["replaced_variants"] as? [String], [id.uuidString])
         XCTAssertEqual(result, PlanResult(
             planned: [slots[0].place], kept: [MealPlace(day: day, meal: .lunch)], cooked: [MealPlace(day: day, meal: .snack)],
             blocked: [BlockedMeal(place: slots[1].place, dishes: [BlockedMeal.Dish(title: "Tort", checks: [check], eaters: [me])])]))

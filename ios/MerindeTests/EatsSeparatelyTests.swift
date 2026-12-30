@@ -297,12 +297,12 @@ final class EatsSeparatelyTests: XCTestCase {
             for wish in ["soup", ""] {
                 plan.separate.setWish(wish, for: ioana)
                 fake.answers = [.success(answer)]
-                plan.planAgain(plan.unplanned[0])
+                plan.planAgain(plan.unplanned[0], PlanStock([], recipes: [], pantry: nil))
                 await plan.wait()
                 XCTAssertEqual(fake.requests.last?.slots[0].own, [OwnWish(people: [ioana, mihai], wish: wish.isEmpty ? nil : wish), OwnWish(people: [dan])])
             }
             plan.separate = EatsSeparately()
-            plan.planAgain(plan.unplanned[0])
+            plan.planAgain(plan.unplanned[0], PlanStock([], recipes: [], pantry: nil))
             await plan.wait()
             XCTAssertEqual(fake.requests.last?.slots[0].own, [OwnWish(people: [ioana, mihai]), OwnWish(people: [dan])])
             plan.separate = before
@@ -413,27 +413,39 @@ final class EatsSeparatelyTests: XCTestCase {
         XCTAssertEqual(plan.separate, EatsSeparately())
     }
 
-    // MARK: Too many dishes
+    // MARK: Many dishes
 
     private func week(_ meals: [Meal] = Meal.planned, leavingOut away: Set<UUID> = []) -> [MealSlot] {
         (1...7).flatMap { day in meals.map { plan.slot(MealPlace(day: Day().adding(days: day), meal: $0), leavingOut: away) } }
     }
 
-    func testOnlyMoreThan28DishesAreTooMany() {
-        XCTAssertNil(plan.tooMany(week()), "21, as before")
+    /// How many dishes each request has, and on how many days.
+    private func parts(_ slots: [MealSlot]) -> [[Int]] {
+        PlanJob.parts(slots, for: home).map { part in [part.reduce(0) { $0 + $1.dishes(for: home) }, Set(part.map(\.place.day)).count] }
+    }
+
+    func testAPartIsWholeDaysWithAtMostEightDishes() {
+        XCTAssertEqual(parts([]), [])
+        XCTAssertEqual(parts(week([.dinner])), [[7, 7]])
+        XCTAssertEqual(parts(week([.lunch, .dinner])), [[8, 4], [6, 3]])
+        XCTAssertEqual(parts(week()), [[6, 2], [6, 2], [6, 2], [3, 1]], "Never a part of a day")
         plan.separate.add(ioana)
-        XCTAssertNil(plan.tooMany(week()), "28")
-        plan.separate.toggle(.lunch, for: ioana)
-        // 5 a day.
-        var many = plan.tooMany(week())
-        XCTAssertEqual(many?.left, week().suffix(6).map(\.place), "Whole days, the last ones")
-        plan.separate.add(dan)
-        plan.separate.toggle(.breakfast, for: dan)
-        many = plan.tooMany(week())
-        XCTAssertEqual(many?.left.count, 9)
-        XCTAssertEqual(many?.left.first?.day, Day().adding(days: 5))
+        XCTAssertEqual(parts(week([.dinner])), [[8, 4], [6, 3]], "Own dishes count")
         // Someone who isn't eating needs no dish.
-        XCTAssertNil(plan.tooMany(week(leavingOut: [ioana, dan])))
+        XCTAssertEqual(parts(week([.dinner], leavingOut: [ioana])), [[7, 7]])
+        plan.separate.toggle(.lunch, for: ioana)
+        plan.separate.add(dan)
+        plan.separate.toggle(.lunch, for: dan)
+        plan.separate.toggle(.breakfast, for: dan)
+        let all = week(Meal.allCases)
+        XCTAssertEqual(parts(all), Array(repeating: [9, 1], count: 7), "A day with more goes alone")
+        XCTAssertEqual(PlanJob.parts(all.reversed(), for: home).map { $0[0].place.day }, (1...7).map { Day().adding(days: $0) }, "In order")
+        XCTAssertEqual(Set(PlanJob.parts(all, for: home).flatMap { $0 }.map(\.place)), Set(all.map(\.place)), "None is lost")
+    }
+
+    func testAPartHasNoMoreDaysThanTheServerTakes() {
+        let slots = (1...8).map { MealSlot(MealPlace(day: Day().adding(days: $0), meal: .dinner)) }
+        XCTAssertEqual(parts(slots), [[7, 7], [1, 1]])
     }
 
     func testADishForNobodyIsntCounted() {
@@ -444,17 +456,5 @@ final class EatsSeparatelyTests: XCTestCase {
         XCTAssertEqual(plan.slot(dinner, leavingOut: [ana, dan, mihai]).dishes(for: home), 1)
         XCTAssertEqual(slot.dishes(for: [ana, mihai]), 1, "Whoever left has none")
         XCTAssertEqual(MealSlot(dinner).dishes(for: []), 1)
-    }
-
-    func testEachRequestHasItsOwnLimit() {
-        plan.separate.add(ioana)
-        plan.separate.toggle(.lunch, for: ioana)
-        let first = week([.lunch, .dinner]), second = week([.breakfast], leavingOut: [ana])
-        XCTAssertNil(plan.tooMany(first + second), "28 and 7, for other people")
-        XCTAssertEqual(plan.tooMany(first + week([.breakfast]))?.left.count, 6)
-        plan.separate.toggle(.breakfast, for: ioana)
-        let over = week()
-        XCTAssertEqual(plan.tooMany(week([.breakfast], leavingOut: [ana]) + over)?.left, plan.tooMany(over)?.left)
-        XCTAssertNotNil(plan.tooMany(over))
     }
 }

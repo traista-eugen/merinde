@@ -305,14 +305,14 @@ One meal, up to 3 dishes: **the shared one, and others for people you name.** Ev
 - **"Try again" after a lost answer** repeats exactly the same request with the same id, old wish included, so nothing is planned or paid for twice.
 - **When a dish with a wish breaks an allergy,** the card says the wish that was sent and opens the page to change it.
 - **Someone alone in the household** has no own dish: the setup doesn't show it, so none is sent.
-- **More than 28 dishes** is said before sending, with the days that wait. The server decides: someone may have joined meanwhile.
+- **Many dishes** need nothing from the person: the app asks in [parts](architecture.md#a-long-plan-comes-in-parts), and own dishes count.
 
 ### What the AI gets
 
 - The groups per meal: who eats together, their diets and allergies, and the wish. It returns one dish per group and shares ingredients and work where it can.
 - **Never a pot, pan, tray, board or oil** shared between a dish and one that someone eating it is allergic to. The prompt says so; code can't check it, so "Keep apart" shows whenever such dishes meet.
 - **Output:** a new kind of dish, "the shared one, changed", with its own full recipe and variant name. It's saved as a variant of the shared dish's recipe, and `plan_meals` takes it as such. It says what became of each ingredient of the shared dish (`from_ref`, `removed`), and code carries the allergens over, as `recipe-variant` does; else a tag the AI forgets would hide an allergy. When the shared dish is a saved recipe, the plan's prompt has only its title and ingredient names, so the change is a second request, to `recipe-variant`. "Don't plan the same dish twice" doesn't count it. `same_as` ([section 1](#changes-to-meal-plan)) also names the dish.
-- **At most 28 dishes in one request,** the most a plan can have today, so plans without own dishes don't change. More than that: fewer days (whole ones, the first), and the answer says which meals are left (`too_many`). More than fits: 14 dishes, without own ones, take 60–100 of the 120 seconds, so the app will ask in parts ([#147](https://github.com/traista-eugen/merinde/issues/147)).
+- **At most 28 dishes in one request,** the most a plan can have today, so plans without own dishes don't change. More than that: fewer days (whole ones, the first), and the answer says which meals are left (`too_many`). More than fits: 14 dishes, without own ones, take 60–100 of the 120 seconds, so the app asks for about 8 at a time ([#147](https://github.com/traista-eugen/merinde/issues/147)) and never gets there.
 
 As built in the server (`server/internal/ai/tasks/separate.go`):
 

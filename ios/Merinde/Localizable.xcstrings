@@ -2,16 +2,6 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
-    "At most %lld dishes are planned at once, separate ones too. Left for later: %@. Then tap Plan now in the plan.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "O dată se planifică cel mult %1$lld de mâncăruri, cu tot cu cele separate. Rămân pentru mai târziu: %2$@. Apoi atinge „Planifică acum” în plan."
-          }
-        }
-      }
-    },
     "Plan": {
       "localizations": {
         "ro": {
@@ -7874,16 +7864,6 @@
         }
       }
     },
-    "One of the dishes is missing, so nothing changed there.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lipsește una dintre mâncăruri, așa că acolo nu s‑a schimbat nimic."
-          }
-        }
-      }
-    },
     "Only %@": {
       "localizations": {
         "ro": {
@@ -9042,6 +9022,148 @@
           "stringUnit": {
             "state": "translated",
             "value": "nu intră în calcul: %@"
+          }
+        }
+      }
+    },
+    "The plan came back incomplete, so nothing changed there.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planul a venit incomplet, așa că acolo nu s‑a schimbat nimic."
+          }
+        }
+      }
+    },
+    "Which dishes": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Care mâncăruri"
+          }
+        }
+      }
+    },
+    "Which dishes: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Care mâncăruri: %@"
+          }
+        }
+      }
+    },
+    "%@: all %lld dishes": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$@: all %2$lld dishes"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$@: all %2$lld dishes"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$@: toate cele %2$lld mâncăruri"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$@: toate cele %2$lld mâncăruri"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$@: toate cele %2$lld de mâncăruri"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%@: %lld dishes": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$@: %2$lld dish"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$@: %2$lld dishes"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$@: %2$lld mâncare"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$@: %2$lld mâncăruri"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$@: %2$lld de mâncăruri"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "What was planned before stays. This is about %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce era deja planificat rămâne. E vorba de: %@"
+          }
+        }
+      }
+    },
+    "Plan the rest": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planifică restul"
           }
         }
       }

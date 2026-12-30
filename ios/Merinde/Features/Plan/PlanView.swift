@@ -74,8 +74,7 @@ struct PlanView: View {
         .confirmationDialog("Plan everything again?", isPresented: $asksPlanAgain, titleVisibility: .visible) {
             Button("Plan again") { plan.planAgain(open(plan.meals)) }
         } message: {
-            let many = plan.tooMany(plan.slots(replacing: open(plan.meals))).map { " " + PlanText.tooMany($0) } ?? ""
-            Text(verbatim: String(localized: "New meals replace the ones in the plan. The recipes stay in Recipes.") + many)
+            Text("New meals replace the ones in the plan. The recipes stay in Recipes.")
         }
         .confirmationDialog("Clear the plan?", isPresented: $asksClear, titleVisibility: .visible) {
             Button("Clear plan", role: .destructive) { remove(plan.meals) }
@@ -142,7 +141,7 @@ struct PlanView: View {
             }
             if let job = plan.job, case .failed(let failure) = job.status { failed(job, failure) }
             ForEach(plan.blocked) { blocked($0) }
-            ForEach(plan.unplanned) { unplanned($0) }
+            ForEach(plan.unplanned) { unplanned($0, stock) }
             if !plan.isPlanning, !stock.needs.isEmpty { missing(stock) }
             allergyNotes(stock)
             if reminders.missesStarts, let home = household.household, plan.toStart(recipes, in: home).contains(where: { $0.start.start > Date() }) {
@@ -293,10 +292,15 @@ struct PlanView: View {
         Section {
             PlanCard(color: .beet, symbol: "exclamationmark.circle", title: String(localized: "Couldn't plan \(job.slots.count) meals")) {
                 Text(failure.planExplanation)
-                if !job.mayHaveSaved { Text("Nothing in the plan changed.") }
+                if job.hasPlanned {
+                    // Its days may show meals: the old ones, or what the server saved after the connection dropped.
+                    Text("What was planned before stays. This is about \(PlanText.range(Set(job.places.map(\.day)).sorted()))")
+                } else if !job.mayHaveSaved {
+                    Text("Nothing in the plan changed.")
+                }
             } actions: {
-                if failure != .refused {
-                    Button("Try again") { plan.retry() }.buttonStyle(.borderedProminent).disabled(!connectivity.isOnline)
+                if job.canGoOn {
+                    Button(job.isRefused ? "Plan the rest" : "Try again") { plan.retry() }.buttonStyle(.borderedProminent).disabled(!connectivity.isOnline)
                 }
                 Button("Dismiss") { plan.stop() }.buttonStyle(.bordered)
             }
@@ -330,14 +334,14 @@ struct PlanView: View {
         }
     }
 
-    private func unplanned(_ meals: UnplannedMeals) -> some View {
+    private func unplanned(_ meals: UnplannedMeals, _ stock: PlanStock) -> some View {
         Section {
             PlanCard(color: .saffron, symbol: "exclamationmark.circle", title: String(localized: "\(meals.slots.count) meals aren't planned")) {
                 Text(verbatim: meals.slots.map(\.place.title).formatted(.list(type: .and)))
                 Text(meals.reason == .failed
-                    ? "One of the dishes is missing, so nothing changed there." : "These were too many dishes to plan at once.")
+                    ? "The plan came back incomplete, so nothing changed there." : "These were too many dishes to plan at once.")
             } actions: {
-                Button(meals.reason == .failed ? "Try again" : "Plan now") { plan.planAgain(meals) }.buttonStyle(.borderedProminent)
+                Button(meals.reason == .failed ? "Try again" : "Plan now") { plan.planAgain(meals, stock) }.buttonStyle(.borderedProminent)
                 Button("Dismiss") { plan.dismiss(meals) }.buttonStyle(.bordered)
             }
             .disabled(plan.isPlanning || !connectivity.isOnline)
@@ -347,15 +351,16 @@ struct PlanView: View {
     /// What the warnings on the meals below can't say.
     @ViewBuilder
     private func allergyNotes(_ stock: PlanStock) -> some View {
-        let unsure = AllergyCheck.unsureLines(stock.dishes.filter { !$0.meal.isCooked }.compactMap { dish in
-            dish.recipe.map { ($0.title, check(dish)) }
+        let unsure = AllergyCheck.unsure(stock.dishes.filter { !$0.meal.isCooked }.compactMap { dish in
+            guard let recipe = dish.recipe, let variant = dish.variant else { return nil }
+            return AllergyCheck.Dish(id: variant.id, title: recipe.title, variant: variant.name, check: check(dish))
         })
-        if !plan.meals.isEmpty, recipes.mayBeOutdated || !unsure.isEmpty {
+        if !plan.meals.isEmpty, recipes.mayBeOutdated || unsure != nil {
             Section {
                 OutdatedAllergiesCard()
-                if !unsure.isEmpty {
+                if let unsure {
                     UncheckedAllergyCard(
-                        text: String(localized: "Merinde can't be sure about these. Read the ingredients and the labels."), lines: unsure)
+                        text: String(localized: "Merinde can't be sure about these. Read the ingredients and the labels."), dishes: unsure)
                 }
             }
             .listRowInsets(EdgeInsets())

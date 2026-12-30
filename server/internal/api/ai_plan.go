@@ -210,6 +210,25 @@ func recipesFor(ctx context.Context, tx db.Tx, m member, groups [][]allergy.Eate
 	return list, nil
 }
 
+// maxReplaced is about a week of four meals with own dishes.
+const maxReplaced = 100
+
+type replacedDish struct {
+	ID    pgtype.UUID
+	Title string
+}
+
+// titlesOf names those of these variants that the household has and that aren't in the plan any more.
+func titlesOf(ctx context.Context, tx db.Tx, m member, variants, planned []pgtype.UUID) ([]replacedDish, error) {
+	if len(variants) == 0 {
+		return nil, nil
+	}
+	return rows[replacedDish](ctx, tx, `
+		select v.id, r.title from public.recipe_variant v join public.recipe r on r.id = v.recipe_id
+		where v.household_id = $1 and v.id = any($2) and v.id <> all($3)
+		order by r.title, v.id`, m.household, variants, planned)
+}
+
 // planWithAI plans the asked meals with saved or new recipes, and leaves every other meal alone.
 func (s *api) planWithAI(w http.ResponseWriter, r *http.Request, session auth.Session) error {
 	var body struct {
@@ -219,12 +238,18 @@ func (s *api) planWithAI(w http.ResponseWriter, r *http.Request, session auth.Se
 		Meals            []slot         `json:"meals"`
 		Request          string         `json:"request"`
 		PreferFavourites bool           `json:"prefer_favourites"`
+		// ReplacedVariants are of dishes that a long plan replaces, also in its other requests. Left out when there are
+		// none, so that a request sent again after an update is still the same one.
+		ReplacedVariants []pgtype.UUID `json:"replaced_variants,omitempty"`
 	}
 	if err := readJSON(w, r, dataBody, &body); err != nil {
 		return err
 	}
 	if err := body.check(); err != nil {
 		return err
+	}
+	if len(body.ReplacedVariants) > maxReplaced || slices.ContainsFunc(body.ReplacedVariants, func(id pgtype.UUID) bool { return !id.Valid }) {
+		return invalid("replaced_variants must be a list of at most %d variants' ids.", maxReplaced)
 	}
 	if err := checkLeftOut(body.LeftOut, body.Eaters); err != nil {
 		return err
@@ -318,6 +343,16 @@ func (s *api) planWithAI(w http.ResponseWriter, r *http.Request, session auth.Se
 					}
 				}
 				in.Planned = append(in.Planned, fixed)
+			}
+			gone, err := titlesOf(ctx, tx, m, body.ReplacedVariants, used)
+			if err != nil {
+				return err
+			}
+			for _, one := range gone {
+				used = append(used, one.ID)
+				if !slices.Contains(in.Avoid, one.Title) {
+					in.Avoid = append(in.Avoid, one.Title)
+				}
 			}
 			in.Saved, err = recipesFor(ctx, tx, m, groups, used)
 			return err

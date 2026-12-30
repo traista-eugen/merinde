@@ -88,11 +88,16 @@ extension Set<UUID> {
 
 /// What the AI gets. The same people are left out of all its meals.
 struct PlanRequest: Equatable, Sendable {
+    /// The server takes no more.
+    static let maxReplaced = 100
+
     let slots: [MealSlot]
     var leftOut: Set<UUID> { slots.first?.leftOut ?? [] }
     let preferFavourites: Bool
     /// A wish in words, such as the food to use.
     let wish: String?
+    /// Recipes that shouldn't come back, though they may have left the plan already.
+    var replaced: [RecipeVariant.ID] = []
 }
 
 /// What became of the meals asked for.
@@ -103,10 +108,19 @@ struct PlanResult: Equatable, Sendable {
     /// Cooked already, so they stay.
     var cooked: [MealPlace] = []
     var blocked: [BlockedMeal] = []
-    /// The AI left out one of their dishes, or didn't finish it, so none of them is saved.
+    /// The AI left out a dish of theirs, or didn't finish it, so nothing of the meal is saved.
     var failed: [MealPlace] = []
     /// More dishes than fit in one request.
     var tooMany: [MealPlace] = []
+
+    static func += (all: inout PlanResult, more: PlanResult) {
+        all.planned += more.planned
+        all.kept += more.kept
+        all.cooked += more.cooked
+        all.blocked += more.blocked
+        all.failed += more.failed
+        all.tooMany += more.tooMany
+    }
 }
 
 /// A meal that would break an allergy, or where nobody can be sure, so it isn't in the plan.
@@ -135,6 +149,8 @@ struct UnplannedMeals: Equatable, Sendable, Identifiable {
 
     let reason: Reason
     var slots: [MealSlot]
+    /// What was to be used there.
+    var foods: [String] = []
 
     var id: Reason { reason }
 }

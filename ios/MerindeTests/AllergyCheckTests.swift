@@ -133,17 +133,76 @@ final class AllergyCheckTests: XCTestCase {
         XCTAssertEqual(both.last, unsure)
     }
 
+    private func list(_ names: String...) -> String { names.formatted(.list(type: .and)) }
+
+    private func dish(_ title: String, _ check: AllergyCheck, _ variant: String = "Original", id: UUID = UUID()) -> AllergyCheck.Dish {
+        AllergyCheck.Dish(id: id, title: title, variant: variant, check: check)
+    }
+
+    /// The dish changed for someone has the title of the shared one.
+    func testChangedDishesCountOnTheirOwn() {
+        let kiwi = AllergyCheck([MemberCheck(userID: mihai, unchecked: ["kiwi"])], in: household()), fine = AllergyCheck([MemberCheck(userID: mihai)], in: household())
+        let shared = (0..<7).map { dish("D\($0)", fine) }, own = (0..<7).map { dish("D\($0)", kiwi, "Mihai's") }
+        XCTAssertEqual(AllergyCheck.unsure(shared + own), .init(
+            lines: ["\((0..<7).map { "D\($0) (Mihai's)" }.formatted(.list(type: .and))): kiwi (Mihai)"]), "Seven of 14, not all seven")
+        let most = AllergyCheck.unsure(shared.suffix(6) + own)
+        XCTAssertEqual(most, .init(common: [.init(
+            allergies: "kiwi (Mihai)", titles: ["D0"] + (1..<7).map { "D\($0) (Mihai's)" }, isAll: false)]), "The variant is named where it takes that")
+        // One dish at two meals, with him at only one of them.
+        let id = UUID()
+        XCTAssertEqual(AllergyCheck.unsure([dish("Soup", fine, id: id), dish("Soup", kiwi, id: id)]), .init(lines: ["Soup: kiwi (Mihai)"]))
+    }
+
     func testThePlanSaysWhichRecipesItCantBeSureAbout() {
         let kiwi = MemberCheck(userID: mihai, unchecked: ["kiwi", "kiwi"])
         let both = MemberCheck(userID: mihai, unchecked: ["kiwi", "mango"])
-        let lines = AllergyCheck.unsureLines([
-            ("Soup", AllergyCheck([kiwi], in: household())), ("Cake", AllergyCheck([both], in: household())),
-            ("Pie", AllergyCheck([kiwi, FakeRecipeService.nuts(ana)], in: household())),
-            ("Salad", AllergyCheck([kiwi], eaters: [ana], in: household())), ("Soup", AllergyCheck([kiwi], in: household())),
+        let soup = dish("Soup", AllergyCheck([kiwi], in: household()))
+        let unsure = AllergyCheck.unsure([
+            soup, dish("Cake", AllergyCheck([both], in: household())),
+            dish("Pie", AllergyCheck([kiwi, FakeRecipeService.nuts(ana)], in: household())),
+            dish("Salad", AllergyCheck([kiwi], eaters: [ana], in: household())), soup,
         ])
-        func list(_ names: String...) -> String { names.formatted(.list(type: .and)) }
-        XCTAssertEqual(
-            lines, ["\(list("Soup", "Pie")): kiwi (Mihai)", "Cake: \(list("kiwi (Mihai)", "mango (Mihai)"))"], "Mihai doesn't eat the salad")
+        XCTAssertEqual(unsure, AllergyCheck.Unsure(lines: [
+            "\(list("Soup", "Pie")): kiwi (Mihai)", "Cake: \(list("kiwi (Mihai)", "mango (Mihai)"))",
+        ]), "Three have few names. Mihai doesn't eat the salad")
+        XCTAssertNil(AllergyCheck.unsure([dish("Soup", AllergyCheck([MemberCheck(userID: mihai)], in: household()))]))
+        XCTAssertNil(AllergyCheck.unsure([]))
+    }
+
+    /// As with an allergy that no list of words covers: then no recipe can be checked for it.
+    func testWhatNearlyAllDishesHaveIsSaidOnce() {
+        let kiwi = MemberCheck(userID: mihai, unchecked: ["kiwi"]), both = MemberCheck(userID: mihai, unchecked: ["mango", "kiwi"])
+        func dishes(_ count: Int, _ check: MemberCheck, _ name: String = "D") -> [AllergyCheck.Dish] {
+            (0..<count).map { dish("\(name)\($0)", AllergyCheck([check], in: household())) }
+        }
+        let fine = MemberCheck(userID: mihai), names = (0..<43).map { "D\($0)" }
+        let many = dishes(43, kiwi)
+        let all = AllergyCheck.unsure(many + many)
+        XCTAssertEqual(all, .init(common: [.init(allergies: "kiwi (Mihai)", titles: names, isAll: true)]), "A dish that comes twice counts once")
+        // Most of them. What only a few have is still said with their names.
+        let most = AllergyCheck.unsure(dishes(4, kiwi) + dishes(2, both, "E") + dishes(5, fine, "F"))
+        XCTAssertEqual(most, .init(
+            common: [.init(allergies: "kiwi (Mihai)", titles: ["D0", "D1", "D2", "D3", "E0", "E1"], isAll: false)],
+            lines: ["\(list("E0", "E1")): mango (Mihai)"]))
+        // Half isn't most.
+        let half = AllergyCheck.unsure(dishes(4, kiwi) + dishes(4, fine, "F"))
+        XCTAssertEqual(half, .init(lines: ["\(list("D0", "D1", "D2", "D3")): kiwi (Mihai)"]))
+        // Two that all have share a line, and those of another person don't get lost in it.
+        let two = AllergyCheck.unsure((0..<4).map {
+            dish("D\($0)", AllergyCheck([both, MemberCheck(userID: ana, unchecked: ["kiwi"])], in: household()))
+        })
+        XCTAssertEqual(two?.common.map(\.allergies).count, 1)
+        for allergy in ["mango (Mihai)", "kiwi (Mihai)", "kiwi (Ana)"] { XCTAssertEqual(two?.common[0].allergies.contains(allergy), true, allergy) }
+        XCTAssertEqual(two?.lines, [])
+    }
+
+    func testTheOneLineSaysForHowManyDishes() {
+        let all = AllergyCheck.Unsure.Common(allergies: "kiwi (Mihai)", titles: (0..<43).map(String.init), isAll: true)
+        let most = AllergyCheck.Unsure.Common(allergies: "kiwi (Mihai)", titles: (0..<12).map(String.init), isAll: false)
+        for text in [all.text, most.text] { XCTAssertTrue(text.contains("kiwi (Mihai)"), text) }
+        XCTAssertTrue(all.text.contains("43"), all.text)
+        XCTAssertTrue(most.text.contains("12"), most.text)
+        XCTAssertNotEqual(all.text, AllergyCheck.Unsure.Common(allergies: "kiwi (Mihai)", titles: all.titles, isAll: false).text)
     }
 
     func testPlanningByHandAsksUnlessItIsSafeForEveryoneWhoEats() {

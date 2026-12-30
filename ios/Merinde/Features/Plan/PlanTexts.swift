@@ -47,13 +47,6 @@ enum PlanText {
     /// "lunch and dinner", in the order they are eaten.
     static func meals(_ meals: Set<Meal>) -> String { meals.sorted().map(\.title.localizedLowercase).formatted(.list(type: .and)) }
 
-    /// "At most 28 dishes are planned at once, separate ones too. Left for later: Saturday and Sunday…" Not how many there
-    /// are: they can go out in several requests, each with its own limit.
-    static func tooMany(_ many: TooManyDishes) -> String {
-        let days = many.left.map(\.day).uniqued().map { $0.date.formatted(.dateTime.weekday(.wide)) }.formatted(.list(type: .and))
-        return String(localized: "At most \(TooManyDishes.limit) dishes are planned at once, separate ones too. Left for later: \(days). Then tap Plan now in the plan.")
-    }
-
     /// "The wish for Mihai: “with nuts”. You can change it in Eats separately."
     static func wish(_ own: OwnWish, in household: HouseholdInfo?) -> String {
         let wish = own.wish ?? "", shown = wish.count > 80 ? wish.prefix(80) + "…" : wish
@@ -82,6 +75,26 @@ extension PlanResult {
             cooked.isEmpty ? nil : String(localized: "\(cooked.count) meals are cooked already. Those stay."),
         ].compactMap(\.self)
         return lines.isEmpty ? nil : lines.joined(separator: " ")
+    }
+}
+
+extension PlanModel {
+    /// What to say when planning is over, with whether it leads to the plan. Nil when the plan on the screen says it all.
+    func message(for outcome: PlanOutcome, isShown: Bool) -> (text: String, opensPlan: Bool)? {
+        let stays = outcome.result.staysText
+        // By hand nothing else is planned, and after a plan the cards say the rest.
+        if outcome.failure == nil, let stays { return (stays, false) }
+        guard !isShown else { return stays.map { ($0, false) } }
+        let state = if !blocked.isEmpty {
+            String(localized: "Not all meals are planned: allergy warning")
+        } else if outcome.failure != nil, job?.hasPlanned != true {
+            String(localized: "Couldn't plan your meals")
+        } else if job != nil || !unplanned.isEmpty {
+            String(localized: "Not all meals are planned")
+        } else {
+            String(localized: "Your plan is ready")
+        }
+        return ([state, stays].compactMap(\.self).joined(separator: ". "), true)
     }
 }
 

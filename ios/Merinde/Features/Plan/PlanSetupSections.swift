@@ -21,7 +21,6 @@ struct PlanSetupSections: View {
         let days = plan.setup.daysShown(from: today)
         let taken = Set(plan.meals.map(\.place))
         let slots = plan.setup.places(from: today, now: now, taken: taken).map { plan.slot($0, leavingOut: away) }
-        let many = plan.tooMany(slots), count = slots.count - (many?.left.count ?? 0)
         if !plan.foods.isEmpty { foods }
         Section {
             let hasOthers = (household.household?.members.count ?? 0) > 1
@@ -54,11 +53,7 @@ struct PlanSetupSections: View {
             if isNobodyEating {
                 Label("Pick at least one person.", systemImage: "exclamationmark.circle").foregroundStyle(Color.beet)
             } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Diets and allergies of everyone eating are respected.")
-                    if let many { Text(verbatim: PlanText.tooMany(many)).foregroundStyle(Color.ink) }
-                }
-                .foregroundStyle(Color.inkSecondary)
+                Text("Diets and allergies of everyone eating are respected.").foregroundStyle(Color.inkSecondary)
             }
         }
         .listRowBackground(Color.card)
@@ -67,7 +62,7 @@ struct PlanSetupSections: View {
                 plan.plan(slots, foods: plan.foods)
                 onPlan()
             } label: {
-                Text(slots.isEmpty ? String(localized: "Pick a meal to plan") : String(localized: "Plan \(count) meals"))
+                Text(slots.isEmpty ? String(localized: "Pick a meal to plan") : String(localized: "Plan \(slots.count) meals"))
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)

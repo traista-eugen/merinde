@@ -103,15 +103,8 @@ struct MainTabView: View {
             plan.reloadRecipes = { await recipes.load() }
             plan.knowsRecipe = { recipes.recipe(ofVariant: $0) != nil }
             plan.onFinished = { outcome in
-                if outcome.failure != nil {
-                    if selection != .plan { offerPlan(String(localized: "Couldn't plan your meals")) }
-                } else if let text = outcome.result.staysText {
-                    toasts.show(text, actionTitle: String(localized: "OK")) {}
-                } else if selection != .plan {
-                    let isPartial = !outcome.result.failed.isEmpty || !outcome.result.tooMany.isEmpty
-                    offerPlan(!outcome.result.blocked.isEmpty ? String(localized: "Not all meals are planned: allergy warning")
-                        : isPartial ? String(localized: "Not all meals are planned") : String(localized: "Your plan is ready"))
-                }
+                guard let message = plan.message(for: outcome, isShown: selection == .plan) else { return }
+                if message.opensPlan { offerPlan(message.text) } else { toasts.show(message.text, actionTitle: String(localized: "OK")) {} }
             }
             recipes.onFinishedAway = { job in
                 toasts.show(message(for: job), actionTitle: String(localized: "Open")) {
