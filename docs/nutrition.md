@@ -9,7 +9,7 @@ Calories, protein, carbs, fat and saturated fat, **shown and nothing more**: no 
 - **Worked out in code** (`server/internal/nutrition`) from the ingredients, every time a recipe is read, and never stored. So a change, a variant, a restored or an old version always has its own numbers.
 - **Per serving of the recipe as written.** Cooking it for more people changes the amounts, not what one serving has.
 - **`~` when anything is estimated,** also when only the weight of "2 pieces" is, and when a number is [incomplete](#a-number-that-isnt-complete).
-- **On screen** calories are rounded to 10, grams to 1.
+- **On screen** calories are rounded to 10, grams to 1. What would round to zero but isn't is "<10 kcal" or "<1 g".
 
 ### Where a value comes from
 
@@ -40,8 +40,10 @@ Nothing is counted as zero without a word. An ingredient that can't be counted i
 `incomplete` says that an ingredient that matters isn't counted, so there is more in the dish than the numbers say.
 
 - **What matters:** everything without a weight or value, and of what is "to taste" only food with at least 300 kcal per 100 g, such as oil, butter or sugar. Else nearly every recipe would be incomplete because of its pepper. Our own rule of thumb; the ingredient keeps its reason either way.
-- **The strip** names what of that is missing under the numbers: "~510 kcal", "without oil, parsley". Never the numbers alone.
-- **A day** with such a dish says so too: "~1,850 kcal · 86 g protein", "without all ingredients".
+- **The strip** then names everything that isn't counted, the pepper too: "~510 kcal", "not counted: oil, parsley and pepper". Never the numbers alone.
+- **"Not counted", never "without":** "without walnuts" under a dish that has walnuts could be read by someone with an allergy as a dish that has none.
+- **A day** with such a dish says so too: "~1,850 kcal · 86 g protein", "some ingredients aren't counted".
+- **What the app can't read** in an answer counts as unknown: no numbers, or not complete, never zero. The recipe and its allergy cards show all the same.
 - **No numbers at all** when what could be counted has no calories: salt and water next to a chicken nobody can weigh.
 - **A calorie goal** ([#132](https://github.com/traista-eugen/merinde/issues/132)) must not be divided by an incomplete number without saying so next to the result: the part would come out too big.
 
@@ -68,21 +70,21 @@ What fails is dropped, never corrected:
 
 ## Asking the AI
 
-- **When:** right after the AI saved a recipe, a change, a variant or a plan, the app asks once for the foods that are new. Where something can still be asked (`can_ask`), also only what a piece of a known food weighs, there is a button. **Never** because someone opens a screen.
+- **When:** only on a tap. Where something can still be asked (`can_ask`), also only what a piece of a known food weighs, there is a button: in the recipe, and one in the plan for all its dishes, at most 30 recipes at a time. **Never** because someone opens a screen, and not by itself after a recipe or plan was saved.
 - **What:** one request with all new foods, and known ones without the weight a recipe needs, of up to 30 recipes, at most 40 foods; the most used go first, and the app asks for the rest in further requests, as long as fewer are left each time. When there is nothing new, nobody is asked and nothing is paid.
 - **What the AI gets:** the foods' names, the units the recipes measure them in, and the language of the phone that asks, because "prune" is another fruit in Romanian than in English. No recipe, diet, allergy or goal. The usual ways to say who a food is for are cut off when that is a member: "for Ana", "pentru Ana", "lui Mihai", "(Ana)", "Ana's". Others aren't recognised ("pâinea Anei") and go along.
 - **What it costs:** about $0.0008 for a new recipe with a small model, $0.008 with Muse Spark ([ai-models.md](ai-models.md#task--model)). Less and less, as a household cooks with mostly the same foods.
-- **When it fails:** nothing is saved, and the button is there. The app doesn't try again by itself. The gateway asks one more time when the answer's format is wrong, as for every task. A food the answer skipped stays unasked. An answer with a number no food has, such as 0, is refused as a whole: the others may be shifted by one. One whose answer couldn't be true is remembered, and asked again only along with others, after 30 days at the earliest. When that happens to a food that only lacked a weight, the weight can be asked about again.
+- **When it fails:** nothing is saved, and the button is there. The app doesn't try again by itself; "Try again" sends the same request, so an answer that got lost isn't paid for twice. The gateway asks one more time when the answer's format is wrong, as for every task. A food the answer skipped stays unasked. An answer with a number no food has, such as 0, is refused as a whole: the others may be shifted by one. One whose answer couldn't be true is remembered, and asked again only along with others, after 30 days at the earliest. When that happens to a food that only lacked a weight, the weight can be asked about again.
 - **Two people at the same moment** both ask and both pay. The first answer that can be used stays, and both see it.
 
 ## Per day
 
 A day has no single number for everyone, so **a total is always what one person eats who takes one serving of each of their dishes**, never a sum over dishes that nobody eats together.
 
-- **Everyone has the same dishes that day:** one line, "~1,850 kcal · 86 g protein".
-- **Someone has another dish, or isn't eating at a meal:** a line for each group of people with the same dishes: "You and Mihai ~1,850 kcal · 86 g protein", "Ioana ~1,600 kcal · 70 g protein".
+- **Everyone has the same dishes that day:** one line, "~1,850 kcal · 86 g protein per person".
+- **Someone has another dish, or isn't eating at a meal:** a line for each group of people with the same dishes: "For you and Mihai: ~1,850 kcal · 86 g protein", "For Ioana: ~1,600 kcal · 70 g protein". The same recipe is the same dish, also as someone's own.
 - **Each dish** has its own number per serving.
-- **A dish without numbers** (not estimated, or its recipe is deleted) is named: "without lunch". No total when no dish has any.
+- **A dish without numbers** (not estimated, or its recipe is deleted) is named by its meal: "without lunch". No total when no dish has any, and none while the day is being planned.
 - **Cooked meals count,** snacks too. What wasn't planned doesn't: this isn't a food diary.
 - **Worked out on the phone** from the plan and the recipes it shows, like what a plan needs. So it is right at once after a change or Undo.
 - One serving each, until people have portions ([#60](https://github.com/traista-eugen/merinde/issues/60)).

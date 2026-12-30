@@ -105,6 +105,30 @@ struct APIRecipeService: RecipeService {
         return version
     }
 
+    func nutrition(of versions: [RecipeVersion.ID], _ call: AICall) async throws -> NutritionAnswer {
+        struct Body: Encodable { let version_ids: [UUID] }
+        struct Reply: Decodable {
+            struct Row: Decodable {
+                let id: UUID
+                let nutrition: RecipeNutrition?
+
+                private enum CodingKeys: CodingKey { case id, nutrition }
+
+                init(from decoder: Decoder) throws {
+                    let container = try decoder.container(keyedBy: CodingKeys.self)
+                    id = try container.decode(UUID.self, forKey: .id)
+                    nutrition = try? container.decode(RecipeNutrition.self, forKey: .nutrition)
+                }
+            }
+
+            let versions: [Row]
+            let left: Int?
+        }
+        let reply: Reply = try await client.ask("v1/ai/nutrition", call, Body(version_ids: versions))
+        return NutritionAnswer(
+            versions: reply.versions.reduce(into: [:]) { $0[$1.id] = $1.nutrition }, left: reply.left ?? 0)
+    }
+
     func stop(_ call: AICall) async throws -> Bool { try await client.stop(call) }
 
     func rename(variant id: RecipeVariant.ID, to name: String) async throws {
@@ -150,8 +174,9 @@ struct RecipeVersionRow: Decodable {
     let created_at: Date
     let checks: [MemberCheck]
     let times: RecipeTimes?
+    let nutrition: RecipeNutrition?
 
-    private enum CodingKeys: CodingKey { case id, number, content, change_note, created_by, created_at, checks, times }
+    private enum CodingKeys: CodingKey { case id, number, content, change_note, created_by, created_at, checks, times, nutrition }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -163,11 +188,14 @@ struct RecipeVersionRow: Decodable {
         created_at = try container.decode(Date.self, forKey: .created_at)
         checks = try container.decode([MemberCheck].self, forKey: .checks)
         times = container.times(forKey: .times, of: content)
+        nutrition = container.nutrition(forKey: .nutrition, of: content)
     }
 
     var readable: RecipeVersion? {
         content.map {
-            RecipeVersion(id: id, number: number, content: $0, createdBy: created_by, createdAt: created_at, changeNote: change_note, checks: checks, times: times)
+            RecipeVersion(
+                id: id, number: number, content: $0, createdBy: created_by, createdAt: created_at, changeNote: change_note, checks: checks,
+                times: times, nutrition: nutrition)
         }
     }
 }

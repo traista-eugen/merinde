@@ -42,6 +42,8 @@ struct RecipeVersion: Equatable, Sendable, Identifiable {
     var checks: [MemberCheck] = []
     /// Nil for one that was saved before steps had times.
     var times: RecipeTimes?
+    /// Nil when the server doesn't say anything about it.
+    var nutrition: RecipeNutrition?
 
     var totalMinutes: Int { times?.totalMinutes ?? content.totalMinutes }
 }

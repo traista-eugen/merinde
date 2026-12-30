@@ -26,7 +26,10 @@ final class FakeRecipeService: RecipeService, @unchecked Sendable {
         return stopWorks
     }
 
+    private(set) var loads = 0
+
     func recipes() async throws -> [Recipe] {
+        loads += 1
         let answer = saved
         try await whileWaiting?()
         if let loadError { throw loadError }
@@ -80,6 +83,17 @@ final class FakeRecipeService: RecipeService, @unchecked Sendable {
         timesAskedFor.append(version)
         try await whileWaiting?()
         return try timed.removeFirst().get()
+    }
+
+    /// The answers to `nutrition`, in order.
+    var estimates: [Result<NutritionAnswer, Error>] = []
+    private(set) var nutritionAskedFor: [[RecipeVersion.ID]] = []
+
+    func nutrition(of versions: [RecipeVersion.ID], _ call: AICall) async throws -> NutritionAnswer {
+        calls.append(call)
+        nutritionAskedFor.append(versions)
+        try await whileWaiting?()
+        return try estimates.removeFirst().get()
     }
 
     func rename(variant id: RecipeVariant.ID, to name: String) async throws {

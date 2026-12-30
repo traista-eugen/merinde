@@ -8565,6 +8565,486 @@
           }
         }
       }
+    },
+    "%@ per person": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ de persoană"
+          }
+        }
+      }
+    },
+    "%@ · %@ protein": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@ proteine"
+          }
+        }
+      }
+    },
+    "For %@: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pentru %1$@: %2$@"
+          }
+        }
+      }
+    },
+    "One serving of each dish": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Câte o porție din fiecare fel"
+          }
+        }
+      }
+    },
+    "protein: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "proteine: %@"
+          }
+        }
+      }
+    },
+    "Merinde can't work out nutrition here.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu poate calcula valorile nutritive aici."
+          }
+        }
+      }
+    },
+    "Merinde can't work out nutrition right now. Try again in a moment.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu poate calcula valorile nutritive acum. Încearcă din nou peste puțin timp."
+          }
+        }
+      }
+    },
+    "Merinde couldn't read the estimates it got back.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu a putut citi estimările primite."
+          }
+        }
+      }
+    },
+    "Merinde couldn't work out every food.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu a putut calcula toate alimentele."
+          }
+        }
+      }
+    },
+    "Open Food Facts, partly estimated": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Food Facts, parțial estimat"
+          }
+        }
+      }
+    },
+    "Someone changed this meanwhile. Look at it, then try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cineva a schimbat asta între timp. Uită‑te, apoi încearcă din nou."
+          }
+        }
+      }
+    },
+    "about %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "aproximativ %@"
+          }
+        }
+      }
+    },
+    "carbs: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "carbohidrați: %@"
+          }
+        }
+      }
+    },
+    "estimated": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "estimat"
+          }
+        }
+      }
+    },
+    "fat: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "grăsimi: %@"
+          }
+        }
+      }
+    },
+    "from the label": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "de pe etichetă"
+          }
+        }
+      }
+    },
+    "from the label, partly estimated": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "de pe etichetă, parțial estimat"
+          }
+        }
+      }
+    },
+    "less than %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mai puțin de %@"
+          }
+        }
+      }
+    },
+    "not counted: its weight isn't known": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nu intră în calcul: nu i se știe greutatea"
+          }
+        }
+      }
+    },
+    "not counted: no amount given": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nu intră în calcul: nu are cantitate"
+          }
+        }
+      }
+    },
+    "not counted: no estimate that can be right": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nu intră în calcul: nicio estimare plauzibilă"
+          }
+        }
+      }
+    },
+    "not estimated yet": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "încă neestimat"
+          }
+        }
+      }
+    },
+    "only a part counts, the rest stays in the pan": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "contează doar o parte, restul rămâne în tigaie"
+          }
+        }
+      }
+    },
+    "some ingredients aren't counted": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "unele ingrediente nu intră în calcul"
+          }
+        }
+      }
+    },
+    "By ingredient": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pe ingrediente"
+          }
+        }
+      }
+    },
+    "Calories": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calorii"
+          }
+        }
+      }
+    },
+    "Carbs": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carbohidrați"
+          }
+        }
+      }
+    },
+    "Fat": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grăsimi"
+          }
+        }
+      }
+    },
+    "Protein": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proteine"
+          }
+        }
+      }
+    },
+    "Nutrition": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Valori nutritive"
+          }
+        }
+      }
+    },
+    "Estimates, not measured values. A package can say something else.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sunt estimări, nu valori măsurate. Pe ambalaj poate scrie altceva."
+          }
+        }
+      }
+    },
+    "Merinde can estimate calories and nutrients from the ingredients.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde poate estima caloriile și nutrienții din ingrediente."
+          }
+        }
+      }
+    },
+    "Nutrition can't be worked out": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Valorile nutritive nu pot fi calculate"
+          }
+        }
+      }
+    },
+    "Per serving": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pe porție"
+          }
+        }
+      }
+    },
+    "per serving": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pe porție"
+          }
+        }
+      }
+    },
+    "per serving, estimated": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pe porție, estimat"
+          }
+        }
+      }
+    },
+    "Shows the nutrition of each ingredient": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arată valorile nutritive ale fiecărui ingredient"
+          }
+        }
+      }
+    },
+    "Work out nutrition": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculează valorile nutritive"
+          }
+        }
+      }
+    },
+    "Work out the rest": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculează și restul"
+          }
+        }
+      }
+    },
+    "Working out nutrition…": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se calculează valorile nutritive…"
+          }
+        }
+      }
+    },
+    "carbs": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "carbohidrați"
+          }
+        }
+      }
+    },
+    "fat": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "grăsimi"
+          }
+        }
+      }
+    },
+    "protein": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "proteine"
+          }
+        }
+      }
+    },
+    "kcal": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "kcal"
+          }
+        }
+      }
+    },
+    "of which saturated fat": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "din care grăsimi saturate"
+          }
+        }
+      }
+    },
+    "The nutrition of some dishes isn't complete yet.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pentru unele feluri, valorile nutritive nu sunt complete încă."
+          }
+        }
+      }
+    },
+    "Nutrition is worked out": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Valorile nutritive sunt calculate"
+          }
+        }
+      }
+    },
+    "not counted: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nu intră în calcul: %@"
+          }
+        }
+      }
     }
   }
 }
