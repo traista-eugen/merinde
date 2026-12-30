@@ -1023,22 +1023,24 @@ func TestPlanLeavesOutWhatBreaksAnAllergy(t *testing.T) {
 	}
 }
 
-// The AI leaves out the dinner twice. The lunch is saved, and the dinner that was there stays (#152).
+// The AI leaves out Friday's lunch twice. The other one is saved, and the lunch that was there stays (#152).
 func TestPlanSavesTheRestWhenAMealIsLeftOut(t *testing.T) {
 	t.Parallel()
 	c := newPlanners(t, planOf("2026-10-31", newMeal("lunch", "Omletă", spinach)), planOf("2026-10-31", newMeal("lunch", "Pilaf", spinach)))
-	got := c.ask("plan", twoMeal, 200)
-	c.is("lunch", at(got, "meals", 1, "planned"), `true`)
+	before := c.entry("2026-10-30", "lunch")
+	got := c.ask("plan", `"meals": [{"planned_on": "2026-10-30", "meal": "lunch", "replaces": "`+anasLunch+`"},
+		{"planned_on": "2026-10-31", "meal": "lunch", "replaces": null}]`, 200)
+	c.is("Friday", at(got, "meals", 0, "planned"), `false`)
+	c.is("why", at(got, "meals", 0, "kept"), `"failed"`)
+	c.is("Saturday", at(got, "meals", 1, "planned"), `true`)
+	if e := c.entry("2026-10-30", "lunch"); e != before || e == "null" {
+		t.Errorf("Friday: %s, was %s", e, before)
+	}
 	if title := c.sql(`select r.title from public.meal_plan_entry e join public.recipe_variant v on v.id = e.recipe_variant_id
 		join public.recipe r on r.id = v.recipe_id where e.planned_on = '2026-10-31'`); title != "Omletă" {
 		t.Errorf("planned %s, want only the first lunch", title)
 	}
-	c.is("dinner", at(got, "meals", 0, "planned"), `false`)
-	c.is("why", at(got, "meals", 0, "kept"), `"failed"`)
-	if e := c.entry("2026-10-31", "dinner"); e != "null" {
-		t.Errorf("dinner: %s", e)
-	}
-	c.has("the second request", c.asked(), "- Saturday 2026-10-31: dinner\n", "2026-10-31 lunch: Omletă (")
+	c.has("the second request", c.asked(), "- Friday 2026-10-30: lunch\n", "2026-10-31 lunch: Omletă\n")
 	if n := len(c.fake.Requests()); n != 2 {
 		t.Errorf("%d requests to the AI", n)
 	}

@@ -4,7 +4,7 @@ _Research, 30 Dec 2026. Not a decision, and nothing here is in the requirements.
 
 Every calculated number comes from [research/pricing.py](research/pricing.py). Change the assumptions at its top and run `python3 docs/research/pricing.py`.
 
-**Marks:** [M] measured with Muse Spark 1.3 on 30 Dec 2026, a few requests each; [E] estimate from [ai-models.md](ai-models.md), never measured; [S] from the source linked [below](#sources); [A] assumed by us.
+**Marks:** [M] measured with Muse Spark 1.3 (for Muse Ember's row, with Ember) on 30 Dec 2026, a few requests each; [E] estimate from [ai-models.md](ai-models.md), never measured; [S] from the source linked [below](#sources); [A] assumed by us.
 
 ## Recommendation
 

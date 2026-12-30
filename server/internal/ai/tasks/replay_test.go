@@ -626,7 +626,13 @@ func TestOldTasks(t *testing.T) {
 		if got.Name != want.Name || system != want.System || string(got.Effort) != cmp.Or(lowered[want.Name], want.ReasoningEffort) || got.MaxTokens != cmp.Or(raised[want.Name], want.MaxTokens) {
 			t.Errorf("%s: the name, instructions, effort or limit differ", want.Name)
 		}
-		same(t, want.Name+" schema", noTimeFields(noRefFields(plain(t, got.Schema))), want.Schema)
+		schema := noTimeFields(noRefFields(plain(t, got.Schema)))
+		if want.Name == "meal-plan" { // a day can come in two pieces, or empty, since #152
+			days := schema.(map[string]any)["properties"].(map[string]any)["days"].(map[string]any)
+			days["maxItems"] = maxPlanDays
+			days["items"].(map[string]any)["properties"].(map[string]any)["meals"].(map[string]any)["minItems"] = 1
+		}
+		same(t, want.Name+" schema", schema, want.Schema)
 		order := slices.DeleteFunc(fieldOrder(t, compact(got.Schema)), func(name string) bool { return name == "from_ref" || name == "removed" })
 		if at := slices.Index(order, "text"); at > 0 { // the fields of a step
 			order = slices.Delete(order, at, at+1+len(timeFields()))

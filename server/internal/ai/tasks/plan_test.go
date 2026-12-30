@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -67,7 +68,9 @@ func wantTitles(t *testing.T, p Planned, want ...string) {
 
 // What is there stays, and only the rest is asked for, by a model that knows what is planned and what food is left.
 func TestALackingMealIsAskedForOnceMore(t *testing.T) {
-	made, f := run(t, twoDays(),
+	in := twoDays()
+	in.Planned = []FixedMeal{{Date: "2026-10-29", Meal: "dinner", Title: "Sarmale", Ingredients: []string{"varză"}}}
+	made, f := run(t, in,
 		days(day("2026-10-30", planned("lunch", "Supă", "ceapă", "p1"), planned("dinner", "Pilaf", "orez", "p2")), day("2026-10-31", planned("lunch", "Salată", "roșii", ""))),
 		days(day("2026-10-31", planned("dinner", "Omletă", "orez", "p1"))),
 	)
@@ -78,7 +81,7 @@ func TestALackingMealIsAskedForOnceMore(t *testing.T) {
 	text := userText(f.Requests()[1])
 	for _, part := range []string{
 		"Plan these meals:\n- Saturday 2026-10-31: dinner\n\n",
-		"- Friday 2026-10-30 lunch: Supă (ceapă)\n", "- Friday 2026-10-30 dinner: Pilaf (orez)\n", "- Saturday 2026-10-31 lunch: Salată (roșii)\n",
+		"- Thursday 2026-10-29 dinner: Sarmale (varză)\n", "- Friday 2026-10-30 lunch: Supă\n", "- Friday 2026-10-30 dinner: Pilaf\n", "- Saturday 2026-10-31 lunch: Salată\n",
 		"Not wanted: Musaca", "ceva ușor", "[p1] orez", "allergic to: celery",
 	} {
 		if !strings.Contains(text, part) {
@@ -108,6 +111,35 @@ func TestTheLackingMealsGetTheRightPantry(t *testing.T) {
 		if !strings.Contains(text, part) {
 			t.Errorf("no %q in\n%s", part, text)
 		}
+	}
+}
+
+// A whole week in which one day comes in two pieces and another one empty: still one plan.
+func TestAWeekWithMoreEntriesThanDays(t *testing.T) {
+	in := twoDays()
+	in.Days = nil
+	var list []string
+	for d := range 7 {
+		date := fmt.Sprintf("2026-11-0%d", d+1)
+		in.Days = append(in.Days, PlanDay{date, []string{"lunch", "dinner"}})
+		lunch, dinner := planned("lunch", fmt.Sprint("Prânz ", d), "orez", ""), planned("dinner", fmt.Sprint("Cină ", d), "orez", "")
+		switch d {
+		case 2:
+			list = append(list, day(date, lunch), day(date, dinner))
+		case 4:
+			list = append(list, day(date))
+		default:
+			list = append(list, day(date, lunch, dinner))
+		}
+	}
+	made, f := run(t, in, days(list...), days(day("2026-11-05", planned("lunch", "Prânz 4", "orez", ""), planned("dinner", "Cină 4", "orez", ""))))
+	for i, meal := range made.Meals {
+		if want := fmt.Sprint([]string{"Prânz ", "Cină "}[i%2], i/2); meal.Failed || meal.Title(0) != want {
+			t.Errorf("%s %s: %q, want %q", meal.Date, meal.Meal, meal.Title(0), want)
+		}
+	}
+	if len(made.Meals) != 14 || len(f.Requests()) != 2 {
+		t.Errorf("%d meals, %d requests", len(made.Meals), len(f.Requests()))
 	}
 }
 
@@ -181,7 +213,7 @@ func TestTheLackingMealsHaveTheTimeThatIsLeft(t *testing.T) {
 	for first, want := range map[time.Duration]struct {
 		requests int
 		took     time.Duration
-	}{100 * time.Second: {2, 120 * time.Second}, 110 * time.Second: {1, 110 * time.Second}} {
+	}{85 * time.Second: {2, 120 * time.Second}, 95 * time.Second: {1, 95 * time.Second}} {
 		synctest.Test(t, func(t *testing.T) {
 			f := aitest.New(func(ctx context.Context, r aitest.Request) (*http.Response, error) {
 				time.Sleep(first)

@@ -23,6 +23,8 @@ var Meals = []string{"breakfast", "lunch", "dinner", "snack"}
 const (
 	maxPlanDays     = 7
 	maxSavedRecipes = 50
+	// timeForMeals is what asking for the meals left out needs. With less left it would mostly be paid for nothing.
+	timeForMeals = 30 * time.Second
 )
 
 // PlanDay is a day with the meals to plan.
@@ -142,8 +144,8 @@ func planOf(meal *ai.Schema, perDay int) *ai.Schema {
 	return ai.Object(
 		ai.Prop("days", ai.Array(ai.Object(
 			ai.Prop("date", ai.Date()),
-			ai.Prop("meals", ai.Array(meal, 1, perDay)),
-		), 1, maxPlanDays)),
+			ai.Prop("meals", ai.Array(meal, 0, perDay)),
+		), 1, 2*maxPlanDays)), // some models write a day in two pieces, or an empty one: no reason to lose the rest
 		ai.Prop("missing", ai.Array(ai.Object(
 			ai.Prop("name", ai.String(1, 80)),
 			ai.Prop("quantity", ai.Amount().OrNull()),
@@ -398,7 +400,7 @@ func (in Plan) askAgain(ctx context.Context, g *ai.Gateway, started time.Time, o
 		}
 	}
 	left := g.Limit() - time.Since(started)
-	if left < min(leastTime, g.Limit()/8) {
+	if left < min(timeForMeals, g.Limit()/4) {
 		slow()
 		return
 	}
@@ -410,11 +412,8 @@ func (in Plan) askAgain(ctx context.Context, g *ai.Gateway, started time.Time, o
 	rest.Days, rest.Planned, rest.Pantry = nil, slices.Clone(in.Planned), in.pantryLeft(all)
 	for i, meal := range out.Meals {
 		if !slices.Contains(lacking, i) {
-			fixed := FixedMeal{Date: meal.Date, Meal: meal.Meal, Title: meal.Title(0)}
-			for _, ingredient := range meal.Dish().Ingredients {
-				fixed.Ingredients = append(fixed.Ingredients, ingredient.Name)
-			}
-			rest.Planned = append(rest.Planned, fixed)
+			// No ingredients: what they use is off the pantry already.
+			rest.Planned = append(rest.Planned, FixedMeal{Date: meal.Date, Meal: meal.Meal, Title: meal.Title(0)})
 			continue
 		}
 		if last := len(rest.Days) - 1; last >= 0 && rest.Days[last].Date == meal.Date {

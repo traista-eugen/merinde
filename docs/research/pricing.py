@@ -5,7 +5,7 @@ Run:  python3 docs/research/pricing.py
 Change anything in "Assumptions" and run it again. Every calculated number in
 docs/pricing.md comes from this output. No dependencies.
 
-Marks: [M] measured on 30 Dec 2026 with Muse Spark 1.3 (a few requests each),
+Marks: [M] measured on 30 Dec 2026 with Muse Spark 1.3 (a few requests each) and Muse Ember 1.1,
        [E] estimate from docs/ai-models.md, never measured,
        [S] from an official page or a store page (links in docs/pricing.md),
        [A] assumed by us; nobody has checked it with real households.
@@ -17,7 +17,7 @@ Marks: [M] measured on 30 Dec 2026 with Muse Spark 1.3 (a few requests each),
 USD_PER_EUR = 1.0662
 RON_PER_EUR = 5.3496
 
-# USD per 1M tokens, in and out [S]. Only Spark was measured with our prompts.
+# USD per 1M tokens, in and out [S]. Only Spark and Ember were measured with our prompts.
 MAIN = "Muse Spark 1.3"
 MODELS = {
     MAIN: (1.25, 4.25),
@@ -50,7 +50,7 @@ TOKENS = {
 OWN_TOKENS = {
     "Muse Ember 1.1": {  # at high effort, 30 Dec 2026
         "recipe": (1723, 5480), "edit": (2136, 1881), "variant": (2227, 2808),  # [M]
-        "week plan": (5300 * PLAN_PARTS, 13000 * PLAN_PARTS),  # [M] for one plan, parts [A]
+        "week plan": (5300 * PLAN_PARTS, 13000 * PLAN_PARTS),  # [M]: a part of 4 to 6 meals takes that much; a week at once 22,000
         "separate dish": (6600 + 2227, 8700 + 2808),  # [M], tried twice
         "food text": (1346, 2054), "nutrition": (1061, 4540),  # [M]
         "receipt": (6000, 6000), "label": (2000, 800),  # [A] twice the output of Spark's estimate
