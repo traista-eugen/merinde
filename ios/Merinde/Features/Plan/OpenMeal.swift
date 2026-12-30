@@ -18,8 +18,8 @@ struct OpenMeal: Hashable {
     private(set) var tapped: Set<UUID> = []
     /// Undo: also those whom the plan leaves out.
     private(set) var countsEveryone = false
-    /// What the plan is for.
-    private var planned: [RecipeVariant.ID: Servings] = [:]
+    /// What the plan is for, however many the recipe is written for.
+    private var planned: [RecipeVariant.ID: Int] = [:]
     /// Picked on this screen, only to look at or to cook.
     private var picked: [RecipeVariant.ID: Servings] = [:]
 
@@ -37,7 +37,7 @@ struct OpenMeal: Hashable {
 
     /// Nil when it is as for the recipe elsewhere.
     func servings(of variant: RecipeVariant) -> Int? {
-        [picked, planned].compactMap { $0[variant.id] }.first { $0.written == variant.current.content.servings }?.count
+        picked[variant.id].flatMap { $0.written == variant.current.content.servings ? $0.count : nil } ?? planned[variant.id]
     }
 
     mutating func setServings(_ count: Int, of variant: RecipeVariant) {
@@ -46,8 +46,7 @@ struct OpenMeal: Hashable {
 
     /// It has the servings of its dish, also when someone takes more of it meanwhile. What was picked here stays.
     mutating func show(_ variant: RecipeVariant, planned: Int?) {
-        guard let planned, self.planned[variant.id]?.count != planned else { return }
-        self.planned[variant.id] = Servings(count: planned, written: variant.current.content.servings)
+        if let planned { self.planned[variant.id] = planned }
     }
 }
 
@@ -78,7 +77,7 @@ extension PlanModel {
 
     /// Those of the dish with the variant on screen, as cooked or as planned. Nil when the meal has none.
     func servings(of open: OpenMeal, showing shown: RecipeVariant.ID) -> Int? {
-        dish(of: open, showing: shown).flatMap { $0.cooked.servings ?? $0.planned }
+        dish(of: open, showing: shown).flatMap { $0.cookedServings ?? $0.planned }
     }
 
     /// With those who were tapped on the screen.

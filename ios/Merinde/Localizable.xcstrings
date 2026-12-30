@@ -9348,26 +9348,6 @@
         }
       }
     },
-    "It's gone at once, and there's no history.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dispare imediat, fără istoric."
-          }
-        }
-      }
-    },
-    "It's gone at once. In the plan, your usual portion counts again.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dispare imediat. În plan contează din nou porția ta obișnuită."
-          }
-        }
-      }
-    },
     "It's only told whether a dish should be light, medium or hearty.": {
       "localizations": {
         "ro": {
@@ -9488,42 +9468,12 @@
         }
       }
     },
-    "Between 1 and 50,000.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Între 1 și 50.000."
-          }
-        }
-      }
-    },
-    "Clear": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Șterge"
-          }
-        }
-      }
-    },
     "Even %@ is about %@ kcal.": {
       "localizations": {
         "ro": {
           "stringUnit": {
             "state": "translated",
             "value": "Chiar și %1$@ înseamnă cam %2$@ kcal."
-          }
-        }
-      }
-    },
-    "How much came out, without the pot?": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cât a ieșit, fără oală?"
           }
         }
       }
@@ -9538,32 +9488,12 @@
         }
       }
     },
-    "See grams: weigh the cooked dish": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vezi în grame: cântărește mâncarea gătită"
-          }
-        }
-      }
-    },
     "Shows who takes how much": {
       "localizations": {
         "ro": {
           "stringUnit": {
             "state": "translated",
             "value": "Arată cât ia fiecare"
-          }
-        }
-      }
-    },
-    "Water boils off, so weigh or measure the cooked dish to see grams.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apa se evaporă la gătit, așa că trebuie să cântărești sau să măsori mâncarea gătită ca să vezi gramele."
           }
         }
       }
@@ -9634,16 +9564,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Obiectivul tău de calorii rămâne pornit. Cei de acolo vor vedea câte porții iei și, din mai multe mese, își pot da seama destul de bine de el. Îl poți opri înainte."
-          }
-        }
-      }
-    },
-    "On": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pornit"
           }
         }
       }
@@ -9960,6 +9880,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Împreună: %1$@. Trebuie să facă %2$@."
+          }
+        }
+      }
+    },
+    "%@: calories not known": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: calorii necunoscute"
+          }
+        }
+      }
+    },
+    "It's deleted from the app at once, without a history. Encrypted backups keep it for up to 90 days.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se șterge imediat din aplicație, fără istoric. Copiile de siguranță criptate îl mai păstrează cel mult 90 de zile."
+          }
+        }
+      }
+    },
+    "It's deleted from the app at once. Encrypted backups keep it for up to 90 days. In the plan, your usual portion counts again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se șterge imediat din aplicație. Copiile de siguranță criptate îl mai păstrează cel mult 90 de zile. În plan contează din nou porția ta obișnuită."
+          }
+        }
+      }
+    },
+    "The grams are approximate, from the ingredients in the recipe. No need to weigh anything.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gramele sunt aproximative, după ingredientele din rețetă. Nu trebuie să cântărești nimic."
           }
         }
       }

@@ -41,13 +41,6 @@ struct SampleMeals {
         return meals[index]
     }
 
-    mutating func setAmount(_ amount: CookedDish.Amount?, servings: Int?, _ id: PlannedMeal.ID) -> PlannedMeal? {
-        guard let index = meals.firstIndex(where: { $0.id == id }) else { return nil }
-        meals[index].cooked.amount = amount
-        if let servings { meals[index].cooked.servings = servings }
-        return meals[index]
-    }
-
     func at(_ place: MealPlace) -> [PlannedMeal] { meals.filter { $0.place == place }.sorted { $0.dish < $1.dish } }
 
     /// Nil when it was saved, else why not.
@@ -65,7 +58,7 @@ struct SampleMeals {
                 new = PlannedMeal(
                     id: isSame ? id : UUID(), place: place, variantID: old.variantID, servings: dish.servings ?? old.servings,
                     eaters: old.eaters, isCooked: old.isCooked, timing: old.timing)
-                if isSame { (new.toCook, new.parts, new.cooked) = (old.toCook, old.parts, old.cooked) }
+                if isSame { (new.toCook, new.parts, new.cookedServings) = (old.toCook, old.parts, old.cookedServings) }
                 new.forPeople = number == 0 ? nil : people
             case .recipe(let variant):
                 let timing = there.first { ($0.dish == 0) == (number == 0) }?.timing ?? there.first?.timing ?? MealTiming()
@@ -118,12 +111,10 @@ struct SampleMeals {
     }
 
     @discardableResult
-    mutating func setCooked(_ isCooked: Bool, _ cooked: CookedDish = CookedDish(), _ id: PlannedMeal.ID) -> PlannedMeal? {
+    mutating func setCooked(_ isCooked: Bool, servings: Int? = nil, _ id: PlannedMeal.ID) -> PlannedMeal? {
         guard let index = meals.firstIndex(where: { $0.id == id }) else { return nil }
         meals[index].isCooked = isCooked
-        if !isCooked { meals[index].cooked = CookedDish() }
-        if let amount = cooked.amount { meals[index].cooked.amount = amount }
-        if let servings = cooked.servings { meals[index].cooked.servings = servings }
+        meals[index].cookedServings = servings ?? (isCooked ? meals[index].cookedServings : nil)
         return meals[index]
     }
 
@@ -136,7 +127,7 @@ struct SampleMeals {
 
 /// A made-up plan for SwiftUI previews and sample mode (`SampleMode`). The launch argument `-samplePlan` picks
 /// the outcome: `fail`, `nuts` (the last meal breaks Mihai's allergy), `someone` (changed the first meal), `half` (one is
-/// missing a dish, and one is too many), `rest` (one is left out, and the second request fails, once) or `separate` (Ioana has her own dinner there already). Debug builds only.
+/// missing a dish, and one is too many), `rest` (one is left out, and the second request fails, once), `refused` (the first request is, once) or `separate` (Ioana has her own dinner there already). Debug builds only.
 actor PreviewPlanService: PlanService {
     private var saved = SampleMeals(members: Set(PreviewHouseholdService.sample.members.map(\.userID)))
     private let recipes: PreviewRecipeService
@@ -185,6 +176,7 @@ actor PreviewPlanService: PlanService {
         if outcome == "fail" { throw AIFailure.interrupted }
         requests += 1
         if outcome == "rest", requests == 2 { throw AIFailure.unavailable }
+        if outcome == "refused", requests == 1 { throw AIFailure.refused }
         var result = PlanResult()
         let people = PreviewHouseholdService.sample.members.map(\.userID).filter { !request.leftOut.contains($0) }
         for (index, slot) in request.slots.enumerated() {
@@ -234,13 +226,8 @@ actor PreviewPlanService: PlanService {
     func remove(_ ids: [PlannedMeal.ID]) async throws { saved.remove(ids) }
     func setTiming(_ change: TimingChange, _ id: PlannedMeal.ID) async throws { saved.setTiming(change, id) }
 
-    func setCooked(_ isCooked: Bool, _ cooked: CookedDish, _ id: PlannedMeal.ID) async throws -> PlannedMeal {
-        try found(saved.setCooked(isCooked, cooked, id))
-    }
-
-    func setAmount(_ amount: CookedDish.Amount?, servings: Int?, _ id: PlannedMeal.ID) async throws -> PlannedMeal {
-        try await Task.sleep(for: .milliseconds(300))
-        return try found(saved.setAmount(amount, servings: servings, id))
+    func setCooked(_ isCooked: Bool, servings: Int?, _ id: PlannedMeal.ID) async throws -> PlannedMeal {
+        try found(saved.setCooked(isCooked, servings: servings, id))
     }
 
     func setPart(_ size: Double?, _ id: PlannedMeal.ID) async throws -> PlannedMeal {

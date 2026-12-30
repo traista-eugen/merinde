@@ -193,7 +193,7 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(last.query, "from=2026-10-30&dishes=all")
         XCTAssertEqual(meals, [PlannedMeal(
             id: id, place: MealPlace(day: Day("2026-10-30")!, meal: .lunch), variantID: nil, servings: nil, toCook: 2,
-            parts: [EaterPart(person: me, size: 1.25)], cooked: CookedDish(amount: .init(value: 1_600, unit: .g), servings: 3), leftOut: [id],
+            parts: [EaterPart(person: me, size: 1.25)], cookedServings: 3, leftOut: [id],
             eaters: [me], isCooked: true,
             timing: MealTiming(ready: .at(TimeOfDay(minutes: 7 * 60 + 5)), cook: me))])
     }
@@ -216,19 +216,14 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(last.json, ["part": NSNull()], "Worked out again")
     }
 
-    /// What isn't said stays as it is on the server.
-    func testWhatCameOutOfThePot() async throws {
+    func testHowManyWereCooked() async throws {
         answer(dish)
-        _ = try await plans.setAmount(.init(value: 1_600, unit: .ml), servings: nil, id)
+        _ = try await plans.setCooked(true, servings: 6, id)
         XCTAssertEqual(last.line, "PATCH /v1/plan/\(id)")
         XCTAssertEqual(last.query, "dishes=all")
-        XCTAssertEqual(last.json, ["cooked_amount": 1_600, "cooked_unit": "ml"])
-        _ = try await plans.setAmount(nil, servings: nil, id)
-        XCTAssertEqual(last.json, ["cooked_amount": NSNull(), "cooked_unit": NSNull()])
-        _ = try await plans.setCooked(true, CookedDish(servings: 6), id)
         XCTAssertEqual(last.json, ["cooked": true, "cooked_servings": 6])
-        _ = try await plans.setCooked(true, CookedDish(amount: .init(value: 900, unit: .g), servings: 6), id)
-        XCTAssertEqual(last.json, ["cooked": true, "cooked_servings": 6, "cooked_amount": 900, "cooked_unit": "g"])
+        _ = try await plans.setCooked(true, servings: nil, id)
+        XCTAssertEqual(last.json, ["cooked": true])
     }
 
     func testARecipeWithoutAChosenNumberSaysNone() async throws {
@@ -362,7 +357,7 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(last.query, "dishes=all")
         XCTAssertEqual(last.json, ["ids": [id.uuidString]])
         answer(#"{"id":"\#(id)","planned_on":"2026-10-30","meal":"lunch","dish":0,"variant_id":null,"servings":null,"left_out":[],"for_people":null,"eaters":null,"cooked_at":null,"ready_at":null,"no_ready_time":true,"cook_id":null}"#)
-        _ = try await plans.setCooked(false, CookedDish(), id)
+        _ = try await plans.setCooked(false, servings: nil, id)
         XCTAssertEqual(last.line, "PATCH /v1/plan/\(id)")
         XCTAssertEqual(last.query, "dishes=all")
         XCTAssertEqual(last.json, ["cooked": false])

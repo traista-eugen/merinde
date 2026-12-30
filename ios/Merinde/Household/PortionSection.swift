@@ -61,6 +61,8 @@ struct PortionStepper: View {
         Stepper(value: Binding { size } set: { onChange($0) }, in: Portions.range, step: Portions.step) {
             Text(verbatim: PortionText.servings(size)).font(.title3.bold()).fontDesign(.serif).monospacedDigit().foregroundStyle(Color.ink)
         }
+        // Else its signs take the grey of the text around it, and it looks as if it was off.
+        .foregroundStyle(Color.ink)
         .accessibilityValue(Text(verbatim: PortionText.servings(size)))
     }
 }

@@ -2,7 +2,7 @@
 import Foundation
 
 /// A made-up goal for SwiftUI previews and sample mode (`SampleMode`): none, or the one of the launch argument `-sampleGoal 2000`.
-/// Debug builds only.
+/// With `-sampleGoal fail` it can't be read. Debug builds only.
 actor PreviewCalorieGoalService: CalorieGoalService {
     private var saved: CalorieGoal?
 
@@ -11,7 +11,10 @@ actor PreviewCalorieGoalService: CalorieGoalService {
         if CalorieGoal.range.contains(kcal) { saved = CalorieGoal(kcal: kcal) }
     }
 
-    func goal() async throws -> CalorieGoal? { saved }
+    func goal() async throws -> CalorieGoal? {
+        if UserDefaults.standard.string(forKey: "sampleGoal") == "fail" { throw AIFailure.unavailable }
+        return saved
+    }
 
     func save(_ goal: CalorieGoal) async throws -> CalorieGoal {
         try await Task.sleep(for: .milliseconds(300))

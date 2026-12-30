@@ -99,19 +99,12 @@ final class FakePlanService: PlanService, @unchecked Sendable {
 
     var cookedError: Error?
 
-    /// What was said about the pot, with whether the dish is cooked. Nil when that wasn't said.
-    private(set) var pots: [(isCooked: Bool?, cooked: CookedDish)] = []
+    private(set) var cookings: [(isCooked: Bool, servings: Int?)] = []
 
-    func setCooked(_ isCooked: Bool, _ cooked: CookedDish, _ id: PlannedMeal.ID) async throws -> PlannedMeal {
+    func setCooked(_ isCooked: Bool, servings: Int?, _ id: PlannedMeal.ID) async throws -> PlannedMeal {
         if let cookedError { throw cookedError }
-        pots.append((isCooked, cooked))
-        return try found(sample.setCooked(isCooked, cooked, id))
-    }
-
-    func setAmount(_ amount: CookedDish.Amount?, servings: Int?, _ id: PlannedMeal.ID) async throws -> PlannedMeal {
-        if let cookedError { throw cookedError }
-        pots.append((nil, CookedDish(amount: amount, servings: servings)))
-        return try found(sample.setAmount(amount, servings: servings, id))
+        cookings.append((isCooked, servings))
+        return try found(sample.setCooked(isCooked, servings: servings, id))
     }
 
     /// Who is signed in on this phone.
@@ -1002,6 +995,44 @@ final class PlanModelTests: XCTestCase {
         XCTAssertEqual(model.message(for: outcomes.last!, isShown: false)?.text, String(localized: "Your plan is ready"))
     }
 
+    /// The first days are there, only their answer isn't: "Couldn't plan your meals" would be wrong.
+    func testDaysThatWereSavedAfterAllAreNamedAsPlanned() async {
+        fake.answers = [.failure(AIFailure.interrupted)]
+        fake.whileWaiting = { @MainActor [fake, week] in for slot in week.prefix(8) { fake.put(slot, UUID()) } }
+        model.plan(week)
+        await model.wait()
+        fake.whileWaiting = nil
+        XCTAssertEqual(model.job?.slots, Array(week.dropFirst(8)))
+        XCTAssertEqual(model.job?.hasPlanned, true)
+        XCTAssertNotNil(outcomes.last?.failure)
+        XCTAssertEqual(model.message(for: outcomes.last!, isShown: false)?.text, String(localized: "Not all meals are planned"))
+    }
+
+    func testDaysThatSomeoneElsePlannedNeedNoCard() async {
+        fake.answers = [.failure(AIFailure.refused)]
+        model.plan(week)
+        await model.wait()
+        model.retry()
+        await model.wait()
+        fake.put(week[0], UUID())
+        await model.load()
+        XCTAssertEqual(model.unplanned.map(\.slots), [Array(week[1..<8])])
+        for slot in week[1..<8] { fake.put(slot, UUID()) }
+        await model.load()
+        XCTAssertEqual(model.unplanned, [])
+    }
+
+    /// Those that still hold what was to be replaced aren't planned.
+    func testACardStaysAsLongAsTheOldDishesAreThere() async {
+        for slot in week.prefix(2) { fake.put(slot, UUID()) }
+        await model.load()
+        fake.answers = [.success(PlanResult(failed: week.prefix(2).map(\.place)))]
+        model.planAgain(model.meals)
+        await model.wait()
+        await model.load()
+        XCTAssertEqual(model.unplanned.map(\.slots.count), [2])
+    }
+
     func testAMealWithOneOfItsDishesRemovedStillWaits() async {
         let stays = UUID(), slot = MealSlot(week[0].place, replaces: [stays, UUID()])
         fake.saved = [PlannedMeal(id: stays, place: slot.place, variantID: UUID(), servings: nil)]
@@ -1153,6 +1184,8 @@ final class PlanModelTests: XCTestCase {
         XCTAssertNotEqual(fake.calls[2], fake.calls[0])
         // Not what another dish uses by now. The one that is to be planned again doesn't count.
         for (day, sent) in [(3, false), (1, true)] {
+            fake.saved = []
+            await model.load()
             fake.answers = [.success(PlanResult(failed: [place(1, .dinner)]))]
             model.plan([MealSlot(place(1, .dinner))], foods: ["Spanac"])
             await model.wait()
@@ -1161,6 +1194,8 @@ final class PlanModelTests: XCTestCase {
             XCTAssertEqual(fake.requests.last?.wish?.contains("Spanac"), sent ? true : nil)
         }
         // One that had none gets none.
+        fake.saved = []
+        await model.load()
         fake.answers = [.success(PlanResult(failed: [place(1, .dinner)]))]
         model.plan([MealSlot(place(1, .dinner))])
         await model.wait()

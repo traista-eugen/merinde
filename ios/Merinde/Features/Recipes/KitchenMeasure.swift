@@ -77,6 +77,25 @@ enum KitchenMeasure {
         }
     }
 
+    /// About how many grams that is, for a plate: nobody weighs it. Nil for a piece of something that may be heavy.
+    static func weight(_ quantity: Double, _ unit: String?, of food: String) -> Double? {
+        if let grams = convert(quantity, unit, of: food, to: .g) { return grams }
+        if let ml = millilitres(quantity, unit ?? "pc") { return ml }
+        // A few grams at most.
+        if ["clove", "pinch"].contains(unit) || !light.isDisjoint(with: FoodName.words(food)) { return 0 }
+        return nil
+    }
+
+    /// Leaves and grains that a recipe counts one by one.
+    private static let light = Set(["bay", "dafin", "cuișoare", "ienibahar", "piper", "peppercorn", "mentă", "mint", "busuioc", "basil"].flatMap(FoodName.words))
+
+    /// "Olive oil", and not "tuna in oil".
+    static func isOil(_ food: String) -> Bool {
+        let words = FoodName.words(food)
+        if words.first == FoodName.words("ulei").first { return true }
+        return words.last == FoodName.words("oil").first && words.allSatisfy { !["in", "with"].contains($0) }
+    }
+
     private static func millilitres(_ quantity: Double, _ unit: String) -> Double? {
         switch unit {
         case "tsp": quantity * 5
@@ -99,6 +118,22 @@ enum KitchenMeasure {
         case "pinch": return quantity * 0.3
         default: return millilitres(quantity, unit).flatMap { ml in rule?.ml.map { ml * $0 } }
         }
+    }
+}
+
+extension RecipeContent {
+    /// About how many grams of ingredients a serving has, raw as they are in the list. Nil when one that may be heavy can't be
+    /// weighed: a plate without the chicken would only mislead.
+    var gramsPerServing: Double? {
+        var total = 0.0, oil = 0.0
+        for ingredient in ingredients {
+            guard let quantity = ingredient.quantity else { continue }
+            guard let grams = KitchenMeasure.weight(quantity, ingredient.unit, of: ingredient.name) else { return nil }
+            if KitchenMeasure.isOil(ingredient.name) { oil += grams } else { total += grams }
+        }
+        // The rest of what something fries in stays in the pan, as for the calories.
+        let grams = total / Double(max(servings, 1)) + min(oil / Double(max(servings, 1)), 27)
+        return total > 0 ? grams : nil
     }
 }
 

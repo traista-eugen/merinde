@@ -118,6 +118,75 @@ final class CalorieGoalTests: XCTestCase {
         XCTAssertEqual(fake.sent.map { $0?.kcal }, [2_000, nil], "Only the latest")
     }
 
+    /// Leaving the number field saves what was typed there, also when the page goes away because the goal is deleted.
+    func testNothingIsSavedOnceTheGoalIsToGo() async {
+        fake.saved = goal(2_000)
+        await model.load()
+        let gate = Gate()
+        fake.whileWaiting = { await gate.wait() }
+        let deletion = Task { await model.delete() }
+        await until { self.fake.sent.count == 1 }
+        let late = Task { await model.save(goal(1_900)) }
+        for _ in 0..<100 { await Task.yield() }
+        XCTAssertEqual(model.goal?.kcal, 2_000)
+        gate.open()
+        let isDeleted = await deletion.value, isSaved = await late.value
+        XCTAssertTrue(isDeleted)
+        XCTAssertFalse(isSaved)
+        XCTAssertNil(fake.saved)
+        XCTAssertNil(model.goal)
+        XCTAssertEqual(fake.sent.map { $0?.kcal }, [nil])
+    }
+
+    /// Also while the deletion still waits for an earlier save, which may fail.
+    func testNothingIsSavedWhileADeletionWaits() async {
+        let gate = Gate()
+        fake.whileWaiting = { await gate.wait() }
+        fake.error = APIError.later(nil)
+        let first = Task { await model.save(goal(2_000)) }
+        await until { self.fake.sent.count == 1 }
+        let deletion = Task { await model.delete() }
+        await until { self.model.isDeleting }
+        let late = Task { await model.save(goal(1_900)) }
+        for _ in 0..<100 { await Task.yield() }
+        XCTAssertTrue(model.isDeleting)
+        gate.open()
+        _ = await (first.value, deletion.value, late.value)
+        XCTAssertEqual(fake.sent.map { $0?.kcal }, [2_000, nil], "It goes also when the save before it fails")
+        XCTAssertFalse(model.isDeleting)
+    }
+
+    func testAnAnswerDoesntReplaceWhatIsBeingTyped() {
+        var field = CalorieField()
+        field.show(goal(2_000))
+        XCTAssertEqual(field.typed, 2_000.formatted())
+        field.typed = "18"
+        field.show(goal(2_050), isTyping: true)
+        XCTAssertEqual(field.typed, "18")
+        field.show(goal(2_050))
+        XCTAssertEqual(field.typed, 2_050.formatted())
+    }
+
+    func testWhatIsTypedIsSavedOnlyWhenItCanBe() {
+        var field = CalorieField()
+        func commit(_ typed: String, isDeleting: Bool = false) -> Int? {
+            field.typed = typed
+            return field.commit(goal(2_000), isDeleting: isDeleting)?.kcal
+        }
+        XCTAssertEqual(commit("1.900"), 1_900)
+        XCTAssertNil(commit("1900", isDeleting: true))
+        XCTAssertEqual(field.typed, 2_000.formatted(), "As stored, in case it stays")
+        XCTAssertNil(commit("1100"))
+        XCTAssertEqual(field.problem, CalorieGoalModel.tooLow)
+        XCTAssertNil(commit("4501"))
+        XCTAssertNotNil(field.problem)
+        XCTAssertNil(commit(""))
+        XCTAssertNil(field.problem)
+        XCTAssertNil(commit("2000"), "Nothing new")
+        XCTAssertEqual([true, false].map { field.step(goal(1_730), up: $0)?.kcal }, [1_750, 1_700])
+        XCTAssertNil(field.step(goal(4_500), up: true))
+    }
+
     func testAGoalThatCouldntBeDeletedStays() async {
         fake.saved = goal(2_000)
         await model.load()
@@ -128,6 +197,9 @@ final class CalorieGoalTests: XCTestCase {
         XCTAssertEqual(model.goal?.kcal, 2_000)
         XCTAssertNotNil(model.errorMessage)
         XCTAssertFalse(model.isDeleting)
+        (fake.error, fake.whileWaiting) = (nil, nil)
+        let isSaved = await model.save(goal(1_900))
+        XCTAssertTrue(isSaved, "It can be changed again")
     }
 
     func testAnAnswerAfterSigningOutDoesntShow() async {

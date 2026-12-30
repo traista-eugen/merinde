@@ -49,8 +49,8 @@ struct PlannedMeal: Identifiable, Equatable, Sendable {
     var toCook: Int?
     /// Who takes how many servings, in the order they joined. It doesn't say where that comes from.
     var parts: [EaterPart] = []
-    /// What came out of the pot, once someone said it.
-    var cooked = CookedDish()
+    /// How many were really cooked. Nil: as many as planned.
+    var cookedServings: Int?
     /// Those who were left out by name. Everyone else eats it, also who joins after it was planned.
     var leftOut: Set<UUID> = []
     /// Who the others are, when the server was asked. Nil for everyone. Who ate a cooked meal doesn't change any more.
@@ -68,27 +68,6 @@ struct PlannedMeal: Identifiable, Equatable, Sendable {
 struct EaterPart: Equatable, Sendable {
     let person: UUID
     var size: Double
-}
-
-/// How much was really cooked.
-struct CookedDish: Equatable, Sendable {
-    enum Unit: String, CaseIterable, Sendable { case g, ml }
-
-    struct Amount: Equatable, Sendable {
-        static let range = 1...50_000
-
-        var value: Int
-        var unit: Unit
-    }
-
-    static let servingsRange = 1...100
-
-    /// Of the whole dish, without the pot.
-    var amount: Amount?
-    /// Nil: as many as planned.
-    var servings: Int?
-
-    var isEmpty: Bool { self == CookedDish() }
 }
 
 /// Something else for some of the people at a meal, that the AI plans with the shared dish.
@@ -111,6 +90,10 @@ struct MealSlot: Equatable, Sendable {
         (self.place, self.replaces, self.leftOut) = (place, replaces, leftOut)
         self.own = own.map { OwnWish(people: $0.people.subtracting(leftOut), wish: $0.wish) }.filter { !$0.people.isEmpty }
     }
+
+    /// Whether the plan has something else there by now than what was to be replaced. One of those dishes removed meanwhile is
+    /// no reason: the rest still is.
+    func isSettled(by dishes: [PlannedMeal.ID]) -> Bool { !dishes.allSatisfy(replaces.contains) }
 }
 
 extension Set<UUID> {

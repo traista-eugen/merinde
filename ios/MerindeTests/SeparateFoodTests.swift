@@ -471,11 +471,11 @@ final class SeparateFoodTests: XCTestCase {
         XCTAssertNil(plan.servings(of: page, showing: other.id))
         page.show(other, planned: nil)
         XCTAssertEqual(shown(other), other.current.content.servings)
-        // "Make it for 8" is about the number on the stepper too.
+        // Written for 8 now, it is still cooked for what the plan says. What someone set was about the old one.
         let bigger = RecipeVariant(id: theirs.id, name: theirs.name, current: RecipeVersion(
             id: UUID(), number: 2, content: theirs.current.content.scaled(to: 8), createdBy: nil, createdAt: Date(), changeNote: "For 8"))
         page.show(bigger, planned: 2)
-        XCTAssertEqual(shown(bigger), 8)
+        XCTAssertEqual(shown(bigger), 2)
     }
 
     func testADishWithoutPeopleIsForEveryone() async {

@@ -260,11 +260,12 @@ final class RecipesModelTests: XCTestCase {
         meal.setServings(written, of: variant)
         XCTAssertEqual(model.servings(of: variant, meal: meal), written)
         XCTAssertEqual(model.servings(of: variant), written + 1)
-        // "Make it for 9" is about this number too.
+        // "Make it for 9" is about this number too. What the plan is for isn't.
         meal.setServings(written + 2, of: variant)
         var bigger = variant
         bigger.current = RecipeVersion(id: UUID(), number: 2, content: FakeRecipeService.content(servings: 9), createdBy: nil, createdAt: Date())
-        XCTAssertNil(meal.servings(of: bigger))
+        XCTAssertEqual(meal.servings(of: bigger), written + 3)
+        XCTAssertNil(OpenMeal(planned: nil, of: variant).servings(of: bigger))
     }
 
     /// Mihai is left out by hand, and Ana by the meal. Undo in Add to plan is about Mihai.

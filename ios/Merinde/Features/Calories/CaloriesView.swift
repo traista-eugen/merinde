@@ -28,6 +28,7 @@ struct CaloriesView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.paper)
+        .coversInSwitcher()
         .navigationTitle("Daily calories")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { calories.clearError() }
@@ -52,7 +53,7 @@ private struct CalorieConsent: View {
                 point("lock", "Only you see your goal",
                     "The others see how many servings you take, to fill the plates. Over several meals they can work the goal out fairly closely.")
                 point("sparkles", "The AI doesn't get the number", "It's only told whether a dish should be light, medium or hearty.")
-                point("trash", "Delete it any time", "It's gone at once, and there's no history.")
+                point("trash", "Delete it any time", "It's deleted from the app at once, without a history. Encrypted backups keep it for up to 90 days.")
                 Text("For adults only. Not for pregnancy, breastfeeding or eating disorders; ask a doctor then.")
                     .font(.subheadline)
                     .foregroundStyle(Color.ink)
@@ -96,10 +97,7 @@ private struct CalorieGoalPage: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let onDeleted: () -> Void
 
-    /// As typed. The app never puts a number there that nobody chose.
-    @State private var typed = ""
-    /// What was typed isn't possible, and why.
-    @State private var problem: String?
+    @State private var field = CalorieField()
     @State private var isSplitting = false
     @State private var asksDelete = false
     @FocusState private var isTyping: Bool
@@ -109,15 +107,15 @@ private struct CalorieGoalPage: View {
             Section {
                 VStack(alignment: .leading, spacing: 10) {
                     number
-                    if let problem { Text(verbatim: problem).font(.subheadline).foregroundStyle(Color.ink) }
+                    if let problem = field.problem { Text(verbatim: problem).font(.subheadline).foregroundStyle(Color.ink) }
                     if calories.goal == nil {
                         Button {
                             isTyping = false
-                            commit()
+                            save(field.commit(calories.goal))
                         } label: { Text("Save").frame(maxWidth: .infinity) }
                             .buttonStyle(.borderedProminent)
                             .controlSize(.large)
-                            .disabled(typed.isEmpty || calories.isSaving)
+                            .disabled(field.typed.isEmpty || calories.isSaving)
                     }
                 }
                 .padding(.vertical, 4)
@@ -162,7 +160,7 @@ private struct CalorieGoalPage: View {
                     .confirmationDialog("Delete your calorie goal?", isPresented: $asksDelete, titleVisibility: .visible) {
                         Button("Turn off and delete", role: .destructive) { Task { if await calories.delete(), calories.goal == nil { onDeleted() } } }
                     } message: {
-                        Text("It's gone at once. In the plan, your usual portion counts again.")
+                        Text("It's deleted from the app at once. Encrypted backups keep it for up to 90 days. In the plan, your usual portion counts again.")
                     }
                 }
                 .listRowBackground(Color.card)
@@ -171,15 +169,17 @@ private struct CalorieGoalPage: View {
         .disabled(!connectivity.isOnline || calories.isDeleting)
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.interactively)
-        .announces(problem ?? calories.errorMessage)
+        .announces(field.problem ?? calories.errorMessage)
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
                 Button("Done") { isTyping = false }
             }
         }
-        .onChange(of: calories.goal?.kcal, initial: true) { if !isTyping { show() } }
-        .onChange(of: isTyping) { if !isTyping, calories.goal != nil { commit() } }
+        .onChange(of: calories.goal?.kcal, initial: true) { field.show(calories.goal, isTyping: isTyping) }
+        .onChange(of: isTyping) {
+            if !isTyping, calories.goal != nil { save(field.commit(calories.goal, isDeleting: calories.isDeleting)) }
+        }
         .sheet(isPresented: $isSplitting) { if let goal = calories.goal { SplitSheet(goal: goal) } }
     }
 
@@ -188,21 +188,21 @@ private struct CalorieGoalPage: View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         return layout {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                TextField("Calories", text: $typed)
+                TextField("Calories", text: $field.typed)
                     .keyboardType(.numberPad)
                     .focused($isTyping)
                     .font(.system(.title, design: .serif).bold())
                     .foregroundStyle(Color.ink)
-                    .fixedSize(horizontal: !typed.isEmpty, vertical: false)
+                    .fixedSize(horizontal: !field.typed.isEmpty, vertical: false)
                     .accessibilityLabel("Calories a day")
                 Text(verbatim: "kcal").foregroundStyle(Color.inkSecondary).fixedSize()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let kcal = calories.goal?.kcal {
-                Stepper("Calories a day", value: Binding { kcal } set: { step(to: $0, from: kcal) }, in: CalorieGoal.range, step: CalorieGoal.step)
+            if let goal = calories.goal {
+                Stepper("Calories a day", value: Binding { goal.kcal } set: { save(field.step(goal, up: $0 > goal.kcal)) }, in: CalorieGoal.range, step: CalorieGoal.step)
                     .labelsHidden()
                     .disabled(isTyping)
-                    .accessibilityValue(Text(verbatim: "\(kcal) kcal"))
+                    .accessibilityValue(Text(verbatim: "\(goal.kcal) kcal"))
             }
         }
     }
@@ -228,33 +228,11 @@ private struct CalorieGoalPage: View {
         .listRowBackground(Color.card)
     }
 
-    private func show() {
-        typed = calories.goal.map { NutritionText.number(Double($0.kcal), to: 1) } ?? ""
-        problem = nil
-    }
-
-    private func commit() {
-        guard let kcal = Int(typed.filter(\.isNumber)) else { return show() }
-        guard kcal >= CalorieGoal.range.lowerBound else { return problem = CalorieGoalModel.tooLow }
-        guard kcal <= CalorieGoal.range.upperBound else { return problem = String(localized: "At most 4,500 kcal.") }
-        save(kcal)
-    }
-
-    private func step(to kcal: Int, from old: Int) {
-        // From 1,730 to 1,750 or 1,700.
-        let step = CalorieGoal.step
-        let even = kcal > old ? (old / step + 1) * step : (old - 1) / step * step
-        save(min(max(even, CalorieGoal.range.lowerBound), CalorieGoal.range.upperBound))
-    }
-
-    private func save(_ kcal: Int) {
-        problem = nil
-        var goal = calories.goal ?? CalorieGoal(kcal: kcal)
-        goal.kcal = kcal
-        guard goal != calories.goal else { return show() }
+    private func save(_ goal: CalorieGoal?) {
+        guard let goal else { return }
         Task {
-            // When it isn't saved, what was typed first stays to be tried again.
-            if await calories.save(goal) || calories.goal != nil { show() }
+            // When the first one isn't saved, what was typed stays to be tried again.
+            if await calories.save(goal) || calories.goal != nil { field.show(calories.goal, isTyping: isTyping) }
         }
     }
 }
@@ -300,6 +278,7 @@ private struct SplitSheet: View {
             .disabled(isSaving)
             .scrollContentBackground(.hidden)
             .background(Color.paper)
+            .coversInSwitcher()
             .navigationTitle("By meal")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -321,5 +300,18 @@ private struct SplitSheet: View {
             if await calories.save(goal) { dismiss() }
             isSaving = false
         }
+    }
+}
+
+private extension View {
+    /// The picture that the app switcher keeps doesn't have the goal.
+    func coversInSwitcher() -> some View { modifier(SwitcherCover()) }
+}
+
+private struct SwitcherCover: ViewModifier {
+    @Environment(\.scenePhase) private var scenePhase
+
+    func body(content: Content) -> some View {
+        content.overlay { if scenePhase != .active { Color.paper.ignoresSafeArea() } }
     }
 }

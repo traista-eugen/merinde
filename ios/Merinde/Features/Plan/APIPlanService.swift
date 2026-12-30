@@ -43,16 +43,8 @@ struct APIPlanService: PlanService {
             .patch, "v1/plan/\(id)", query: showsDishes, body: TimingBody(ready: change.ready, cook: change.cook, sendsCook: change.cook != nil))
     }
 
-    func setCooked(_ isCooked: Bool, _ cooked: CookedDish, _ id: PlannedMeal.ID) async throws -> PlannedMeal {
-        try await change(id, CookedBody(isCooked: isCooked, amount: cooked.amount, sendsAmount: cooked.amount != nil, servings: cooked.servings))
-    }
-
-    func setAmount(_ amount: CookedDish.Amount?, servings: Int?, _ id: PlannedMeal.ID) async throws -> PlannedMeal {
-        try await change(id, CookedBody(isCooked: nil, amount: amount, sendsAmount: true, servings: servings))
-    }
-
-    private func change(_ id: PlannedMeal.ID, _ body: CookedBody) async throws -> PlannedMeal {
-        let row: PlannedMealRow = try await client.call(.patch, "v1/plan/\(id)", query: showsDishes, body: body)
+    func setCooked(_ isCooked: Bool, servings: Int?, _ id: PlannedMeal.ID) async throws -> PlannedMeal {
+        let row: PlannedMealRow = try await client.call(.patch, "v1/plan/\(id)", query: showsDishes, body: CookedBody(cooked: isCooked, cooked_servings: servings))
         return row.planned
     }
 
@@ -77,8 +69,6 @@ struct PlannedMealRow: Decodable {
     let servings: Int?
     let to_cook: Int?
     let parts: [Part]?
-    let cooked_amount: Int?
-    let cooked_unit: String?
     let cooked_servings: Int?
     let left_out: [UUID]
     /// Nil for the shared dish.
@@ -96,16 +86,10 @@ struct PlannedMealRow: Decodable {
         MealTiming(ready: no_ready_time ? .never : ready_at.map(ReadyTime.at) ?? .usual, cook: cook_id)
     }
 
-    /// Nothing without a unit this app knows.
-    private var cooked: CookedDish {
-        let unit = cooked_unit.flatMap(CookedDish.Unit.init)
-        return CookedDish(amount: cooked_amount.flatMap { value in unit.map { CookedDish.Amount(value: value, unit: $0) } }, servings: cooked_servings)
-    }
-
     var planned: PlannedMeal {
         PlannedMeal(
             id: id, place: MealPlace(day: planned_on, meal: meal), dish: dish, forPeople: for_people.map(Set.init), variantID: variant_id,
-            servings: servings, toCook: to_cook, parts: (parts ?? []).map { EaterPart(person: $0.user_id, size: $0.part) }, cooked: cooked, leftOut: Set(left_out), eaters: eaters.map(Set.init), isCooked: cooked_at != nil, timing: timing)
+            servings: servings, toCook: to_cook, parts: (parts ?? []).map { EaterPart(person: $0.user_id, size: $0.part) }, cookedServings: cooked_servings, leftOut: Set(left_out), eaters: eaters.map(Set.init), isCooked: cooked_at != nil, timing: timing)
     }
 }
 
@@ -141,26 +125,10 @@ private struct TimingBody: Encodable {
     }
 }
 
-/// Whether a dish is cooked, and how much of it there is. Only what is said changes, and null takes the amount away.
+/// The servings are only sent when they are known.
 private struct CookedBody: Encodable {
-    let isCooked: Bool?
-    let amount: CookedDish.Amount?
-    let sendsAmount: Bool
-    let servings: Int?
-
-    enum CodingKeys: String, CodingKey {
-        case isCooked = "cooked"
-        case cooked_amount, cooked_unit, cooked_servings
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encodeIfPresent(isCooked, forKey: .isCooked)
-        try container.encodeIfPresent(servings, forKey: .cooked_servings)
-        guard sendsAmount else { return }
-        try container.encode(amount?.value, forKey: .cooked_amount)
-        try container.encode(amount?.unit.rawValue, forKey: .cooked_unit)
-    }
+    let cooked: Bool
+    let cooked_servings: Int?
 }
 
 struct MealChoiceBody: Encodable {

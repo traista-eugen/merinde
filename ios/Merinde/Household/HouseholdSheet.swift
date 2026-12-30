@@ -6,7 +6,6 @@ struct HouseholdSheet: View {
     @Environment(AuthModel.self) private var auth
     @Environment(HouseholdModel.self) private var household
     @Environment(RemindersModel.self) private var reminders
-    @Environment(CalorieGoalModel.self) private var calories
     @Environment(\.dismiss) private var dismiss
 
     @State private var isRenaming = false
@@ -175,8 +174,8 @@ struct HouseholdSheet: View {
                 .listRowBackground(Color.card)
             }
             NavigationLink { CaloriesView() } label: {
-                // Not the number: this sheet gets shown to others, with the invite code.
-                LabeledContent("Daily calories", value: calories.isKnown ? calories.goal == nil ? String(localized: "Off") : String(localized: "On") : "")
+                // Not whether it is on: this sheet gets shown to others, with the invite code.
+                Text("Daily calories")
             }
             .listRowBackground(Color.card)
             NavigationLink { ReminderSettingsView() } label: {

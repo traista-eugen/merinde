@@ -40,6 +40,63 @@ struct CalorieGoal: Equatable, Sendable {
     }
 }
 
+/// What someone takes of a dish as long as they don't take more or less, and whether that comes to the meal's share of their
+/// goal. The server works it out the same way.
+struct WorkedOutPart: Equatable {
+    let size: Double
+    let fits: Bool
+
+    /// Nil for a cooked dish: the server keeps what it was then, and that may be from another goal or portion than today's.
+    init?(of dish: PlannedMeal, _ nutrition: RecipeNutrition?, portion: Double?, goal: CalorieGoal?) {
+        guard !dish.isCooked else { return nil }
+        let byGoal = goal.flatMap { goal in nutrition?.perServing.flatMap { goal.part(of: dish.place.meal, perServing: $0.kcal) } }
+        (size, fits) = byGoal ?? (portion ?? 1, true)
+    }
+}
+
+/// The number as it is typed. The app never puts one there that nobody chose.
+struct CalorieField: Equatable {
+    var typed = ""
+    /// What was typed isn't possible, and why.
+    private(set) var problem: String?
+
+    /// The goal as it is stored. Not while someone types: an answer may be about the number before.
+    mutating func show(_ goal: CalorieGoal?, isTyping: Bool = false) {
+        guard !isTyping else { return }
+        typed = goal.map { NutritionText.number(Double($0.kcal), to: 1) } ?? ""
+        problem = nil
+    }
+
+    /// What to save once they are done typing. Nil when that is nothing: it is as stored, isn't possible, or the goal is
+    /// being deleted.
+    mutating func commit(_ goal: CalorieGoal?, isDeleting: Bool = false) -> CalorieGoal? {
+        guard !isDeleting, let kcal = Int(typed.filter(\.isNumber)) else {
+            show(goal)
+            return nil
+        }
+        problem = kcal < CalorieGoal.range.lowerBound ? CalorieGoalModel.tooLow
+            : kcal > CalorieGoal.range.upperBound ? String(localized: "At most 4,500 kcal.") : nil
+        return problem == nil ? change(goal, to: kcal) : nil
+    }
+
+    /// From 1,730 to 1,750 or 1,700.
+    mutating func step(_ goal: CalorieGoal, up: Bool) -> CalorieGoal? {
+        let step = CalorieGoal.step, even = up ? (goal.kcal / step + 1) * step : (goal.kcal - 1) / step * step
+        return change(goal, to: min(max(even, CalorieGoal.range.lowerBound), CalorieGoal.range.upperBound))
+    }
+
+    private mutating func change(_ goal: CalorieGoal?, to kcal: Int) -> CalorieGoal? {
+        problem = nil
+        var next = goal ?? CalorieGoal(kcal: kcal)
+        next.kcal = kcal
+        guard next != goal else {
+            show(goal)
+            return nil
+        }
+        return next
+    }
+}
+
 /// The goal on the server. It belongs to the person, and needs no household.
 protocol CalorieGoalService: Sendable {
     /// Nil without one.
@@ -99,6 +156,7 @@ final class CalorieGoalModel {
     /// Whether it was read, so that nil means there is none.
     private(set) var isKnown = false
     private(set) var isSaving = false
+    /// From the moment it is to go until it is gone, or stays.
     private(set) var isDeleting = false
     /// Next to what was tapped.
     private(set) var errorMessage: String?
@@ -114,6 +172,7 @@ final class CalorieGoalModel {
     @ObservationIgnored private var order = LoadOrder()
     /// Wanted, and not on the server yet. The inner nil is no goal.
     @ObservationIgnored private var wanted: CalorieGoal??
+    @ObservationIgnored private var saving: Task<Bool, Never>?
 
     init(service: any CalorieGoalService) { self.service = service }
 
@@ -134,18 +193,19 @@ final class CalorieGoalModel {
     }
 
     /// Shows at once. Quick taps are saved one after the other, the latest last. If saving fails, it is as stored again and
-    /// says so.
-    func save(_ goal: CalorieGoal) async -> Bool { await store(goal) }
+    /// says so. Nothing is saved once the goal is to be deleted: that would bring it back.
+    func save(_ goal: CalorieGoal) async -> Bool {
+        guard !isDeleting else { return false }
+        return await store(goal)
+    }
 
-    /// Off, and gone from the server. It stays when that fails.
+    /// Off, and gone from the server. It stays when that fails, and can be changed again.
     func delete() async -> Bool {
-        let generation = resetCount
         isDeleting = true
-        defer { if generation == resetCount { isDeleting = false } }
         return await store(nil)
     }
 
-    /// One request at a time, so that a goal which is being saved can't come after its deletion.
+    /// One request at a time, so that a goal which is being saved can't come after its deletion. Everyone waits for the last.
     private func store(_ next: CalorieGoal?) async -> Bool {
         let generation = resetCount, before = goal
         wanted = .some(next)
@@ -153,11 +213,18 @@ final class CalorieGoalModel {
         errorMessage = nil
         // Gone only once it is.
         if let next { goal = next }
-        guard !isSaving else { return true }
+        if let saving { return await saving.value }
         isSaving = true
-        defer { if generation == resetCount { isSaving = false } }
+        let task = Task { await self.send(before, generation) }
+        saving = task
+        return await task.value
+    }
+
+    /// What is wanted, until nothing else is.
+    private func send(_ before: CalorieGoal?, _ generation: Int) async -> Bool {
+        defer { if generation == resetCount { (saving, isSaving, isDeleting) = (nil, false, false) } }
         var stored = before
-        while case .some(let next) = wanted {
+        while generation == resetCount, case .some(let next) = wanted {
             wanted = nil
             do {
                 if let next { stored = try await service.save(next) } else {
@@ -169,6 +236,8 @@ final class CalorieGoalModel {
                 if case .none = wanted { (goal, isKnown) = (stored, true) }
             } catch {
                 guard generation == resetCount else { return true }
+                // Its answer may only be lost, so the goal still has to go.
+                if next != nil, isDeleting { continue }
                 wanted = nil
                 changeCount += 1
                 goal = stored
@@ -187,7 +256,7 @@ final class CalorieGoalModel {
             ? String(localized: "Your goal wasn't deleted. Try again.") : String(localized: "Your last change wasn't saved. Try again.")
     }
 
-    static var tooLow: String { String(localized: "For less than 1,200 kcal, follow a doctor's plan.") }
+    nonisolated static var tooLow: String { String(localized: "For less than 1,200 kcal, follow a doctor's plan.") }
 
     func clearError() { errorMessage = nil }
 
@@ -195,7 +264,7 @@ final class CalorieGoalModel {
     func reset() {
         resetCount += 1
         changeCount += 1
-        wanted = nil
+        (wanted, saving) = (nil, nil)
         (goal, isKnown, errorMessage) = (nil, false, nil)
         (isSaving, isDeleting) = (false, false)
     }

@@ -21,11 +21,11 @@ final class PortionTests: XCTestCase {
     override func tearDown() { UserDefaults().removePersistentDomain(forName: "portion-tests") }
 
     private func dish(
-        _ parts: [Double] = [], servings: Int? = nil, toCook: Int? = nil, cooked: CookedDish = CookedDish(), isCooked: Bool = false
+        _ parts: [Double] = [], servings: Int? = nil, toCook: Int? = nil, cookedServings: Int? = nil, isCooked: Bool = false
     ) -> PlannedMeal {
         PlannedMeal(
             id: UUID(), place: dinner, variantID: soup.variants[0].id, servings: servings, toCook: toCook,
-            parts: zip([ana, mihai, ioana], parts).map { EaterPart(person: $0, size: $1) }, cooked: cooked, isCooked: isCooked)
+            parts: zip([ana, mihai, ioana], parts).map { EaterPart(person: $0, size: $1) }, cookedServings: cookedServings, isCooked: isCooked)
     }
 
     private func planDinner(_ meal: PlannedMeal? = nil) async {
@@ -42,7 +42,7 @@ final class PortionTests: XCTestCase {
     // MARK: Sharing out
 
     func testTheRestIsLeft() {
-        let shares = DishShares(dish([1.5, 1, 0.75], toCook: 4, cooked: CookedDish(amount: .init(value: 1_600, unit: .g))))
+        let shares = DishShares(dish([1.5, 1, 0.75], toCook: 4), of: food([(1_600, "g", "lentils")]))
         XCTAssertEqual(shares.left, 0.75)
         XCTAssertFalse(shares.isTooLittle)
         XCTAssertEqual(shares.weight(1.5), 600)
@@ -51,26 +51,64 @@ final class PortionTests: XCTestCase {
     }
 
     func testTooLittleIsSharedInTheSameProportion() {
-        let shares = DishShares(dish([1.5, 1, 1], servings: 3, toCook: 3, cooked: CookedDish(amount: .init(value: 1_400, unit: .ml))))
+        let shares = DishShares(dish([1.5, 1, 1], servings: 3, toCook: 3), of: food([(1_600, "g", "lentils")]))
         XCTAssertTrue(shares.isTooLittle)
         XCTAssertEqual(shares.left, 0)
         XCTAssertNil(shares.leftWeight)
-        XCTAssertEqual(shares.weight(1.5) ?? 0, 600, accuracy: 0.001)
-        XCTAssertEqual([1.5, 1, 1].compactMap(shares.weight).reduce(0, +), 1_400, accuracy: 0.001, "All of it, and no more")
+        XCTAssertEqual(shares.weight(1.5) ?? 0, 514.3, accuracy: 0.1)
+        XCTAssertEqual([1.5, 1, 1].compactMap(shares.weight).reduce(0, +), 1_200, accuracy: 0.001, "All of it, and no more")
         XCTAssertEqual(PortionText.rest(shares), "4 servings would be enough for everyone. With 3, each gets a bit less.")
     }
 
     func testTheNumberOnThePageCountsUntilItIsCooked() {
         XCTAssertEqual(DishShares(dish([1, 1], toCook: 2), cooking: 6).servings, 6)
-        XCTAssertEqual(DishShares(dish([1, 1], toCook: 2, cooked: CookedDish(servings: 4)), cooking: nil).servings, 4)
-        XCTAssertEqual(DishShares(dish([1, 1], toCook: 2, cooked: CookedDish(servings: 4), isCooked: true), cooking: 6).servings, 4)
-        XCTAssertNil(DishShares(dish([1, 1], toCook: 2)).weight(1), "Not from the raw ingredients")
+        XCTAssertEqual(DishShares(dish([1, 1], toCook: 2, cookedServings: 4), cooking: nil).servings, 4)
+        XCTAssertEqual(DishShares(dish([1, 1], toCook: 2, cookedServings: 4, isCooked: true), cooking: 6).servings, 4)
+    }
+
+    // MARK: Grams from the ingredients
+
+    private func food(_ ingredients: [(Double?, String?, String)], servings: Int = 4) -> RecipeContent {
+        RecipeContent(
+            servings: servings, totalMinutes: 30,
+            ingredients: ingredients.map { Ingredient(name: $0.2, quantity: $0.0, unit: $0.1, allergens: [], productID: nil) }, steps: [])
+    }
+
+    func testAServingWeighsWhatIsInIt() {
+        // 600 + 2 × 110 + 500 + 2 × 5 g, and what is to taste doesn't count.
+        let dinner = food([(0.6, "kg", "chicken"), (2, "pc", "onions"), (500, "ml", "stock"), (2, "clove", "garlic"), (nil, nil, "pepper")])
+        XCTAssertEqual(dinner.gramsPerServing ?? 0, 332.5, accuracy: 0.001)
+        XCTAssertEqual(food([(300, "g", "orez")], servings: 2).gramsPerServing, 150)
+        XCTAssertEqual(DishShares(dish([2, 1], toCook: 3), of: dinner).weight(2) ?? 0, 665, accuracy: 0.001, "It goes by the serving, not by how many are cooked")
+    }
+
+    /// Without the chicken the number would be far too small.
+    func testNoGramsWhenSomethingHeavyCantBeWeighed() {
+        let dinner = food([(500, "g", "rice"), (1, "pc", "chicken")])
+        XCTAssertNil(dinner.gramsPerServing)
+        XCTAssertNil(DishShares(dish([1, 1], toCook: 2), of: dinner).weight(1))
+        XCTAssertNil(food([]).gramsPerServing)
+        XCTAssertNil(food([(nil, nil, "salt")]).gramsPerServing)
+        XCTAssertNil(DishShares(dish([1, 1], toCook: 2)).weight(1))
+    }
+
+    func testAFewLeavesDontTakeTheGramsAway() {
+        for light in ["bay leaves", "foi de dafin", "mint leaves"] {
+            XCTAssertEqual(food([(400, "g", "beans"), (2, "pc", light)]).gramsPerServing, 100, light)
+        }
+    }
+
+    func testOilForFryingStaysInThePan() {
+        XCTAssertEqual(food([(800, "g", "potatoes"), (1_000, "g", "sunflower oil")]).gramsPerServing, 227)
+        XCTAssertEqual(food([(800, "g", "cartofi"), (1_000, "g", "ulei de floarea-soarelui")]).gramsPerServing, 227)
+        XCTAssertEqual(food([(800, "g", "potatoes"), (40, "g", "olive oil")]).gramsPerServing, 210)
+        XCTAssertEqual(food([(800, "g", "tuna in oil")]).gramsPerServing, 200)
     }
 
     func testTheWords() {
         XCTAssertEqual([0.5, 0.75, 1, 1.25, 2].map(PortionText.servings), ["½ serving", "¾ serving", "1 serving", "1¼ servings", "2 servings"])
         XCTAssertEqual([nil, 1, 0.75, 1.5].map(PortionText.named), [nil, nil, "Small portion, ¾", "Large portion, 1½"])
-        XCTAssertEqual(PortionText.weight(604, .g), "about 600\u{a0}g")
+        XCTAssertEqual([42, 332.5, 604].map(PortionText.weight), ["about 40\u{a0}g", "about 350\u{a0}g", "about 600\u{a0}g"])
         let home = HouseholdInfo(
             id: UUID(), name: "", members: [
                 HouseholdMember(userID: ana, displayName: "Ana", role: .owner), HouseholdMember(userID: mihai, displayName: "Mihai", role: .member),
@@ -141,30 +179,28 @@ final class PortionTests: XCTestCase {
         }
     }
 
-    func testUndoOfARemovalSaysAgainWhatCameOutOfThePot() async {
-        let pot = CookedDish(amount: .init(value: 1_600, unit: .g), servings: 5)
+    func testUndoOfARemovalSaysAgainHowManyWereCooked() async {
         for isCooked in [true, false] {
-            await planDinner(dish(cooked: pot, isCooked: isCooked))
+            await planDinner(dish(cookedServings: isCooked ? 5 : nil, isCooked: isCooked))
             let gone = plan.meals
             _ = await plan.remove(gone)
             let isBack = await plan.putBack(gone)
             XCTAssertTrue(isBack)
             XCTAssertNotEqual(now.id, gone.first?.id)
-            XCTAssertEqual(now.cooked, pot)
+            XCTAssertEqual(now.cookedServings, isCooked ? 5 : nil)
             XCTAssertEqual(now.isCooked, isCooked)
         }
-        XCTAssertEqual(fake.pots.map(\.isCooked), [true, nil])
+        XCTAssertEqual(fake.cookings.map(\.servings), [5])
     }
 
-    func testCookedItSendsHowManyAndUndoBringsBackWhatWasThere() async throws {
-        let before = CookedDish(amount: .init(value: 900, unit: .g))
-        await planDinner(dish(cooked: before))
+    func testCookedItSendsHowManyAndUndoForgetsIt() async throws {
+        await planDinner()
         try await plan.setCooked(true, servings: 6, now.id)
-        XCTAssertEqual(fake.pots.last?.cooked, CookedDish(servings: 6))
-        XCTAssertEqual(now.cooked, CookedDish(amount: before.amount, servings: 6))
+        XCTAssertEqual(fake.cookings.last?.servings, 6)
+        XCTAssertEqual(now.cookedServings, 6)
         try await plan.setCooked(false, now.id)
         XCTAssertFalse(now.isCooked)
-        XCTAssertEqual(now.cooked, before)
+        XCTAssertNil(now.cookedServings)
     }
 
     func testTheCookedSheetSendsItsOwnNumber() async {
@@ -174,10 +210,22 @@ final class PortionTests: XCTestCase {
         model.servings = 7
         let saved = await model.save(soup.variants[0].id, in: pantry, plan: plan)
         XCTAssertEqual(saved?.planned, now.id)
-        XCTAssertEqual(now.cooked.servings, 7)
+        XCTAssertEqual(now.cookedServings, 7)
     }
 
     // MARK: Taking more or less
+
+    /// What the server kept when it was cooked may be from another goal: null would bring that back, not today's.
+    func testNothingIsWorkedOutForACookedDish() {
+        let nutrition = RecipeNutrition(perServing: .init(kcal: 400, protein: 10), isEstimated: false, lines: []), goal = CalorieGoal(kcal: 2_000)
+        XCTAssertNil(WorkedOutPart(of: dish(isCooked: true), nutrition, portion: 1.5, goal: goal))
+        XCTAssertNil(WorkedOutPart(of: dish(isCooked: true), nil, portion: 1.5, goal: nil))
+        let planned = WorkedOutPart(of: dish(), nutrition, portion: 2, goal: goal)
+        XCTAssertEqual(planned?.size, 1.5)
+        XCTAssertEqual(planned?.fits, true)
+        XCTAssertEqual(WorkedOutPart(of: dish(), nil, portion: 1.5, goal: goal)?.size, 1.5, "Without calories the portion counts")
+        XCTAssertEqual(WorkedOutPart(of: dish(), nutrition, portion: nil, goal: nil)?.size, 1)
+    }
 
     func testMoreShowsAtOnceWithWhatToCook() async {
         await planDinner()

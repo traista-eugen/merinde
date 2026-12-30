@@ -86,7 +86,7 @@ A day has no single number for everyone, so **a total is always what one person 
 - **Everyone has the same dishes that day:** one line, "~1,850 kcal · 86 g protein per person".
 - **Someone has another dish, or isn't eating at a meal:** a line for each group of people with the same dishes: "For you and Mihai: ~1,850 kcal · 86 g protein", "For Ioana: ~1,600 kcal · 70 g protein". The same recipe is the same dish, also as someone's own.
 - **Each dish** has its own number per serving.
-- **A dish without numbers** (not estimated, or its recipe is deleted) is named by its meal: "without lunch". No total when no dish has any, and none while the day is being planned.
+- **A dish without numbers** (not estimated, or its recipe is deleted) is named by its meal: "lunch: calories not known", not "without lunch", which reads as if none were planned. No total when no dish has any, and none while the day is being planned.
 - **Cooked meals count,** snacks too. What wasn't planned doesn't: this isn't a food diary.
 - **Worked out on the phone** from the plan and the recipes it shows, like what a plan needs. So it is right at once after a change or Undo.
 - **One serving each,** also when people have portions: the parts of someone with a calorie goal would tell their calories.

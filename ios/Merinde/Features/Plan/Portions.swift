@@ -9,20 +9,21 @@ enum Portions {
     static func servings(_ sizes: [Double]) -> Int { min(max(Int(sizes.reduce(0, +).rounded(.up)), 1), 20) }
 }
 
-/// How a cooked dish is shared out: everyone takes their part, and the rest is left. When it is too little, everyone gets
+/// How a dish is shared out: everyone takes their part, and the rest is left. When it is too little, everyone gets
 /// less in the same proportion.
 struct DishShares: Equatable, Sendable {
     let parts: [EaterPart]
     /// How many servings there are.
     let servings: Int
-    let amount: CookedDish.Amount?
+    /// About how many grams of ingredients a serving has. Nil when nobody can tell.
+    let grams: Double?
 
     /// `cooked` is another number to cook than planned, picked on the recipe. A dish that is cooked is what it is.
-    init(_ dish: PlannedMeal, cooking picked: Int? = nil) {
+    init(_ dish: PlannedMeal, cooking picked: Int? = nil, of content: RecipeContent? = nil) {
         parts = dish.parts
-        let planned = dish.cooked.servings ?? dish.planned ?? Portions.servings(dish.parts.map(\.size))
+        let planned = dish.cookedServings ?? dish.planned ?? Portions.servings(dish.parts.map(\.size))
         servings = dish.isCooked ? planned : picked ?? planned
-        amount = dish.cooked.amount
+        grams = content?.gramsPerServing
     }
 
     private var together: Double { parts.map(\.size).reduce(0, +) }
@@ -34,9 +35,9 @@ struct DishShares: Equatable, Sendable {
     /// Servings of the recipe on the plate of someone with this part.
     func served(_ size: Double) -> Double { isTooLittle ? size * Double(servings) / together : size }
 
-    /// In grams or millilitres, once someone said how much came out.
-    func weight(_ size: Double) -> Double? { amount.map { Double($0.value) * served(size) / Double(servings) } }
-    var leftWeight: Double? { left > 0 ? amount.map { Double($0.value) * left / Double(servings) } : nil }
+    /// Of the ingredients on that plate.
+    func weight(_ size: Double) -> Double? { grams.map { $0 * served(size) } }
+    var leftWeight: Double? { left > 0 ? grams.map { $0 * left } : nil }
 }
 
 enum PortionText {
@@ -66,15 +67,17 @@ enum PortionText {
         return shares.left > 0 ? String(localized: "\(servings(shares.left)) left") : nil
     }
 
-    /// "about 600 g", to the nearest 10.
-    static func weight(_ value: Double, _ unit: CookedDish.Unit) -> String {
-        String(localized: "about \(NutritionText.number(value, to: 10))\u{a0}\(unit.rawValue)")
+    /// "about 600 g". It is only from the ingredients, so to the nearest 50.
+    static func weight(_ grams: Double) -> String {
+        String(localized: "about \(NutritionText.number(grams, to: step(grams)))\u{a0}\("g")")
     }
 
-    static func spokenWeight(_ value: Double, _ unit: CookedDish.Unit) -> String {
-        let spoken = Amount.spoken((value / 10).rounded() * 10, unit.rawValue) ?? ""
+    static func spokenWeight(_ grams: Double) -> String {
+        let step = step(grams), spoken = Amount.spoken((grams / step).rounded() * step, "g") ?? ""
         return String(localized: "about \(spoken)")
     }
+
+    private static func step(_ grams: Double) -> Double { grams < 100 ? 10 : 50 }
 
     /// "25%"
     static func percent(_ value: Int) -> String { (Double(value) / 100).formatted(.percent.precision(.fractionLength(0))) }

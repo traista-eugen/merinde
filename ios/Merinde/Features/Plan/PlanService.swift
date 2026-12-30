@@ -12,10 +12,8 @@ protocol PlanService: AIService {
     func remove(_ ids: [PlannedMeal.ID]) async throws
     func setTiming(_ change: TimingChange, _ id: PlannedMeal.ID) async throws
     /// The dish as it is then. One that isn't cooked after all can end, and then it is what the meal has instead.
-    /// Only what `cooked` knows of the pot is said. One that isn't cooked loses the rest.
-    func setCooked(_ isCooked: Bool, _ cooked: CookedDish, _ id: PlannedMeal.ID) async throws -> PlannedMeal
-    /// Nil takes the amount away. The servings it is for are only said when they are another number now.
-    func setAmount(_ amount: CookedDish.Amount?, servings: Int?, _ id: PlannedMeal.ID) async throws -> PlannedMeal
+    /// `servings` is how many were really cooked. One that isn't cooked forgets it.
+    func setCooked(_ isCooked: Bool, servings: Int?, _ id: PlannedMeal.ID) async throws -> PlannedMeal
     /// How much this person takes of it. Nil is what is worked out for them.
     func setPart(_ size: Double?, _ id: PlannedMeal.ID) async throws -> PlannedMeal
 }
