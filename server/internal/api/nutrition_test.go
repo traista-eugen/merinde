@@ -57,7 +57,7 @@ func TestEstimateNutrition(t *testing.T) {
 		3: {"kcal": 1464}, // kJ
 	}))
 	c.cooksWith(grams("Făină"), `{"name": "Sare", "quantity": null, "unit": null, "allergens": []}`, grams("Mirodenii"), grams("FAINA"))
-	c.is("before", c.nutritionNow(), `{"per_serving": null, "estimated": true, "incomplete": true, "ingredients": [
+	c.is("before", c.nutritionNow(), `{"per_serving": null, "estimated": true, "incomplete": true, "can_ask": true, "ingredients": [
 		{"source": null, "estimated": false, "kcal": null, "left_in_pan": false, "missing": "not_estimated"},
 		{"source": null, "estimated": false, "kcal": null, "left_in_pan": false, "missing": "not_estimated"},
 		{"source": null, "estimated": false, "kcal": null, "left_in_pan": false, "missing": "not_estimated"},
@@ -80,7 +80,7 @@ func TestEstimateNutrition(t *testing.T) {
 	body := c.body(askDumplings)
 	got := c.want("POST", "/v1/ai/nutrition", c.ana, body, 200)
 	c.is("the answer", got, `{"left": 0, "versions": [{"id": "`+dumplings+`", "nutrition": {
-		"per_serving": {"kcal": 700, "protein": 20, "carbs": 144, "fat": 2, "saturated_fat": 0.4}, "estimated": true, "incomplete": true, "ingredients": [
+		"per_serving": {"kcal": 700, "protein": 20, "carbs": 144, "fat": 2, "saturated_fat": 0.4}, "estimated": true, "incomplete": true, "can_ask": false, "ingredients": [
 		{"source": "estimate", "estimated": true, "kcal": 350, "left_in_pan": false, "missing": null},
 		{"source": "estimate", "estimated": true, "kcal": 0, "left_in_pan": false, "missing": null},
 		{"source": null, "estimated": false, "kcal": null, "left_in_pan": false, "missing": "no_value"},
@@ -176,12 +176,13 @@ func TestAFoodWithoutAnAnswerIsNotAskedAgain(t *testing.T) {
 	}
 }
 
-// A recipe that measures a known food in another way needs a weight nobody asked for. It comes along with a new food,
-// once, and changes nothing that is known.
+// A recipe that measures a known food in another way needs a weight nobody asked for. It is asked about once, also on its
+// own, and changes nothing that is known.
 func TestAWeightThatWasMissing(t *testing.T) {
 	t.Parallel()
 	c := newCooks(t, foodsOf(1, nil),
-		foodsOf(2, map[int]map[string]any{2: {"kcal": 360, "ml_grams": 0.9, "edible_percent": 50, "piece_grams": 150}}),
+		foodsOf(1, map[int]map[string]any{1: {"kcal": 1464, "piece_grams": 99}}),
+		foodsOf(1, map[int]map[string]any{1: {"kcal": 360, "ml_grams": 0.9, "edible_percent": 50, "piece_grams": 150}}),
 		foodsOf(1, nil))
 	c.cooksWith(grams("Piept de pui"))
 	c.ask("nutrition", askDumplings, 200)
@@ -189,22 +190,32 @@ func TestAWeightThatWasMissing(t *testing.T) {
 		c.exec(`update public.recipe_version set content = content || '{"ingredients": [` + strings.Join(ingredients, ", ") + `]}' where id = '` + dumplings + `'`)
 	}
 	pieces, slices := `{"name": "Piept de pui", "quantity": 2, "unit": "pc", "allergens": []}`, `{"name": "Piept de pui", "quantity": 2, "unit": "slice", "allergens": []}`
-	with(pieces)
-	c.is("nobody knows", at(c.ask("nutrition", askDumplings, 200), "versions", 0, "nutrition", "ingredients", 0, "missing"), `"no_weight"`)
+	with(pieces, slices)
+	c.is("nobody knows", at(c.nutritionNow(), "ingredients", 0, "missing"), `"no_weight"`)
+	c.is("but can ask", at(c.nutritionNow(), "can_ask"), `true`)
 	if n := len(c.fake.Requests()); n != 1 {
-		t.Fatalf("%d requests: one weight isn't worth one", n)
+		t.Fatalf("%d requests: the AI was asked because someone looked", n)
 	}
-	with(pieces, slices, grams("Orez"))
+	// An answer that can't be true doesn't use up the one try.
 	got := c.ask("nutrition", askDumplings, 200)
-	if asked := c.asked(); asked != inRomanian+"1. Orez\n2. Piept de pui [pc, slice]" {
+	if asked := c.asked(); asked != inRomanian+"1. Piept de pui [pc, slice]" {
 		t.Errorf("asked %q", asked)
 	}
+	c.is("left", at(got, "left"), `1`)
+	c.is("can still ask", at(got, "versions", 0, "nutrition", "can_ask"), `true`)
+	got = c.ask("nutrition", askDumplings, 200)
+	c.is("none left", at(got, "left"), `0`)
 	c.is("two pieces", at(got, "versions", 0, "nutrition", "ingredients", 0, "kcal"), `525`) // 300 g, by the first answer
 	c.is("no slices", at(got, "versions", 0, "nutrition", "ingredients", 1, "missing"), `"no_weight"`)
+	c.is("nothing more to ask", at(got, "versions", 0, "nutrition", "can_ask"), `false`)
 	if row := c.sql(`select concat_ws(' ', kcal, edible_percent, ml_grams, piece_grams, asked_units) from public.food_estimate where food = 'piept de pui'`); row != "350.00 100.0 0.500 150.000 {pc,slice}" {
 		t.Errorf("stored: %s", row)
 	}
-	// The slice was asked about, so it isn't again.
+	// The slice was asked about, so it isn't again: not alone, and not with a new food.
+	c.ask("nutrition", askDumplings, 200)
+	if n := len(c.fake.Requests()); n != 3 {
+		t.Errorf("%d requests to the AI", n)
+	}
 	with(slices, `{"name": "Mălai", "quantity": 1, "unit": "cup", "allergens": []}`)
 	c.ask("nutrition", askDumplings, 200)
 	if asked := c.asked(); asked != inRomanian+"1. Mălai [ml]" {

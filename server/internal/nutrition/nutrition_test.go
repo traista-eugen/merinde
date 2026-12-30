@@ -115,7 +115,8 @@ func TestIngredients(t *testing.T) {
 		if kcal != c.kcal || line.Estimated != c.estimated || is != c.is {
 			t.Errorf("%s: %v kcal, estimated %v, %q, want %+v", name, kcal, line.Estimated, is, c)
 		}
-		if (f.PerServing != nil) != (c.kcal >= 0) || f.Estimated != (c.estimated || c.kcal < 0) || f.Incomplete != (c.kcal < 0) {
+		lacks := c.kcal < 0 && name != "6 kcal to taste" && name != "a product to taste"
+		if (f.PerServing != nil) != (c.kcal >= 0) || f.Estimated != (c.estimated || lacks) || f.Incomplete != lacks {
 			t.Errorf("%s: the dish is %+v", name, f)
 		}
 		if c.in.NeedsEstimate(known) != (is == "not_estimated") {
@@ -191,6 +192,44 @@ func TestAGapInALabel(t *testing.T) {
 	}
 }
 
+// "Pepper to taste" stands in nearly every recipe. What it adds doesn't make the number a wrong one; oil does.
+func TestToTaste(t *testing.T) {
+	estimates := map[string]Estimate{"faina": known["faina"], "piper": of(251, 10, 39, 3, 1, Weights{}), "zahar": of(300, 0, 75, 0, 0, Weights{}), "miere": of(299, 0, 75, 0, 0, Weights{}), "sare": known["sare"]}
+	for name, incomplete := range map[string]bool{"piper": false, "miere": false, "zahăr": true} {
+		f := Of(Dish{Servings: 1, Ingredients: []Ingredient{some("făină", 100, "g"), {Name: name}}}, estimates)
+		if f.Incomplete != incomplete || f.PerServing == nil || f.Ingredients[1].Missing == nil || *f.Ingredients[1].Missing != NoAmount || f.CanAsk {
+			t.Errorf("%s to taste: %+v", name, f)
+		}
+	}
+	// It doesn't make an exact number an estimate either.
+	if f := Of(Dish{Servings: 1, Ingredients: []Ingredient{some("Lapte", 100, "ml").with(milk), {Name: "piper"}}}, estimates); f.Estimated || f.Incomplete {
+		t.Errorf("milk with pepper: %+v", f)
+	}
+	// Salt, with pepper to taste, is still no dish without calories.
+	if f := Of(Dish{Servings: 1, Ingredients: []Ingredient{some("sare", 5, "g"), {Name: "piper"}}}, estimates); f.PerServing != nil {
+		t.Errorf("salt and pepper: %+v", f.PerServing)
+	}
+}
+
+func TestCanAsk(t *testing.T) {
+	estimates := map[string]Estimate{"faina": known["faina"], "pui": {Per100: known["pulpe"].Per100, Edible: 100, Asked: []string{"slice"}}, "ceva": {}}
+	for name, c := range map[string]struct {
+		in   Ingredient
+		want bool
+	}{
+		"counted":        {some("făină", 1, "g"), false},
+		"a new food":     {some("mere", 1, "g"), true},
+		"a new unit":     {some("pui", 1, "pc"), true},
+		"asked before":   {some("pui", 1, "slice"), false},
+		"no good answer": {some("ceva", 1, "g"), false},
+		"to taste":       {Ingredient{Name: "pui"}, false},
+	} {
+		if f := Of(Dish{Servings: 1, Ingredients: []Ingredient{some("făină", 1, "g"), c.in, {Name: "ceva"}}}, estimates); f.CanAsk != c.want {
+			t.Errorf("%s: %v", name, f.CanAsk)
+		}
+	}
+}
+
 func TestOilForFrying(t *testing.T) {
 	oil := *milk
 	oil.Kcal, oil.Protein, oil.Carbs, oil.Fat, oil.Saturated = ptr(828.0), ptr(0.0), ptr(0.0), ptr(92.0), ptr(10.0)
@@ -211,6 +250,16 @@ func TestOilForFrying(t *testing.T) {
 		"with toast":         {some("ulei", 300, "g"), []string{"Bate maioneza. Servește cu pâine prăjită."}, 1350, false},
 		"with chips":         {some("ulei", 300, "g"), []string{"Servește cu cartofi prăjiți."}, 1350, false},
 		"with fried onions":  {some("ulei", 300, "g"), []string{"Top with fried onions."}, 1350, false},
+		"in hot oil":         {some("ulei", 300, "g"), []string{"În ulei încins, prăjiți șnițelele."}, 243, true},
+		"in hot oil, bare":   {some("ulei", 300, "g"), []string{"În ulei încins prăjiți șnițelele."}, 243, true},
+		"in a pan":           {some("ulei", 300, "g"), []string{"Într-o tigaie, prăjiți ceapa."}, 243, true},
+		"shape and fry":      {some("ulei", 300, "g"), []string{"Formați chiftele, prăjiți-le 5 minute."}, 243, true},
+		"after potatoes":     {some("ulei", 300, "g"), []string{"Scoateți cartofii, prăjiți ceapa."}, 243, true},
+		"with peppers":       {some("ulei", 300, "g"), []string{"Adaugă ardeii prăjiți și cartofii prăjiți."}, 1350, false},
+		"heat the oil":       {some("ulei", 300, "g"), []string{"Heat the oil in a frying pan."}, 243, true},
+		"a pan, then oil":    {some("ulei", 300, "g"), []string{"In a frying pan, heat the oil."}, 243, true},
+		"a pan without oil":  {some("ulei", 300, "g"), []string{"Toast the nuts in a frying pan without oil."}, 1350, false},
+		"oil afterwards":     {some("ulei", 300, "g"), []string{"Toast the nuts in a frying pan. Whisk the oil in."}, 1350, false},
 		"please fry":         {some("ulei", 300, "g"), []string{"Taie ceapa. Prăjiți-o 5 minute."}, 243, true},
 		"cut and fry":        {some("ulei", 300, "g"), []string{"Tăiați și prăjiți ceapa."}, 243, true},
 		"oil for frying":     {some("ulei", 300, "g"), []string{"Încinge uleiul pentru prăjit."}, 243, true},
@@ -234,7 +283,7 @@ func TestOilForFrying(t *testing.T) {
 	// What only lies in oil isn't oil, whatever else is fried.
 	for name, want := range map[string]bool{
 		"ton în ulei": false, "roșii uscate în ulei": false, "tuna in oil": false, "tuna in olive oil, drained": false, "anchovies with oil": false,
-		"oil-packed tuna": false, "conservă de ton cu ulei": false, "boiled potatoes": false, "": false,
+		"oil-packed tuna": false, "oil-cured olives": false, "restul de unt": false, "restul de ulei": true, "conservă de ton cu ulei": false, "boiled potatoes": false, "": false,
 		"ulei": true, "Uleiul rămas": true, "ulei de măsline": true, "untură de porc": true, "olive oil": true, "Oil for frying": true,
 		"vegetable oil, to fry in": true, "lard": true,
 	} {
@@ -258,7 +307,9 @@ func TestOilForFrying(t *testing.T) {
 	}
 }
 
+// What an estimate may say. A label may say everything that is here too, and some more.
 func TestPossible(t *testing.T) {
+	onLabels := map[string]bool{"US cocoa": true, "US cocoa, no fibre": true, "flour, a digit lost": true, "rice as if cooked": true}
 	for name, c := range map[string]struct {
 		v              Values
 		fibre, alcohol float64
@@ -283,8 +334,12 @@ func TestPossible(t *testing.T) {
 		"baking powder":       {Values{53, 0, 27.7, 0, 0}, 0.2, 0, true},
 		"erythritol":          {Values{0, 0, 100, 0, 0}, 0, 0, true},
 		"sweetener":           {Values{240, 0, 99, 0, 0}, 0, 0, true},
-		"US cocoa":            {Values{228, 19.6, 57.9, 13.7, 8.1}, 33, 0, true},
-		"US cocoa, no fibre":  {Values{228, 19.6, 57.9, 13.7, 8.1}, 0, 0, true},
+		"US cocoa":            {Values{228, 19.6, 57.9, 13.7, 8.1}, 33, 0, false},
+		"US cocoa, no fibre":  {Values{228, 19.6, 57.9, 13.7, 8.1}, 0, 0, false},
+		"flour, a digit lost": {Values{36, 10, 76, 1, 0.2}, 3, 0, false},
+		"rice as if cooked":   {Values{130, 7, 78, 0.6, 0.1}, 1, 0, false},
+		"starch":              {Values{0, 0.3, 90, 0.1, 0}, 0, 0, true}, // can't be told from a sweetener
+		"1 g of others":       {Values{0, 0.5, 90, 0.5, 0}, 0, 0, false},
 		"cocoa in kJ":         {Values{954, 19.6, 57.9, 13.7, 8.1}, 33, 0, false},
 		"baking powder in kJ": {Values{222, 0, 27.7, 0, 0}, 0, 0, false},
 		"fat without its own": {Values{300, 0, 0, 80, 10}, 0, 0, false},
@@ -294,6 +349,10 @@ func TestPossible(t *testing.T) {
 	} {
 		if got := Possible(c.v, c.fibre, c.alcohol); got != c.want {
 			t.Errorf("%s: %v", name, got)
+		}
+		l := Label{Kcal: &c.v.Kcal, Protein: &c.v.Protein, Carbs: &c.v.Carbs, Fat: &c.v.Fat, Saturated: &c.v.Saturated, Fibre: &c.fibre, Alcohol: &c.alcohol}
+		if _, _, got := l.values(nil); got != (c.want || onLabels[name] || name == "1 g of others") {
+			t.Errorf("%s, on a label: %v", name, got)
 		}
 	}
 }

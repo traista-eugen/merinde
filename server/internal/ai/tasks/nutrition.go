@@ -46,13 +46,14 @@ type modelFood struct {
 }
 
 // nutritionTask takes fewer foods than were asked for too: what is there is paid for. The numbers have no upper limits here: one that is
-// wrong would throw away all of the answer, and estimate drops only its food.
+// wrong would throw away all of the answer, and estimate drops only its food. A food's own number does: with one that
+// nobody gave, such as 0, all of them may be shifted, and good values can't be changed later.
 func nutritionTask(foods int) ai.Task {
 	amount := ai.Amount()
 	return ai.Task{
 		Name: "nutrition-estimate", Effort: ai.Low, MaxTokens: 10_000, System: nutritionSystem,
 		Schema: ai.Object(ai.Prop("foods", ai.Array(ai.Object(
-			ai.Prop("food", ai.Whole()),
+			ai.Prop("food", ai.Integer(1, float64(foods))),
 			ai.Prop("kcal", amount), ai.Prop("protein", amount), ai.Prop("carbs", amount), ai.Prop("fat", amount),
 			ai.Prop("saturated_fat", amount), ai.Prop("fibre", amount), ai.Prop("alcohol", amount),
 			ai.Prop("edible_percent", amount),
@@ -94,10 +95,9 @@ func (in EstimateFoods) Run(ctx context.Context, g *ai.Gateway) (map[int]nutriti
 	found, times := map[int]nutrition.Estimate{}, map[int]int{}
 	for _, food := range result.Data.Foods {
 		// By its number: a model that skips a food would otherwise give the next one's values to it.
-		if i := food.Food - 1; i >= 0 && i < float64(len(in.Foods)) {
-			found[int(i)] = food.estimate()
-			times[int(i)]++
-		}
+		i := int(food.Food) - 1
+		found[i] = food.estimate()
+		times[i]++
 	}
 	maps.DeleteFunc(found, func(i int, _ nutrition.Estimate) bool { return times[i] > 1 })
 	return found, nil

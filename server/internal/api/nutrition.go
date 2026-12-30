@@ -138,21 +138,20 @@ type askable struct {
 	units     []string // whose weight the recipes need
 }
 
-// toAsk are the foods of some recipes that nobody has asked about yet, the most used first. When there are any, two kinds
-// come along at the end, which aren't worth a request on their own: those whose last answer couldn't be true, and those
-// measured in a unit that no recipe had when they were asked about, and whose weight nobody knows.
+// toAsk are the foods of some recipes that nobody has asked about yet, or not about the unit
+// they are measured in, the most used first. When there are any, those whose last answer couldn't be true come along at
+// the end; on their own they aren't worth a request.
 func (f foods) toAsk(contents []tasks.Content) []askable {
 	var list, again []askable
 	for _, c := range contents {
 		for _, in := range f.dish(c).Ingredients {
 			to, units := &list, in.Weights()
 			key := nutrition.Key(in.Name)
-			if !in.NeedsEstimate(f.estimates) {
+			if f.old[key] {
 				to = &again
-				if !f.old[key] {
-					if units = in.NeedsWeights(f.estimates); len(units) == 0 {
-						continue
-					}
+			} else if !in.NeedsEstimate(f.estimates) {
+				if units = in.NeedsWeights(f.estimates); len(units) == 0 {
+					continue
 				}
 			}
 			i := slices.IndexFunc(*to, func(a askable) bool { return a.key == key })
@@ -252,7 +251,7 @@ type versionNutrition struct {
 	Nutrition *nutrition.Facts `json:"nutrition"`
 }
 
-// estimateNutrition asks the AI, in one request, about the foods in some recipes that nobody has asked about yet.
+// estimateNutrition asks the AI, in one request, what nobody has asked about the foods in some recipes yet.
 // Nothing in the recipes changes. Without such foods nothing is asked and nothing is paid.
 func (s *api) estimateNutrition(w http.ResponseWriter, r *http.Request, session auth.Session) error {
 	var body struct {
@@ -346,7 +345,9 @@ func saveEstimates(ctx context.Context, tx db.Tx, m member, asked []askable, est
 	for _, i := range order {
 		e := estimates[i]
 		var kcal, protein, carbs, fat, saturated, edible *float64
+		var units []string
 		if v := e.Per100; v != nil {
+			units = asked[i].units // an answer that can't be used doesn't count as one about the weight
 			kcal, protein, carbs, fat, saturated, edible = &v.Kcal, &v.Protein, &v.Carbs, &v.Fat, &v.Saturated, &e.Edible
 		}
 		_, err := tx.Exec(ctx, `
@@ -360,7 +361,7 @@ func saveEstimates(ctx context.Context, tx db.Tx, m member, asked []askable, est
 				slice_grams = excluded.slice_grams, bunch_grams = excluded.bunch_grams,
 				asked_units = excluded.asked_units, estimated_at = excluded.estimated_at`,
 			m.household, asked[i].key, kcal, protein, carbs, fat, saturated, edible,
-			e.Weights.Ml, e.Weights.Piece, e.Weights.Clove, e.Weights.Slice, e.Weights.Bunch, asked[i].units)
+			e.Weights.Ml, e.Weights.Piece, e.Weights.Clove, e.Weights.Slice, e.Weights.Bunch, units)
 		if err != nil {
 			return err
 		}

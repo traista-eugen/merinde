@@ -138,12 +138,13 @@ What the numbers mean and where they come from: [nutrition.md](nutrition.md). Wo
 |-------------|-|
 | `per_serving` | `kcal`, `protein`, `carbs`, `fat`, `saturated_fat` (a part of `fat`), in grams, of one serving of `content.servings`. Null while an ingredient is `not_estimated`, or when nothing with calories could be counted |
 | `estimated` | Show `~`: something in it is an estimate, or it is `incomplete` |
-| `incomplete` | An ingredient isn't counted, so there is more in it than the numbers say. Never show them without [saying so](nutrition.md#a-number-that-isnt-complete) |
+| `incomplete` | An ingredient isn't counted, so there is more in it than the numbers say. Not for a little pepper "to taste". Never show them without [saying so](nutrition.md#a-number-that-isnt-complete) |
+| `can_ask` | [Asking the AI](#ai) can still tell something: a food without an estimate, or a weight nobody has asked about. Offer it, on a tap |
 | `ingredients` | One per ingredient of `content`, in its order: `source` (`open_food_facts`, `label`, `estimate`; null when it isn't counted), `estimated`, `kcal` it adds to a serving (null when it isn't counted), `left_in_pan` (oil for frying, of which only a part counts), `missing` |
 | `missing` | Null, or why it isn't counted: `no_amount`, `no_weight`, `no_value`, `not_estimated` ([what they mean](nutrition.md#what-doesnt-count)). Treat one you don't know as `no_value` |
 
 - **Round for the screen:** calories to 10, grams to 1.
-- **`not_estimated`** anywhere: offer to [ask the AI](#ai). Never ask because a screen opens.
+- Never ask because a screen opens.
 - **A day** has no address of its own: add up one serving of each dish that the same people eat ([rules](nutrition.md#per-day)).
 - **`product.nutrition`**, for whoever writes it ([#17](https://github.com/traista-eugen/merinde/issues/17)): `source` (`open_food_facts` or `label`), `per` (`100g` or `100ml`), `kcal`, `protein`, `carbs`, `fat`, `saturated_fat`, `fibre`, `alcohol`; null or missing is what the package doesn't say. Values that can't be true are ignored when read.
 
@@ -212,7 +213,7 @@ Every address answers within 165 seconds, so let the phone wait a little longer.
 | `POST /v1/ai/edits` | `variant_id`, `version`, `change`, `eaters?`, `use_pantry?` | `saved`, `version`: `Version`, `changes`: places of new or different `ingredients` and `steps`; `eaters`, `checks` | `gone`, `changed` |
 | `POST /v1/ai/variants` | `variant_id`, `version`, `request`, `eaters?`, `use_pantry?` | `saved`, `variant` with its `current`; `eaters`, `checks` | `gone`, `changed` |
 | `POST /v1/ai/step-times` | `variant_id`, `version` | `version`: the same `Version`, now with `times` | `gone`, `changed` |
-| `POST /v1/ai/nutrition` | `version_ids`: 1 to 30 | `versions`: `id`, `nutrition`: `Nutrition` or null; `left`: how many foods still have no estimate | `gone` (all of them) |
+| `POST /v1/ai/nutrition` | `version_ids`: 1 to 30 | `versions`: `id`, `nutrition`: `Nutrition` or null; `left`: how many foods can still be asked about, for an estimate or a weight | `gone` (all of them) |
 | `POST /v1/ai/plan` | `meals`: 1 to 28 of `planned_on`, `meal`, `replaces`, `own_dishes?`, on at most 7 days; `request?`, `prefer_favourites?`, `left_out?`, `use_pantry?` | `meals`, `eaters` | |
 | `POST /v1/ai/list` | `text`, `shopping?` | `items` | |
 | `DELETE /v1/ai/requests/{request_id}` | | `stopped` | |
@@ -227,7 +228,7 @@ All `POST`s also `text_too_long`, `ai_refused`, `stopped`, `ai_busy`, `invalid_o
 - **`saved: false`**: it goes against an eater's allergy, so nothing was saved, and what would have been is null. `checks` says why, with the `text`, as the content isn't there to look a place up in. Only a new recipe's is, in `draft`.
 - **`version`** is the number on the phone's screen. When there is a newer one: `changed`, and nothing is paid.
 - **Step times** are for a version with `times: null`, and make no new one. If it has them by now, those are the answer and nothing is paid. When two people ask at once, both get what was saved first.
-- **Nutrition** asks about the foods of these versions that nobody in the household has asked about, at most 40 in one request, and changes nothing in the recipes. When there are none, those are the answer and nothing is paid. With `left` above 0 ask again, with a new `request_id`, but only while it gets smaller: the AI may skip a food every time. `locale` is taken for the language of the recipes. Versions that are gone aren't in the answer. Send it once after the AI saved a recipe, an edit, a variant or a plan with `not_estimated` in it, or on a tap.
+- **Nutrition** asks about the foods of these versions that nobody in the household has asked about, or not about the unit they are measured in, at most 40 in one request, and changes nothing in the recipes. When there are none, those are the answer and nothing is paid. With `left` above 0 ask again, with a new `request_id`, but only while it gets smaller: the AI may skip a food every time. `locale` is taken for the language of the recipes. Versions that are gone aren't in the answer. Send it once after the AI saved a recipe, an edit, a variant or a plan with `not_estimated` in it, or on a tap where `can_ask` is true.
 - **`change_note`** of a new recipe is `Written from "…"`, which the app translates.
 
 **`meals` of a plan**, in the order they were asked for: `planned_on`, `meal`, `planned`, `kept`, `id`, `variant_id`, `title`, `checks` (empty for a meal that stayed as it was), `dishes`.

@@ -4,6 +4,7 @@ package nutrition
 
 import (
 	"encoding/json"
+	"iter"
 	"math"
 	"slices"
 	"strings"
@@ -37,10 +38,14 @@ func (v Values) rounded() Values {
 // Possible says whether 100 g of a food can have these values, so that a number from the wrong column, or kJ read as
 // kcal, isn't used. Fibre and alcohol have calories too; without them the calories may seem a little high.
 //
-// Calories above what the rest adds up to can't be, and that is where kJ lands. Below is another matter: a sweetener or
-// baking powder has carbs with few calories or none, and some labels count the fibre of cocoa as carbs. So carbs needn't
-// have any, but protein, fat and alcohol do.
+// Carbs may have few calories or none in what is hardly anything else: a sweetener, baking powder.
 func Possible(v Values, fibre, alcohol float64) bool {
+	return possible(v, fibre, alcohol, v.Protein+v.Fat < 1)
+}
+
+// possible is Possible, with carbs that needn't have calories. For any label they needn't: some count the fibre of
+// cocoa as carbs.
+func possible(v Values, fibre, alcohol float64, emptyCarbs bool) bool {
 	for _, one := range []float64{v.Kcal, v.Protein, v.Carbs, v.Fat, v.Saturated, fibre, alcohol} {
 		if !(one >= 0) { // also what isn't a number
 			return false
@@ -49,8 +54,11 @@ func Possible(v Values, fibre, alcohol float64) bool {
 	if v.Kcal > 902 || v.Saturated > v.Fat || v.Protein+v.Carbs+v.Fat+alcohol > 102 || fibre > 102 {
 		return false
 	}
-	least := 4*v.Protein + 9*v.Fat + 7*alcohol
-	most := least + 4*v.Carbs + 2*fibre
+	least := 4*v.Protein + 4*v.Carbs + 9*v.Fat + 7*alcohol
+	most := least + 2*fibre
+	if emptyCarbs {
+		least -= 4 * v.Carbs
+	}
 	return v.Kcal >= least-max(40, least/4) && v.Kcal <= most+max(40, most/4)
 }
 
@@ -143,7 +151,7 @@ func (l *Label) values(e *Estimate) (v Values, filled, ok bool) {
 		}
 		return *n
 	}
-	return v, filled, ok && Possible(v, or0(l.Fibre), or0(l.Alcohol))
+	return v, filled, ok && possible(v, or0(l.Fibre), or0(l.Alcohol), true)
 }
 
 // Key is the name under which a food is known. "" is no food.
@@ -196,6 +204,8 @@ type Line struct {
 	// LeftInPan: it is oil for frying, and only a part of it counts.
 	LeftInPan bool     `json:"left_in_pan"`
 	Missing   *Missing `json:"missing"`
+	// little: it is missing, but nobody uses enough of it to matter.
+	little bool
 }
 
 // Facts are the nutrition of a dish.
@@ -204,8 +214,10 @@ type Facts struct {
 	PerServing *Values `json:"per_serving"`
 	// Estimated: something in it is an estimate, or it is incomplete.
 	Estimated bool `json:"estimated"`
-	// Incomplete: an ingredient isn't counted, so there is more in it than the numbers say.
+	// Incomplete: an ingredient that matters isn't counted, so there is more in it than the numbers say.
 	Incomplete bool `json:"incomplete"`
+	// CanAsk: asking the AI could still tell something that is missing.
+	CanAsk bool `json:"can_ask"`
 	// Ingredients has one line for each, in their order.
 	Ingredients []Line `json:"ingredients"`
 }
@@ -218,7 +230,7 @@ func Of(d Dish, estimates map[string]Estimate) *Facts {
 	}
 	facts := &Facts{Ingredients: make([]Line, len(d.Ingredients))}
 	var sum Values
-	counted, waits := false, false
+	waits, whole := false, true
 	fried := fries(d)
 	for i, in := range d.Ingredients {
 		var known *Estimate
@@ -228,19 +240,23 @@ func Of(d Dish, estimates map[string]Estimate) *Facts {
 		all, line := in.count(known, d.Servings, fried)
 		if line.Missing != nil {
 			waits = waits || *line.Missing == NotEstimated
-			facts.Incomplete, facts.Estimated = true, true
+			whole = false
+			if !line.little {
+				facts.Incomplete, facts.Estimated = true, true
+			}
+			facts.CanAsk = facts.CanAsk || waits || len(in.NeedsWeights(estimates)) > 0
 		} else {
 			one := all.times(1 / float64(d.Servings))
 			kcal := math.Round(one.Kcal)
 			line.Kcal = &kcal
-			sum, counted = sum.plus(one), true
+			sum = sum.plus(one)
 			facts.Estimated = facts.Estimated || line.Estimated
 		}
 		facts.Ingredients[i] = line
 	}
 	rounded := sum.rounded()
 	// The salt alone, next to a chicken nobody can weigh, isn't a dish without calories.
-	if counted && !waits && (rounded.Kcal > 0 || !facts.Incomplete) {
+	if !waits && (rounded.Kcal > 0 || whole) {
 		facts.PerServing = &rounded
 	}
 	return facts
@@ -326,6 +342,10 @@ const oilPerServing = 27
 // nothing is a food that has as good as no calories, in any amount: salt, water.
 const nothing = 5
 
+// rich is a food of which "to taste" can be a lot, in kcal per 100 g: oil, butter, sugar. Not pepper or parsley. A rule
+// of thumb.
+const rich = 300
+
 // count gives what all of the ingredient has.
 func (in Ingredient) count(e *Estimate, servings int, fried bool) (Values, Line) {
 	missing := func(why Missing) (Values, Line) {
@@ -353,7 +373,9 @@ func (in Ingredient) count(e *Estimate, servings int, fried bool) (Values, Line)
 		if per100.Kcal <= nothing {
 			return Values{}, line
 		}
-		return missing(NoAmount)
+		_, line := missing(NoAmount)
+		line.little = per100.Kcal < rich
+		return Values{}, line
 	}
 
 	if *in.Quantity > mostOfAnything {
@@ -399,7 +421,7 @@ func (in Ingredient) count(e *Estimate, servings int, fried bool) (Values, Line)
 
 // isOil: the food itself is what things are fried in. Tuna in oil isn't.
 func (in Ingredient) isOil() bool {
-	words := strings.Fields(allergy.Normalize(in.Name))
+	words := strings.Fields(strings.TrimPrefix(allergy.Normalize(in.Name), "restul de "))
 	if len(words) == 0 {
 		return false
 	}
@@ -412,7 +434,7 @@ func (in Ingredient) isOil() bool {
 		case "in", "with":
 			return false
 		case "oil", "oils", "lard":
-			return i+1 == len(words) || words[i+1] != "packed"
+			return i+1 == len(words) || words[i+1] != "packed" && words[i+1] != "cured"
 		}
 	}
 	return false
@@ -426,12 +448,14 @@ func fries(d Dish) bool {
 			return true
 		}
 	}
-	return slices.ContainsFunc(d.Steps, func(step string) bool { return saysFry(step, false) })
+	return slices.ContainsFunc(d.Steps, func(step string) bool { return saysFry(step, false) || heatsOil(step) })
 }
 
+// friedFoods are what "prăjiți" describes when it follows them. Anywhere else it tells the cook to fry.
+var friedFoods = []string{"cartofi", "cartofii", "ardei", "ardeii", "carnati", "carnatii", "creveti", "crevetii"}
+
 func saysFry(text string, evenFried bool) bool {
-	for sentence := range strings.FieldsFuncSeq(text, func(r rune) bool { return strings.ContainsRune(".!?;:\n", r) }) {
-		words := strings.Fields(allergy.Normalize(sentence))
+	for words := range parts(text, ".!?;:,\n") {
 		at := func(i int) string {
 			if i < 0 || i >= len(words) {
 				return ""
@@ -439,29 +463,50 @@ func saysFry(text string, evenFried bool) bool {
 			return words[i]
 		}
 		for i, word := range words {
+			before := at(i - 1)
+			fry := false
 			switch {
 			case word == "prajit", word == "prajita", word == "prajite", word == "fried":
-				if before := at(i - 1); evenFried || before == "pentru" || before == "la" { // "ulei pentru prăjit"
-					return true
-				}
-			case word == "prajiti": // "Prăjiți ceapa", but "cartofi prăjiți"
-				if before := at(i - 1); evenFried || before == "" || before == "si" || before == "apoi" {
-					return true
-				}
+				fry = evenFried || before == "pentru" || before == "la" // "ulei pentru prăjit"
+			case word == "prajiti":
+				fry = evenFried || !slices.Contains(friedFoods, before)
 			case strings.HasPrefix(word, "praj"):
-				if !strings.HasPrefix(word, "prajit") { // a cake, or a toaster
-					return true
-				}
+				fry = !strings.HasPrefix(word, "prajit") // a cake, or a toaster
 			case word == "fry", word == "deepfry":
-				if at(i-1) != "air" {
-					return true
-				}
+				fry = before != "air"
 			case word == "frying":
-				if at(i-1) != "air" && at(i+1) != "pan" {
-					return true
-				}
+				fry = before != "air" && at(i+1) != "pan"
+			}
+			if fry {
+				return true
 			}
 		}
 	}
 	return false
+}
+
+// heatsOil: "Heat the oil in a frying pan". A pan without oil toasts something.
+func heatsOil(text string) bool {
+	for words := range parts(text, ".!?;:\n") {
+		sentence := " " + strings.Join(words, " ") + " "
+		oil := slices.IndexFunc(words, func(word string) bool { return word == "oil" || word == "lard" })
+		if oil < 0 || !strings.Contains(sentence, " frying pan ") {
+			continue
+		}
+		if oil == 0 || words[oil-1] != "without" && words[oil-1] != "no" {
+			return true
+		}
+	}
+	return false
+}
+
+// parts are the words between some signs.
+func parts(text, signs string) iter.Seq[[]string] {
+	return func(yield func([]string) bool) {
+		for part := range strings.FieldsFuncSeq(text, func(r rune) bool { return strings.ContainsRune(signs, r) }) {
+			if !yield(strings.Fields(allergy.Normalize(part))) {
+				return
+			}
+		}
+	}
 }

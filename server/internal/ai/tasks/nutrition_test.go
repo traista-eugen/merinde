@@ -57,7 +57,7 @@ func TestEstimateFoods(t *testing.T) {
 // is not the same as an answer that can't be true.
 func TestEstimatesGoByTheirNumber(t *testing.T) {
 	salt := map[string]any{"kcal": 0, "protein": 0, "carbs": 0, "fat": 0, "saturated_fat": 0, "fibre": 0, "ml_grams": nil}
-	f := aitest.New(foodAnswers(foodAnswer(3, salt), foodAnswer(1, nil), foodAnswer(4, nil), foodAnswer(4, salt), foodAnswer(12, nil), foodAnswer(-1, nil), foodAnswer(6, map[string]any{"kcal": 1464})))
+	f := aitest.New(foodAnswers(foodAnswer(3, salt), foodAnswer(1, nil), foodAnswer(4, nil), foodAnswer(4, salt), foodAnswer(6, map[string]any{"kcal": 1464})))
 	got, err := EstimateFoods{Locale: "ro", Foods: []Food{{Name: "făină"}, {Name: "unt"}, {Name: "sare"}, {Name: "ouă"}, {Name: "mere"}, {Name: "pere"}, {Name: "nuci"}, {Name: "alune"}, {Name: "caju"}}}.
 		Run(t.Context(), f.Gateway(aitest.Spark))
 	want := map[int]nutrition.Estimate{0: flour, 2: {Per100: &nutrition.Values{}, Edible: 100}, 5: {}}
@@ -75,6 +75,18 @@ func TestFoodsInThePrompt(t *testing.T) {
 		var problem *ai.Error
 		if _, err := (EstimateFoods{Locale: "ro", Foods: foods}).prompt(); !errors.As(err, &problem) || problem.Code != ai.BadRequest {
 			t.Errorf("%d foods: %v", len(foods), err)
+		}
+	}
+}
+
+// Numbers that nobody gave may mean that all are shifted. A good value can't be changed later, so none is taken.
+func TestShiftedEstimatesAreRefused(t *testing.T) {
+	for _, numbers := range [][]int{{0, 1}, {2, 3}, {-1, 1}} {
+		bad := foodAnswers(foodAnswer(numbers[0], nil), foodAnswer(numbers[1], nil))
+		got, err := EstimateFoods{Locale: "ro", Foods: []Food{{Name: "făină"}, {Name: "sare"}}}.Run(t.Context(), aitest.New(bad, bad).Gateway(aitest.Spark))
+		var problem *ai.Error
+		if !errors.As(err, &problem) || problem.Code != ai.InvalidOutput || got != nil {
+			t.Errorf("%v: %v, %+v", numbers, err, got)
 		}
 	}
 }
