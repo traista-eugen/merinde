@@ -248,6 +248,7 @@ func TestTheModelIsToldWhatUsesCounts(t *testing.T) {
 func TestTheModelIsToldWhatTheTrialGotWrong(t *testing.T) {
 	for rule, tasks := range map[string][]ai.Task{
 		weighed:   {generateTask, editTask, variantTask, planTask, separateTask},
+		oven:      {generateTask, editTask, variantTask, planTask, separateTask},
 		dishFirst: {generateTask},
 		fullMeals: {planTask, separateTask},
 		varied:    {planTask, separateTask},

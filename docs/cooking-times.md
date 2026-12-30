@@ -34,6 +34,7 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
   - `uses`: the ingredients it needs, for the amounts in cooking mode: places in the ingredient list of the same answer, counted from 1, not the `i…` references of the version before. A number that doesn't exist is dropped. An ingredient that several steps use shows its whole amount as "of 3 tbsp", because only the step's text says how much goes in when.
   - `cook_through`: raw meat, fish or eggs are cooked in it, so the app says to check.
 - **Who sets them:** the AI, in every task that writes a recipe (new, change, variant, plan). `during` must point to the nearest earlier step that has no `during` itself, and that step must be hands-off. Otherwise it counts as null, so one wrong number doesn't throw away a whole week's plan: the dish takes longer on paper and the start comes earlier, never too late. Looser rules would let the cook be in two places at once.
+- **Oven:** in new recipes a baking step gives its temperature in °C, and heating the oven is a hands-off step of its own, counted in the total. A change leaves the oven steps it doesn't touch as they were.
 - **Code works out the schedule:**
   - A step starts when everything before it has ended.
   - A step with `during` starts once that step has started and any others done alongside it have ended.
