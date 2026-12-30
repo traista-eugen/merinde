@@ -121,21 +121,63 @@ final class NutritionTests: XCTestCase {
         XCTAssertEqual(model.nutritionRequest(place, for: ids)?.status, .partly)
     }
 
+    /// With these foods, none of which is counted.
+    private static func recipe(_ foods: [String: RecipeNutrition.Missing], like old: Recipe) -> Recipe {
+        var recipe = old
+        let names = foods.keys.sorted()
+        recipe.variants[0].current = RecipeVersion(
+            id: UUID(), number: 1,
+            content: RecipeContent(
+                servings: 2, totalMinutes: 9, ingredients: names.map { Ingredient(name: $0, quantity: 1, unit: nil, allergens: [], productID: nil) }, steps: []),
+            createdBy: nil, createdAt: Date(),
+            nutrition: RecipeNutrition(isEstimated: true, isIncomplete: true, canAsk: true, lines: names.map { .init(missing: foods[$0]) }))
+        return recipe
+    }
+
     /// Flour nobody has estimated, and two foods whose weight nobody is asked about any more: the server counts one, the
     /// phone three.
     func testTheServersNumberAloneIsNoProgress() async {
-        let foods = ["Făină", "Telina", "Napi"].map { Ingredient(name: $0, quantity: 1, unit: nil, allergens: [], productID: nil) }
-        var bread = pie
-        bread.variants[0].current = RecipeVersion(
-            id: UUID(), number: 1, content: RecipeContent(servings: 2, totalMinutes: 9, ingredients: foods, steps: []), createdBy: nil, createdAt: Date(),
-            nutrition: RecipeNutrition(
-                isEstimated: true, isIncomplete: true, canAsk: true,
-                lines: [.init(missing: .notEstimated), .init(missing: .noWeight), .init(missing: .noWeight)]))
+        let bread = Self.recipe(["Făină": .notEstimated, "Napi": .noWeight, "Telina": .noWeight], like: pie)
         await open([bread])
         fake.estimates = [.success(NutritionAnswer(left: 1))]
         let news = await model.workOutNutrition(place, for: ids)
         XCTAssertEqual(fake.nutritionAskedFor.count, 1, "The AI skipped the flour")
         XCTAssertEqual(news, NutritionText.partly)
+    }
+
+    /// The phone counts fewer foods, but the server doesn't.
+    func testThePhonesNumberAloneIsNoProgress() async {
+        let bread = Self.recipe(["A": .notEstimated, "B": .notEstimated, "C": .notEstimated], like: pie)
+        await open([bread])
+        func still(_ open: Int, left: Int) -> Result<NutritionAnswer, Error> {
+            answer([(bread, RecipeNutrition(isEstimated: true, canAsk: true, lines: (0..<3).map {
+                $0 < open ? .init(missing: .notEstimated) : .init(source: .estimate, isEstimated: true, kcal: 5)
+            }))], left: left)
+        }
+        fake.estimates = [still(2, left: 1), still(1, left: 1)]
+        let news = await model.workOutNutrition(place, for: ids)
+        XCTAssertEqual(fake.nutritionAskedFor.count, 2)
+        XCTAssertEqual(news, NutritionText.partly)
+    }
+
+    func testNothingIsAskedAboutWhatIsDone() async {
+        await open()
+        fake.estimates = [answer(Self.full(), left: 1)]
+        let news = await model.workOutNutrition(place, for: ids)
+        XCTAssertEqual(fake.nutritionAskedFor.count, 1)
+        XCTAssertEqual(news, "Nutrition is worked out")
+    }
+
+    /// Foods that went with somebody's edit weren't estimated.
+    func testAnEditIsNoProgress() async {
+        let bread = Self.recipe(["Făină": .notEstimated], like: pie), beans = Self.recipe(["Fasole": .notEstimated], like: soup)
+        await open([bread, beans])
+        fake.whileWaiting = { [fake, self] in
+            await MainActor.run { if fake.saved[0].variants[0].current.number == 1 { edit(0, Self.full()) } }
+        }
+        fake.estimates = [.success(NutritionAnswer(left: 1))]
+        await model.workOutNutrition(.plan, for: model.openNutrition(of: model.recipes.flatMap(\.variants)))
+        XCTAssertEqual(fake.nutritionAskedFor.count, 1, "The AI skipped the beans")
     }
 
     func testAnOldVersionIsntAskedAboutAgain() async {
