@@ -297,12 +297,12 @@ final class EatsSeparatelyTests: XCTestCase {
             for wish in ["soup", ""] {
                 plan.separate.setWish(wish, for: ioana)
                 fake.answers = [.success(answer)]
-                plan.planAgain(plan.unplanned[0])
+                plan.planAgain(plan.unplanned[0], PlanStock([], recipes: [], pantry: nil))
                 await plan.wait()
                 XCTAssertEqual(fake.requests.last?.slots[0].own, [OwnWish(people: [ioana, mihai], wish: wish.isEmpty ? nil : wish), OwnWish(people: [dan])])
             }
             plan.separate = EatsSeparately()
-            plan.planAgain(plan.unplanned[0])
+            plan.planAgain(plan.unplanned[0], PlanStock([], recipes: [], pantry: nil))
             await plan.wait()
             XCTAssertEqual(fake.requests.last?.slots[0].own, [OwnWish(people: [ioana, mihai]), OwnWish(people: [dan])])
             plan.separate = before

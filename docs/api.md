@@ -214,7 +214,7 @@ Every address answers within 165 seconds, so let the phone wait a little longer.
 | `POST /v1/ai/variants` | `variant_id`, `version`, `request`, `eaters?`, `use_pantry?` | `saved`, `variant` with its `current`; `eaters`, `checks` | `gone`, `changed` |
 | `POST /v1/ai/step-times` | `variant_id`, `version` | `version`: the same `Version`, now with `times` | `gone`, `changed` |
 | `POST /v1/ai/nutrition` | `version_ids`: 1 to 30 | `versions`: `id`, `nutrition`: `Nutrition` or null; `left`: how many foods can still be asked about, for an estimate or a weight | `gone` (all of them) |
-| `POST /v1/ai/plan` | `meals`: 1 to 28 of `planned_on`, `meal`, `replaces`, `own_dishes?`, on at most 7 days; `request?`, `prefer_favourites?`, `left_out?`, `use_pantry?` | `meals`, `eaters` | |
+| `POST /v1/ai/plan` | `meals`: 1 to 28 of `planned_on`, `meal`, `replaces`, `own_dishes?`, on at most 7 days; `request?`, `prefer_favourites?`, `left_out?`, `use_pantry?`, `replaced_variants?` | `meals`, `eaters` | |
 | `POST /v1/ai/list` | `text`, `shopping?` | `items` | |
 | `DELETE /v1/ai/requests/{request_id}` | | `stopped` | |
 
@@ -233,6 +233,7 @@ All `POST`s also `text_too_long`, `ai_refused`, `stopped`, `ai_busy`, `invalid_o
 
 **`meals` of a plan**, in the order they were asked for: `planned_on`, `meal`, `planned`, `kept`, `id`, `variant_id`, `title`, `checks` (empty for a meal that stayed as it was), `dishes`.
 
+- **`replaced_variants?`**: up to 100 variants that shouldn't come back, for a plan asked for in several requests. Each names what all of them replace, as the server sees only what is in the plan now. They are treated like the dishes that `replaces` names: not wanted, and not offered as saved recipes. Ignored: those still in the plan, and ids that aren't the household's (any more).
 - **`own_dishes?`** of a meal: up to 2 of `for_people` and `request?`, their wish. Not together with `eaters`. Nobody can be in two, or in one and in `left_out` (`invalid_request`). `replaces` works as in [`POST /v1/plan`](#meal-plan).
 - **`dishes`** are only there for a meal asked with `own_dishes`, when it's planned or kept for an allergy: `dish`, `id`, `variant_id`, `title`, `eaters`, `checks`. `id`, `variant_id` and `checks` of the meal are those of the shared dish; with `allergy`, `title` and `checks` are of the dish that is in the way, and the ids are null.
 - **Such a meal is planned whole or not at all.** The other meals are saved.

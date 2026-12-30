@@ -168,8 +168,10 @@ Issue [#147](https://github.com/traista-eugen/merinde/issues/147); in the app, `
 - **Whole days, at most 8 dishes** (own ones count) and 7 days in one request. A day with more goes alone. 7 days of lunch and dinner: 4 days, then 3.
 - **One after the other, the first days first,** so the server tells the AI what is planned already and what that uses. After each answer the app reads the plan, and those days show.
 - **A part that fails ends it:** nothing more is asked or paid for. What came before stays, "Try again" repeats that request with its id and goes on. Stop gives up only the one that is running.
-- **Food from Use soon** goes with the first part only, else the later days would plan it again. A meal the AI left out keeps it for "Try again".
-- **"Plan everything again":** until their part comes, the old meals of the later days count as planned for the AI, with the food they use.
+- **The days that weren't reached wait** when another meal is planned meanwhile, without the meals planned then. A request that broke off isn't stopped for it: the server may still finish it, and "Try again" gets its answer. What the AI refused isn't asked for again, only the rest.
+- **Food from Use soon** goes with the first part only, else the later days would plan it again. "Try again" for a meal the AI left out asks for the food that no other dish of the plan uses by then.
+- **"Plan everything again":** until their part comes, the old meals of the later days count as planned for the AI, with the food they use. Each part names the recipes that all parts replace ([`replaced_variants`](api.md#ai)), else the later days could bring back what the first ones just replaced.
+- **Only the app knows the parts.** When iOS ends it during one, that part is saved, but the later days are never asked for.
 
 ### Quick-add pantry by text or voice
 

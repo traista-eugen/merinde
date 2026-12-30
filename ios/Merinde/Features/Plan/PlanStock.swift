@@ -10,6 +10,8 @@ struct PlannedDish: Identifiable {
     let content: RecipeContent?
     /// Nil until the pantry is loaded, and for a meal that is cooked or over.
     let stock: RecipeStock?
+    /// The names of the pantry items it uses.
+    var items: Set<String> = []
     /// Ingredients it uses that would go bad within the week.
     let expiring: [String]
     /// Ingredients that are there, but by an estimate no longer good on the day.
@@ -46,11 +48,12 @@ struct PlanStock {
         var indexes: [Day: PantryIndex] = [:]
         var short: [PlanNeed] = []
         var days: Set<Day> = []
+        let itemNames = Dictionary(uniqueKeysWithValues: (pantry ?? []).map { ($0.id, $0.name) })
         dishes = meals.map { meal in
             let known = meal.variantID.flatMap { found[$0] }
             let content = known.map { $0.1.current.content.scaled(to: meal.servings ?? $0.1.current.content.servings) }
             var stock: RecipeStock?
-            var names: [String] = [], mayGoOff: [String] = []
+            var names: [String] = [], mayGoOff: [String] = [], items: Set<String> = []
             let day = meal.place.day
             // Eaten or not, lunch needs nothing any more in the evening.
             let isOver = day < today || (day == today && meal.place.meal.isOver(at: now))
@@ -63,22 +66,30 @@ struct PlanStock {
                 indexes[day] = index
                 let result = RecipeStock(content.ingredients, in: index, left: &left)
                 for (ingredient, one) in zip(content.ingredients, result.ingredients) {
-                    let items = Set(one.uses.map(\.item) + [one.item].compactMap { $0 }).filter { soon[$0].map { $0 >= day } ?? false }
-                    if !items.isEmpty { names.append(ingredient.name) }
+                    let taken = Set(one.uses.map(\.item) + [one.item].compactMap { $0 })
+                    let expiring = taken.filter { soon[$0].map { $0 >= day } ?? false }
+                    if !expiring.isEmpty { names.append(ingredient.name) }
                     if one.countsExpired { mayGoOff.append(ingredient.name) }
-                    used.formUnion(items)
+                    items.formUnion(taken.compactMap { itemNames[$0] })
+                    used.formUnion(expiring)
                     if one.isShort { short.add(ingredient, lacking: one) }
                 }
                 stock = result
             }
             return PlannedDish(
-                meal: meal, recipe: known?.0, variant: known?.1, content: content, stock: stock, expiring: names.uniqued(),
+                meal: meal, recipe: known?.0, variant: known?.1, content: content, stock: stock, items: items, expiring: names.uniqued(),
                 mayGoOff: mayGoOff.uniqued())
         }
         expiring = soon.count
         self.used = used.count
         needs = short.map(\.food)
         daysToCook = days.count
+    }
+
+    /// The pantry items among these that no dish uses, other than those of `places`, which are to be planned again.
+    func unused(_ foods: [String], besides places: Set<MealPlace>) -> [String] {
+        let used = dishes.filter { !places.contains($0.meal.place) }.reduce(into: Set()) { $0.formUnion($1.items) }
+        return foods.filter { !used.contains($0) }
     }
 }
 

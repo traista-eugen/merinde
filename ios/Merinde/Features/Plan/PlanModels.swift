@@ -88,11 +88,16 @@ extension Set<UUID> {
 
 /// What the AI gets. The same people are left out of all its meals.
 struct PlanRequest: Equatable, Sendable {
+    /// The server takes no more.
+    static let maxReplaced = 100
+
     let slots: [MealSlot]
     var leftOut: Set<UUID> { slots.first?.leftOut ?? [] }
     let preferFavourites: Bool
     /// A wish in words, such as the food to use.
     let wish: String?
+    /// Recipes that shouldn't come back, though they may have left the plan already.
+    var replaced: [RecipeVariant.ID] = []
 }
 
 /// What became of the meals asked for.

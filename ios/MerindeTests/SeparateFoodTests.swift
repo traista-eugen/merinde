@@ -636,7 +636,7 @@ final class SeparateFoodTests: XCTestCase {
         await plan.wait()
         XCTAssertEqual(plan.unplanned, [UnplannedMeals(reason: .failed, slots: [slots[0]]), UnplannedMeals(reason: .tooMany, slots: [slots[1]])])
         XCTAssertNil(plan.job)
-        plan.planAgain(plan.unplanned[0])
+        plan.planAgain(plan.unplanned[0], PlanStock([], recipes: [], pantry: nil))
         XCTAssertEqual(plan.unplanned.map(\.reason), [.tooMany])
         await plan.wait()
         XCTAssertEqual(fake.requests.last?.slots, [MealSlot(lunch, own: [OwnWish(people: [mihai])])], "The setup has no wish for them")

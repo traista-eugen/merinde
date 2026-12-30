@@ -183,12 +183,14 @@ private struct PlanBody: Encodable {
     let request: String?
     let prefer_favourites: Bool
     let left_out: [UUID]
+    let replaced_variants: [UUID]?
 
     init(_ request: PlanRequest) {
         meals = request.slots.map(Slot.init)
         self.request = request.wish
         prefer_favourites = request.preferFavourites
         left_out = request.leftOut.inOrder
+        replaced_variants = request.replaced.isEmpty ? nil : request.replaced
     }
 }
 

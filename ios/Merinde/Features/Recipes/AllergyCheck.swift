@@ -164,23 +164,35 @@ extension AllergyCheck {
         var lines: [String] = []
     }
 
-    /// Nil when all of them could be checked. Every allergy of everyone who eats is in one of its lines.
-    static func unsure(_ dishes: [(title: String, check: AllergyCheck)]) -> Unsure? {
-        let known = dishes.map { (title: $0.title, allergies: $0.check.uncheckedAllergies) }
-        let count = known.map(\.title).uniqued().count
-        let titles = Dictionary(uniqueKeysWithValues: known.flatMap(\.allergies).uniqued().map { allergy in
-            (allergy, known.filter { $0.allergies.contains(allergy) }.map(\.title).uniqued())
-        })
-        let common = known.flatMap(\.allergies).uniqued().filter { titles[$0]!.count > Unsure.fewNames && titles[$0]!.count * 2 > count }
-        let rest = known.map { (title: $0.title, allergies: $0.allergies.filter { !common.contains($0) }) }.filter { !$0.allergies.isEmpty }
+    /// A planned dish. Changed for someone's own meal, a recipe has the same title and is another variant.
+    struct Dish {
+        let id: RecipeVariant.ID
+        let title: String
+        let variant: String
+        let check: AllergyCheck
+    }
+
+    /// Nil when all of them could be checked. Every allergy of everyone who eats is in one of its lines. A dish that comes
+    /// twice counts once.
+    static func unsure(_ dishes: [Dish]) -> Unsure? {
+        let known = dishes.map(\.id).uniqued().map { id in
+            let same = dishes.filter { $0.id == id }
+            let isAlone = !dishes.contains { $0.title == same[0].title && $0.id != id }
+            return (name: isAlone ? same[0].title : "\(same[0].title) (\(same[0].variant))", allergies: same.flatMap(\.check.uncheckedAllergies).uniqued())
+        }
+        let all = known.flatMap(\.allergies).uniqued()
+        let having = Dictionary(uniqueKeysWithValues: all.map { allergy in (allergy, known.indices.filter { known[$0].allergies.contains(allergy) }) })
+        let common = all.filter { having[$0]!.count > Unsure.fewNames && having[$0]!.count * 2 > known.count }
+        let rest = known.map { (name: $0.name, allergies: $0.allergies.filter { !common.contains($0) }) }.filter { !$0.allergies.isEmpty }
         let unsure = Unsure(
-            common: common.map { titles[$0]! }.uniqued().map { names in
+            common: common.map { having[$0]! }.uniqued().map { these in
                 Unsure.Common(
-                    allergies: common.filter { titles[$0] == names }.formatted(.list(type: .and)), titles: names, isAll: names.count == count)
+                    allergies: common.filter { having[$0] == these }.formatted(.list(type: .and)), titles: these.map { known[$0].name },
+                    isAll: these.count == known.count)
             },
             lines: rest.map(\.allergies).uniqued().map { allergies in
-                let titles = rest.filter { $0.allergies == allergies }.map(\.title).uniqued()
-                return "\(titles.formatted(.list(type: .and))): \(allergies.formatted(.list(type: .and)))"
+                let names = rest.filter { $0.allergies == allergies }.map(\.name)
+                return "\(names.formatted(.list(type: .and))): \(allergies.formatted(.list(type: .and)))"
             })
         return unsure == Unsure() ? nil : unsure
     }

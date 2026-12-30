@@ -78,6 +78,26 @@ extension PlanResult {
     }
 }
 
+extension PlanModel {
+    /// What to say when planning is over, with whether it leads to the plan. Nil when the plan on the screen says it all.
+    func message(for outcome: PlanOutcome, isShown: Bool) -> (text: String, opensPlan: Bool)? {
+        let stays = outcome.result.staysText
+        // By hand nothing else is planned, and after a plan the cards say the rest.
+        if outcome.failure == nil, let stays { return (stays, false) }
+        guard !isShown else { return stays.map { ($0, false) } }
+        let state = if !blocked.isEmpty {
+            String(localized: "Not all meals are planned: allergy warning")
+        } else if outcome.failure != nil, job?.hasPlanned != true {
+            String(localized: "Couldn't plan your meals")
+        } else if job != nil || !unplanned.isEmpty {
+            String(localized: "Not all meals are planned")
+        } else {
+            String(localized: "Your plan is ready")
+        }
+        return ([state, stays].compactMap(\.self).joined(separator: ". "), true)
+    }
+}
+
 extension BlockedMeal {
     /// What was asked for with the dishes that are in the way, as it was sent.
     var wishes: [OwnWish] {

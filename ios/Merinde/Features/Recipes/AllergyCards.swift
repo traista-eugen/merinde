@@ -92,7 +92,8 @@ struct UncheckedAllergyCard: View {
                 .foregroundStyle(Color.ink)
             }
             .accessibilityElement(children: .combine)
-            ForEach(dishes.common, id: \.self) { DishNames(dishes: $0, isOnly: dishes.common.count == 1) }
+            // By what stays the same while a plan grows, so an open list stays open.
+            ForEach(dishes.common, id: \.allergies) { DishNames(dishes: $0, isOnly: dishes.common.count == 1) }
         }
         .modifier(CautionCard())
     }

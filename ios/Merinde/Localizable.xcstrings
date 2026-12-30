@@ -9148,12 +9148,22 @@
         }
       }
     },
-    "What was planned before stays. Still missing: %@": {
+    "What was planned before stays. This is about %@": {
       "localizations": {
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce era deja planificat rămâne. Încă lipsesc: %@"
+            "value": "Ce era deja planificat rămâne. E vorba de %@"
+          }
+        }
+      }
+    },
+    "Plan the rest": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planifică restul"
           }
         }
       }

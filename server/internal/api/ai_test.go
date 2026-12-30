@@ -972,6 +972,33 @@ func TestPlanOneMealAgain(t *testing.T) {
 	}
 }
 
+// Planned again in several requests (#147): the dishes that the first ones replaced aren't in the plan any more.
+func TestReplacedDishesDontComeBack(t *testing.T) {
+	t.Parallel()
+	saturday := planOf("2026-10-31", newMeal("lunch", "Omletă", spinach), newMeal("dinner", "Pilaf", spinach))
+	c := newPlanners(t, saturday, planOf("2026-11-01", newMeal("lunch", "Omletă", spinach), newMeal("dinner", "Pilaf", spinach)))
+	const ofOthers = "bbbbbbbb-0000-0000-0000-0000000000f8"
+	c.exec(`
+		insert into public.recipe (id, household_id, title, cover_colour) values
+			('bbbbbbbb-0000-0000-0000-0000000000f7', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'Sarmale', 1);
+		insert into public.recipe_variant (id, household_id, recipe_id, name) values
+			('` + ofOthers + `', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'bbbbbbbb-0000-0000-0000-0000000000f7', 'Original')`)
+	// Supa is still in the plan, on Friday. The last ids are another household's and nobody's.
+	got := c.ask("plan", `"replaced_variants": ["`+stew+`", "`+stew+`", "`+noEggs+`", "`+ofOthers+`", "`+nowhere+`"], `+twoMeal, 200)
+	c.is("planned", at(got, "meals", 0, "planned"), `true`)
+	c.has("prompt", c.asked(), "Not wanted: Ciorbă\n", "2026-10-30 dinner: Supa")
+	if strings.Contains(c.asked(), "Ciorbă (") {
+		t.Errorf("offered again:\n%s", c.asked())
+	}
+	c.ask("plan", strings.ReplaceAll(twoMeal, "2026-10-31", "2026-11-01"), 200)
+	c.has("without them it is offered", c.asked(), "Ciorbă (")
+	for name, ids := range map[string]string{"too many": strings.Repeat(`"`+stew+`", `, 100) + `"` + stew + `"`, "null": "null"} {
+		if code := at(c.ask("plan", `"replaced_variants": [`+ids+`], `+twoMeal, 400), "error", "code"); code != "invalid_request" {
+			t.Errorf("%s: %v", name, code)
+		}
+	}
+}
+
 // Dan, who can't have nuts, joins while the model works, and Ioana was left out by name (#128).
 func TestWhoJoinsDuringPlanningIsChecked(t *testing.T) {
 	t.Parallel()
