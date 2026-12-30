@@ -87,13 +87,14 @@ struct SampleMeals {
 
 /// A made-up plan for SwiftUI previews and sample mode (`SampleMode`). The launch argument `-samplePlan` picks
 /// the outcome: `fail`, `nuts` (the last meal breaks Mihai's allergy), `someone` (changed the first meal), `half` (one is
-/// missing a dish, and one is too many) or `separate` (Ioana has her own dinner there already). Debug builds only.
+/// missing a dish, and one is too many), `rest` (the second request fails, once) or `separate` (Ioana has her own dinner there already). Debug builds only.
 actor PreviewPlanService: PlanService {
     private var saved = SampleMeals(members: Set(PreviewHouseholdService.sample.members.map(\.userID)))
     private let recipes: PreviewRecipeService
     private let delay: Duration
     private let outcome = UserDefaults.standard.string(forKey: "samplePlan")
     private var isNew = true
+    private var requests = 0
 
     init(recipes: PreviewRecipeService, delay: Duration = .seconds(3)) {
         self.recipes = recipes
@@ -120,6 +121,8 @@ actor PreviewPlanService: PlanService {
     func plan(_ request: PlanRequest, _ call: AICall) async throws -> PlanResult {
         try await Task.sleep(for: delay)
         if outcome == "fail" { throw AIFailure.interrupted }
+        requests += 1
+        if outcome == "rest", requests == 2 { throw AIFailure.unavailable }
         var result = PlanResult()
         let people = PreviewHouseholdService.sample.members.map(\.userID).filter { !request.leftOut.contains($0) }
         for (index, slot) in request.slots.enumerated() {

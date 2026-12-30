@@ -104,7 +104,10 @@ struct MainTabView: View {
             plan.knowsRecipe = { recipes.recipe(ofVariant: $0) != nil }
             plan.onFinished = { outcome in
                 if outcome.failure != nil {
-                    if selection != .plan { offerPlan(String(localized: "Couldn't plan your meals")) }
+                    let isPartial = !outcome.result.planned.isEmpty
+                    if selection != .plan {
+                        offerPlan(isPartial ? String(localized: "Not all meals are planned") : String(localized: "Couldn't plan your meals"))
+                    }
                 } else if let text = outcome.result.staysText {
                     toasts.show(text, actionTitle: String(localized: "OK")) {}
                 } else if selection != .plan {

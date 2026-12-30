@@ -11,23 +11,54 @@ struct PlanJob: Equatable, Identifiable {
     struct Ask: Equatable {
         let request: PlanRequest
         let call: AICall
+        /// What the wish is made of.
+        var foods: [String] = []
     }
 
+    /// About as many as the AI finishes in time ([measured](../../../../docs/ai-models.md#task--model)).
+    static let dishesPerRequest = 8
+    /// The server takes no more in one request.
+    static let daysPerRequest = 7
+
     let id = UUID()
-    /// Those without an answer yet. The same ones again for "Try again", so nothing is planned twice.
+    /// Those without an answer yet, one after the other. The same ones again for "Try again", so nothing is planned twice.
     var asks: [Ask]
-    let foods: [String]
     var status = Status.running
     /// Some of its meals were saved, or may have been.
     var mayHaveSaved = false
+    /// Some were for sure.
+    var hasPlanned = false
 
-    /// The same people are left out of all meals of a request, so a day can take more than one.
-    init(slots: [MealSlot], preferFavourites: Bool, foods: [String]) {
-        self.foods = foods
-        asks = slots.map(\.leftOut).uniqued().map { leftOut in
-            Ask(request: PlanRequest(
-                slots: slots.filter { $0.leftOut == leftOut }, preferFavourites: preferFavourites, wish: Self.wish(for: foods)), call: AICall())
+    /// Food the next request has to use.
+    var foods: [String] { asks.first?.foods ?? [] }
+
+    /// The same people are left out of all meals of a request, so a day can take more than one. The first days come first.
+    init(slots: [MealSlot], for members: Set<UUID>, preferFavourites: Bool, foods: [String]) {
+        let asks = slots.map(\.leftOut).uniqued().flatMap { leftOut in
+            Self.parts(slots.filter { $0.leftOut == leftOut }, for: members).enumerated().map { index, part in
+                // It is to be used soon, so in the first days. The later ones would only plan it again.
+                let foods = index == 0 ? foods : []
+                return Ask(request: PlanRequest(slots: part, preferFavourites: preferFavourites, wish: Self.wish(for: foods)), call: AICall(), foods: foods)
+            }
         }
+        self.asks = asks.enumerated().sorted { ($0.element.firstDay, $0.offset) < ($1.element.firstDay, $1.offset) }.map(\.element)
+    }
+
+    /// Whole days, so that each request knows all dishes of a day. A day with more dishes than that goes alone.
+    static func parts(_ slots: [MealSlot], for members: Set<UUID>) -> [[MealSlot]] {
+        var parts: [[MealSlot]] = [], dishes = 0, days = 0
+        let meals = Dictionary(grouping: slots, by: \.place.day)
+        for day in meals.keys.sorted() {
+            let count = meals[day]!.reduce(0) { $0 + $1.dishes(for: members) }
+            if parts.isEmpty || dishes + count > dishesPerRequest || days == daysPerRequest {
+                parts.append([])
+                (dishes, days) = (0, 0)
+            }
+            parts[parts.count - 1] += meals[day]!
+            dishes += count
+            days += 1
+        }
+        return parts
     }
 
     private static func wish(for foods: [String]) -> String? {
@@ -45,7 +76,7 @@ struct PlanJob: Equatable, Identifiable {
             guard !ask.request.leftOut.isEmpty else { return ask }
             return Ask(request: PlanRequest(
                 slots: ask.request.slots.map { MealSlot($0.place, replaces: $0.replaces, own: $0.own) },
-                preferFavourites: ask.request.preferFavourites, wish: ask.request.wish), call: AICall())
+                preferFavourites: ask.request.preferFavourites, wish: ask.request.wish), call: AICall(), foods: ask.foods)
         }
         return asks.first?.call != next
     }
@@ -54,6 +85,10 @@ struct PlanJob: Equatable, Identifiable {
 
     var places: Set<MealPlace> { Set(slots.map(\.place)) }
     var isRunning: Bool { status == .running }
+}
+
+private extension PlanJob.Ask {
+    var firstDay: Day { request.slots.map(\.place.day).min()! }
 }
 
 extension UnplannedMeals {
@@ -242,9 +277,6 @@ final class PlanModel {
         return slots.map(\.place).uniqued().compactMap { place in slots.first { $0.place == place } }
     }
 
-    /// What doesn't fit in one go, as far as this phone knows.
-    func tooMany(_ slots: [MealSlot]) -> TooManyDishes? { TooManyDishes(slots, for: members()) }
-
     /// The days to show, with the meals planned and those being planned.
     var days: [Day] {
         Set(meals.map(\.place.day) + (isPlanning ? job!.places.map(\.day) : [])).sorted()
@@ -324,7 +356,7 @@ final class PlanModel {
     /// are saved does too.
     func plan(_ slots: [MealSlot], preferFavourites: Bool? = nil, foods: [String] = []) {
         guard !isPlanning, !slots.isEmpty else { return }
-        let new = PlanJob(slots: slots, preferFavourites: preferFavourites ?? setup.preferFavourites, foods: foods)
+        let new = PlanJob(slots: slots, for: members(), preferFavourites: preferFavourites ?? setup.preferFavourites, foods: foods)
         blocked.removeAll { new.places.contains($0.place) }
         forget(new.places)
         giveUp()
@@ -335,14 +367,14 @@ final class PlanModel {
         job = new
         job?.status = .running
         let leaves = leaveCount
-        task = Task { [weak self] in await self?.run(new, since: leaves) }
+        task = Task { [weak self] in await self?.run(since: leaves) }
     }
 
     /// The whole meals of these dishes.
     func planAgain(_ meals: [PlannedMeal]) { plan(slots(replacing: meals)) }
 
-    /// The same people as when it was asked for. Meals that others planned since stay.
-    func planAgain(_ meals: UnplannedMeals) { plan(meals.slots.map(withWishes)) }
+    /// The same people as when it was asked for, and the same food to use. Meals that others planned since stay.
+    func planAgain(_ meals: UnplannedMeals) { plan(meals.slots.map(withWishes), foods: meals.foods) }
 
     func dismiss(_ meals: UnplannedMeals) { forget(Set(meals.slots.map(\.place))) }
 
@@ -358,18 +390,21 @@ final class PlanModel {
         start(failed)
     }
 
-    /// Stops the planning, or puts the failure away. Meals that were saved already show.
+    /// Stops the planning, or puts the failure away. The days that are done stay.
     func stop() {
+        // Its last answer is there, but the plan was still being read.
+        let isReading = isPlanning && asked == nil && job?.mayHaveSaved == true
         task?.cancel()
         task = nil
         giveUp()
         job = nil
+        if isReading { Task { await refresh() } }
     }
 
     private func giveUp() {
         guard let call = asked else { return }
         asked = nil
-        // An earlier request of the same job had its answer, but the plan isn't read before the last one has.
+        // Of an earlier request, when reading the plan after it didn't work.
         let mayHaveSaved = job?.mayHaveSaved == true
         let generation = resetCount
         Task { [weak self, service] in
@@ -386,77 +421,67 @@ final class PlanModel {
 
     func dismissBlocked(_ place: MealPlace) { blocked.removeAll { $0.place == place } }
 
-    private func run(_ started: PlanJob, since leaves: Int) async {
+    /// One request after the other: the next one then knows what is planned already. The days show as they come.
+    private func run(since started: Int) async {
         let generation = resetCount
-        var leaves = leaves
-        var outcome = PlanOutcome(), left: [UnplannedMeals] = []
-        var job = started
-        while !job.asks.isEmpty {
+        func isOver() -> Bool { generation != resetCount || Task.isCancelled }
+        var leaves = started, outcome = PlanOutcome()
+        while !isOver(), job?.asks.isEmpty == false {
             if leaves != leaveCount {
                 leaves = leaveCount
-                if job.countEveryone() { giveUp() }
-                for index in outcome.result.blocked.indices { outcome.result.blocked[index].away = [] }
-                for index in left.indices { left[index].countEveryone() }
+                if job!.countEveryone() { giveUp() }
             }
-            let ask = job.asks[0]
+            let ask = job!.asks[0]
             asked = ask.call
             do {
                 let result = try await service.plan(ask.request, ask.call)
-                guard generation == resetCount, !Task.isCancelled else { return }
+                guard !isOver() else { return }
                 asked = nil
-                outcome.result.planned += result.planned
-                if !result.planned.isEmpty, self.job?.id == job.id { self.job?.mayHaveSaved = true }
-                outcome.result.kept += result.kept
-                outcome.result.cooked += result.cooked
-                outcome.result.blocked += result.blocked.map { meal in
-                    var meal = meal
-                    meal.away = ask.request.leftOut
-                    meal.own = ask.request.slots.first { $0.place == meal.place }?.own ?? []
-                    return meal
-                }
-                outcome.result.failed += result.failed
-                outcome.result.tooMany += result.tooMany
-                for (reason, places) in [(UnplannedMeals.Reason.failed, result.failed), (.tooMany, result.tooMany)] where !places.isEmpty {
-                    left.append(UnplannedMeals(reason: reason, slots: ask.request.slots.filter { places.contains($0.place) }))
-                }
-                job.asks.removeFirst()
+                outcome.result += result
+                if !result.planned.isEmpty { (job!.mayHaveSaved, job!.hasPlanned) = (true, true) }
+                if !result.blocked.isEmpty { await meet(result.blocked.flatMap(\.dishes).flatMap(\.eaters)) }
+                await refresh()
+                guard !isOver() else { return }
+                job!.asks.removeFirst()
+                foods.removeAll(where: ask.foods.contains)
+                show(result, of: ask, hasLeft: leaves != leaveCount)
             } catch {
-                guard generation == resetCount, !Task.isCancelled, !Self.isCancellation(error) else { return }
+                guard !isOver(), !Self.isCancellation(error) else { return }
                 let failure = AIFailure(error)
                 // Else it isn't running any more, and nothing of it is saved.
                 if failure != .interrupted { asked = nil }
+                if failure.mayHaveSaved { job!.mayHaveSaved = true }
+                if failure.mayHaveSaved || !outcome.result.planned.isEmpty { await refresh() }
+                guard !isOver() else { return }
+                job!.status = .failed(failure)
+                if leaves != leaveCount, job!.countEveryone() { giveUp() }
                 outcome.failure = failure
-                break
+                return onFinished(outcome)
             }
         }
-        if !outcome.result.blocked.isEmpty { await meet(outcome.result.blocked.flatMap(\.dishes).flatMap(\.eaters)) }
-        if outcome.failure?.mayHaveSaved != false || !outcome.result.planned.isEmpty { await refresh() }
-        guard generation == resetCount, !Task.isCancelled, self.job?.id == job.id else { return }
-        let hasLeft = leaves != leaveCount
-        blocked += outcome.result.blocked.map { meal in
+        guard !isOver() else { return }
+        job = nil
+        onFinished(outcome)
+    }
+
+    /// The cards for what isn't planned. When someone has left the household since it was asked for, everyone counts again.
+    private func show(_ result: PlanResult, of ask: PlanJob.Ask, hasLeft: Bool) {
+        blocked += result.blocked.map { meal in
             var meal = meal
-            if hasLeft { meal.away = [] }
+            meal.away = hasLeft ? [] : ask.request.leftOut
+            meal.own = ask.request.slots.first { $0.place == meal.place }?.own ?? []
             return meal
         }
-        for var meals in left {
+        for (reason, places) in [(UnplannedMeals.Reason.failed, result.failed), (.tooMany, result.tooMany)] where !places.isEmpty {
+            var meals = UnplannedMeals(reason: reason, slots: ask.request.slots.filter { places.contains($0.place) }, foods: ask.foods)
             if hasLeft { meals.countEveryone() }
-            if let index = unplanned.firstIndex(where: { $0.reason == meals.reason }) {
+            if let index = unplanned.firstIndex(where: { $0.reason == reason }) {
                 unplanned[index].slots = (unplanned[index].slots + meals.slots).sorted { $0.place < $1.place }
+                unplanned[index].foods = (unplanned[index].foods + meals.foods).uniqued()
             } else {
                 unplanned.append(meals)
             }
         }
-        if let failure = outcome.failure {
-            job.mayHaveSaved = job.mayHaveSaved || failure.mayHaveSaved || !outcome.result.planned.isEmpty
-            job.status = .failed(failure)
-            let isAnother = hasLeft && job.countEveryone()
-            self.job = job
-            if isAnother { giveUp() }
-        } else {
-            self.job = nil
-            foods = []
-        }
-        onFinished(outcome)
     }
 
     /// The recipes first, so a planned meal never shows without its recipe.
@@ -762,6 +787,7 @@ final class PlanModel {
     func reset() {
         resetCount += 1
         asked = nil
+        job = nil
         stop()
         state = .loading
         meals = []

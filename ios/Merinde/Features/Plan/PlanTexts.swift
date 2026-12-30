@@ -47,13 +47,6 @@ enum PlanText {
     /// "lunch and dinner", in the order they are eaten.
     static func meals(_ meals: Set<Meal>) -> String { meals.sorted().map(\.title.localizedLowercase).formatted(.list(type: .and)) }
 
-    /// "At most 28 dishes are planned at once, separate ones too. Left for later: Saturday and Sunday…" Not how many there
-    /// are: they can go out in several requests, each with its own limit.
-    static func tooMany(_ many: TooManyDishes) -> String {
-        let days = many.left.map(\.day).uniqued().map { $0.date.formatted(.dateTime.weekday(.wide)) }.formatted(.list(type: .and))
-        return String(localized: "At most \(TooManyDishes.limit) dishes are planned at once, separate ones too. Left for later: \(days). Then tap Plan now in the plan.")
-    }
-
     /// "The wish for Mihai: “with nuts”. You can change it in Eats separately."
     static func wish(_ own: OwnWish, in household: HouseholdInfo?) -> String {
         let wish = own.wish ?? "", shown = wish.count > 80 ? wish.prefix(80) + "…" : wish

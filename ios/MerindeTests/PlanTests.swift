@@ -706,10 +706,163 @@ final class PlanModelTests: XCTestCase {
         fake.whileWaiting = { if calls.next() == 2 { try await Task.sleep(for: .seconds(5)) } }
         model.plan([MealSlot(place(0, .lunch)), MealSlot(place(0, .dinner), leftOut: [UUID()])])
         await until { self.fake.calls.count == 2 }
-        XCTAssertTrue(model.meals.isEmpty)
         model.stop()
-        await until { !self.model.meals.isEmpty }
         XCTAssertEqual(model.meals.map(\.place), [place(0, .lunch)])
+        XCTAssertNil(model.job)
+        await until { self.fake.stopped == [self.fake.calls[1]] }
+    }
+
+    // MARK: Long plans
+
+    /// 14 dinners' worth: four days, and then three.
+    private var week: [MealSlot] { (1...7).flatMap { day in [Meal.lunch, .dinner].map { MealSlot(place(day, $0)) } } }
+
+    func testALongPlanIsAskedForInPartsAndShowsAsItComes() async {
+        let second = expectation(description: "the second part is asked for"), calls = Counter(), gate = Gate()
+        fake.whileWaiting = {
+            guard calls.next() == 2 else { return }
+            second.fulfill()
+            await gate.wait()
+        }
+        model.plan(week, foods: ["Spanac"])
+        XCTAssertEqual(model.job?.places.count, 14)
+        await fulfillment(of: [second], timeout: 5)
+        XCTAssertEqual(model.meals.map(\.place), week.prefix(8).map(\.place), "The first days are there")
+        XCTAssertEqual(model.job?.places, Set(week.suffix(6).map(\.place)), "Only the others are still being planned")
+        XCTAssertTrue(outcomes.isEmpty)
+        gate.open()
+        await model.wait()
+        XCTAssertEqual(fake.requests.map(\.slots), [Array(week.prefix(8)), Array(week.suffix(6))])
+        XCTAssertEqual(Set(fake.calls.map(\.id)).count, 2)
+        XCTAssertEqual(model.meals.map(\.place), week.map(\.place))
+        XCTAssertNil(model.job)
+        XCTAssertEqual(outcomes, [PlanOutcome(result: PlanResult(planned: week.map(\.place)))], "It is said once")
+        // Food to use soon goes into the first days, and isn't planned twice.
+        XCTAssertEqual(fake.requests[0].wish?.contains("Spanac"), true)
+        XCTAssertNil(fake.requests[1].wish)
+    }
+
+    func testAPartThatFailsKeepsTheOthersAndOnlyTheRestIsTriedAgain() async {
+        fake.whileWaiting = { [fake] in if fake.calls.count == 2 { throw AIFailure.unusableAnswer } }
+        model.plan(week)
+        await model.wait()
+        XCTAssertEqual(model.job?.status, .failed(.unusableAnswer))
+        XCTAssertEqual(model.job?.hasPlanned, true)
+        XCTAssertEqual(model.job?.slots, Array(week.suffix(6)))
+        XCTAssertEqual(outcomes.last, PlanOutcome(result: PlanResult(planned: week.prefix(8).map(\.place)), failure: .unusableAnswer))
+        let before = model.meals
+        XCTAssertEqual(before.map(\.place), week.prefix(8).map(\.place))
+        model.retry()
+        await model.wait()
+        XCTAssertEqual(fake.requests.count, 3)
+        XCTAssertEqual(fake.requests[2], fake.requests[1])
+        XCTAssertEqual(fake.calls[2], fake.calls[1])
+        XCTAssertEqual(Array(model.meals.prefix(8)), before, "Nothing is planned again")
+        XCTAssertEqual(model.meals.count, 14)
+    }
+
+    func testNothingMoreIsAskedForAfterAFailure() async {
+        let long = (1...7).flatMap { day in Meal.planned.map { MealSlot(place(day, $0)) } }
+        fake.answers = [.failure(AIFailure.unavailable)]
+        model.plan(long)
+        await model.wait()
+        XCTAssertEqual(fake.requests.count, 1)
+        XCTAssertEqual(model.job?.slots.count, 21)
+        XCTAssertEqual(model.job?.hasPlanned, false)
+        XCTAssertEqual(model.job?.mayHaveSaved, false, "So the card can say that nothing changed")
+    }
+
+    /// Between two parts, when no request is running.
+    func testStoppingWhileThePlanIsReadShowsWhatIsDone() async {
+        let reading = expectation(description: "the plan is read")
+        fake.whileLoading = {
+            reading.fulfill()
+            try? await Task.sleep(for: .seconds(5))
+        }
+        model.plan(week)
+        await fulfillment(of: [reading], timeout: 5)
+        model.stop()
+        XCTAssertNil(model.job)
+        await until { !self.model.meals.isEmpty }
+        XCTAssertEqual(model.meals.map(\.place), week.prefix(8).map(\.place))
+        XCTAssertEqual(fake.requests.count, 1, "The rest isn't asked for")
+        XCTAssertTrue(outcomes.isEmpty)
+    }
+
+    func testNothingIsReadOrAskedForAfterSigningOutBetweenParts() async {
+        let reading = expectation(description: "the plan is read")
+        fake.whileLoading = {
+            reading.fulfill()
+            try? await Task.sleep(for: .seconds(5))
+        }
+        model.plan(week)
+        await fulfillment(of: [reading], timeout: 5)
+        let task = Task { await model.wait() }
+        model.reset()
+        await task.value
+        try? await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(fake.reads, 1)
+        XCTAssertEqual(fake.requests.count, 1)
+        XCTAssertTrue(model.meals.isEmpty)
+        XCTAssertNil(model.job)
+    }
+
+    func testWhatAPartCouldntPlanShowsBeforeTheOthersAreDone() async {
+        let second = expectation(description: "the second part is asked for"), calls = Counter()
+        let blocked = BlockedMeal(place: place(1, .lunch), dishes: [BlockedMeal.Dish(title: "Tort", checks: [FakeRecipeService.nuts(mihai)], eaters: [mihai])])
+        fake.answers = [.success(PlanResult(blocked: [blocked], failed: [place(2, .dinner)]))]
+        fake.whileWaiting = {
+            guard calls.next() == 2 else { return }
+            second.fulfill()
+            try await Task.sleep(for: .seconds(5))
+        }
+        model.plan(week, foods: ["Spanac"])
+        await fulfillment(of: [second], timeout: 5)
+        XCTAssertEqual(model.blocked.map(\.place), [place(1, .lunch)])
+        XCTAssertEqual(model.unplanned, [UnplannedMeals(reason: .failed, slots: [MealSlot(place(2, .dinner))], foods: ["Spanac"])])
+        model.stop()
+        XCTAssertEqual(model.unplanned.count, 1, "They stay when the rest is stopped")
+    }
+
+    /// Food from Use soon is still to be used when the AI left out its meal.
+    func testAMealThatWasLeftOutIsAskedForAgainWithItsFood() async {
+        fake.answers = [.success(PlanResult(failed: [place(1, .dinner)])), .success(PlanResult(failed: [place(6, .dinner)]))]
+        model.foods = ["Spanac", "Unt"]
+        model.plan(week, foods: ["Spanac", "Unt"])
+        await model.wait()
+        XCTAssertEqual(model.foods, [], "Sent, so the next plan doesn't ask for them again")
+        XCTAssertEqual(model.unplanned.map(\.slots.count), [2])
+        model.planAgain(model.unplanned[0])
+        await model.wait()
+        XCTAssertEqual(fake.requests[2].slots.map(\.place), [place(1, .dinner), place(6, .dinner)])
+        XCTAssertEqual(fake.requests[2].wish, fake.requests[0].wish)
+        XCTAssertNotNil(fake.requests[2].wish)
+        XCTAssertNotEqual(fake.calls[2], fake.calls[0])
+        // One that had none gets none.
+        fake.answers = [.success(PlanResult(failed: [place(1, .dinner)]))]
+        model.plan([MealSlot(place(1, .dinner))])
+        await model.wait()
+        model.planAgain(model.unplanned[0])
+        await model.wait()
+        XCTAssertNil(fake.requests.last?.wish)
+    }
+
+    func testTheDaysOfPeopleWhoEatApartComeInOrder() async {
+        let away = UUID()
+        model.plan(week + week.map { MealSlot(MealPlace(day: $0.place.day, meal: .breakfast), leftOut: [away]) }.prefix(1))
+        await model.wait()
+        XCTAssertEqual(fake.requests.map { $0.slots[0].place.day }, [1, 1, 5].map { today.adding(days: $0) })
+        XCTAssertEqual(fake.requests.map(\.leftOut), [[], [away], []])
+    }
+
+    func testWhoLeavesDuringALongPlanCountsInTheRest() async {
+        let calls = Counter()
+        fake.whileWaiting = { [model] in if calls.next() == 1 { await model.membersLeft() } }
+        fake.answers = [.success(PlanResult(failed: [place(1, .lunch)]))]
+        model.plan(week.map { MealSlot($0.place, leftOut: [mihai]) })
+        await model.wait()
+        XCTAssertEqual(fake.requests.map(\.leftOut), [[mihai], []])
+        XCTAssertEqual(model.unplanned[0].slots[0].leftOut, [])
     }
 
     func testTheSetupIsRememberedAndSkipsWhatIsOverOrPlanned() {

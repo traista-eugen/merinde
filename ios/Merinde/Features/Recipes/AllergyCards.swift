@@ -74,23 +74,55 @@ struct NotEatingRow: View {
 /// Allergies the check can't cover, or can't be sure of after an edit. They are always shown, never treated as passed.
 struct UncheckedAllergyCard: View {
     let text: String
-    /// On the plan, one for each recipe or a few: "Soup: kiwi (Mihai)".
-    var lines: [String] = []
+    /// On the plan: which allergies, in which dishes.
+    var dishes = AllergyCheck.Unsure()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                Label("Check this yourself", systemImage: "exclamationmark.triangle")
+                    .font(.headline)
+                    .foregroundStyle(Color.saffron)
+                Group {
+                    Text(verbatim: text)
+                    ForEach(dishes.common, id: \.self) { Text(verbatim: $0.text).fontWeight(.semibold) }
+                    ForEach(dishes.lines, id: \.self) { Text(verbatim: $0) }
+                }
+                .font(.subheadline)
+                .foregroundStyle(Color.ink)
+            }
+            .accessibilityElement(children: .combine)
+            ForEach(dishes.common, id: \.self) { DishNames(dishes: $0, isOnly: dishes.common.count == 1) }
+        }
+        .modifier(CautionCard())
+    }
+}
+
+/// The names of many dishes, behind a tap.
+private struct DishNames: View {
+    let dishes: AllergyCheck.Unsure.Common
+    /// Else the button says for which allergy.
+    let isOnly: Bool
+    @State private var isOpen = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Label("Check this yourself", systemImage: "exclamationmark.triangle")
-                .font(.headline)
-                .foregroundStyle(Color.saffron)
-            Group {
-                Text(verbatim: text)
-                ForEach(lines, id: \.self) { Text(verbatim: $0) }
+            Button { isOpen.toggle() } label: {
+                HStack(spacing: 5) {
+                    Text(isOnly ? String(localized: "Which dishes") : String(localized: "Which dishes: \(dishes.allergies)"))
+                        .multilineTextAlignment(.leading)
+                    Image(systemName: isOpen ? "chevron.up" : "chevron.down").imageScale(.small)
+                }
+                .fontWeight(.semibold)
+                .foregroundStyle(Color.accentColor)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
-            .font(.subheadline)
-            .foregroundStyle(Color.ink)
+            .buttonStyle(.plain)
+            .accessibilityValue(isOpen ? Text("Expanded") : Text("Collapsed"))
+            if isOpen { Text(verbatim: dishes.titles.formatted(.list(type: .and))).foregroundStyle(Color.ink) }
         }
-        .accessibilityElement(children: .combine)
-        .modifier(CautionCard())
+        .font(.subheadline)
     }
 }
 

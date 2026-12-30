@@ -101,26 +101,3 @@ extension MealSlot {
         return own.count + (isForNobody ? 0 : 1)
     }
 }
-
-/// Meals that are too many dishes for one request. The server plans the first days, as many as fit, and leaves the others.
-struct TooManyDishes: Equatable, Sendable {
-    static let limit = 28
-
-    let left: [MealPlace]
-
-    /// Nil when all of them fit.
-    init?(_ slots: [MealSlot], for members: Set<UUID>) {
-        var left: [MealPlace] = []
-        // The same people are left out of all meals of a request.
-        for leftOut in slots.map(\.leftOut).uniqued() {
-            var dishes = 0
-            let days = Dictionary(grouping: slots.filter { $0.leftOut == leftOut }, by: \.place.day)
-            for day in days.keys.sorted() {
-                dishes += days[day]!.reduce(0) { $0 + $1.dishes(for: members) }
-                if dishes > Self.limit { left += days[day]!.map(\.place) }
-            }
-        }
-        guard !left.isEmpty else { return nil }
-        self.left = left.sorted()
-    }
-}
