@@ -51,7 +51,8 @@ type modelFood struct {
 func nutritionTask(foods int) ai.Task {
 	amount := ai.Amount()
 	return ai.Task{
-		Name: "nutrition-estimate", Effort: ai.Low, MaxTokens: 10_000, System: nutritionSystem,
+		Name: "nutrition-estimate", Effort: ai.Low, System: nutritionSystem,
+		MaxTokens: 16_000, // about 300 a food were measured, so 12,000 for 40
 		Schema: ai.Object(ai.Prop("foods", ai.Array(ai.Object(
 			ai.Prop("food", ai.Integer(1, float64(foods))),
 			ai.Prop("kcal", amount), ai.Prop("protein", amount), ai.Prop("carbs", amount), ai.Prop("fat", amount),

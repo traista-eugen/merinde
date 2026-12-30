@@ -507,7 +507,7 @@ func checkInput(input []Part) (audio bool, err error) {
 }
 
 // languageInstruction tells the model which language to write in (decision
-// 0006).
+// 0006). Without a word about accents, whole plans came back as "ceapa" and "branza".
 func languageInstruction(locale string) (string, error) {
 	tag, err := language.Parse(locale)
 	if err != nil || len(locale) > 35 {
@@ -517,6 +517,6 @@ func languageInstruction(locale string) (string, error) {
 	if name == "" || strings.HasPrefix(name, "Unknown") {
 		name = tag.String()
 	}
-	return "Write every human-readable text value in " + name + " (" + tag.String() + "). " +
+	return "Write every human-readable text value in " + name + " (" + tag.String() + "), with all the accents and special letters of that language. " +
 		"Keep JSON keys and enum values exactly as the schema defines them.", nil
 }

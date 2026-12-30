@@ -118,8 +118,8 @@ type Planned struct {
 }
 
 var planTask = ai.Task{
-	Name: "meal-plan", Effort: ai.Medium, System: planSystem, Schema: planSchema(),
-	// A full week of new recipes runs to about 17,000 tokens plus thinking.
+	Name: "meal-plan", Effort: ai.Low, System: planSystem, Schema: planSchema(),
+	// Low effort, as 14 meals took more than the 120 s at medium. They were measured at up to 13,000 tokens.
 	MaxTokens: 32_000,
 }
 
