@@ -953,7 +953,7 @@ func TestPlanWithAI(t *testing.T) {
 	}
 }
 
-// The servings follow how much everyone eats, as it is when the plan is saved.
+// The servings follow how much everyone eats. That it changes while the AI works is in the test below.
 func TestPlanCountsPortions(t *testing.T) {
 	t.Parallel()
 	c := newPlanners(t, planOf("2026-10-31", oldMeal("lunch", "r1"), newMeal("dinner", "Omletă", spinach)),
@@ -1003,19 +1003,19 @@ func TestWhoJoinsDuringPlanningIsChecked(t *testing.T) {
 		go func() { answer <- c.ask("plan", who+", "+twoMeal, 200) }()
 		<-started
 		c.has(name, c.asked(), "Servings per meal: 1")
-		c.exec(`insert into public.member (household_id, user_id, role, allergies) values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '` + c.danID + `', 'member', '{nuts}')`)
+		c.exec(`insert into public.member (household_id, user_id, role, allergies, portion) values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '` + c.danID + `', 'member', '{nuts}', 1.25)`)
 		close(may)
 		got := <-answer
 		c.is(name+": eaters", at(got, "eaters"), `["`+c.anaID+`", "`+c.danID+`"]`)
 		c.is(name+": dinner", at(got, "meals", 0, "kept"), `"allergy"`)
 		c.is(name+": why", at(got, "meals", 0, "checks", 0, "user_id"), `"`+c.danID+`"`)
 		c.is(name+": lunch", at(got, "meals", 1, "planned"), `true`)
-		if e := c.entry("2026-10-31", "lunch"); !strings.HasSuffix(e, " 2 {"+c.ioanaID+"}") {
+		if e := c.entry("2026-10-31", "lunch"); !strings.HasSuffix(e, " 3 {"+c.ioanaID+"}") {
 			t.Errorf("%s: %s", name, e)
 		}
 		// He counts from the start in the next one. Ioana's allergies still don't.
 		got = c.ask("plan", `"left_out": ["`+c.ioanaID+`"], `+strings.ReplaceAll(twoMeal, "2026-10-31", "2026-11-01"), 200)
-		c.has(name, c.asked(), "Servings per meal: 2")
+		c.has(name, c.asked(), "Servings per meal: 3") // 2¼
 		c.is(name+": again", at(got, "meals", 1, "kept"), `"allergy"`)
 	}
 }

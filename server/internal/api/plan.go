@@ -235,6 +235,8 @@ func (s *api) editMeal(w http.ResponseWriter, r *http.Request, session auth.Sess
 		Cooked       opt[bool]   `json:"cooked"`
 		CookedAmount opt[int]    `json:"cooked_amount"`
 		CookedUnit   opt[string] `json:"cooked_unit"`
+		// Servings can differ from those planned: whoever cooks may make more, and the amount is for all of them.
+		Servings opt[int] `json:"servings"`
 		readyBy
 	}
 	if err := readJSON(w, r, dataBody, &body); err != nil {
@@ -242,8 +244,11 @@ func (s *api) editMeal(w http.ResponseWriter, r *http.Request, session auth.Sess
 	}
 	timed := body.ReadyAt.Sent || body.NoReadyTime.Sent
 	amount, unit := body.CookedAmount.Value, body.CookedUnit.Value
-	if !body.Cooked.Sent && !timed && !body.CookID.Sent && !body.CookedAmount.Sent {
-		return invalid("Send cooked, ready_at, no_ready_time, cook_id or cooked_amount.")
+	if !body.Cooked.Sent && !timed && !body.CookID.Sent && !body.CookedAmount.Sent && !body.Servings.Sent {
+		return invalid("Send cooked, ready_at, no_ready_time, cook_id, servings or cooked_amount.")
+	}
+	if n := body.Servings.Value; body.Servings.Sent && (n == nil || *n < 1 || *n > 100) {
+		return invalid("servings must be 1 to 100.")
 	}
 	if (amount == nil) != (unit == nil) || amount != nil && (*amount < 1 || *amount > 50000 || *unit != "g" && *unit != "ml") {
 		return invalid("cooked_amount must be 1 to 50000 with a cooked_unit of g or ml, or null.")
@@ -277,10 +282,12 @@ func (s *api) editMeal(w http.ResponseWriter, r *http.Request, session auth.Sess
 				no_ready_time = case when $7 then $6 else e.no_ready_time end,
 				cook_id = case when e.id <> $2 then e.cook_id when $8 then $9 when $7 then coalesce(e.cook_id, $10) else e.cook_id end,
 				cooked_amount = case when $13 and e.id = $2 then $14 else e.cooked_amount end,
-				cooked_unit = case when $13 and e.id = $2 then $15 else e.cooked_unit end
+				cooked_unit = case when $13 and e.id = $2 then $15 else e.cooked_unit end,
+				servings = case when e.id = $2 then coalesce($16, e.servings) else e.servings end
 			where e.household_id = $1 and (e.id = $2 or $7 and e.planned_on = $11 and e.meal = $12)`,
 			m.household, id, body.Cooked.Value, body.ReadyAt.Sent, (*string)(body.ReadyAt.Value), body.none(), timed,
-			body.CookID.Sent, body.CookID.Value, m.user, at.PlannedOn, at.Meal, body.CookedAmount.Sent, amount, unit)
+			body.CookID.Sent, body.CookID.Value, m.user, at.PlannedOn, at.Meal,
+			body.CookedAmount.Sent || body.Cooked.Value != nil && !*body.Cooked.Value, amount, unit, body.Servings.Value)
 		if err != nil {
 			return nil, sqlState(err, "23503", invalid("cook_id must be a member of the household."))
 		}

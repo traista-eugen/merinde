@@ -455,6 +455,21 @@ func TestCookedAmount(t *testing.T) {
 	is("still", "2500", `"ml"`)
 	h.want("PATCH", path, h.ana, `{"cooked_amount": null}`, 200)
 	is("taken away", "null", "null")
+
+	servings := func(what, first, second string) {
+		t.Helper()
+		h.is(what, at(h.dinner(h.ana), 0, "servings"), first)
+		h.is(what+", the other dish", at(h.dinner(h.ana), 1, "servings"), second)
+	}
+	servings("nobody said", "null", "null")
+	h.want("PATCH", path, h.ana, `{"cooked": true, "servings": 6, "cooked_amount": 2400, "cooked_unit": "g"}`, 200)
+	servings("as many as were cooked", "6", "null")
+	for _, body := range []string{`{"servings": null}`, `{"servings": 0}`, `{"servings": 101}`, `{"servings": 1.5}`} {
+		h.refused("PATCH", path, h.ana, body, 400, "invalid_request")
+	}
+	h.want("PATCH", path, h.ana, `{"cooked": false}`, 200)
+	is("not cooked after all, so it came to nothing", "null", "null")
+	servings("what is planned stays", "6", "null")
 }
 
 func TestPantry(t *testing.T) {
