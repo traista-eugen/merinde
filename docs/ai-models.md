@@ -54,6 +54,24 @@ All calls go through our backend, with each provider's JSON schema mode and the 
 | Allergy check | Code first, plus Spark inside recipe calls | — | $0 extra | Model labels allergens per ingredient; code adds the tags of the pantry product used (`product.allergens`, empty until barcodes fill it) and re-checks tags, names and steps against the 14 EU allergens. Never trust the model alone |
 | Recipe photo (optional) | Muse Image, `reasoning_strength: low` | — | $0.01 | Generate once per recipe, store with the other photos |
 
+**When a plan lacks a meal** ([#152](https://github.com/traista-eugen/merinde/issues/152)): both models sometimes skip one or two meals of a week. The server asks once more, for those only, telling what is planned and which food is left, within the same 120 seconds, and only when at least 30 are left. Tried with two meals taken out on purpose: 4 of 5 weeks came out whole; in the fifth (Spark) the time ran out and the other 12 meals were kept. What is still missing stays unplanned (`failed`); the rest is saved. A day written in two pieces is read whole. With separate food there is no second try, only `failed`. The admin page's sample fails a model that leaves out a meal twice.
+
+### Muse Ember, tried as a cheaper model
+
+`muse-ember-1.1`, $0.07 in, $0.35 out, Standard mode (no training on our data). Tried on 30 Dec 2026 with the same made-up households and prompts as Spark. **Not in use and not in the catalogue: Eugen decides.**
+
+| | Ember, high effort | Ember, low or medium | Spark 1.3, low |
+|-|--------------------|----------------------|----------------|
+| Recipe | 17 s, 5,500 out | 8 s, 2,400 out (low) | 16–34 s, 3,100 out |
+| 14 meals | 45–53 s, 18,000–24,000 out; 4 to 6 meals take 11,000–18,000. With mostly saved recipes 8–26 s | faster | 60–100 s, 11,000–13,000 out |
+| Dishes with gluten in plans for someone allergic to it | none | in 4 of 11 plans, such as bulgur and orzo | none |
+| A normal month, with VAT | about 1.1 lei | less | 8.09 lei |
+
+- **Our code check caught all of them,** so none was saved. But it is the second lock, not the first: at low and medium effort Ember isn't safe enough for plans.
+- **Quality:** recipes, small changes, pantry text and nutrition about as good as Spark's, in correct Romanian, with a slip now and then ("Preîncălziți" next to "Preîncălzește"). Instructions hidden in a request were ignored.
+- **Not tried:** receipts, labels and photos (with Spark neither). Separate food only twice. Meta doesn't list the languages it supports.
+- **To use it:** the catalogue needs an effort per model (high for Ember), as today's effort belongs to the task.
+
 ## Stock scan: photos, not video (for now)
 
 `new` in [brainstorm](brainstorm.md) as "Fridge photo quick-add". How it would work:

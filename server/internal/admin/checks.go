@@ -147,7 +147,13 @@ func testOnSamples(ctx context.Context, g *ai.Gateway, target ai.Target, now tim
 			}
 			made, err := plan.Run(ctx, g)
 			conflicts := 0
-			for _, meal := range made.Meals {
+			for _, meal := range made.Meals { // the app saves the rest, but a model that leaves out a meal isn't good
+				if meal.Failed && meal.Slow {
+					return false, "too slow", err
+				}
+				if meal.Failed {
+					return false, "a meal is missing", err
+				}
 				conflicts += len(meal.Conflicts)
 			}
 			return allergens(conflicts, err)
