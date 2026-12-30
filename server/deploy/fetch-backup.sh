@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copies the server's backups to this computer. Run it on your Mac: server/deploy/fetch-backup.sh root@api.example.org
-# They stay encrypted, and are deleted here after 90 days.
+# They stay encrypted. Those older than 90 days are deleted here at every run, but never the newest one.
 # Usage: fetch-backup.sh <user@server> [folder on this computer]
 #
 # A backup is merinde-<time>.tar.age, or aside-<time>.tar.age for what was there before a restore or before an update
@@ -45,8 +45,20 @@ wanted() { # <what the server has> <backup>
   [ ! -s "$to/$2" ] || { [ ! -e "$to/${2%.tar.age}.photos" ] && has "$1" "${2%.tar.age}.photos"; }
 }
 lists() { find "$@" -maxdepth 1 -type f -name '*.photos' -exec cat {} +; }
+backups_here() { find "$to" -maxdepth 1 -type f -name "$1-*.tar.age" -size +0 | sort; } # merinde | aside
+# People were told how long what they deleted stays in copies. So this comes before anything that can stop the script.
+# But the newest one stays whatever its age: the server may be gone.
+delete_old() {
+  local keep one
+  keep=$(backups_here merinde | tail -n 1)
+  [ -n "$keep" ] || keep=$(backups_here aside | tail -n 1)
+  find "$to" -maxdepth 1 -type f \( -name 'merinde-*.tar.age' -o -name 'aside-*.tar.age' \) -mmin +129600 | while read -r one; do
+    [ "$one" = "$keep" ] || rm -f "$one"
+  done
+}
 photos_here() { find "$to/photos" -type f -name '*.age' -size +0 | sed 's|.*/||' | sort; }
 
+delete_old
 look > "$new/first" || not_copied "$no_answer"
 mkdir "$new/backups"
 : > "$new/wanted"
@@ -66,6 +78,7 @@ copy "$new/photos" "$from/photos" "$to/photos"
 
 photos_here > "$new/here"
 : > "$new/complete"
+: > "$new/copied"
 while read -r one; do
   list=$new/backups/${one%.tar.age}.photos
   if has "$new/first" "${one%.tar.age}.photos"; then
@@ -78,17 +91,19 @@ while read -r one; do
   [ -s "$new/backups/$one" ] || continue
   [ ! -e "$new/backups/${one%.tar.age}.photos" ] || mv "$new/backups/${one%.tar.age}.photos" "$to/"
   mv "$new/backups/$one" "$to/"
+  echo "$one" >> "$new/copied"
 done < "$new/complete"
+delete_old # again: the server can still have old ones
 
 # Only what the server has deleted meanwhile may be missing.
 look > "$new/last" || not_copied "$no_answer"
 while read -r one; do
-  if has "$new/last" "$one" && wanted "$new/first" "$one"; then
+  if has "$new/last" "$one" && ! has "$new/copied" "$one"; then
     not_copied "$one, or some of its photos. Run this again. If it stays so, run on the server: sudo merinde backup"
   fi
 done < "$new/wanted"
 
-newest=$(find "$to" -maxdepth 1 -name 'merinde-*.tar.age' -size +0 | sort | tail -n 1)
+newest=$(backups_here merinde | tail -n 1)
 if [ -z "$newest" ]; then
   echo "THE SERVER HAS NO BACKUPS. On the server, run: sudo merinde backup" >&2
   exit 1
@@ -99,8 +114,7 @@ if [ -n "$(find "$newest" -mmin +2160)" ]; then
   exit 1
 fi
 
-# First the backups, then the lists without one, then the photos on no list.
-find "$to" -maxdepth 1 -type f \( -name 'merinde-*.tar.age' -o -name 'aside-*.tar.age' \) -mtime +90 -delete
+# The lists without a backup, then the photos on no list.
 for one in "$to"/*.photos; do
   [ -e "${one%.photos}.tar.age" ] || rm -f "$one"
 done

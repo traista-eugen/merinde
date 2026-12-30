@@ -100,7 +100,7 @@ The server makes one every night at 03:15 and keeps 14 days. They are lost toget
 server/deploy/fetch-backup.sh root@api.example.org
 ```
 
-They land in `Merinde backups` in your home folder, for 90 days, with the `aside-…` files that a restore or a failed update leaves. The photos are in its folder `photos`, each only once, and `….photos` lists which ones a backup needs: keep them all together. They are encrypted, so another copy in iCloud or on a USB stick is fine. The keys don't belong next to them.
+They land in `Merinde backups` in your home folder, with the `aside-…` files that a restore or a failed update leaves. The photos are in its folder `photos`, each only once, and `….photos` lists which ones a backup needs: keep them all together. Each time, copies older than 90 days are deleted there, except the newest one. They are encrypted, so another copy in iCloud or on a USB stick is fine. The keys don't belong next to them.
 
 ## Every day
 

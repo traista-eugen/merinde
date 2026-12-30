@@ -422,6 +422,11 @@ part_install() {
   on ana sh -c 'touch --date "100 days ago" "/copies/$(basename '"$file"')"'
   must on ana /fetch-backup.sh root@api.merinde.test /copies
   same "until its last backup goes there" "$(fetched)" 2
+  # The newest one there is, and one before it.
+  on ana sh -c 'cd /copies && for one in merinde-*.tar.age; do :; done && echo "$one" > /newest &&
+    cp "$one" merinde-20260102T000000Z.tar.age && cp "$one" aside-20260102t000000z.tar.age && touch --date "91 days ago" *.tar.age'
+  same "the server is gone: fetching fails" "$(fails on ana /fetch-backup.sh root@nobody.merinde.test /copies)" yes
+  same "copies older than 90 days go all the same, but never the newest" "$(on ana sh -c 'cd /copies && ls *.tar.age')" "$(on ana cat /newest)"
 
   title "A new backup key"
   local old_key=$backup_key
@@ -599,6 +604,8 @@ part_used() {
   merinde status > "$work/status" 2>&1 || true
   has "  status says what to do" "$work/status" "sudo merinde repair"
   free_again
+  # Docker is still trying again and again, and until its next try Compose takes the program for broken.
+  on one docker stop merinde-merinde-1 >/dev/null
   must on one systemctl start merinde-backup.service
   all_right "the nightly backup keeps that day" "A day later"
   same "in the new version" "$(version_of)" "Good $count"
