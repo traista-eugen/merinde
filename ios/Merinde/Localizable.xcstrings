@@ -9153,7 +9153,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce era deja planificat rămâne. E vorba de %@"
+            "value": "Ce era deja planificat rămâne. E vorba de: %@"
           }
         }
       }

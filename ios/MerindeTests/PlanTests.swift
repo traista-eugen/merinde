@@ -870,6 +870,7 @@ final class PlanModelTests: XCTestCase {
         XCTAssertEqual(model.job?.status, .failed(.refused))
         XCTAssertEqual(model.job?.slots, [week[7]] + week.suffix(6))
         XCTAssertEqual(model.job?.isRefused, true)
+        XCTAssertEqual(model.job?.hasPlanned, true, "The first days are there, whatever became of this meal")
         XCTAssertEqual(model.job?.canGoOn, true)
         model.retry()
         await model.wait()
