@@ -257,9 +257,9 @@ Invented people. Roast chicken with salad, about 480 kcal per serving, at dinner
 
 ### Data
 
-- **`calorie_goal`:** `user_id`, `kcal`, the share of each meal, `consented_at`, `consent_version`. Only that person reads it. No history. Turning it off or deleting the account deletes the row; backups as under [Privacy](#privacy). It belongs to the person, so it stays when they leave the household.
+- **`calorie_goal`:** `user_id`, `kcal`, the share of each meal, `consented_at`, `consent_version`. Only that person reads it. No history. Turning it off or deleting the account deletes the row; backups as under [Privacy](#privacy). It belongs to the person, so it stays when they leave the household, and their parts show in the next one they join: the app says so on joining.
 - **`meal_portion`:** one row per person and meal, with the recipe, only when they changed their part. The household reads it; each person writes only their own, of a dish they eat. It names the recipe and not the planned dish, which gets a new id whenever its servings or people change, or with Undo. While they eat something else it doesn't count. It goes when they leave the household.
-- **`to_cook`, `cooked_parts`** on a cooked dish: what was worked out when it was cooked. Turning the goal off puts your portion set by hand in there instead, and leaving the household takes you out.
+- **`to_cook`, `cooked_parts`** on a cooked dish: what was worked out when it was cooked. Turning the goal off puts your portion set by hand in `cooked_parts` instead (`to_cook` is what was cooked, so it stays), and leaving the household takes you out.
 - **`cooked_amount`**, `cooked_unit` and `cooked_servings` on the planned dish, from [section 3](#set-by-hand) (on `cooking` once section 1 is in).
 - **A function in Postgres** (`private.worked_out_parts`) returns `person → part`, only for a dish in the caller's plan, and no calories for others. A second one (`private.dish_size`) returns the word for the AI. Nothing else reads a goal, not even the server's own role. Someone who really wants to can still work out a goal by planning dishes and watching the parts; this is a household, and the consent line says it.
 

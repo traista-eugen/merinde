@@ -1,7 +1,7 @@
 -- Your own calorie goal, and how much of a dish is yours (issue #132).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(70);
+select plan(72);
 
 -- Ana (owner), Ioana and Mihai are household A, Bogdan is B, and Eva has none.
 insert into auth.users (id, email) select (repeat(n::text, 8) || '-0000-0000-0000-000000000000')::uuid, n || '@example.test' from generate_series(1, 5) n;
@@ -113,6 +113,12 @@ select is(pg_temp.size('13'), 'medium', 'Only those with a goal count');
 select is(pg_temp.size('12', 'snack'), 'light', 'A snack is light');
 select is(pg_temp.size('13', 'lunch'), 'hearty', '700 for lunch');
 select is(pg_temp.size('1'), null, 'Never about one person');
+select pg_temp.act_as(2);
+update public.calorie_goal set lunch = 0, dinner = 65;
+select is(pg_temp.size('12', 'lunch'), 'hearty', 'Who has nothing for lunch doesn''t make it lighter');
+select is(pg_temp.size('23', 'lunch'), null, 'nor says anything alone');
+update public.calorie_goal set lunch = 35, dinner = 30;
+select pg_temp.act_as(3);
 select is(pg_temp.size('11'), null, 'also when named twice');
 select is(pg_temp.size('14'), null, 'or with someone from elsewhere');
 select is(pg_temp.size('15'), null, 'or with someone without a household');

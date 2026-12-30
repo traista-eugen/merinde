@@ -74,9 +74,16 @@ comment on column public.meal_plan_entry.to_cook is 'Only of a cooked dish: what
 comment on column public.meal_plan_entry.cooked_parts is
   'Only of a cooked dish: user id to the servings worked out for them at that moment, without what they changed themselves (meal_portion).';
 
--- Nobody had a goal so far, so what is cooked was for the portions set by hand.
+-- Nobody had a goal so far, so what is cooked was for the portions set by hand. Without a number of servings it was cooked
+-- as the recipe says.
 update public.meal_plan_entry e set
-  to_cook = coalesce(e.servings, least(greatest(ceil(k.together), 1), 20)),
+  to_cook = coalesce(
+    e.servings,
+    (select case when jsonb_typeof(v.content -> 'servings') = 'number' and (v.content ->> 'servings')::numeric between 1 and 1000
+        then (v.content ->> 'servings')::numeric end
+      from public.recipe_version v where v.recipe_variant_id = e.recipe_variant_id and v.household_id = e.household_id
+      order by v.version desc limit 1),
+    least(greatest(ceil(k.together), 1), 20)),
   cooked_parts = k.parts
 from (
   select c.id, sum(coalesce(m.portion, 1)) filter (where m.user_id is not null) as together,
@@ -122,7 +129,8 @@ as $$
 $$;
 
 -- How filling a dish for these people should be, for the AI: one word, from the average of those with a goal. Null when
--- nobody has one, and when only one person eats it: the word would then be about them.
+-- nobody has one, and when only one person eats it: the word would then be about them. A meal that is 0% of someone's day
+-- says nothing about how filling it should be.
 create function private.dish_size(people uuid[], the_meal text) returns text
 language sql
 stable
@@ -131,7 +139,7 @@ set search_path = ''
 as $$
   select case when count(*) < 2 then null when avg(k.kcal) < 450 then 'light' when avg(k.kcal) <= 650 then 'medium' when avg(k.kcal) > 650 then 'hearty' end
   from (
-    select private.meal_kcal(g, the_meal) as kcal
+    select nullif(private.meal_kcal(g, the_meal), 0) as kcal
     from public.member m
     left join public.calorie_goal g on g.user_id = m.user_id
     where m.user_id = any (people) and m.household_id in (select private.user_household_ids())

@@ -174,7 +174,7 @@ What the numbers mean and where they come from: [nutrition.md](nutrition.md). Wo
 - **`ready_at`** is a time at home, `"19:00"`; null means the household's usual time for that meal, unless **`no_ready_time`** is true. **`cook_id`** is whose phone says when to start; null: everyone's.
 - **`parts`** are who takes how many servings of the dish, 0.5 to 2 in steps of 0.25: one for each eater who is in the household now, in the order they joined. It doesn't say where a part comes from ([what counts](portions.md#rules-1)).
 - **`servings`** is a number only when someone chose it; null: worked out. **`to_cook`** is what to cook either way, 1 to 20 when worked out: `servings`, else the parts together, rounded up. Scale the recipe and the missing list by `to_cook`.
-- **Once cooked,** `parts` and `to_cook` stay as they were at that moment, whatever changes later, until `cooked: false`. Only `PUT /v1/plan/{id}/part` still changes one, and turning off a goal takes what came from it out of the parts.
+- **Once cooked,** `parts` and `to_cook` stay as they were at that moment, whatever changes later, until `cooked: false`. Only `PUT /v1/plan/{id}/part` still changes one, and turning off a goal takes what came from it out of the parts, not out of `to_cook`: that much was cooked. Undo of a removed dish marks it cooked again, with the parts of that moment.
 
 | Address | Sends | Gets | Codes |
 |---------|-------|------|-------|
@@ -196,8 +196,8 @@ What the numbers mean and where they come from: [nutrition.md](nutrition.md). Wo
 - Sending `ready_at` clears `no_ready_time`: null goes back to the usual time. `no_ready_time: false` alone keeps the time that is set. A time together with `no_ready_time: true` is `invalid_request`.
 - Marking twice keeps the first `cooked_at`.
 - **`cooked_amount`** is 1 to 50,000 and needs its unit; null takes both away. It belongs to that dish: one that gets a new `id` has none, and Undo of a removal sends it again with `PATCH`. It is for `cooked_servings` (1 to 100), so send those too when more or fewer were cooked than planned; `to_cook` stays what was planned. `cooked: false` takes away both, unless they are sent along.
-- **`servings` null or left out** in `POST /v1/plan` means worked out; for a dish sent by `id`, left out keeps what it has. Plans of the AI are always worked out. Send a number only when someone chose it.
-- **`part`** is the caller's own, for one recipe at one meal. It stays when the dish gets a new `id`, and with Undo; for another recipe it doesn't count.
+- **`servings` null or left out** in `POST /v1/plan` means worked out; for a dish sent by `id`, left out keeps what it has. Plans of the AI are always worked out. Send a number only when someone chose it. Dishes planned before this have one, so they count as chosen.
+- **`part`** is the caller's own, for one recipe at one meal. It stays when the dish gets a new `id`, and with Undo; for another recipe it doesn't count, and a part of that one takes its place.
 - **`cooked: false` can end a dish:** one whose people have all left goes, and an own dish takes the place of a shared one. The answer is then the meal's shared dish, so its `id` isn't the one in the address.
 
 ## Shopping list

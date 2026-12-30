@@ -54,7 +54,9 @@ struct PlannedMealRow: Decodable {
     let meal: Meal
     let dish: Int
     let variant_id: UUID?
+    /// Nil when nobody chose a number; `to_cook` is then worked out from who eats how much.
     let servings: Int?
+    let to_cook: Int?
     let left_out: [UUID]
     /// Nil for the shared dish.
     let for_people: [UUID]?
@@ -74,7 +76,7 @@ struct PlannedMealRow: Decodable {
     var planned: PlannedMeal {
         PlannedMeal(
             id: id, place: MealPlace(day: planned_on, meal: meal), dish: dish, forPeople: for_people.map(Set.init), variantID: variant_id,
-            servings: servings, leftOut: Set(left_out), eaters: eaters.map(Set.init), isCooked: cooked_at != nil, timing: timing)
+            servings: to_cook ?? servings, leftOut: Set(left_out), eaters: eaters.map(Set.init), isCooked: cooked_at != nil, timing: timing)
     }
 }
 
