@@ -70,7 +70,8 @@ All calls go through our backend, with each provider's JSON schema mode and the 
 
 - **Our code check caught all of them,** so none was saved. But it is the second lock, not the first: at low and medium effort Ember isn't safe enough for plans.
 - **Quality:** recipes, small changes, pantry text and nutrition about as good as Spark's, in correct Romanian, with a slip now and then ("Preîncălziți" next to "Preîncălzește"). Instructions hidden in a request were ignored.
-- **Not tried:** receipts, labels and photos (with Spark neither). Separate food only twice. Meta doesn't list the languages it supports.
+- **The admin page's samples:** all 7 right, on one run: also the receipt (8 of 8 prices, 11 s) and the label (7 of 7 values, 3 s), both clean pictures we drew. Real, crumpled receipts aren't tried with any model.
+- **Not known:** Meta doesn't list the languages it supports. Separate food was tried only three times.
 - **Always at high effort:** the catalogue has the least effort of a model (`Model.Effort`), and the gateway raises a task's to it, with twice the task's token limit, as thinking shares it. Only the key test stays at minimal.
 - **One model per provider:** choosing Ember replaces Spark for everything that goes to Meta, so Spark can't be its backup. Another provider can.
 
