@@ -57,9 +57,11 @@ func TestSeparateFood(t *testing.T) {
 	dishes := h.dinner(h.ioana)
 	soupID, ownID := at(dishes[0], "id").(string), at(dishes[1], "id").(string)
 	h.is("the shared dish", dishes[0], `{"id": "`+soupID+`", "planned_on": "2026-11-01", "meal": "dinner", "dish": 0, "variant_id": "`+original+`", "servings": 2,
-		"left_out": [], "for_people": null, "eaters": ["`+h.anaID+`", "`+h.danID+`"], "cooked_at": null, "ready_at": "19:00", "no_ready_time": false, "cook_id": "`+h.anaID+`"}`)
+		"left_out": [], "for_people": null, "eaters": ["`+h.anaID+`", "`+h.danID+`"], "cooked_at": null, "ready_at": "19:00", "no_ready_time": false, "cook_id": "`+h.anaID+`", "cooked_amount": null, "cooked_unit": null, "cooked_servings": null,
+		"parts": [{"user_id": "`+h.anaID+`", "part": 1}, {"user_id": "`+h.danID+`", "part": 1}], "to_cook": 2}`)
 	h.is("her own", dishes[1], `{"id": "`+ownID+`", "planned_on": "2026-11-01", "meal": "dinner", "dish": 1, "variant_id": "`+noEggs+`", "servings": 1,
-		"left_out": [], "for_people": ["`+h.ioanaID+`"], "eaters": ["`+h.ioanaID+`"], "cooked_at": null, "ready_at": "19:00", "no_ready_time": false, "cook_id": "`+h.ioanaID+`"}`)
+		"left_out": [], "for_people": ["`+h.ioanaID+`"], "eaters": ["`+h.ioanaID+`"], "cooked_at": null, "ready_at": "19:00", "no_ready_time": false, "cook_id": "`+h.ioanaID+`", "cooked_amount": null, "cooked_unit": null, "cooked_servings": null,
+		"parts": [{"user_id": "`+h.ioanaID+`", "part": 1}], "to_cook": 1}`)
 	// An app from before separate food would show the soup as Ioana's too, and hide what is in her dish.
 	h.refused("GET", "/v1/plan?from=2026-11-01", h.ana, "", 409, "update_app")
 	// It may still have the plan open from before her dish was there. Whatever it does would leave her dish in place unseen.

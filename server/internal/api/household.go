@@ -33,6 +33,8 @@ type householdMember struct {
 	Allergies   []string    `json:"allergies"`
 	// AllergyChecks says how each of Allergies is understood, so the app needs no list of words.
 	AllergyChecks []allergyCheck `json:"allergy_checks" db:"-"`
+	// Portion is how many servings of a dish they eat, in quarters. Null counts as 1.
+	Portion *float64 `json:"portion"`
 }
 
 type allergyCheck struct {
@@ -62,7 +64,7 @@ type invite struct {
 	MaxUses   int         `json:"max_uses"`
 }
 
-const memberColumns = `user_id, display_name, role, diets, allergies`
+const memberColumns = `user_id, display_name, role, diets, allergies, portion::float8 as portion`
 
 // sqlState gives a database error the meaning it has in one place, where the general one would say too little.
 func sqlState(err error, code string, meaning *Problem) error {
@@ -229,6 +231,35 @@ func (s *api) editMember(w http.ResponseWriter, r *http.Request, session auth.Se
 				allergies = coalesce($5, allergies)
 			where user_id = $1
 			returning `+memberColumns, m.user, body.DisplayName.Sent, body.DisplayName.Value, body.Diets.Value, body.Allergies.Value)
+		if err != nil {
+			return nil, err
+		}
+		stored.checkAllergies()
+		return stored, nil
+	})
+}
+
+// setPortion sets how much someone in the household eats. Anyone may: whoever cooks shares out the food.
+func (s *api) setPortion(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	id, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	var body struct {
+		Portion opt[float64] `json:"portion"`
+	}
+	if err := readJSON(w, r, dataBody, &body); err != nil {
+		return err
+	}
+	size := body.Portion.Value
+	if !body.Portion.Sent || !isPart(size) {
+		return invalid("portion must be 0.5 to 2 in steps of 0.25, or null.")
+	}
+	return s.asMember(w, r, session, func(ctx context.Context, tx db.Tx, m member) (any, error) {
+		if _, err := tx.Exec(ctx, `select public.set_portion($1, $2::float8::numeric)`, id, size); err != nil {
+			return nil, err
+		}
+		stored, err := row[householdMember](ctx, tx, `select `+memberColumns+` from public.member where household_id = $1 and user_id = $2`, m.household, id)
 		if err != nil {
 			return nil, err
 		}

@@ -515,6 +515,8 @@ type Generate struct {
 	// Request is what the cook typed, e.g. "quick dinner, high protein".
 	Request  string
 	Servings int
+	// Size is how filling a serving should be, or "": see Plan.Sizes.
+	Size string
 }
 
 // Generated is a new recipe. With conflicts, it must not be saved.
@@ -532,7 +534,11 @@ func (in Generate) prompt() (ai.Call, map[string]PantryItem, error) {
 		return ai.Call{}, nil, err
 	}
 	pantry, refs := pantryText(in.Pantry, in.Today)
-	return in.call("Request: "+request, "Servings: "+strconv.Itoa(in.Servings), eatersText(in.Eaters), pantry), refs, nil
+	parts := []string{"Request: " + request, "Servings: " + strconv.Itoa(in.Servings)}
+	if in.Size != "" {
+		parts = append(parts, sizeText(in.Size))
+	}
+	return in.call(append(parts, eatersText(in.Eaters), pantry)...), refs, nil
 }
 
 // modelRecipe is a new recipe.

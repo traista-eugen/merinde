@@ -19,11 +19,14 @@ import (
 // patience is for things that take milliseconds, unless the computer is busy.
 const patience = 10 * time.Second
 
+// mostTime is how long a request may take here: less than the real 15 and 40 seconds, but enough on a busy computer.
+const mostTime = 1500 * time.Millisecond
+
 // newLiveHomes listens for changes, with a server as impatient as the real one, only faster.
 func newLiveHomes(t *testing.T, change func(*api, *http.Server)) *homes {
 	t.Helper()
 	h := furnish(newServerWith(t, func(a *api, s *http.Server) {
-		s.ReadTimeout, s.WriteTimeout = 300*time.Millisecond, 300*time.Millisecond
+		s.ReadTimeout, s.WriteTimeout = mostTime, mostTime
 		if change != nil {
 			change(a, s)
 		}
@@ -174,7 +177,7 @@ func TestLiveTellsTheHouseholdWhatChanged(t *testing.T) {
 	bogdan.quiet()
 
 	// All of that took longer than the server allows a normal request, and no stream holds a connection.
-	time.Sleep(400 * time.Millisecond)
+	time.Sleep(mostTime + 100*time.Millisecond)
 	h.want("POST", "/v1/list", h.bogdan, `{"items": [{"name": "a"}]}`, 200)
 	bogdan.next(changedEvent("shopping_list_item"))
 
@@ -206,7 +209,7 @@ func TestLiveOverHTTP2(t *testing.T) {
 	h := newLiveHomes(t, func(a *api, _ *http.Server) { a.times.write = 200 * time.Millisecond })
 	secure := httptest.NewUnstartedServer(h.Config.Handler)
 	secure.EnableHTTP2 = true
-	secure.Config.ReadTimeout, secure.Config.WriteTimeout = 300*time.Millisecond, 300*time.Millisecond
+	secure.Config.ReadTimeout, secure.Config.WriteTimeout = mostTime, mostTime
 	secure.StartTLS()
 	t.Cleanup(secure.Close)
 	ana := h.followOn(secure, h.ana)
@@ -214,7 +217,7 @@ func TestLiveOverHTTP2(t *testing.T) {
 		t.Fatalf("this tests %s", ana.protocol)
 	}
 	for _, quantity := range []string{"2", "3"} {
-		time.Sleep(600 * time.Millisecond)
+		time.Sleep(mostTime + 300*time.Millisecond)
 		h.want("PATCH", "/v1/list/"+anasButter, h.ana, `{"quantity": `+quantity+`, "unit": "pc"}`, 200)
 		ana.next(changedEvent("shopping_list_item"))
 	}
@@ -254,7 +257,7 @@ func TestLivePings(t *testing.T) {
 	t.Parallel()
 	h := newLiveHomes(t, func(a *api, _ *http.Server) { a.times.ping = 20 * time.Millisecond })
 	ana := h.follow(h.ana)
-	for pings := 0; pings < 30; { // longer than the server's limits
+	for pings, begun := 0, time.Now(); pings < 30 || time.Since(begun) < 2*mostTime; {
 		select {
 		case line, open := <-ana.lines:
 			if !open {

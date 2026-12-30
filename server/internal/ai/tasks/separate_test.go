@@ -121,6 +121,45 @@ func TestSeparatePrompt(t *testing.T) {
 	}
 }
 
+// How filling a dish should be is a word next to it, also when a dish is changed or a meal asked for again. Without any
+// the prompts are as they were: the recorded requests check that.
+func TestPromptsWithSizes(t *testing.T) {
+	has := func(what string, r aitest.Request, parts ...string) {
+		t.Helper()
+		for _, part := range append(parts, sizeRule) {
+			if text := userText(r); strings.Count(text, part) != 1 {
+				t.Errorf("%s: not one %q in\n%s", what, part, text)
+			}
+		}
+	}
+	in := dinnerFor()
+	in.Days = append(in.Days, PlanDay{"2026-10-31", []string{"dinner"}})
+	in.Sizes = map[string]string{"dinner": "hearty", "lunch": "light"}
+	in.Separate[0].Size, in.Separate[0].Own[0].Size = "medium", "light"
+	_, f := run(t, in, dayWith(dishFor("g1", reused), dishFor("g2", `"change_saved":"Fără amestec"`)), aitest.Chat(variantOf(`"i1"`, food("i2", "morcovi"))))
+	has("separate food", f.Requests()[0], "dinner: shared dish for g1 (medium); own dish for g2 (light) (wish: \"fără carne\")\n", "2026-10-31 dinner: shared dish for g3 (hearty)\n")
+	has("the change", f.Requests()[1], "How filling a serving should be: light. ")
+
+	in.Separate[0].Size, in.Separate[0].Own[0].Size, in.Sizes = "", "", map[string]string{"lunch": "light", "dinner": ""}
+	_, f = run(t, in, dayWith(dishFor("g1", reused), dishFor("g2", `"change_saved":"Fără amestec"`)), aitest.Chat(variantOf(`"i1"`, food("i2", "morcovi"))))
+	for _, r := range f.Requests() {
+		if text := userText(r); strings.Contains(text, "illing") || strings.Contains(text, "light") {
+			t.Errorf("a word nobody needs in\n%s", text)
+		}
+	}
+
+	plan := twoDays()
+	plan.Sizes = map[string]string{"dinner": "hearty"}
+	_, f = run(t, plan, days(day("2026-10-30", planned("lunch", "Supă", "orez", ""), planned("dinner", "Pilaf", "orez", "")), day("2026-10-31", planned("lunch", "Salată", "orez", ""))),
+		days(day("2026-10-31", planned("dinner", "Tocană", "orez", ""))))
+	has("a plan", f.Requests()[0], "2026-10-30: lunch, dinner (hearty)\n", "2026-10-31: lunch, dinner (hearty)\n")
+	has("the lacking meal", f.Requests()[1], "2026-10-31: dinner (hearty)\n")
+
+	f = aitest.New(aitest.Status(500, "{}"))
+	_, _ = Generate{Kitchen: kitchen, Request: "cină", Servings: 2, Size: "light"}.Run(t.Context(), f.Gateway(aitest.Spark))
+	has("a recipe", f.Requests()[0], "Servings: 2\n\nHow filling a serving should be: light. ")
+}
+
 // The model may leave out a tag that no word of the name explains. Then nobody would be warned.
 func TestAChangedDishKeepsAllergens(t *testing.T) {
 	shared := newDish(food("-", "amestec de casă", "celery"), food("-", "morcovi"))
@@ -478,8 +517,10 @@ func TestWhatIsLeftInThePantry(t *testing.T) {
 		item("cheese", 300, "g"), item("butter", 200, "g"), item("cream", 200, "ml"), {ProductID: "jam", Name: "jam", Level: "low"},
 	}}}
 	saved := SavedRecipe{Source: Source{Content: Content{Servings: 4, Ingredients: []Ingredient{uses("rice", 400, "g")}}}}
+	hungry := mihai
+	hungry.Portion = 1.25 // so 3 of the 4 servings, not 2
 	left := in.pantryLeft([]PlannedMeal{{
-		PlannedDish: PlannedDish{Saved: &saved, Eaters: []allergy.Eater{ana, mihai}},
+		PlannedDish: PlannedDish{Saved: &saved, Eaters: []allergy.Eater{ana, hungry}},
 		Own: []PlannedDish{{
 			New: &Recipe{Content: Content{Ingredients: []Ingredient{uses("flour", 0.5, "kg"), uses("milk", 200, "ml"), uses("eggs", 6, "pc"), uses("oil", 2, "tbsp"), uses("salt", 1, "pinch"), uses("honey", 1, "tsp")}}},
 			// Only the reference says that it is used, not how much of it.
@@ -498,7 +539,7 @@ func TestWhatIsLeftInThePantry(t *testing.T) {
 		}
 		got = append(got, one.Name+" "+amount)
 	}
-	if want := []string{"flour 0.7 kg", "milk 0.8 l", "rice 300 g", "salt have", "tea low", "butter 200 g", "jam low"}; !slices.Equal(got, want) {
+	if want := []string{"flour 0.7 kg", "milk 0.8 l", "rice 200 g", "salt have", "tea low", "butter 200 g", "jam low"}; !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 	if *in.Pantry[1].Quantity != 1 {

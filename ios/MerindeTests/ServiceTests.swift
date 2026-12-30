@@ -186,7 +186,7 @@ final class ServiceTests: XCTestCase {
 
     func testThePlan() async throws {
         answer(#"""
-            {"meals":[{"id":"\#(id)","planned_on":"2026-10-30","meal":"lunch","dish":0,"variant_id":null,"servings":2,"left_out":["\#(id)"],"for_people":null,"eaters":["\#(me)"],
+            {"meals":[{"id":"\#(id)","planned_on":"2026-10-30","meal":"lunch","dish":0,"variant_id":null,"servings":null,"to_cook":2,"left_out":["\#(id)"],"for_people":null,"eaters":["\#(me)"],
             "cooked_at":"2026-10-30T10:00:00.000Z","ready_at":"07:05","no_ready_time":false,"cook_id":"\#(me)"}]}
             """#)
         let meals = try await plans.meals(from: Day("2026-10-30")!)

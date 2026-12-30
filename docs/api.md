@@ -10,7 +10,7 @@ What the apps call for a household's data ([#94](https://github.com/traista-euge
 - **Ids** are UUIDs, in either case; answers use lower case. Compare them as UUIDs.
 - **Dates** are `YYYY-MM-DD` by the phone's calendar. **Times** in answers are always UTC with milliseconds (`2026-12-28T10:00:00.000Z`); requests take any offset.
 - `204` has no body. Deleting what is gone already is `204` too.
-- Anything can also answer `invalid_request` (400), `not_signed_in` (401), `internal` (500) or `unavailable` (503); all but creating and joining a household also `no_household` (403). "Codes" names the others.
+- Anything can also answer `invalid_request` (400), `not_signed_in` (401), `internal` (500) or `unavailable` (503); all but your calorie goal, and creating and joining a household, also `no_household` (403). "Codes" names the others.
 
 | Code | Status | Means |
 |------|--------|-------|
@@ -21,6 +21,7 @@ What the apps call for a household's data ([#94](https://github.com/traista-euge
 | `already_in_household` | 409 | |
 | `owner_only` | 409 | |
 | `last_variant` | 409 | A recipe keeps one variant: delete the recipe |
+| `goal_too_low` | 400 | A [calorie goal](#your-calorie-goal) under 1,200 kcal: "follow a doctor's plan" |
 | `invalid_invite` | 404 | Wrong, used up or expired |
 | `too_large` | 413 | More than 256 KB in one request, or more ticks than allowed. Send less at once |
 | `text_too_long` | 400 | A text for the AI is over its limit |
@@ -59,7 +60,7 @@ Characters are Unicode code points (`unicodeScalars` in Swift), counted without 
 
 ## Household
 
-`Household` = `id`, `name`, `meal_times` (when each meal is usually ready, such as `{"dinner": "19:00"}`; a meal without a time isn't in it), `members`: [`Member`]. `Member` = `user_id`, `display_name`, `role` (`owner`, `member`), `diets`, `allergies`, `allergy_checks`. `Invite` = `id`, `code`, `expires_at`, `uses`, `max_uses`.
+`Household` = `id`, `name`, `meal_times` (when each meal is usually ready, such as `{"dinner": "19:00"}`; a meal without a time isn't in it), `members`: [`Member`]. `Member` = `user_id`, `display_name`, `role` (`owner`, `member`), `diets`, `allergies`, `allergy_checks`, `portion` (servings they eat of a dish, 0.5 to 2 in steps of 0.25; null: not set, counts as 1). `Invite` = `id`, `code`, `expires_at`, `uses`, `max_uses`.
 
 | Address | Sends | Gets | Codes |
 |---------|-------|------|-------|
@@ -68,13 +69,30 @@ Characters are Unicode code points (`unicodeScalars` in Swift), counted without 
 | `POST /v1/household/join` | `code` (any case, spaces and dashes are fine) | `Household` | `invalid_invite`, `already_in_household` |
 | `PATCH /v1/household` | `name` (only the owner) or `meal_times` (anyone), or both | `Household` | `owner_only` |
 | `PATCH /v1/household/me` | any of `display_name`, `diets`, `allergies` | the stored `Member` | |
+| `PATCH /v1/household/members/{id}` | `portion` (or null), of anyone in the household | the stored `Member` | `gone` (not a member) |
 | `GET /v1/household/invites` | | `invites`: those that still work, newest first | |
 | `POST /v1/household/invites` | | `Invite` | `owner_only` |
 | `DELETE /v1/household/invites/{id}` | | 204 | `owner_only` |
 
 - `POST /v1/household` and `join` work without a household.
 - `meal_times` changes only the meals it names, `breakfast`, `lunch`, `dinner` or `snack`; null takes a time away.
+- Only the portion of someone else can be changed, not their name, diets or allergies.
 - Diets and allergies are stored exactly as sent, or refused. Compare the answer all the same.
+
+## Your calorie goal
+
+Only the caller's own, and needs no household. The rules: [portions.md](portions.md#5-your-calorie-goal).
+
+`Goal` = `kcal` (a day), `shares` (`breakfast`, `lunch`, `dinner`, `snack`: whole percent of the day, together 100), `consent_version`, `consented_at`.
+
+| Address | Sends | Gets | Codes |
+|---------|-------|------|-------|
+| `GET /v1/me/calorie-goal` | | `goal`: `Goal`, or null | |
+| `PUT /v1/me/calorie-goal` | `kcal` (1,200 to 4,500), `consent_version` (1 to 40 characters), `shares?` (all four; left out: 25, 35, 30, 10) | `goal`: the stored `Goal` | `goal_too_low` |
+| `DELETE /v1/me/calorie-goal` | | 204 | |
+
+- **`consent_version`** is which text they agreed to, sent every time. `consented_at` stays the same until the version changes.
+- **Nobody else gets any of this.** The household sees only [`parts`](#meal-plan), and its phones are told to read the plan again, not why.
 
 ## Pantry
 
@@ -150,16 +168,20 @@ What the numbers mean and where they come from: [nutrition.md](nutrition.md). Wo
 
 ## Meal plan
 
-`Meal` = one dish of a meal: `id`, `planned_on`, `meal` (`breakfast`, `lunch`, `dinner`, `snack`), `dish` (0: the shared one, 1 and 2: [someone's own](portions.md#6-separate-food-for-some-of-you)), `variant_id` (null: the recipe was deleted), `servings`, `left_out`, `for_people` (null: the shared one), `eaters` (null: everyone), `cooked_at`, `ready_at`, `no_ready_time`, `cook_id`. Most meals have only the shared dish.
+`Meal` = one dish of a meal: `id`, `planned_on`, `meal` (`breakfast`, `lunch`, `dinner`, `snack`), `dish` (0: the shared one, 1 and 2: [someone's own](portions.md#6-separate-food-for-some-of-you)), `variant_id` (null: the recipe was deleted), `servings`, `left_out`, `for_people` (null: the shared one), `eaters` (null: everyone), `cooked_at`, `ready_at`, `no_ready_time`, `cook_id`, `cooked_amount` + `cooked_unit` (`g` or `ml`: what the whole cooked dish came to, null when nobody said), `cooked_servings` (how many were really cooked, null: as many as `to_cook`), `parts`: [`user_id`, `part`], `to_cook`. Most meals have only the shared dish.
 
 - **`left_out`** are the ids of the members left out of the meal by name; on an own dish it is empty. **`for_people`** are those an own dish is for. **`eaters`** are who eats this dish at this moment: of the shared one everyone else, so also who joined after the meal was planned; of a cooked one, those who were members then. It can be empty for a cooked dish whose people have left.
 - **`ready_at`** is a time at home, `"19:00"`; null means the household's usual time for that meal, unless **`no_ready_time`** is true. **`cook_id`** is whose phone says when to start; null: everyone's.
+- **`parts`** are who takes how many servings of the dish, 0.5 to 2 in steps of 0.25: one for each eater who is in the household now, in the order they joined. It doesn't say where a part comes from ([what counts](portions.md#rules-1)).
+- **`servings`** is a number only when someone chose it; null: worked out. **`to_cook`** is what to cook either way, 1 to 20 when worked out: `servings`, else the parts together, rounded up. Scale the recipe and the missing list by `to_cook`.
+- **Once cooked,** `parts` and `to_cook` stay as they were at that moment, whatever changes later, until `cooked: false`. Only `PUT /v1/plan/{id}/part` still changes one, and turning off a goal takes what came from it out of the parts, not out of `to_cook`: that much was cooked. Undo of a removed dish marks it cooked again, with the parts of that moment.
 
 | Address | Sends | Gets | Codes |
 |---------|-------|------|-------|
 | `GET /v1/plan?from=2026-10-30&dishes=all` | | `meals` from that day on, a row for each dish, the shared one first | `update_app` |
 | `POST /v1/plan` | `meals`: 1 to 28 of `planned_on`, `meal`, `variant_id` or `id`, `replaces`, `servings?`, `left_out?`, `ready_at?`, `no_ready_time?`, `cook_id?`, `own_dishes?`: up to 2 of `variant_id` or `id`, `for_people`, `servings?`, `cook_id?` | `meals`: for each dish that is there now `planned_on`, `meal`, `dish`, `planned`, `kept`, `id`, `variant_id`; one row, without ids, for a meal that isn't planned | `gone` |
-| `PATCH /v1/plan/{id}?dishes=all` | any of `cooked` (true or false), `ready_at`, `no_ready_time`, `cook_id` | `Meal` | `gone`, `update_app` |
+| `PATCH /v1/plan/{id}?dishes=all` | any of `cooked` (true or false), `ready_at`, `no_ready_time`, `cook_id`, `cooked_amount` with `cooked_unit`, `cooked_servings` | `Meal` | `gone`, `update_app` |
+| `PUT /v1/plan/{id}/part` | `part`: 0.5 to 2 in steps of 0.25, or null for what is worked out | `Meal` | `gone`, `changed` (the caller doesn't eat this dish) |
 | `POST /v1/plan/remove?dishes=all` | `ids` | 204 | `update_app` |
 
 - **`dishes=all`** says that the app shows every dish of a meal, however many. Without it, the answer is `update_app` as long as someone has an own dish from that day on: an older app would show one dish as everyone's, and hide the others with their allergy warnings. It says that it couldn't load the plan. An app that has the plan open from before can't remove or change a dish of such a meal by its `id` either; it keeps showing that old plan until it is restarted.
@@ -173,6 +195,9 @@ What the numbers mean and where they come from: [nutrition.md](nutrition.md). Wo
 - **One time per meal:** `ready_at` and `no_ready_time` change all its dishes, whichever `id` they are sent to; `cooked` and `cook_id` only that dish. A new own dish has the meal's time.
 - Sending `ready_at` clears `no_ready_time`: null goes back to the usual time. `no_ready_time: false` alone keeps the time that is set. A time together with `no_ready_time: true` is `invalid_request`.
 - Marking twice keeps the first `cooked_at`.
+- **`cooked_amount`** is 1 to 50,000 and needs its unit; null takes both away. It belongs to that dish: one that gets a new `id` has none, and Undo of a removal sends it again with `PATCH`. It is for `cooked_servings` (1 to 100), so send those too when more or fewer were cooked than planned; `to_cook` stays what was planned. `cooked: false` takes away both, unless they are sent along.
+- **`servings` null or left out** in `POST /v1/plan` means worked out; for a dish sent by `id`, left out keeps what it has. Plans of the AI are always worked out. Send a number only when someone chose it. Dishes planned before this have one, so they count as chosen.
+- **`part`** is the caller's own, for one recipe at one meal. It stays when the dish gets a new `id`, and with Undo; for another recipe it doesn't count, and a part of that one takes its place.
 - **`cooked: false` can end a dish:** one whose people have all left goes, and an own dish takes the place of a shared one. The answer is then the meal's shared dish, so its `id` isn't the one in the address.
 
 ## Shopping list
@@ -271,9 +296,9 @@ data: {"table":"shopping_list_item"}
 
 | `table` | Read again |
 |---------|------------|
-| `shopping_list_item`, `pantry_item`, `meal_plan_entry` | The list, the pantry, the plan |
-| `recipe` | The recipes: one of them, a variant or a version was added, changed or deleted, or there are new estimates for their `nutrition` |
-| `member` | The household: someone joined, left, or changed their name, diets or allergies |
+| `shopping_list_item`, `pantry_item`, `meal_plan_entry` | The list, the pantry, the plan (also when someone's part is another now) |
+| `recipe` | The recipes: one of them, a variant or a version was added, changed or deleted, or there are new estimates for their `nutrition`. The plan too: `parts` follow the calories |
+| `member` | The household: someone joined, left, or changed their name, diets, allergies or portion. The plan too, for `parts` and `to_cook` |
 | `household` | The household: someone changed the usual meal times |
 
 - Ignore a `table` you don't know. A new name for the household sends nothing.

@@ -935,10 +935,10 @@ func TestPlanWithAI(t *testing.T) {
 		c.is("checks", at(got, "meals", i, "checks"), `[{"user_id": "`+c.ioanaID+`", "conflicts": [], "unchecked": []}]`)
 	}
 	c.is("lunch", at(got, "meals", 1, "variant_id"), `"`+stew+`"`)
-	if e := c.entry("2026-10-31", "lunch"); e != stew+" 2" {
+	if e := c.entry("2026-10-31", "lunch"); e != stew {
 		t.Errorf("lunch: %s", e)
 	}
-	if e := c.entry("2026-10-31", "dinner"); e != at(got, "meals", 0, "variant_id").(string)+" 2" {
+	if e := c.entry("2026-10-31", "dinner"); e != at(got, "meals", 0, "variant_id").(string) {
 		t.Errorf("dinner: %s", e)
 	}
 	c.has("prompt", c.asked(), "- Saturday 2026-10-31: lunch, dinner", "Servings per meal: 2",
@@ -953,6 +953,23 @@ func TestPlanWithAI(t *testing.T) {
 	}
 }
 
+// The servings follow how much everyone eats. Those who are there when it is saved count: TestWhoJoinsDuringPlanningIsChecked.
+func TestPlanCountsPortions(t *testing.T) {
+	t.Parallel()
+	c := newPlanners(t, planOf("2026-10-31", oldMeal("lunch", "r1"), newMeal("dinner", "Omletă", spinach)),
+		planOf("2026-11-01", grouped("dinner", "g1", freshDish("Tocană", spinach)), grouped("dinner", "g2", freshDish("Orez", spinach))))
+	c.exec(`update public.member set portion = 2 where user_id = '` + c.anaID + `'; update public.member set portion = 0.75 where user_id = '` + c.ioanaID + `'`)
+	c.ask("plan", `"request_id": "`+c.id()+`", `+twoMeal, 200)
+	c.has("prompt", c.asked(), "Servings per meal: 3")
+	c.is("to cook", at(c.want("GET", "/v1/plan?from=2026-10-31", c.ana, "", 200), "meals", 0, "to_cook"), "3")
+	c.is("planned", at(c.ask("plan", `"request_id": "`+c.id()+`", `+c.ioanaApart(), 200), "meals", 0, "kept"), "null")
+	c.has("prompt for separate food", c.asked(), "[g1] Servings: 2.", "[g2] Servings: 1.")
+	for i, want := range []string{"2", "1"} {
+		c.is("nobody chose servings", at(c.dinner(c.ana), i, "servings"), "null")
+		c.is("to cook of each dish", at(c.dinner(c.ana), i, "to_cook"), want)
+	}
+}
+
 func TestPlanOneMealAgain(t *testing.T) {
 	t.Parallel()
 	c := newPlanners(t, planOf("2026-10-30", newMeal("lunch", "Omletă", spinach)))
@@ -960,7 +977,7 @@ func TestPlanOneMealAgain(t *testing.T) {
 	got := c.ask("plan", `"eaters": ["`+c.anaID+`"], "meals": [{"planned_on": "2026-10-30", "meal": "lunch", "replaces": "`+anasLunch+`"}]`, 200)
 	c.is("planned", at(got, "meals", 0, "planned"), `true`)
 	c.has("prompt", c.asked(), "Not wanted: Supa", "2026-10-30 dinner: Supa")
-	if e := c.entry("2026-10-30", "lunch"); !strings.HasSuffix(e, " 1 {"+c.ioanaID+"}") {
+	if e := c.entry("2026-10-30", "lunch"); !strings.HasSuffix(e, " {"+c.ioanaID+"}") {
 		t.Errorf("lunch: %s", e)
 	}
 	if e := c.sql(`select ready_at || ' ' || cook_id from public.meal_plan_entry where planned_on = '2026-10-30' and meal = 'lunch'
@@ -1012,19 +1029,20 @@ func TestWhoJoinsDuringPlanningIsChecked(t *testing.T) {
 		go func() { answer <- c.ask("plan", who+", "+twoMeal, 200) }()
 		<-started
 		c.has(name, c.asked(), "Servings per meal: 1")
-		c.exec(`insert into public.member (household_id, user_id, role, allergies) values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '` + c.danID + `', 'member', '{nuts}')`)
+		c.exec(`insert into public.member (household_id, user_id, role, allergies, portion) values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '` + c.danID + `', 'member', '{nuts}', 1.25)`)
 		close(may)
 		got := <-answer
 		c.is(name+": eaters", at(got, "eaters"), `["`+c.anaID+`", "`+c.danID+`"]`)
 		c.is(name+": dinner", at(got, "meals", 0, "kept"), `"allergy"`)
 		c.is(name+": why", at(got, "meals", 0, "checks", 0, "user_id"), `"`+c.danID+`"`)
 		c.is(name+": lunch", at(got, "meals", 1, "planned"), `true`)
-		if e := c.entry("2026-10-31", "lunch"); !strings.HasSuffix(e, " 2 {"+c.ioanaID+"}") {
+		if e := c.entry("2026-10-31", "lunch"); !strings.HasSuffix(e, " {"+c.ioanaID+"}") {
 			t.Errorf("%s: %s", name, e)
 		}
+		c.is(name+": to cook", at(c.want("GET", "/v1/plan?from=2026-10-31", c.ana, "", 200), "meals", 0, "to_cook"), "3")
 		// He counts from the start in the next one. Ioana's allergies still don't.
 		got = c.ask("plan", `"left_out": ["`+c.ioanaID+`"], `+strings.ReplaceAll(twoMeal, "2026-10-31", "2026-11-01"), 200)
-		c.has(name, c.asked(), "Servings per meal: 2")
+		c.has(name, c.asked(), "Servings per meal: 3") // 2¼
 		c.is(name+": again", at(got, "meals", 1, "kept"), `"allergy"`)
 	}
 }
