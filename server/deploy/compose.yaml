@@ -53,10 +53,12 @@ services:
       MERINDE_ACME_URL: ${MERINDE_ACME_URL:-}
       MERINDE_BACKUPS: /backups
       MERINDE_STATE: /state
+      MERINDE_PHOTOS: /photos
     volumes:
       - /var/lib/merinde/certificates:/certificates
       - /var/backups/merinde:/backups:ro
       - /var/lib/merinde/state:/state
+      - /var/lib/merinde/photos:/photos
     depends_on:
       postgres:
         condition: service_healthy

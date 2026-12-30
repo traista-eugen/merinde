@@ -1,6 +1,6 @@
 # Recipe photos
 
-_2026-12-29. In the MVP ([#116](https://github.com/traista-eugen/merinde/issues/116), [#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://github.com/traista-eugen/merinde/issues/118)). Nothing here is built. Today a recipe has a cover colour and the dish's initial._
+_2026-12-29. In the MVP ([#116](https://github.com/traista-eugen/merinde/issues/116), [#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://github.com/traista-eugen/merinde/issues/118)). Part 3, the storage, is built (2026-12-30); the rest isn't. Today a recipe has a cover colour and the dish's initial._
 
 Your own photos: one on the recipe, and as many as you need on its steps, to see next time how it should look at each stage.
 
@@ -51,35 +51,50 @@ An AI change can reword, add, remove or reorder steps, so a step's number isn't 
 
 ### On the server
 
-- **`POST /v1/photos`:** one JPEG, at most 4 MB, with an id made on the phone, so sending it again makes no second one. The server reads the size in pixels before decoding, refuses anything that isn't a JPEG or is larger than 2048 px, writes it anew without metadata, and makes a 400 px copy for lists.
+- **`POST /v1/photos`:** one JPEG, at most 4 MB, with an id made on the phone, so sending it again makes no second one. The server reads the size in pixels before decoding, refuses anything that isn't a JPEG or is larger than 2048 px, writes it anew without metadata, and makes a 400 px copy for lists. Details: [api.md](api.md#photos).
+- **Refused too:** a picture that only its metadata turns (the phone sends it upright), and progressive JPEG, which takes four times the memory and can take minutes to decode.
 - **Limits:** uploads get 2 minutes to arrive, instead of the 15 seconds of other requests. Only one is decoded at a time, once it has arrived, because of the memory.
 - **`GET /v1/photos/{id}`** and `?size=small`: only with a signed-in session. Another household's photo and an unknown id get the same answer, `gone`. There are no public links.
-- **On disk:** `photos/<household>/<id>.jpg`, as planned in [backend.md](backend.md#the-rest). The file is there before its row. The container is read-only, so it gets this one folder, also for half-written files.
+- **On disk:** `photos/<household>/<id>.jpg` ([backend.md](backend.md#photos)). The file is there before its row. The container is read-only, so it gets this one folder, also for half-written files.
 
 | Table | Holds |
 |-------|-------|
-| `photo` | `id`, `household_id`, `kind` (recipe; receipt later), size in bytes and pixels, who and when |
+| `photo` (built) | `id`, `household_id`, `kind` (recipe; receipt later), size in bytes and pixels, who and when |
 | `recipe_photo` | `photo_id`, `recipe_id`, `caption` |
 | `recipe_photo_place` | `photo_id`, `recipe_version_id`, `step` (null = Other photos), order |
 | `recipe_version` | a new column `from_steps`, written when the version is saved |
 | `recipe`, `recipe_variant` | a new column `cover_photo_id`, null = none of its own |
 
 - All have `household_id`, with the same access rules and composite foreign keys as the other household tables. `recipe_version` first needs `unique (id, household_id)`.
-- `photo` replaces `receipt.photo_path`, which nothing uses yet.
+- The key of `photo` is `(household_id, id)`: with the id alone, a taken one would show that another household has it.
+- `photo` replaces `receipt.photo_path`, which nothing uses yet; it goes with [#16](https://github.com/traista-eugen/merinde/issues/16).
 - **Deleting** a photo, recipe or household removes the rows, and from then on nobody can open the photo. The files go later (below).
-- **Unused** is a photo that no version and no cover names, such as one of a deleted variant. The nightly job deletes its row after a day.
+- **Unused** is a photo that no version and no cover names, such as one of a deleted variant. The program looks every hour and deletes its row once the photo was sent more than a day ago. Until [#117](https://github.com/traista-eugen/merinde/issues/117) it deletes nothing ([below](#how-something-new-shows-photos)).
 - **Live updates:** a photo is a change of the recipe, so other phones load it. The new tables need the triggers.
+
+### How something new shows photos
+
+For [#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://github.com/traista-eugen/merinde/issues/118) and [#16](https://github.com/traista-eugen/merinde/issues/16). All in the migration that adds the table or column:
+
+1. **Point to the photo** with `foreign key (photo_id, household_id) references public.photo (id, household_id) on delete cascade`, or for a cover `on delete set null (cover_photo_id)`.
+2. **Replace `private.photo_is_used(one public.photo)`** so that it says true or false for your `kind`, and null for all others. Null means "nobody can say", and the photo stays. An example is in `server/tests/database/photos.test.sql`.
+   - #117 must count the covers, and #118 has to add `recipe_photo_place` to the same answer. **A place it forgets loses its photos after a day.**
+3. **A new kind** (receipt) also goes into the check on `photo.kind` and into `addPhoto`.
+
+- **Moving a photo is one transaction.** Its age counts from when it was sent, so an old photo that has no place for a moment may be deleted in it.
+- **Putting a deleted photo in its place** fails on the foreign key: answer `gone`, and the phone sends the photo again.
+- `photo` itself sends no live update. Tables that show photos need the triggers.
 
 ### Space and backup
 
 - **Space:** 1,000 photos are about 0.6 GB, and as much again in the backup (estimate).
 - **Limit:** when less than 3 GB is free, new photos are refused (`no_space`) and keep waiting on the phone; the admin website says so. Everything else keeps working.
 - **Backup:** a photo never changes, so each is encrypted once and copied once, instead of being in all 14 nightly files. The database is dumped first, then the photos it names are copied, so none is missing. The backup counts as made only when both are done.
-- **Which photos a backup needs:** the server can't read its own backups, so a plain list of photo ids lies next to each `merinde-…` and `aside-…` file. A photo leaves the backup when no list names it any more.
-- **A new backup key,** by `new-key` or a restore: all photos are encrypted again, from the originals. The file's name says which key it needs.
-- **Files are removed only by `merinde backup`,** after the new backup is made. Never while an update or restore is under way, or while an older database isn't saved yet: going back would find its photos gone. Saving an `aside-…` file saves its photos too.
-- **`fetch-backup.sh`** first looks which backups there are, then copies the photos they name that the Mac doesn't have yet, and those database files last. So a backup made meanwhile waits for the next time. It deletes a photo there only when no list there names it.
-- **Restore** takes the photos from the folder next to the backup file, and from the server's own backups and photo folder. For a new server, [server.md](server.md) must say to copy the photos too. It checks that there is room, and puts them in place before the databases are swapped. It says how many are missing; their rows stay, so they can be added later.
+- **Which photos a backup needs:** the server can't read its own backups, so a plain list of photos lies next to each `merinde-…` and `aside-…` file. A photo leaves the backup when no list names it any more.
+- **The photos have a key of their own,** which stays the same on a server and is inside every backup. So a new backup key, by `new-key` or a restore, changes nothing for them ([0012](decisions/0012-one-server-installed-by-a-script.md)). The file's name says which key it needs.
+- **Files are removed only by `merinde backup`,** after the new backup is made, and not before they are a day old. Never while an update or restore is under way, or while an older database isn't saved yet: going back would find its photos gone. Saving an `aside-…` file saves its photos too.
+- **`fetch-backup.sh`** first looks which backups there are, then copies the photos they name that the Mac doesn't have yet, and those database files last, each with its list. So a backup made meanwhile waits for the next time, and one the server deletes meanwhile is skipped. It deletes a photo there only when no list there names it.
+- **Restore** takes the photos from the folder next to the backup file, and from the server's own backups and photo folder. For a new server they have to be copied too ([server.md](server.md#restore-a-backup)). It checks that there is room, and puts them in place before the databases are swapped. It says how many are missing and asks before it goes on; their rows stay, so they can be added later.
 
 ## Privacy
 

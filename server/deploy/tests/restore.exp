@@ -10,6 +10,7 @@ expect {
   -re {Backup key: $} { send "$key\r"; exp_continue }
   "only press Enter): " { send "[lindex $masters 0]\r"; set masters [lrange $masters 1 end]; exp_continue }
   "to go on: " { send "replace\r"; exp_continue }
+  "type \"go on\": " { send "go on\r"; exp_continue }
   "stays hidden" { close; wait; exit 98 }
   timeout { exit 99 }
   eof

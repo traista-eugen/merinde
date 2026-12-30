@@ -100,7 +100,7 @@ The server makes one every night at 03:15 and keeps 14 days. They are lost toget
 server/deploy/fetch-backup.sh root@api.example.org
 ```
 
-They land in `Merinde backups` in your home folder, for 90 days, with the `aside-…` files that a restore or a failed update leaves. They are encrypted, so another copy in iCloud or on a USB stick is fine. The keys don't belong next to them.
+They land in `Merinde backups` in your home folder, for 90 days, with the `aside-…` files that a restore or a failed update leaves. The photos are in its folder `photos`, each only once, and `….photos` lists which ones a backup needs: keep them all together. They are encrypted, so another copy in iCloud or on a USB stick is fine. The keys don't belong next to them.
 
 ## Every day
 
@@ -133,6 +133,7 @@ Start with `sudo merinde status` on the server. It names each problem.
 | The app says there is no connection | Open `https://api.example.org/v1/health` on the phone. If it answers, the app has another address: step 6. If not: `sudo merinde status` |
 | The program doesn't run, or an update or restore was interrupted | `sudo merinde repair` finishes it or goes back, and starts everything. If people may have used the new version already, it first says what would be missing and asks. If that doesn't help, `sudo merinde logs` says why |
 | "what people entered … isn't in the app" | An update went back after people had used the new version. The data from that time is in the file it names. If you don't need it, or have copied it: `sudo merinde confirm`. Until then it is kept |
+| "the app takes no new photos" | Less than 3 GB of the disk is free. New photos wait on the phones; everything else works. Make room as in the row about a full disk, or rent a bigger one |
 | "Too many attempts" | Wait 10 minutes |
 | A forgotten password | `sudo merinde user password EMAIL` |
 | The phone with the authenticator is lost | `sudo merinde admin reset-code EMAIL`, then step 5 within an hour |
@@ -144,10 +145,14 @@ Start with `sudo merinde status` on the server. It names each problem.
 
 ### Restore a backup
 
-Copy the newest file from your Mac to the server:
+Copy the newest file from your Mac to the server, and the photos:
 
 ```bash
 scp "$(ls ~/"Merinde backups"/merinde-*.tar.age | tail -n 1)" root@api.example.org:
+```
+
+```bash
+scp -r ~/"Merinde backups"/photos root@api.example.org:
 ```
 
 Then on the server, with the name of that file:
@@ -156,6 +161,7 @@ Then on the server, with the name of that file:
 sudo merinde restore ~/merinde-20261228T031500Z.tar.age
 ```
 
+- **The photos** must be in a folder `photos` next to the file. It says how many it can't find, and asks before it goes on without them. To add them later, restore again. On the same server you can leave out the second line: it looks at its own copies too, which it keeps for 14 days.
 - It asks for the backup key and the master key: from the entry in your password manager **from the time of that backup**. Phones stay signed in and the AI keys work.
 - **Without the old master key** only press Enter there. Accounts and data come back. Then run `sudo merinde admin reset-code EMAIL` and do step 5 again. A new server shows its own new master key and asks for it back, like the backup key: save it in a new entry with the date.
 - What is on the server now is saved as `aside-….tar.age` in `/var/backups/merinde`, and deleted after 14 days. The server's own backup key opens it, and so does the one you just typed. If the restore fails, everything stays as it was.
@@ -172,7 +178,7 @@ sudo merinde restore ~/merinde-20261228T031500Z.tar.age
 ssh-keygen -R api.example.org
 ```
 
-3. Copy the newest backup to it, with the `scp` line above.
+3. Copy the newest backup and the photos to it, with both `scp` lines above.
 4. Do step 3. When it asks whether you have a backup of an earlier server, type `yes`. It finds the file, and asks for the old keys. With both of them there are no new ones to save. Without the old master key it shows a new one: save it as it says.
 
 ## What is where
@@ -180,7 +186,7 @@ ssh-keygen -R api.example.org
 | | |
 |-|-|
 | The program's source and this command | `/opt/merinde` |
-| Settings, with the master key and the database's password. Only root can read it | `/etc/merinde/settings` |
-| The database and the certificates | `/var/lib/merinde` |
+| Settings, with the master key, the photos' key and the database's password. Only root can read it | `/etc/merinde/settings` |
+| The database, the certificates and the photos | `/var/lib/merinde` |
 | Settings from before a restore, if the keys changed | `/etc/merinde/settings.` and the time |
-| Backups | `/var/backups/merinde` |
+| Backups, with the photos in the folder `photos` | `/var/backups/merinde` |
