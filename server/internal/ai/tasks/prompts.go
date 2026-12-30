@@ -11,10 +11,14 @@ const recipeRules = `Recipe rules:
 - allergens: every EU allergen the ingredient contains, as codes: gluten, crustaceans, eggs, fish, peanuts, soy, milk, nuts, celery, mustard, sesame, sulphites, lupin, molluscs ("nuts" means tree nuts). Include hidden ones: butter and cheese are milk, pasta and breadcrumbs are gluten, mayonnaise is eggs, soy sauce is soy and gluten.
 - Never use an ingredient that contains an allergen of anyone eating, and follow everyone's diets.
 ` + fullNames + `- steps: short imperative sentences, one action each.
-` + timeRules
+` + oven + timeRules
 
 // weighed is for the nutrition: "2 pc năut" for two tins was counted as two chickpeas.
 const weighed = `- pc is only for food people count one by one, such as eggs or onions; garlic is in cloves. Never for a tin or a pack, nor for chickpeas, rice, flour or pasta, also when the pantry counts them in pc: give g or ml, for a tin the drained weight, and keep "canned" or "la conservă" in the name.
+`
+
+// oven: 9 of 16 real recipes said only "in the hot oven".
+const oven = `- A step that bakes or roasts in the oven gives its temperature in °C, and heating the oven is a step before it.
 `
 
 // fullNames is for the allergy check: a step that says "add the milk" warns, even when the only milk is coconut milk.
