@@ -37,16 +37,16 @@ _Checked 2026-10-28 against Meta's docs. Pay-as-you-go prices in USD, Standard m
 
 ## Task → model
 
-All calls go through our backend, with each provider's JSON schema mode and the app's `locale` ([0006](decisions/0006-app-languages.md)). Tokens and costs are estimates that include reasoning, except the rows with seconds: those were measured on 30 Dec 2026 with Muse Spark 1.3 (17 requests, made-up households).
+All calls go through our backend, with each provider's JSON schema mode and the app's `locale` ([0006](decisions/0006-app-languages.md)). Tokens and costs are estimates that include reasoning, except the rows with seconds: those were measured on 30 Dec 2026 with Muse Spark 1.3 (made-up households). "At medium" is from before new recipes and plans went to low effort.
 
 | Function | Model, effort | Tokens in / out | Cost | Notes |
 |----------|---------------|-----------------|------|-------|
-| `recipe-generate` | Spark 1.3, medium | 1,400–1,650 / 2,800–8,800 | mostly $0.03 | 21–69 s, mostly about 50. Prompt carries pantry, household diets and allergies |
+| `recipe-generate` | Spark 1.3, low | at medium 1,400–1,650 / 2,800–8,800 | at medium mostly $0.03 | 16–34 s; at medium 21–69 s. Prompt carries pantry, household diets and allergies |
 | `recipe-edit`; `recipe-variant` | Spark 1.3, low | 2,200 / 3,000; 2,500 / 2,400–3,400 | $0.015 | 22 s; 15–23 s. Send the current version only, never the chat history |
 | `recipe-times` | Spark 1.3, low | 1,000 / 800 | $0.005 | Once per recipe saved before step times |
 | `pantry-parse` | Spark 1.3, low | 1,300 / 1,200–1,800 | $0.008 | 8–10 s. Same function for typed and transcribed text |
-| `meal-plan`, 7 dinners | Spark 1.3, medium | 2,400 / 13,700 | $0.06 | 90 s. 7 days with lunch and dinner ran into the 120 s ([#147](https://github.com/traista-eugen/merinde/issues/147)). Pantry sorted by expiry; returns meals and missing items |
-| `meal-plan` with [separate food](portions.md#what-the-ai-gets) | the same, and `recipe-variant` for each change of a saved recipe | one dinner: 3,700 / 4,300, plus the variant | $0.04 | 37 s, plus 23 s for one variant: 60 s in all. More days aren't tried |
+| `meal-plan`, 14 meals | Spark 1.3, low | out about 11,000–13,000, before the rule on accents | about $0.05 for the output | 60–100 s; at medium over the 120 s, and 7 dinners took 90 s (2,400 / 13,700). Safe up to about 14 dishes, not for 28: the app will ask in parts ([#147](https://github.com/traista-eugen/merinde/issues/147)). Pantry sorted by expiry; returns meals and missing items |
+| `meal-plan` with [separate food](portions.md#what-the-ai-gets) | the same, and `recipe-variant` for each change of a saved recipe | one dinner: 3,700 / 4,300, plus the variant | $0.04 | At medium: 37 s, plus 23 s for one variant: 60 s in all. More days aren't tried |
 | `receipt-parse` | Spark 1.3 + photo, low–medium | 6,000 / 3,000 | $0.02 | Shop, date, lines, discounts and loyalty-card prices; schema has no field for card or loyalty numbers |
 | `label-read` | Spark 1.3 + photo, low | 2,000 / 400 | $0.004 | Could try Apple Vision OCR first and call AI only when that fails |
 | Stock scan (optional) | Spark 1.3 + 1–5 photos, low | 7,000 / 3,000 | $0.02 | See [Stock scan](#stock-scan-photos-not-video-for-now) |
@@ -148,7 +148,7 @@ _Checked 2026-12-27. Decided in [0008](decisions/0008-ai-providers.md). USD per 
 | Order and keys | From the [admin website](architecture.md#web-admin), read at most once a minute. A task can have its own first provider. A change there works at once. No key saved there: the one in the server's settings. No order saved there yet: the providers with a key in the settings, in the order Anthropic, OpenAI, Meta. A saved order of which nothing can be used: no provider, never one the admin didn't choose. Settings that can't be read: the last ones, but none before a first success or after a change; the next call reads again |
 | No `-contributor` | Any model ID containing `contributor` is refused before a request is sent, and no backup is tried |
 | Input | Text, images (JPEG/PNG/WebP/GIF, ≤ 50) and audio (WAV/MP3), always as bytes, never as an address. Audio goes only to Meta's `muse-spark-1.2` |
-| Language | `locale` (`ro`, `en-GB`, `ro_RO`…) adds "write text values in Romanian (ro)" after the task's fixed system prompt |
+| Language | `locale` (`ro`, `en-GB`, `ro_RO`…) adds "write text values in Romanian (ro), with all the accents" after the task's fixed system prompt |
 | Output | Each provider's JSON schema mode; the reply is re-validated against the full schema. Anthropic refuses number and array limits, so they go in the description instead |
 | Retry | Invalid JSON, schema mismatch, an empty reply or a refusal → one identical retry on the primary (Anthropic refusals aren't retried). A reply cut off at `max_tokens` isn't retried either (raise the task's `MaxTokens`) |
 | Backup | After that, or when the provider is down, too slow or refuses the key: one try on each next provider while time is left. 120 s for everything; a provider with another behind it gets 60% of what's left. If all fail, the primary's error is the answer, or the refusal if any of them refused. Input no provider can take is refused before the first call |

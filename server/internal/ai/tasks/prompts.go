@@ -14,7 +14,7 @@ const recipeRules = `Recipe rules:
 ` + timeRules
 
 // weighed is for the nutrition: "2 pc năut" for two tins was counted as two chickpeas.
-const weighed = `- pc is only for food people count one by one, such as eggs or onions. Never for a tin or a pack, nor for chickpeas, rice, flour or pasta, also when the pantry counts them in pc: give g or ml, for a tin the drained weight, and keep "canned" or "la conservă" in the name.
+const weighed = `- pc is only for food people count one by one, such as eggs or onions; garlic is in cloves. Never for a tin or a pack, nor for chickpeas, rice, flour or pasta, also when the pantry counts them in pc: give g or ml, for a tin the drained weight, and keep "canned" or "la conservă" in the name.
 `
 
 // fullNames is for the allergy check: a step that says "add the milk" warns, even when the only milk is coconut milk.
@@ -77,6 +77,10 @@ const timesSystem = `You work out how long the steps of a saved recipe take, for
 const fullMeals = `- A lunch or dinner is a full meal for an adult: enough to fill, with a good source of protein that everyone eating may have. A light soup or salad gets something filling with it, in the same recipe. Diets and allergies come before this.
 `
 
+// varied: without it, plans at low effort had potatoes and eggs almost every day.
+const varied = `- Vary the plan: neighbouring days, and lunch and dinner of a day, differ in main ingredient and in kind of dish. The pantry helps, it is no limit: buy what a varied plan needs, and don't build most meals on the same two or three foods.
+`
+
 const planSystem = `You plan meals for households for Merinde, a household food app in Romania. Plan exactly the requested meals: one entry in days per requested date, in order, with one entry per requested meal.
 - Use the pantry food that expires soonest first, and spread it over the days so nothing goes off. Skip expired items.
 - For each meal, either reuse a saved recipe (saved_recipe_ref: its [r…] reference) or write a new recipe (recipe). Reuse a saved recipe only when it fits the request, the pantry and everyone eating. When favourites are preferred, reuse favourites first.
@@ -84,7 +88,7 @@ const planSystem = `You plan meals for households for Merinde, a household food 
 - Don't plan the same dish twice, nor one that is already planned or listed as not wanted. Meals already planned use up their ingredients: count only on what they leave.
 - uses_pantry: the [p…] references of the pantry items the meal uses.
 - missing: what to buy: ingredients the meals need that the pantry lacks or has too little of, summed over the plan, one entry per ingredient. Give them as you'd buy them: unit g, kg, ml, l or pc only, never tsp, tbsp, cup, pinch, bunch, clove or slice (a bunch of dill is 1 pc, 3 cloves of garlic are 1 pc of garlic); quantity and unit null when the amount doesn't matter.
-` + fullMeals + `- Breakfasts take at most 20 minutes. Keep new recipes to at most 8 steps.
+` + fullMeals + varied + `- Breakfasts take at most 20 minutes. Keep new recipes to at most 8 steps.
 
 New recipes follow these rules.
 ` + recipeRules + `

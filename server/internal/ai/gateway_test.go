@@ -168,7 +168,7 @@ func TestTheSystemPromptNamesTheLanguageLast(t *testing.T) {
 	if !strings.HasPrefix(systems[0], "Suggest one dish.\n\n") {
 		t.Errorf("the fixed text isn't first: %q", systems[0])
 	}
-	contains(t, systems[0], "Romanian (ro)")
+	contains(t, systems[0], "Romanian (ro), with all the accents")
 	contains(t, systems[1], "British English (en-GB)")
 	contains(t, systems[2], "Romanian (Romania) (ro-RO)")
 }

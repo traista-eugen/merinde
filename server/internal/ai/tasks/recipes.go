@@ -315,8 +315,8 @@ var (
 	noteSchema  = ai.String(1, 160)
 
 	generateTask = ai.Task{
-		Name: "recipe-generate", Effort: ai.Medium, System: generateSystem,
-		MaxTokens: 14_000, // up to 8,800 were measured, and the 120 s end at about 16,000
+		Name: "recipe-generate", Effort: ai.Low, System: generateSystem,
+		MaxTokens: 14_000, // up to 8,800 were measured at medium effort, and the 120 s end at about 16,000
 		Schema:    recipeSchema(ai.Prop("title", titleSchema), ai.Prop("cover", coverSchema)),
 	}
 	editTask = ai.Task{

@@ -279,6 +279,14 @@ func noTimeFields(schema any) any {
 // raised are the limits that went up, as an answer with step times is longer.
 var raised = map[string]int{"recipe-generate": 14_000, "recipe-edit": 8_000, "recipe-variant": 8_000, "meal-plan": 32_000}
 
+// lowered are the efforts that went down, for time (#147).
+var lowered = map[string]string{"recipe-generate": "low", "meal-plan": "low"}
+
+// withAccents is what the gateway says about the language now.
+func withAccents(old string) string {
+	return strings.Replace(old, "). Keep", "), with all the accents and special letters of that language. Keep", 1)
+}
+
 func (in oldInput) source() Source {
 	return Source{Title: in.Recipe.Title, VariantName: in.Recipe.VariantName, Content: in.Recipe.Content}
 }
@@ -461,9 +469,9 @@ func TestOldRuns(t *testing.T) {
 			}
 			for i, want := range r.Requests {
 				same(t, "request", noRefs(requests[i].Body), map[string]any{
-					"model": want.Model, "reasoning_effort": want.Effort, "max_tokens": cmp.Or(raised[name], want.MaxTokens),
+					"model": want.Model, "reasoning_effort": cmp.Or(lowered[name], want.Effort), "max_tokens": cmp.Or(raised[name], want.MaxTokens),
 					"messages": []any{
-						map[string]any{"role": "system", "content": task.System + "\n\n" + want.Language},
+						map[string]any{"role": "system", "content": task.System + "\n\n" + withAccents(want.Language)},
 						map[string]any{"role": "user", "content": want.User},
 					},
 					"response_format": map[string]any{"type": "json_schema", "json_schema": map[string]any{
@@ -611,8 +619,8 @@ func TestOldTasks(t *testing.T) {
 	}
 	for i, want := range old {
 		got := allTasks[i]
-		system := strings.NewReplacer(weighed, "", dishFirst, "", fullMeals, "", packaged, "", fullNames, "", sameFood, "", sameTimes, "", timeRules, "- total_minutes: preparation plus cooking time.").Replace(got.System)
-		if got.Name != want.Name || system != want.System || string(got.Effort) != want.ReasoningEffort || got.MaxTokens != cmp.Or(raised[want.Name], want.MaxTokens) {
+		system := strings.NewReplacer(weighed, "", dishFirst, "", fullMeals, "", varied, "", packaged, "", fullNames, "", sameFood, "", sameTimes, "", timeRules, "- total_minutes: preparation plus cooking time.").Replace(got.System)
+		if got.Name != want.Name || system != want.System || string(got.Effort) != cmp.Or(lowered[want.Name], want.ReasoningEffort) || got.MaxTokens != cmp.Or(raised[want.Name], want.MaxTokens) {
 			t.Errorf("%s: the name, instructions, effort or limit differ", want.Name)
 		}
 		same(t, want.Name+" schema", noTimeFields(noRefFields(plain(t, got.Schema))), want.Schema)

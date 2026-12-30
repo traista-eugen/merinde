@@ -250,6 +250,7 @@ func TestTheModelIsToldWhatTheTrialGotWrong(t *testing.T) {
 		weighed:   {generateTask, editTask, variantTask, planTask, separateTask},
 		dishFirst: {generateTask},
 		fullMeals: {planTask, separateTask},
+		varied:    {planTask, separateTask},
 		packaged:  {pantryTask},
 	} {
 		for _, task := range tasks {
