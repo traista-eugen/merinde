@@ -293,7 +293,7 @@ struct PlanView: View {
             PlanCard(color: .beet, symbol: "exclamationmark.circle", title: String(localized: "Couldn't plan \(job.slots.count) meals")) {
                 Text(failure.planExplanation)
                 if job.hasPlanned {
-                    Text("Still missing: \(PlanText.range(Set(job.places.map(\.day)).sorted())). What was planned before stays.")
+                    Text("What was planned before stays. Still missing: \(PlanText.range(Set(job.places.map(\.day)).sorted()))")
                 } else if !job.mayHaveSaved {
                     Text("Nothing in the plan changed.")
                 }

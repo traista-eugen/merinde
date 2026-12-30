@@ -9036,16 +9036,6 @@
         }
       }
     },
-    "Still missing: %@. What was planned before stays.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Încă lipsesc: %@. Ce era deja planificat rămâne."
-          }
-        }
-      }
-    },
     "Which dishes": {
       "localizations": {
         "ro": {
@@ -9154,6 +9144,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "What was planned before stays. Still missing: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce era deja planificat rămâne. Încă lipsesc: %@"
           }
         }
       }

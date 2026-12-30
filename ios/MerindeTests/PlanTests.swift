@@ -39,6 +39,8 @@ final class FakePlanService: PlanService, @unchecked Sendable {
         let hook = whileLoading
         whileLoading = nil
         await hook?()
+        // As a request does whose task was cancelled.
+        try Task.checkCancellation()
         if let loadError { throw loadError }
         return answer
     }
@@ -787,6 +789,32 @@ final class PlanModelTests: XCTestCase {
         XCTAssertEqual(model.meals.map(\.place), week.prefix(8).map(\.place))
         XCTAssertEqual(fake.requests.count, 1, "The rest isn't asked for")
         XCTAssertTrue(outcomes.isEmpty)
+    }
+
+    func testAnotherPlanRightAfterStoppingIsLeftAlone() async {
+        let reading = expectation(description: "the plan is read"), gate = Gate(), other = MealSlot(place(7, .snack))
+        fake.whileLoading = {
+            reading.fulfill()
+            await gate.wait()
+        }
+        model.plan(week)
+        await fulfillment(of: [reading], timeout: 5)
+        model.stop()
+        let second = expectation(description: "the other plan is asked for"), answer = Gate()
+        fake.whileWaiting = {
+            second.fulfill()
+            await answer.wait()
+        }
+        model.plan([other])
+        await fulfillment(of: [second], timeout: 5)
+        gate.open()
+        try? await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(model.job?.slots, [other])
+        XCTAssertEqual(model.isPlanning, true)
+        answer.open()
+        await model.wait()
+        XCTAssertEqual(fake.requests.map(\.slots.count), [8, 1])
+        XCTAssertEqual(outcomes, [PlanOutcome(result: PlanResult(planned: [other.place]))])
     }
 
     func testNothingIsReadOrAskedForAfterSigningOutBetweenParts() async {
