@@ -294,13 +294,13 @@ Migrations live in `server/migrations/`; the tests that prove the access rules a
 
 | Entity | Key fields |
 |--------|------------|
-| `household`, `member`, `invite` | who belongs to which household (owner or member); 8-character invite code, valid 48 hours and for 5 people; each member's diets and allergies; the usual meal times (`meal_times`); demo flag (demo households never feed pooled prices) |
+| `household`, `member`, `invite` | who belongs to which household (owner or member); 8-character invite code, valid 48 hours and for 5 people; each member's diets, allergies and `portion`; the usual meal times (`meal_times`); demo flag (demo households never feed pooled prices) |
 | `pantry_item` | product, quantity and unit (or rough level: have / low / out), expires_on, whether the expiry is estimated, when the food came in |
 | `food_estimate` | food (its name without case and accents), values per 100 g, how much of it is eaten, what 1 ml, a piece, a clove, a slice and a bunch weigh, and which of these a recipe needed when the AI was asked; no values: the answer couldn't be true ([nutrition.md](nutrition.md)) |
 | `category_shelf_life` | product category → typical shelf life in days, for expiry estimates; read-only for members |
 | `pantry_event` | item, product, change, amount before, reason (bought, cooked, used, thrown away, corrected), batch (for Undo), list item it was ticked as, receipt line, member, time; feeds waste stats |
 | `recipe` → `recipe_variant` → `recipe_version` | recipe title, cover colour; variant name ("Original", "No eggs") and favourite flag; version content (servings, ingredients, steps), step times (null in older ones) and change note |
-| `meal_plan_entry` | date, meal, `dish` (0 the shared one, 1 and 2 someone's own), recipe variant, servings, `left_out` (members left out of the shared dish by name) or `for_people` (who an own dish is for), `named_at`, cooked_at, `ready_at` or `no_ready_time`, `cook_id` |
+| `meal_plan_entry` | date, meal, `dish` (0 the shared one, 1 and 2 someone's own), recipe variant, servings, `cooked_amount` with `cooked_unit`, `left_out` (members left out of the shared dish by name) or `for_people` (who an own dish is for), `named_at`, cooked_at, `ready_at` or `no_ready_time`, `cook_id` |
 | `shopping_list_item` | name, product (once matched), category, whether it is food (when someone said), quantity, checked, checked_by, checked_at, when the tick last changed (by our clock, and by which phone's clock and session), the pantry item the tick made |
 | `receipt` → `receipt_line` | shop, date, total, currency, photo, when its prices were recorded; line: raw text, product, quantity, unit, unit price, discount, loyalty-card discount |
 | `ai_usage` | function, provider, model, whether the answer was usable, duration, prompt and completion tokens per AI call; household when known. Members can't read the provider, model, result or duration |

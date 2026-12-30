@@ -186,6 +186,7 @@ var endpoints = []struct{ route, path, body, bogdan string }{
 	{"PATCH /v1/household", "", `{"name": "Bogdan"}`, ""},
 	{"POST /v1/household/join", "", `{"code": "ANAS2345"}`, "already_in_household"},
 	{"PATCH /v1/household/me", "", `{"diets": ["vegan"]}`, ""},
+	{"PATCH /v1/household/members/{id}", "Ana", `{"portion": 1}`, "gone"},
 	{"GET /v1/household/invites", "", "", ""},
 	{"POST /v1/household/invites", "", "", ""},
 	{"DELETE /v1/household/invites/{id}", anasInvite, "", ""},
@@ -224,6 +225,14 @@ var endpoints = []struct{ route, path, body, bogdan string }{
 	{"DELETE /v1/ai/requests/{id}", anasSoup, "", ""},
 }
 
+// idOf is Ana's id, which each test makes anew, or the one that is given.
+func (h *homes) idOf(path string) string {
+	if path == "Ana" {
+		return h.anaID
+	}
+	return path
+}
+
 func TestNobodyElseGetsIn(t *testing.T) {
 	t.Parallel()
 	h := newHomes(t)
@@ -247,7 +256,7 @@ func TestNobodyElseGetsIn(t *testing.T) {
 		if strings.HasPrefix(e.path, "?") {
 			path += e.path
 		} else {
-			path = strings.Replace(path, "{id}", e.path, 1)
+			path = strings.Replace(path, "{id}", h.idOf(e.path), 1)
 		}
 
 		h.refused(method, path, "", e.body, 401, "not_signed_in")
@@ -281,7 +290,7 @@ func TestNobodyElseGetsIn(t *testing.T) {
 			continue
 		}
 		method, path, _ := strings.Cut(e.route, " ")
-		h.want(method, strings.Replace(path, "{id}", e.path, 1), h.ana, e.body, 200)
+		h.want(method, strings.Replace(path, "{id}", h.idOf(e.path), 1), h.ana, e.body, 200)
 	}
 }
 
@@ -302,8 +311,8 @@ func TestHousehold(t *testing.T) {
 
 	answer := h.want("GET", "/v1/household", h.ioana, "", 200)
 	h.is("household", answer, `{"id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "name": "Acasa", "meal_times": {}, "members": [
-		{"user_id": "`+h.anaID+`", "display_name": "Ana", "role": "owner", "diets": [], "allergies": [], "allergy_checks": []},
-		{"user_id": "`+h.ioanaID+`", "display_name": null, "role": "member", "diets": [], "allergies": [], "allergy_checks": []}]}`)
+		{"user_id": "`+h.anaID+`", "display_name": "Ana", "role": "owner", "diets": [], "allergies": [], "allergy_checks": [], "portion": null},
+		{"user_id": "`+h.ioanaID+`", "display_name": null, "role": "member", "diets": [], "allergies": [], "allergy_checks": [], "portion": null}]}`)
 
 	// What the owner may do, a member may not.
 	h.refused("PATCH", "/v1/household", h.ioana, `{"name": "x"}`, 409, "owner_only")
@@ -359,7 +368,7 @@ func TestHousehold(t *testing.T) {
 	h.refused("POST", "/v1/household", h.dan, `{"name": "x"}`, 409, "already_in_household")
 	eva, evaID := h.enter("eva")
 	h.is("created", at(h.want("POST", "/v1/household", eva, `{"name": "Eva"}`, 200), "members"),
-		`[{"user_id": "`+evaID+`", "display_name": null, "role": "owner", "diets": [], "allergies": [], "allergy_checks": []}]`)
+		`[{"user_id": "`+evaID+`", "display_name": null, "role": "owner", "diets": [], "allergies": [], "allergy_checks": [], "portion": null}]`)
 }
 
 func (s *server) json(v any) string {
@@ -377,20 +386,75 @@ func TestOwnMember(t *testing.T) {
 	me := "/v1/household/me"
 	h.is("needs", h.want("PATCH", me, h.ioana, `{"diets": ["vegan"], "allergies": ["milk", " Kiwi și nuci "]}`, 200),
 		`{"user_id": "`+h.ioanaID+`", "display_name": null, "role": "member", "diets": ["vegan"], "allergies": ["milk", " Kiwi și nuci "],
-			"allergy_checks": [{"allergy": "milk", "codes": ["milk"], "unchecked": []}, {"allergy": " Kiwi și nuci ", "codes": ["nuts"], "unchecked": ["Kiwi"]}]}`)
+			"allergy_checks": [{"allergy": "milk", "codes": ["milk"], "unchecked": []}, {"allergy": " Kiwi și nuci ", "codes": ["nuts"], "unchecked": ["Kiwi"]}], "portion": null}`)
 	h.is("only what is sent changes", h.want("PATCH", me, h.ioana, `{"display_name": " Ioana ", "diets": []}`, 200),
 		`{"user_id": "`+h.ioanaID+`", "display_name": "Ioana", "role": "member", "diets": [], "allergies": ["milk", " Kiwi și nuci "],
-			"allergy_checks": [{"allergy": "milk", "codes": ["milk"], "unchecked": []}, {"allergy": " Kiwi și nuci ", "codes": ["nuts"], "unchecked": ["Kiwi"]}]}`)
+			"allergy_checks": [{"allergy": "milk", "codes": ["milk"], "unchecked": []}, {"allergy": " Kiwi și nuci ", "codes": ["nuts"], "unchecked": ["Kiwi"]}], "portion": null}`)
 	h.is("no name", at(h.want("PATCH", me, h.ioana, `{"display_name": null}`, 200), "display_name"), "null")
 	h.is("an empty name is none", at(h.want("PATCH", me, h.ioana, `{"display_name": " "}`, 200), "display_name"), "null")
 	h.is("nobody else changed", at(h.want("GET", "/v1/household", h.ioana, "", 200), "members", 0),
-		`{"user_id": "`+h.anaID+`", "display_name": "Ana", "role": "owner", "diets": [], "allergies": [], "allergy_checks": []}`)
+		`{"user_id": "`+h.anaID+`", "display_name": "Ana", "role": "owner", "diets": [], "allergies": [], "allergy_checks": [], "portion": null}`)
 	// An allergy must be saved or refused, never dropped.
 	for _, body := range []string{`{}`, `{"role": "owner"}`, `{"allergies": null}`, `{"allergies": "milk"}`, `{"allergies": ["milk", ""]}`,
 		`{"allergies": [null]}`, `{"allergies": ["` + strings.Repeat("x", 201) + `"]}`, `{"display_name": "` + strings.Repeat("x", 81) + `"}`} {
 		h.refused("PATCH", me, h.ioana, body, 400, "invalid_request")
 	}
 	h.is("still", at(h.want("GET", "/v1/household", h.ioana, "", 200), "members", 1, "allergies"), `["milk", " Kiwi și nuci "]`)
+}
+
+// Anyone in the household says how much someone eats, and nothing else about them.
+func TestPortion(t *testing.T) {
+	t.Parallel()
+	h := newHomes(t)
+	of := func(id string) string { return "/v1/household/members/" + id }
+
+	h.exec(`update public.member set allergies = '{nuts}' where user_id = '` + h.anaID + `'`)
+	h.is("the answer", h.want("PATCH", of(h.anaID), h.ioana, `{"portion": 1.25}`, 200),
+		`{"user_id": "`+h.anaID+`", "display_name": "Ana", "role": "owner", "diets": [], "allergies": ["nuts"],
+			"allergy_checks": [{"allergy": "nuts", "codes": ["nuts"], "unchecked": []}], "portion": 1.25}`)
+	h.is("for the others too", at(h.want("GET", "/v1/household", h.ana, "", 200), "members", 0, "portion"), "1.25")
+	h.is("and nobody else", at(h.want("GET", "/v1/household", h.ana, "", 200), "members", 1, "portion"), "null")
+	h.is("what they change themself keeps it", at(h.want("PATCH", "/v1/household/me", h.ana, `{"diets": ["vegan"]}`, 200), "portion"), "1.25")
+	for _, size := range []string{"0.5", "0.75", "2", "null"} {
+		h.is("saved", at(h.want("PATCH", of(h.anaID), h.ana, `{"portion": `+size+`}`, 200), "portion"), size)
+	}
+	for _, body := range []string{`{}`, `{"portion": 0.25}`, `{"portion": 2.25}`, `{"portion": 1.1}`, `{"portion": -1}`, `{"portion": "1"}`} {
+		h.refused("PATCH", of(h.anaID), h.ana, body, 400, "invalid_request")
+	}
+	h.is("not their allergies", at(h.want("PATCH", of(h.anaID), h.ioana, `{"portion": 1, "allergies": []}`, 200), "allergies"), `["nuts"]`)
+	h.refused("PATCH", of("ana"), h.ana, `{"portion": 1}`, 400, "invalid_request")
+	h.refused("PATCH", of(h.bogdanID), h.ana, `{"portion": 1}`, 404, "gone")
+	h.refused("PATCH", of(h.danID), h.dan, `{"portion": 1}`, 403, "no_household")
+	h.is("another household's", at(h.want("GET", "/v1/household", h.bogdan, "", 200), "members", 0, "portion"), "null")
+}
+
+// What the cooked dish came to is only that dish's, and comes and goes with its unit.
+func TestCookedAmount(t *testing.T) {
+	t.Parallel()
+	h := newHomes(t)
+	made := h.want("POST", "/v1/plan", h.ana, `{"meals": [{"planned_on": "2026-11-01", "meal": "dinner", "replaces": null, "variant_id": "`+original+`",
+		"own_dishes": [{"variant_id": "`+noEggs+`", "for_people": ["`+h.ioanaID+`"]}]}]}`, 200)
+	path := "/v1/plan/" + at(made, "meals", 0, "id").(string) + "?dishes=all"
+	is := func(what string, amount, unit string) {
+		t.Helper()
+		dish := h.dinner(h.ioana)[0]
+		h.is(what, at(dish, "cooked_amount"), amount)
+		h.is(what, at(dish, "cooked_unit"), unit)
+		h.is("the other dish", at(h.dinner(h.ioana)[1], "cooked_amount"), "null")
+	}
+	h.is("the answer", at(h.want("PATCH", path, h.ioana, `{"cooked_amount": 1600, "cooked_unit": "g"}`, 200), "cooked_amount"), "1600")
+	is("weighed", "1600", `"g"`)
+	h.want("PATCH", path, h.ana, `{"cooked": true, "ready_at": "19:00"}`, 200)
+	is("anything else keeps it", "1600", `"g"`)
+	h.want("PATCH", path, h.ana, `{"cooked_amount": 2500, "cooked_unit": "ml"}`, 200)
+	is("measured", "2500", `"ml"`)
+	for _, body := range []string{`{"cooked_amount": 1600}`, `{"cooked_unit": "g"}`, `{"cooked_amount": 0, "cooked_unit": "g"}`, `{"cooked_amount": null, "cooked_unit": "g"}`,
+		`{"cooked_amount": 50001, "cooked_unit": "g"}`, `{"cooked_amount": 1.5, "cooked_unit": "g"}`, `{"cooked_amount": 2, "cooked_unit": "kg"}`} {
+		h.refused("PATCH", path, h.ana, body, 400, "invalid_request")
+	}
+	is("still", "2500", `"ml"`)
+	h.want("PATCH", path, h.ana, `{"cooked_amount": null}`, 200)
+	is("taken away", "null", "null")
 }
 
 func TestPantry(t *testing.T) {
@@ -539,7 +603,7 @@ func TestPlan(t *testing.T) {
 	t.Parallel()
 	h := newHomes(t)
 	lunch := `{"id": "` + anasLunch + `", "planned_on": "2026-10-30", "meal": "lunch", "dish": 0, "variant_id": "` + original + `", "servings": 2, "left_out": [], "for_people": null, "eaters": null, "cooked_at": null,
-		"ready_at": null, "no_ready_time": false, "cook_id": null}`
+		"ready_at": null, "no_ready_time": false, "cook_id": null, "cooked_amount": null, "cooked_unit": null}`
 	h.is("plan", h.want("GET", "/v1/plan?from=2026-10-30", h.ioana, "", 200), `{"meals": [`+lunch+`]}`)
 	h.is("later", h.want("GET", "/v1/plan?from=2026-10-31", h.ioana, "", 200), `{"meals": []}`)
 	for _, from := range []string{"", "?from=", "?from=today", "?from=2026-13-01", "?from=2026-10-30T00:00:00Z"} {
@@ -562,7 +626,7 @@ func TestPlan(t *testing.T) {
 	meals := h.want("GET", "/v1/plan?from=2026-10-30", h.ana, "", 200)
 	h.is("in the order of the day", at(meals, "meals", 0),
 		`{"id": "`+breakfast+`", "planned_on": "2026-10-30", "meal": "breakfast", "dish": 0, "variant_id": "`+noEggs+`", "servings": 1, "left_out": ["`+h.ioanaID+`"], "for_people": null, "eaters": ["`+h.anaID+`"], "cooked_at": null,
-			"ready_at": null, "no_ready_time": false, "cook_id": "`+h.ioanaID+`"}`)
+			"ready_at": null, "no_ready_time": false, "cook_id": "`+h.ioanaID+`", "cooked_amount": null, "cooked_unit": null}`)
 
 	cooked := h.want("PATCH", "/v1/plan/"+anasLunch, h.ana, `{"cooked": true}`, 200)
 	h.is("cooked twice is the same", h.want("PATCH", "/v1/plan/"+anasLunch, h.ioana, `{"cooked": true}`, 200), h.json(cooked))

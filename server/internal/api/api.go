@@ -79,6 +79,7 @@ func handlerFor(s *api) http.Handler {
 	signedIn("PATCH /v1/household", s.editHousehold)
 	signedIn("POST /v1/household/join", s.joinHousehold)
 	signedIn("PATCH /v1/household/me", s.editMember)
+	signedIn("PATCH /v1/household/members/{id}", s.setPortion)
 	signedIn("GET /v1/household/invites", s.invites)
 	signedIn("POST /v1/household/invites", s.createInvite)
 	signedIn("DELETE /v1/household/invites/{id}", s.revokeInvite)

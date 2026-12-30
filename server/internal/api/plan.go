@@ -33,12 +33,16 @@ type plannedMeal struct {
 	NoReadyTime bool    `json:"no_ready_time"`
 	// CookID is whose phone says when to start. Null: everyone's.
 	CookID pgtype.UUID `json:"cook_id"`
+	// CookedAmount is what the whole cooked dish came to, in CookedUnit, g or ml, to share it out. Null: nobody said.
+	CookedAmount *int    `json:"cooked_amount"`
+	CookedUnit   *string `json:"cooked_unit"`
 }
 
 // mealsWhere reads dishes with their people, who are worked out in one place: private.dish_people.
 const mealsWhere = `
 	select e.id, e.planned_on, e.meal, e.dish, e.recipe_variant_id as variant_id, e.servings, p.left_out, p.for_people, p.eaters,
-		e.cooked_at, to_char(e.ready_at, 'HH24:MI') as ready_at, e.no_ready_time, e.cook_id
+		e.cooked_at, to_char(e.ready_at, 'HH24:MI') as ready_at, e.no_ready_time, e.cook_id,
+		e.cooked_amount, e.cooked_unit
 	from public.meal_plan_entry e cross join lateral private.dish_people(e) p
 	where e.household_id = $1 and `
 
@@ -228,15 +232,21 @@ func (s *api) editMeal(w http.ResponseWriter, r *http.Request, session auth.Sess
 		return err
 	}
 	var body struct {
-		Cooked opt[bool] `json:"cooked"`
+		Cooked       opt[bool]   `json:"cooked"`
+		CookedAmount opt[int]    `json:"cooked_amount"`
+		CookedUnit   opt[string] `json:"cooked_unit"`
 		readyBy
 	}
 	if err := readJSON(w, r, dataBody, &body); err != nil {
 		return err
 	}
 	timed := body.ReadyAt.Sent || body.NoReadyTime.Sent
-	if !body.Cooked.Sent && !timed && !body.CookID.Sent {
-		return invalid("Send cooked, ready_at, no_ready_time or cook_id.")
+	amount, unit := body.CookedAmount.Value, body.CookedUnit.Value
+	if !body.Cooked.Sent && !timed && !body.CookID.Sent && !body.CookedAmount.Sent {
+		return invalid("Send cooked, ready_at, no_ready_time, cook_id or cooked_amount.")
+	}
+	if (amount == nil) != (unit == nil) || amount != nil && (*amount < 1 || *amount > 50000 || *unit != "g" && *unit != "ml") {
+		return invalid("cooked_amount must be 1 to 50000 with a cooked_unit of g or ml, or null.")
 	}
 	if body.Cooked.Sent && body.Cooked.Value == nil {
 		return invalid("cooked must be true or false.")
@@ -265,10 +275,12 @@ func (s *api) editMeal(w http.ResponseWriter, r *http.Request, session auth.Sess
 				cooked_at = case when e.id <> $2 or $3::boolean is null then e.cooked_at when $3 then coalesce(e.cooked_at, now()) end,
 				ready_at = case when $4 or $6 then $5::time else e.ready_at end,
 				no_ready_time = case when $7 then $6 else e.no_ready_time end,
-				cook_id = case when e.id <> $2 then e.cook_id when $8 then $9 when $7 then coalesce(e.cook_id, $10) else e.cook_id end
+				cook_id = case when e.id <> $2 then e.cook_id when $8 then $9 when $7 then coalesce(e.cook_id, $10) else e.cook_id end,
+				cooked_amount = case when $13 and e.id = $2 then $14 else e.cooked_amount end,
+				cooked_unit = case when $13 and e.id = $2 then $15 else e.cooked_unit end
 			where e.household_id = $1 and (e.id = $2 or $7 and e.planned_on = $11 and e.meal = $12)`,
 			m.household, id, body.Cooked.Value, body.ReadyAt.Sent, (*string)(body.ReadyAt.Value), body.none(), timed,
-			body.CookID.Sent, body.CookID.Value, m.user, at.PlannedOn, at.Meal)
+			body.CookID.Sent, body.CookID.Value, m.user, at.PlannedOn, at.Meal, body.CookedAmount.Sent, amount, unit)
 		if err != nil {
 			return nil, sqlState(err, "23503", invalid("cook_id must be a member of the household."))
 		}

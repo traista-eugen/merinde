@@ -953,6 +953,24 @@ func TestPlanWithAI(t *testing.T) {
 	}
 }
 
+// The servings follow how much everyone eats, as it is when the plan is saved.
+func TestPlanCountsPortions(t *testing.T) {
+	t.Parallel()
+	c := newPlanners(t, planOf("2026-10-31", oldMeal("lunch", "r1"), newMeal("dinner", "Omletă", spinach)),
+		planOf("2026-11-01", grouped("dinner", "g1", freshDish("Tocană", spinach)), grouped("dinner", "g2", freshDish("Orez", spinach))))
+	c.exec(`update public.member set portion = 2 where user_id = '` + c.anaID + `'; update public.member set portion = 0.75 where user_id = '` + c.ioanaID + `'`)
+	c.ask("plan", `"request_id": "`+c.id()+`", `+twoMeal, 200)
+	c.has("prompt", c.asked(), "Servings per meal: 3")
+	if e := c.entry("2026-10-31", "lunch"); e != stew+" 3" {
+		t.Errorf("lunch: %s", e)
+	}
+	c.is("planned", at(c.ask("plan", `"request_id": "`+c.id()+`", `+c.ioanaApart(), 200), "meals", 0, "kept"), "null")
+	c.has("prompt for separate food", c.asked(), "[g1] Servings: 2.", "[g2] Servings: 1.")
+	for i, want := range []string{"2", "1"} {
+		c.is("servings of each dish", at(c.dinner(c.ana), i, "servings"), want)
+	}
+}
+
 func TestPlanOneMealAgain(t *testing.T) {
 	t.Parallel()
 	c := newPlanners(t, planOf("2026-10-30", newMeal("lunch", "Omletă", spinach)))

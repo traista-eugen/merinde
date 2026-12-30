@@ -94,6 +94,9 @@ func everyone(ctx context.Context, tx db.Tx, m member) ([]allergy.Eater, error) 
 			name = cmp.Or(strings.TrimSpace(*one.DisplayName), name)
 		}
 		list[i] = allergy.Eater{ID: one.UserID.String(), Name: name, Diets: one.Diets, Allergies: one.Allergies}
+		if one.Portion != nil {
+			list[i].Portion = *one.Portion
+		}
 	}
 	return list, nil
 }

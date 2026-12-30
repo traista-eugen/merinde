@@ -18,6 +18,8 @@
 package allergy
 
 import (
+	"cmp"
+	"math"
 	"regexp"
 	"slices"
 	"strings"
@@ -63,6 +65,20 @@ type Eater struct {
 	// under "Other" ("kiwi"). Other wordings ("Lactose intolerance", "lapte de
 	// vacă") are mapped by keyword.
 	Allergies []string
+	// Portion is how many servings they eat of a dish. 0 is not set, which counts as 1.
+	Portion float64
+}
+
+// MaxServings is the most a recipe is written or planned for.
+const MaxServings = 20
+
+// Servings is what to cook for these people: their portions together, rounded up to a whole serving.
+func Servings(eaters []Eater) int {
+	all := 0.0 // quarters, so the sum is exact
+	for _, e := range eaters {
+		all += cmp.Or(e.Portion, 1)
+	}
+	return min(max(int(math.Ceil(all)), 1), MaxServings)
 }
 
 // Ingredient is what the check needs of an ingredient.
