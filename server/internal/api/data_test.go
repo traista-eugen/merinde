@@ -35,6 +35,8 @@ const (
 	anasButter = "aaaaaaaa-0000-0000-0000-0000000000c2" // not ticked
 	anasBatch  = "aaaaaaaa-0000-0000-0000-0000000000e1"
 	anasInvite = "aaaaaaaa-0000-0000-0000-0000000000e2"
+	anasPhoto  = "aaaaaaaa-0000-0000-0000-0000000000e3"
+	anasOther  = "aaaaaaaa-0000-0000-0000-0000000000e4" // another photo
 	nowhere    = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 )
 
@@ -81,10 +83,19 @@ func furnish(s *server) *homes {
 		insert into public.shopping_list_item (id, household_id, name, checked, created_at) values
 			('`+anasBread+`', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Paine', true, now() - interval '1 hour'),
 			('`+anasButter+`', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Unt', false, now());
+		insert into public.photo (id, household_id, kind, bytes, width, height) values
+			('`+anasPhoto+`', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'recipe', 1, 60, 40),
+			('`+anasOther+`', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'recipe', 1, 60, 40);
 		insert into public.invite (id, household_id, code) values ('`+anasInvite+`', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'ANAS2345');
 	`, h.anaID, h.ioanaID, h.bogdanID), pgx.QueryExecModeSimpleProtocol)
 	if err != nil {
 		s.t.Fatal(err)
+	}
+	home := testdb.UUID(s.t, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
+	for _, id := range []string{anasPhoto, anasOther} {
+		if _, err := s.photos.Save(s.t.Context(), home, testdb.UUID(s.t, id), []byte(testJPEG)); err != nil {
+			s.t.Fatal(err)
+		}
 	}
 	return h
 }
@@ -210,6 +221,9 @@ var endpoints = []struct{ route, path, body, bogdan string }{
 	{"PATCH /v1/plan/{id}", anasLunch, `{"cooked": true}`, "gone"},
 	{"PUT /v1/plan/{id}/part", anasLunch, `{"part": 1.5}`, "gone"},
 	{"POST /v1/plan/remove", "", `{"ids": ["` + anasLunch + `"]}`, ""},
+	{"POST /v1/photos", "?kind=recipe&id=" + anasPhoto, testJPEG, ""}, // his own, under the same id
+	{"GET /v1/photos/{id}", anasOther, "", "gone"},
+	{"DELETE /v1/photos/{id}", anasPhoto, "", ""},
 	{"GET /v1/list", "", "", ""},
 	{"POST /v1/list", "", `{"items": [{"name": "Unt", "quantity": 1, "unit": "pc"}]}`, ""},
 	{"POST /v1/list/undo", "", `{"additions": [{"id": "` + anasButter + `", "added": true, "quantity": null}]}`, ""},

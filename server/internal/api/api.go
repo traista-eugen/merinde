@@ -16,6 +16,7 @@ import (
 	"github.com/traista-eugen/merinde/server/internal/db"
 	"github.com/traista-eugen/merinde/server/internal/live"
 	"github.com/traista-eugen/merinde/server/internal/panics"
+	"github.com/traista-eugen/merinde/server/internal/photos"
 )
 
 // requestTime is how long a normal request may take, waiting for the database included.
@@ -27,8 +28,11 @@ type api struct {
 	live    *live.Hub
 	gateway *ai.Gateway
 	jobs    *jobs
+	photos  *photos.Store // nil: photos are off
 	log     *slog.Logger
-	times   liveTimes
+	// These are shorter in tests.
+	times     liveTimes
+	photoTime time.Duration
 }
 
 // API answers the requests.
@@ -37,9 +41,9 @@ type API struct {
 	inside *api
 }
 
-// New makes the whole API.
-func New(d *db.DB, a *auth.Service, l *live.Hub, g *ai.Gateway, log *slog.Logger) *API {
-	inside := &api{db: d, auth: a, live: l, gateway: g, jobs: newJobs(log), log: log, times: defaultLiveTimes}
+// New makes the whole API. Without a store for them (nil), it has no photos.
+func New(d *db.DB, a *auth.Service, l *live.Hub, g *ai.Gateway, p *photos.Store, log *slog.Logger) *API {
+	inside := &api{db: d, auth: a, live: l, gateway: g, jobs: newJobs(log), photos: p, log: log, times: defaultLiveTimes, photoTime: photoTime}
 	return &API{handlerFor(inside), inside}
 }
 
@@ -47,12 +51,15 @@ func New(d *db.DB, a *auth.Service, l *live.Hub, g *ai.Gateway, log *slog.Logger
 // Call it together with the server's Shutdown.
 func (a *API) Finish(ctx context.Context) error { return a.inside.jobs.finish(ctx) }
 
-// Clean deletes the answers of AI requests, now and every hour, a day after they were asked. It returns when ctx
-// ends.
+// Clean deletes the answers of AI requests a day after they were asked, and photos nothing shows, now and every hour.
+// It returns when ctx ends.
 func (a *API) Clean(ctx context.Context) {
 	for {
 		if err := a.inside.cleanAIRequests(ctx); err != nil && ctx.Err() == nil {
 			a.inside.log.WarnContext(ctx, "couldn't delete old AI answers", "error", db.SafeError(err))
+		}
+		if err := a.inside.cleanPhotos(ctx); err != nil && ctx.Err() == nil {
+			a.inside.log.WarnContext(ctx, "couldn't delete unused photos", "error", db.SafeError(err))
 		}
 		select {
 		case <-time.After(time.Hour):
@@ -106,6 +113,10 @@ func handlerFor(s *api) http.Handler {
 	signedIn("PATCH /v1/plan/{id}", s.editMeal)
 	signedIn("PUT /v1/plan/{id}/part", s.setPart)
 	signedIn("POST /v1/plan/remove", s.removeMeals)
+
+	mux.Handle("POST /v1/photos", s.answer(s.needsUser(s.addPhoto), s.photoTime+uploadRest))
+	signedIn("GET /v1/photos/{id}", s.photo)
+	signedIn("DELETE /v1/photos/{id}", s.deletePhoto)
 
 	signedIn("GET /v1/list", s.list)
 	signedIn("POST /v1/list", s.addToList)

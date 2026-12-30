@@ -325,7 +325,7 @@ Migrations live in `server/migrations/`; the tests that prove the access rules a
 | `calorie_goal` | kcal a day, share of each meal, `consent_version`, `consented_at`; no household and no history ([portions.md](portions.md#5-your-calorie-goal)) |
 
 - **Units:** `g`, `kg`, `ml`, `l`, `pc`. Money columns sit next to a currency code.
-- **Receipt photos:** private Storage bucket `receipts`, one folder per household (`<household_id>/<file>`).
+- **Photos:** a row in `photo` per picture, the files on the server's disk ([backend.md](backend.md#photos)). Of recipes so far; receipts get a kind of their own with [#16](https://github.com/traista-eugen/merinde/issues/16).
 - **Live updates:** changes to `pantry_item`, `shopping_list_item`, `meal_plan_entry`, `member` and `recipe` (with its variants and versions), deletes included, and to a household's meal times send a `NOTIFY` with the table and the household. `meal_portion` and a member's calorie goal say `meal_plan_entry` ([backend.md](backend.md#live-updates)).
 
 **Price comparison** is a query over `price_observation`: the latest unit price per product per shop, in the same currency, summed over the current shopping list. Money is always stored with its currency (RON first, EUR later).
