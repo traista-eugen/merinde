@@ -1,5 +1,7 @@
 package allergy
 
+import "strings"
+
 // lookAlikes are what contains a keyword but not the allergen. Two kinds:
 //   - one word that only starts like a keyword ("butternut");
 //   - a whole phrase we are sure of ("lapte de cocos"). A choice cancels it ("lapte de cocos sau de vacă"), and in a
@@ -35,6 +37,14 @@ var lookAlikes = map[Allergen][]string{
 		each(`lapte de, lapte din, lapte praf de`, `cocos, migdale, soia, ovaz, orez, caju, canepa, mazare, alune, nuci, fistic, macadamia`),
 		each(`smantana de, frisca de`, `cocos`),
 		each(`smantana de, iaurt de, iaurt din, branza de`, `soia`),
+		// "Vegetală" alone warns: such products often have milk protein. So does butter of an oil: that is margarine.
+		each(`smantana vegetala, frisca vegetala, fristi vegetale, branza vegetala, cascaval vegetal`, plantBases(`de, din, pe baza de`,
+			`cocos, migdale, soia, ovaz, orez, caju, canepa, mazare, alune, nuci, fistic, macadamia`)),
+		each(`unt vegetal`, plantBases(`de, din`, `arahide, cacao, migdale, cocos, caju, alune, nuci, fistic, macadamia`)),
+		each(`
+			plant based soy, plant based soya, plant based oat, plant based rice, plant based coconut, plant based almond, plant based cashew,
+			plant based hazelnut, plant based macadamia, plant based pea, plant based hemp`,
+			`cream$, sour cream$, whipped cream$, whipping cream$, cooking cream$, cream$ cheese$, cheese$, yogurt, yoghurt`),
 		each(`unt de, unt din`, `arahide, cacao, migdale, cocos, caju, alune, nuci, fistic, macadamia, susan, seminte, floarea soarelui, dovleac, shea`),
 		each(`coconut, almond, soy, soya, oat, rice, cashew, hazelnut, hemp, pea, macadamia, pistachio, walnut, nut, plant, plant based, non dairy`, `milk$`),
 		each(`soy, soya, oat, plant based`, `yogurt, yoghurt, cream$`),
@@ -122,6 +132,9 @@ func veganDairy() []string {
 		each(`unt, lapte, iaurt, cascaval, parmezan`, `vegan, de post`),
 		each(`branza, smantana, frisca, mozzarella, ciocolata, inghetata, crema de branza`, `vegana, de post`))
 }
+
+// plantBases: "de soia, din soia…", as the second list of each.
+func plantBases(joins, bases string) string { return strings.Join(each(joins, bases), ", ") }
 
 func nutSized() []string {
 	return join(sized(`walnut, hazelnut, almond, peanut, nut`, `nuca, nucii, aluna, alunei, migdala, migdalei`),

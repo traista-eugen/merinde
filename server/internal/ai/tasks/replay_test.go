@@ -611,7 +611,7 @@ func TestOldTasks(t *testing.T) {
 	}
 	for i, want := range old {
 		got := allTasks[i]
-		system := strings.NewReplacer(fullNames, "", sameFood, "", sameTimes, "", timeRules, "- total_minutes: preparation plus cooking time.").Replace(got.System)
+		system := strings.NewReplacer(weighed, "", dishFirst, "", fullMeals, "", packaged, "", fullNames, "", sameFood, "", sameTimes, "", timeRules, "- total_minutes: preparation plus cooking time.").Replace(got.System)
 		if got.Name != want.Name || system != want.System || string(got.Effort) != want.ReasoningEffort || got.MaxTokens != cmp.Or(raised[want.Name], want.MaxTokens) {
 			t.Errorf("%s: the name, instructions, effort or limit differ", want.Name)
 		}

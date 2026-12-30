@@ -58,6 +58,7 @@ func TestAnExcuseNeverReachesTheNextFood(t *testing.T) {
 	excused := []string{
 		"paste fără gluten", "gluten-free pasta", "gluten and dairy free bread", "unt vegan", "cașcaval de post", "dairy-free yogurt", "egg-free mayo",
 		"făină de orez", "unt de migdale", "coconut milk", "rice noodles", "pasta (gluten-free)", "coconut", "muffin tin", "butterfly", "fără nuci",
+		"tăiței din hrișcă fără gluten", "noodles made from rice, gluten-free", "smântână vegetală de soia", "plant-based cashew cheese",
 	}
 	for i, food := range foods {
 		has := InName(food)

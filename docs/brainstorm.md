@@ -70,7 +70,7 @@ flowchart LR
 - `mvp` Cook once, eat 2–3 days (ciorbă, soups, stews, bakes): one pot covers several planned meals ([portions.md](portions.md#1-cook-once-eat-23-days)).
 - `mvp` Separate food for some of you at the same meal ([portions.md](portions.md#6-separate-food-for-some-of-you)).
 - `mvp` Ready by: set when a meal should be ready and be told when to start ([cooking-times.md](cooking-times.md#2-ready-by)).
-- `new` Plan a week in several AI calls (per day, or 2–3 days each) if one call for 7 days of new recipes is too slow for the 120 s gateway limit. Measure first.
+- `new` Plan a week in several AI calls (per day, or 2–3 days each) if one call for 7 days of new recipes is too slow for the 120 s gateway limit. It is: lunch and dinner for 7 days ran into it ([#147](https://github.com/traista-eugen/merinde/issues/147)).
 
 ### Shopping list
 
