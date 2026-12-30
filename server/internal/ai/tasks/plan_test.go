@@ -143,6 +143,15 @@ func TestAWeekWithMoreEntriesThanDays(t *testing.T) {
 	}
 }
 
+// A model that has to think more is only spared for Minimal, which is for the admin's key test.
+func TestNoTaskThinksMinimally(t *testing.T) {
+	for _, task := range allTasks {
+		if task.Effort == ai.Minimal || task.Effort == "" {
+			t.Errorf("%s: %q", task.Name, task.Effort)
+		}
+	}
+}
+
 func TestADayInTwoPieces(t *testing.T) {
 	made, f := run(t, twoDays(), days(
 		day("2026-10-30", planned("lunch", "Supă", "ceapă", "")), day("2026-10-31", planned("lunch", "Salată", "roșii", ""), planned("dinner", "Omletă", "ouă", "", "eggs")),

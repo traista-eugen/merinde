@@ -27,7 +27,7 @@ MODELS = {
     "Gemini 3.5 Flash-Lite": (0.30, 2.50),
     "GPT-6.1 Terra": (1.00, 5.00),
     "Claude Sonnet 5.6": (2.00, 10.00),
-    "Muse Ember 1.1": (0.07, 0.35),  # at high effort; not in our catalogue
+    "Muse Ember 1.1": (0.07, 0.35),  # at high effort
 }
 OTHER_TOKENS = (0.7, 2.0)  # [A] the others, except Ember, need 0.7 to 2 times Spark's tokens
 

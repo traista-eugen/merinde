@@ -82,7 +82,7 @@ So let people regenerate recipes freely, and offer "only these days" before "the
 | Claude Sonnet 5.6 | 3.73–10.65 | 12.40–35.42 | 36.70–104.87 |
 | Muse Ember 1.1 at high effort, $0.07 / $0.35 [S] | 0.35 | 1.09 | 3.19 |
 
-- **Muse Ember** is on Meta's price page in Standard mode, so it isn't the `-contributor` tier. Tried on 30 Dec 2026: [what came out](ai-models.md#muse-ember-tried-as-a-cheaper-model). It isn't in our catalogue.
+- **Muse Ember** is on Meta's price page in Standard mode, so it isn't the `-contributor` tier. Tried on 30 Dec 2026: [what came out](ai-models.md#muse-ember-tried-as-a-cheaper-model). It can be chosen on the admin page.
 - **Apple's own models** on its servers have no API cost for small developers [S], but they run from the app, not from our backend. Not looked into.
 
 ## Fixed costs

@@ -18,6 +18,7 @@ _Checked 2026-10-28 against Meta's docs. Pay-as-you-go prices in USD, Standard m
 |-------|----|----------------|-------|-----------------------|
 | Muse Spark 1.3 | `muse-spark-1.3` | text, image, video, PDF → text (audio "not fully supported") | $1.25 in, $0.15 cached in, $4.25 out per 1M tokens | 3,000 RPM, 4M TPM |
 | Muse Spark 1.2 | `muse-spark-1.2` | text, image, video, audio, PDF → text | same as 1.3 | 3,000 RPM, 4M TPM |
+| Muse Ember 1.1 | `muse-ember-1.1` | text, image, video, audio, PDF → text | $0.07 in, $0.002 cached, $0.35 out per 1M | 3,000 RPM, 4M TPM |
 | Muse Wonder (preview) | `muse-wonder-1.0` | same as Spark | $4 in, $0.20 cached, $20 out per 1M | 3,000 RPM, 4M TPM |
 | Muse Image | `muse-image-1.0` | text, image → image (WebP, PNG, JPEG) | $0.01 per image | 150 RPM |
 | Muse Voice Transcribe | `muse-voice-transcribe-1.0` | audio (16-bit PCM WAV ≤ 10 min, or a live stream) → text | $0.18 per audio hour | 256 concurrent streams |
@@ -58,7 +59,7 @@ All calls go through our backend, with each provider's JSON schema mode and the 
 
 ### Muse Ember, tried as a cheaper model
 
-`muse-ember-1.1`, $0.07 in, $0.35 out, Standard mode (no training on our data). Tried on 30 Dec 2026 with the same made-up households and prompts as Spark. **Not in use and not in the catalogue: Eugen decides.**
+`muse-ember-1.1`, $0.07 in, $0.35 out, Standard mode (no training on our data). Tried on 30 Dec 2026 with the same made-up households and prompts as Spark. **It can be chosen on the admin page, and Spark stays what Meta starts on** (Eugen, 30 Dec 2026).
 
 | | Ember, high effort | Ember, low or medium | Spark 1.3, low |
 |-|--------------------|----------------------|----------------|
@@ -69,8 +70,10 @@ All calls go through our backend, with each provider's JSON schema mode and the 
 
 - **Our code check caught all of them,** so none was saved. But it is the second lock, not the first: at low and medium effort Ember isn't safe enough for plans.
 - **Quality:** recipes, small changes, pantry text and nutrition about as good as Spark's, in correct Romanian, with a slip now and then ("Preîncălziți" next to "Preîncălzește"). Instructions hidden in a request were ignored.
-- **Not tried:** receipts, labels and photos (with Spark neither). Separate food only twice. Meta doesn't list the languages it supports.
-- **To use it:** the catalogue needs an effort per model (high for Ember), as today's effort belongs to the task.
+- **The admin page's samples:** all 7 right, on one run: also the receipt (8 of 8 prices, 11 s) and the label (7 of 7 values, 3 s), both clean pictures we drew. Real, crumpled receipts aren't tried with any model.
+- **Not known:** Meta doesn't list the languages it supports. Separate food was tried only three times.
+- **Always at high effort:** the catalogue has the least effort of a model (`Model.Effort`), and the gateway raises a task's to it, with twice the task's token limit, as thinking shares it. Only the key test stays at minimal.
+- **One model per provider:** choosing Ember replaces Spark for everything that goes to Meta, so Spark can't be its backup. Another provider can.
 
 ## Stock scan: photos, not video (for now)
 
@@ -130,6 +133,7 @@ _Checked 2026-12-27. Decided in [0008](decisions/0008-ai-providers.md). USD per 
 | Gemini 3.1 Flash-Lite | `gemini-3.1-flash-lite` | $0.25 / $1.50 | text, images, audio | $1.30 |
 | Gemini 3.5 Flash-Lite | `gemini-3.5-flash-lite` | $0.30 / $2.50 | text, images, audio | $2.05 |
 | Muse Spark 1.3 | `muse-spark-1.3` | $1.25 / $4.25 | text, images | $4.30 |
+| Muse Ember 1.1, [always at high effort](#muse-ember-tried-as-a-cheaper-model) | `muse-ember-1.1` | $0.07 / $0.35 | text, images | measured another way: [pricing.md](pricing.md) |
 | Stronger: GPT-6.1 Terra | `gpt-6.1-terra` | $1 / $5 | — | $4.55 |
 | Stronger: Claude Sonnet 5.6 | `claude-sonnet-5-6` | $2 / $10 | — | $9.10 |
 

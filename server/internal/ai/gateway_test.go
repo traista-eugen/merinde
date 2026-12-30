@@ -258,6 +258,61 @@ func TestOnlyListedModelsAreAsked(t *testing.T) {
 	}
 }
 
+// With less thought Ember isn't safe for allergies, so a task can't ask for less. Other models do what the task says.
+func TestEmberAlwaysThinksHard(t *testing.T) {
+	ember := ai.Target{Provider: ai.Meta, Model: "muse-ember-1.1", Key: "k"}
+	for _, c := range []struct {
+		target ai.Target
+		asked  ai.Effort
+		effort any
+		most   float64
+	}{
+		{ember, ai.Low, "high", 2000}, {ember, ai.Medium, "high", 2000}, {ember, "", "high", 2000},
+		{ember, ai.High, "high", 1000}, {ember, ai.Max, "max", 1000}, {ember, ai.Minimal, "minimal", 1000}, // only the key test
+		{aitest.Spark, ai.Low, "low", 1000}, {aitest.Spark, "", nil, 1000},
+	} {
+		asked := task
+		asked.Effort, asked.MaxTokens = c.asked, 1000
+		f := aitest.New(aitest.Chat(valid))
+		run(t, f.Gateway(c.target), asked, call)
+		body := f.Requests()[0].Body
+		equal(t, c.target.Model+" asked for "+string(c.asked), []any{body["model"], body["reasoning_effort"], body["max_tokens"]}, []any{c.target.Model, c.effort, c.most})
+	}
+	// As a backup it does too, and the model before it doesn't.
+	f := aitest.New(aitest.Status(500, "{}"), aitest.Chat(valid))
+	low := task
+	low.Effort = ai.Low
+	run(t, f.Gateway(ai.Target{Provider: ai.OpenAI, Model: "gpt-6-luna", Key: "k"}, ember), low, call)
+	var efforts []any
+	for _, r := range f.Requests() {
+		efforts = append(efforts, r.Body["reasoning_effort"])
+	}
+	equal(t, "efforts", efforts, []any{"low", "high"})
+	// Audio goes to another model of Meta's, so Ember's rule isn't for it.
+	f = aitest.New(aitest.Chat(valid))
+	sound := call
+	sound.Input = []ai.Part{{Audio: []byte("x"), Type: "wav"}}
+	run(t, f.Gateway(ember), low, sound)
+	equal(t, "audio", []any{f.Requests()[0].Body["model"], f.Requests()[0].Body["reasoning_effort"]}, []any{ai.AudioModel, "low"})
+}
+
+func TestOnlyEmberHasItsOwnEffort(t *testing.T) {
+	for _, p := range ai.Providers {
+		for _, m := range ai.Catalogue[p].Models {
+			if want := map[string]ai.Effort{"muse-ember-1.1": ai.High}[m.ID]; m.Effort != want {
+				t.Errorf("%s: %q, want %q", m.ID, m.Effort, want)
+			}
+			if m.ID == "muse-ember-1.1" && m.Price != (ai.Price{Input: 0.07, Output: 0.35}) {
+				t.Errorf("Ember costs %v", m.Price)
+			}
+		}
+	}
+}
+
+func TestNewProvidersStartOnTheSafeModel(t *testing.T) {
+	equal(t, "Meta starts on", ai.DefaultModel(ai.Meta), "muse-spark-1.3")
+}
+
 func TestAudioGoesToMetaWhereverItIsInTheList(t *testing.T) {
 	c := call
 	c.Input = []ai.Part{audio}

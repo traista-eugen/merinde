@@ -230,9 +230,10 @@ func (g *Gateway) run(ctx context.Context, task Task, call Call) ([]byte, answer
 			left = time.Duration(float64(left) * shareBeforeBackup)
 		}
 		total.target = target
+		effort, maxTokens := thinking(target.Provider, target.Model, task)
 		r := request{
 			name: task.Name, model: target.Model, input: call.Input, schema: task.Schema,
-			effort: task.Effort, maxTokens: task.MaxTokens,
+			effort: effort, maxTokens: maxTokens,
 			// Fixed text first, so repeated calls pay the cached input rate.
 			system: task.System + "\n\n" + instruction,
 		}

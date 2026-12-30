@@ -23,6 +23,9 @@ type Model struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`
 	Price Price  `json:"price"`
+	// Effort is the least this model thinks, whatever the task says; "" when the task decides. Only a check that needs
+	// no thought (Minimal) stays as it is.
+	Effort Effort `json:"-"`
 }
 
 // Price is in USD per million tokens, standard paid tier.
@@ -45,19 +48,21 @@ type ProviderInfo struct {
 // other model.
 var Catalogue = map[Provider]ProviderInfo{
 	Anthropic: {Label: "Anthropic", Setting: "MERINDE_ANTHROPIC_API_KEY", Models: []Model{
-		{"claude-haiku-5-5", "Claude Haiku 5.5", Price{0.10, 0.50}},
-		{"claude-sonnet-5-6", "Claude Sonnet 5.6", Price{2, 10}},
+		{"claude-haiku-5-5", "Claude Haiku 5.5", Price{0.10, 0.50}, ""},
+		{"claude-sonnet-5-6", "Claude Sonnet 5.6", Price{2, 10}, ""},
 	}},
 	OpenAI: {Label: "OpenAI", Setting: "MERINDE_OPENAI_API_KEY", Models: []Model{
-		{"gpt-6-luna", "GPT-6 Luna", Price{0.10, 0.50}},
-		{"gpt-6.1-terra", "GPT-6.1 Terra", Price{1, 5}},
+		{"gpt-6-luna", "GPT-6 Luna", Price{0.10, 0.50}, ""},
+		{"gpt-6.1-terra", "GPT-6.1 Terra", Price{1, 5}, ""},
 	}},
 	Gemini: {Label: "Gemini", Setting: "MERINDE_GEMINI_API_KEY", Models: []Model{
-		{"gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite", Price{0.30, 2.50}},
-		{"gemini-3.1-flash-lite", "Gemini 3.1 Flash-Lite", Price{0.25, 1.50}},
+		{"gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite", Price{0.30, 2.50}, ""},
+		{"gemini-3.1-flash-lite", "Gemini 3.1 Flash-Lite", Price{0.25, 1.50}, ""},
 	}},
 	Meta: {Label: "Meta", Setting: "MERINDE_META_API_KEY", Models: []Model{
-		{"muse-spark-1.3", "Muse Spark 1.3", Price{1.25, 4.25}},
+		{"muse-spark-1.3", "Muse Spark 1.3", Price{1.25, 4.25}, ""},
+		// With less effort it put gluten in plans for someone who can't have any (docs/ai-models.md).
+		{"muse-ember-1.1", "Muse Ember 1.1", Price{0.07, 0.35}, High},
 	}},
 }
 
@@ -96,6 +101,19 @@ func DefaultModel(p Provider) string { return Catalogue[p].Models[0].ID }
 // IsListed says whether an admin can choose this model.
 func IsListed(p Provider, model string) bool {
 	return slices.ContainsFunc(Catalogue[p].Models, func(m Model) bool { return m.ID == model })
+}
+
+var efforts = []Effort{"", Minimal, Low, Medium, High, XHigh, Max}
+
+// thinking is how much a model thinks about a task and how long its answer may be. Thinking shares that length, so a
+// model that has to think more gets twice as much.
+func thinking(p Provider, model string, task Task) (Effort, int) {
+	for _, m := range Catalogue[p].Models {
+		if m.ID == model && task.Effort != Minimal && slices.Index(efforts, m.Effort) > slices.Index(efforts, task.Effort) {
+			return m.Effort, 2 * task.MaxTokens
+		}
+	}
+	return task.Effort, task.MaxTokens
 }
 
 // modelFor is the model that gets this input, or "" when the provider can't
