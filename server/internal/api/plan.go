@@ -36,13 +36,15 @@ type plannedMeal struct {
 	// CookedAmount is what the whole cooked dish came to, in CookedUnit, g or ml, to share it out. Null: nobody said.
 	CookedAmount *int    `json:"cooked_amount"`
 	CookedUnit   *string `json:"cooked_unit"`
+	// CookedServings is how many were really cooked. Null: as many as planned.
+	CookedServings *int `json:"cooked_servings"`
 }
 
 // mealsWhere reads dishes with their people, who are worked out in one place: private.dish_people.
 const mealsWhere = `
 	select e.id, e.planned_on, e.meal, e.dish, e.recipe_variant_id as variant_id, e.servings, p.left_out, p.for_people, p.eaters,
 		e.cooked_at, to_char(e.ready_at, 'HH24:MI') as ready_at, e.no_ready_time, e.cook_id,
-		e.cooked_amount, e.cooked_unit
+		e.cooked_amount, e.cooked_unit, e.cooked_servings
 	from public.meal_plan_entry e cross join lateral private.dish_people(e) p
 	where e.household_id = $1 and `
 
@@ -235,8 +237,8 @@ func (s *api) editMeal(w http.ResponseWriter, r *http.Request, session auth.Sess
 		Cooked       opt[bool]   `json:"cooked"`
 		CookedAmount opt[int]    `json:"cooked_amount"`
 		CookedUnit   opt[string] `json:"cooked_unit"`
-		// Servings can differ from those planned: whoever cooks may make more, and the amount is for all of them.
-		Servings opt[int] `json:"servings"`
+		// CookedServings can differ from those planned, and the amount is for all of them.
+		CookedServings opt[int] `json:"cooked_servings"`
 		readyBy
 	}
 	if err := readJSON(w, r, dataBody, &body); err != nil {
@@ -244,11 +246,11 @@ func (s *api) editMeal(w http.ResponseWriter, r *http.Request, session auth.Sess
 	}
 	timed := body.ReadyAt.Sent || body.NoReadyTime.Sent
 	amount, unit := body.CookedAmount.Value, body.CookedUnit.Value
-	if !body.Cooked.Sent && !timed && !body.CookID.Sent && !body.CookedAmount.Sent && !body.Servings.Sent {
-		return invalid("Send cooked, ready_at, no_ready_time, cook_id, servings or cooked_amount.")
+	if !body.Cooked.Sent && !timed && !body.CookID.Sent && !body.CookedAmount.Sent && !body.CookedServings.Sent {
+		return invalid("Send cooked, ready_at, no_ready_time, cook_id, cooked_amount or cooked_servings.")
 	}
-	if n := body.Servings.Value; body.Servings.Sent && (n == nil || *n < 1 || *n > 100) {
-		return invalid("servings must be 1 to 100.")
+	if n := body.CookedServings.Value; n != nil && (*n < 1 || *n > 100) {
+		return invalid("cooked_servings must be 1 to 100, or null.")
 	}
 	if (amount == nil) != (unit == nil) || amount != nil && (*amount < 1 || *amount > 50000 || *unit != "g" && *unit != "ml") {
 		return invalid("cooked_amount must be 1 to 50000 with a cooked_unit of g or ml, or null.")
@@ -259,6 +261,8 @@ func (s *api) editMeal(w http.ResponseWriter, r *http.Request, session auth.Sess
 	if err := body.check(); err != nil {
 		return err
 	}
+	// Not cooked after all: what it came to goes too, unless it is sent again.
+	undone := body.Cooked.Value != nil && !*body.Cooked.Value
 	return s.asMember(w, r, session, func(ctx context.Context, tx db.Tx, m member) (any, error) {
 		if err := lockPlan(ctx, tx, m); err != nil {
 			return nil, err
@@ -283,15 +287,15 @@ func (s *api) editMeal(w http.ResponseWriter, r *http.Request, session auth.Sess
 				cook_id = case when e.id <> $2 then e.cook_id when $8 then $9 when $7 then coalesce(e.cook_id, $10) else e.cook_id end,
 				cooked_amount = case when $13 and e.id = $2 then $14 else e.cooked_amount end,
 				cooked_unit = case when $13 and e.id = $2 then $15 else e.cooked_unit end,
-				servings = case when e.id = $2 then coalesce($16, e.servings) else e.servings end
+				cooked_servings = case when $16 and e.id = $2 then $17 else e.cooked_servings end
 			where e.household_id = $1 and (e.id = $2 or $7 and e.planned_on = $11 and e.meal = $12)`,
 			m.household, id, body.Cooked.Value, body.ReadyAt.Sent, (*string)(body.ReadyAt.Value), body.none(), timed,
 			body.CookID.Sent, body.CookID.Value, m.user, at.PlannedOn, at.Meal,
-			body.CookedAmount.Sent || body.Cooked.Value != nil && !*body.Cooked.Value, amount, unit, body.Servings.Value)
+			body.CookedAmount.Sent || undone, amount, unit, body.CookedServings.Sent || undone, body.CookedServings.Value)
 		if err != nil {
 			return nil, sqlState(err, "23503", invalid("cook_id must be a member of the household."))
 		}
-		if body.Cooked.Value != nil && !*body.Cooked.Value {
+		if undone {
 			// Its people may have left while it was cooked, and then the meal goes on without it.
 			if _, err := tx.Exec(ctx, `select private.settle_meal($1, $2, $3)`, m.household, at.PlannedOn, at.Meal); err != nil {
 				return nil, err

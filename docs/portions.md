@@ -256,7 +256,7 @@ Invented people. Roast chicken with salad, about 480 kcal per serving, at dinner
 
 - **`calorie_goal`:** `user_id`, `kcal`, the share of each meal, `consented_at`, `consent_version`. Only that person reads it. No history. Turning it off or deleting the account deletes the row; backups as under [Privacy](#privacy). It belongs to the person, so it stays when they leave the household.
 - **`meal_portion`:** one row per person and planned dish, only when they changed their part for that meal. The household reads it; each person writes only their own.
-- **`cooked_amount`** and `cooked_unit` on the planned dish, from [section 3](#set-by-hand) (on `cooking` once section 1 is in).
+- **`cooked_amount`**, `cooked_unit` and `cooked_servings` on the planned dish, from [section 3](#set-by-hand) (on `cooking` once section 1 is in).
 - **A function in Postgres** returns `person → part`, only for a dish in the plan, and no calories for others. Someone who really wants to can still work out a goal by planning dishes and watching the parts; this is a household, and the consent line says it.
 
 ### Limits

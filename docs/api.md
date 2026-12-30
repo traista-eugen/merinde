@@ -152,7 +152,7 @@ What the numbers mean and where they come from: [nutrition.md](nutrition.md). Wo
 
 ## Meal plan
 
-`Meal` = one dish of a meal: `id`, `planned_on`, `meal` (`breakfast`, `lunch`, `dinner`, `snack`), `dish` (0: the shared one, 1 and 2: [someone's own](portions.md#6-separate-food-for-some-of-you)), `variant_id` (null: the recipe was deleted), `servings`, `left_out`, `for_people` (null: the shared one), `eaters` (null: everyone), `cooked_at`, `ready_at`, `no_ready_time`, `cook_id`, `cooked_amount` + `cooked_unit` (`g` or `ml`: what the whole cooked dish came to, null when nobody said). Most meals have only the shared dish.
+`Meal` = one dish of a meal: `id`, `planned_on`, `meal` (`breakfast`, `lunch`, `dinner`, `snack`), `dish` (0: the shared one, 1 and 2: [someone's own](portions.md#6-separate-food-for-some-of-you)), `variant_id` (null: the recipe was deleted), `servings`, `left_out`, `for_people` (null: the shared one), `eaters` (null: everyone), `cooked_at`, `ready_at`, `no_ready_time`, `cook_id`, `cooked_amount` + `cooked_unit` (`g` or `ml`: what the whole cooked dish came to, null when nobody said), `cooked_servings` (how many were really cooked, null: as many as planned). Most meals have only the shared dish.
 
 - **`left_out`** are the ids of the members left out of the meal by name; on an own dish it is empty. **`for_people`** are those an own dish is for. **`eaters`** are who eats this dish at this moment: of the shared one everyone else, so also who joined after the meal was planned; of a cooked one, those who were members then. It can be empty for a cooked dish whose people have left.
 - **`ready_at`** is a time at home, `"19:00"`; null means the household's usual time for that meal, unless **`no_ready_time`** is true. **`cook_id`** is whose phone says when to start; null: everyone's.
@@ -161,7 +161,7 @@ What the numbers mean and where they come from: [nutrition.md](nutrition.md). Wo
 |---------|-------|------|-------|
 | `GET /v1/plan?from=2026-10-30&dishes=all` | | `meals` from that day on, a row for each dish, the shared one first | `update_app` |
 | `POST /v1/plan` | `meals`: 1 to 28 of `planned_on`, `meal`, `variant_id` or `id`, `replaces`, `servings?`, `left_out?`, `ready_at?`, `no_ready_time?`, `cook_id?`, `own_dishes?`: up to 2 of `variant_id` or `id`, `for_people`, `servings?`, `cook_id?` | `meals`: for each dish that is there now `planned_on`, `meal`, `dish`, `planned`, `kept`, `id`, `variant_id`; one row, without ids, for a meal that isn't planned | `gone` |
-| `PATCH /v1/plan/{id}?dishes=all` | any of `cooked` (true or false), `ready_at`, `no_ready_time`, `cook_id`, `servings` (how many were really cooked), `cooked_amount` with `cooked_unit` | `Meal` | `gone`, `update_app` |
+| `PATCH /v1/plan/{id}?dishes=all` | any of `cooked` (true or false), `ready_at`, `no_ready_time`, `cook_id`, `cooked_amount` with `cooked_unit`, `cooked_servings` | `Meal` | `gone`, `update_app` |
 | `POST /v1/plan/remove?dishes=all` | `ids` | 204 | `update_app` |
 
 - **`dishes=all`** says that the app shows every dish of a meal, however many. Without it, the answer is `update_app` as long as someone has an own dish from that day on: an older app would show one dish as everyone's, and hide the others with their allergy warnings. It says that it couldn't load the plan. An app that has the plan open from before can't remove or change a dish of such a meal by its `id` either; it keeps showing that old plan until it is restarted.
@@ -175,7 +175,7 @@ What the numbers mean and where they come from: [nutrition.md](nutrition.md). Wo
 - **One time per meal:** `ready_at` and `no_ready_time` change all its dishes, whichever `id` they are sent to; `cooked` and `cook_id` only that dish. A new own dish has the meal's time.
 - Sending `ready_at` clears `no_ready_time`: null goes back to the usual time. `no_ready_time: false` alone keeps the time that is set. A time together with `no_ready_time: true` is `invalid_request`.
 - Marking twice keeps the first `cooked_at`.
-- **`cooked_amount`** is 1 to 50,000 and needs its unit; null takes both away. It belongs to that dish: one that gets a new `id` has none, and `cooked: false` takes it away. Undo of a removal sends it again with `PATCH`. It is for the dish's `servings`, so send those too when more or fewer were cooked than planned.
+- **`cooked_amount`** is 1 to 50,000 and needs its unit; null takes both away. It belongs to that dish: one that gets a new `id` has none, and Undo of a removal sends it again with `PATCH`. It is for `cooked_servings` (1 to 100), so send those too when more or fewer were cooked than planned; `servings` stays what was planned. `cooked: false` takes away both, unless they are sent along.
 - **Servings of an AI plan** are the portions of who eats each dish, added up and rounded up to a whole serving, 20 at most. A portion changed later doesn't change what is planned already ([until #132](portions.md#set-by-hand)).
 - **`cooked: false` can end a dish:** one whose people have all left goes, and an own dish takes the place of a shared one. The answer is then the meal's shared dish, so its `id` isn't the one in the address.
 

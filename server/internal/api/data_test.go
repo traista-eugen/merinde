@@ -456,20 +456,27 @@ func TestCookedAmount(t *testing.T) {
 	h.want("PATCH", path, h.ana, `{"cooked_amount": null}`, 200)
 	is("taken away", "null", "null")
 
-	servings := func(what, first, second string) {
+	servings := func(what, planned, cooked string) {
 		t.Helper()
-		h.is(what, at(h.dinner(h.ana), 0, "servings"), first)
-		h.is(what+", the other dish", at(h.dinner(h.ana), 1, "servings"), second)
+		h.is(what+": planned", at(h.dinner(h.ana), 0, "servings"), planned)
+		h.is(what+": cooked", at(h.dinner(h.ana), 0, "cooked_servings"), cooked)
+		h.is(what+": the other dish", at(h.dinner(h.ana), 1, "cooked_servings"), "null")
 	}
-	servings("nobody said", "null", "null")
-	h.want("PATCH", path, h.ana, `{"cooked": true, "servings": 6, "cooked_amount": 2400, "cooked_unit": "g"}`, 200)
-	servings("as many as were cooked", "6", "null")
-	for _, body := range []string{`{"servings": null}`, `{"servings": 0}`, `{"servings": 101}`, `{"servings": 1.5}`} {
+	h.exec(`update public.meal_plan_entry set servings = 4 where planned_on = '2026-11-01'`)
+	servings("nobody said", "4", "null")
+	h.want("PATCH", path, h.ana, `{"cooked": true, "cooked_servings": 6, "cooked_amount": 2400, "cooked_unit": "g"}`, 200)
+	servings("more than planned", "4", "6")
+	for _, body := range []string{`{"cooked_servings": 0}`, `{"cooked_servings": 101}`, `{"cooked_servings": 1.5}`} {
 		h.refused("PATCH", path, h.ana, body, 400, "invalid_request")
 	}
 	h.want("PATCH", path, h.ana, `{"cooked": false}`, 200)
 	is("not cooked after all, so it came to nothing", "null", "null")
-	servings("what is planned stays", "6", "null")
+	servings("not cooked after all", "4", "null")
+	h.want("PATCH", path, h.ana, `{"cooked": false, "cooked_servings": 5, "cooked_amount": 900, "cooked_unit": "g"}`, 200)
+	is("sent along, it stays", "900", `"g"`)
+	servings("sent along", "4", "5")
+	h.want("PATCH", path, h.ana, `{"cooked_servings": null}`, 200)
+	servings("taken away", "4", "null")
 }
 
 func TestPantry(t *testing.T) {
@@ -618,7 +625,7 @@ func TestPlan(t *testing.T) {
 	t.Parallel()
 	h := newHomes(t)
 	lunch := `{"id": "` + anasLunch + `", "planned_on": "2026-10-30", "meal": "lunch", "dish": 0, "variant_id": "` + original + `", "servings": 2, "left_out": [], "for_people": null, "eaters": null, "cooked_at": null,
-		"ready_at": null, "no_ready_time": false, "cook_id": null, "cooked_amount": null, "cooked_unit": null}`
+		"ready_at": null, "no_ready_time": false, "cook_id": null, "cooked_amount": null, "cooked_unit": null, "cooked_servings": null}`
 	h.is("plan", h.want("GET", "/v1/plan?from=2026-10-30", h.ioana, "", 200), `{"meals": [`+lunch+`]}`)
 	h.is("later", h.want("GET", "/v1/plan?from=2026-10-31", h.ioana, "", 200), `{"meals": []}`)
 	for _, from := range []string{"", "?from=", "?from=today", "?from=2026-13-01", "?from=2026-10-30T00:00:00Z"} {
@@ -641,7 +648,7 @@ func TestPlan(t *testing.T) {
 	meals := h.want("GET", "/v1/plan?from=2026-10-30", h.ana, "", 200)
 	h.is("in the order of the day", at(meals, "meals", 0),
 		`{"id": "`+breakfast+`", "planned_on": "2026-10-30", "meal": "breakfast", "dish": 0, "variant_id": "`+noEggs+`", "servings": 1, "left_out": ["`+h.ioanaID+`"], "for_people": null, "eaters": ["`+h.anaID+`"], "cooked_at": null,
-			"ready_at": null, "no_ready_time": false, "cook_id": "`+h.ioanaID+`", "cooked_amount": null, "cooked_unit": null}`)
+			"ready_at": null, "no_ready_time": false, "cook_id": "`+h.ioanaID+`", "cooked_amount": null, "cooked_unit": null, "cooked_servings": null}`)
 
 	cooked := h.want("PATCH", "/v1/plan/"+anasLunch, h.ana, `{"cooked": true}`, 200)
 	h.is("cooked twice is the same", h.want("PATCH", "/v1/plan/"+anasLunch, h.ioana, `{"cooked": true}`, 200), h.json(cooked))

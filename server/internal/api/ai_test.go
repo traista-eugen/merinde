@@ -953,7 +953,7 @@ func TestPlanWithAI(t *testing.T) {
 	}
 }
 
-// The servings follow how much everyone eats. That it changes while the AI works is in the test below.
+// The servings follow how much everyone eats. Those who are there when it is saved count: TestWhoJoinsDuringPlanningIsChecked.
 func TestPlanCountsPortions(t *testing.T) {
 	t.Parallel()
 	c := newPlanners(t, planOf("2026-10-31", oldMeal("lunch", "r1"), newMeal("dinner", "Omletă", spinach)),

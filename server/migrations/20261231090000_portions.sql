@@ -27,7 +27,10 @@ grant execute on function public.set_portion(uuid, numeric) to authenticated;
 alter table public.meal_plan_entry
   add column cooked_amount integer constraint meal_plan_entry_cooked_amount check (cooked_amount between 1 and 50000),
   add column cooked_unit text constraint meal_plan_entry_cooked_unit check (cooked_unit in ('g', 'ml')),
+  add column cooked_servings smallint constraint meal_plan_entry_cooked_servings check (cooked_servings between 1 and 100),
   add constraint meal_plan_entry_cooked_both check ((cooked_amount is null) = (cooked_unit is null));
 
 comment on column public.meal_plan_entry.cooked_amount is
   'What the whole cooked dish came to, without the pot, in cooked_unit. Typed by whoever cooks, to share it out. Null: not said.';
+comment on column public.meal_plan_entry.cooked_servings is
+  'How many servings were really cooked, when not as many as planned. What was planned stays in servings.';
