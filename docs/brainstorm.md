@@ -30,7 +30,8 @@ flowchart LR
 - `mvp` Low saturated fat and low glycemic index as diets, as guidance for the AI ([#129](https://github.com/traista-eugen/merinde/issues/129)). Saturated fat per serving comes with the nutrition ([#37](https://github.com/traista-eugen/merinde/issues/37)); labels don't give the glycemic index.
 - `new` Check diets in code too (meat, fish and pork words for vegetarian, vegan, pescatarian, no pork), shown as a warning. Today diets are only in the prompt; allergies are the only code check.
 - `new` Delete your account and data (Apple requires it for apps with sign-up; GDPR expects it).
-- `new` AI usage limits per household, to protect credits once other households join.
+- `new` AI usage limits per household, to protect credits once other households join. Needed before anyone outside pays or tries it; suggested numbers in [pricing.md](pricing.md#trial-free-use-and-a-fair-limit).
+- `new` One subscription per household, with a 14-day trial, and the app free without the AI. Research points to 29.99 lei a month or 249.99 a year ([pricing.md](pricing.md)).
 - `later` People without an account (children), with their own diets and allergies ([portions.md](portions.md#3-people-and-portion-sizes)).
 
 ### Recipes
