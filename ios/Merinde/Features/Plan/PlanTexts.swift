@@ -44,6 +44,22 @@ enum PlanText {
         return (names + others).formatted(.list(type: .and))
     }
 
+    /// "lunch and dinner", in the order they are eaten.
+    static func meals(_ meals: Set<Meal>) -> String { meals.sorted().map(\.title.localizedLowercase).formatted(.list(type: .and)) }
+
+    /// "At most 28 dishes are planned at once, separate ones too. Left for later: Saturday and Sunday…" Not how many there
+    /// are: they can go out in several requests, each with its own limit.
+    static func tooMany(_ many: TooManyDishes) -> String {
+        let days = many.left.map(\.day).uniqued().map { $0.date.formatted(.dateTime.weekday(.wide)) }.formatted(.list(type: .and))
+        return String(localized: "At most \(TooManyDishes.limit) dishes are planned at once, separate ones too. Left for later: \(days). Then tap Plan now in the plan.")
+    }
+
+    /// "The wish for Mihai: “with nuts”. You can change it in Eats separately."
+    static func wish(_ own: OwnWish, in household: HouseholdInfo?) -> String {
+        let wish = own.wish ?? "", shown = wish.count > 80 ? wish.prefix(80) + "…" : wish
+        return String(localized: "The wish for \(names(own.people, in: household)): “\(shown)”. You can change it in Eats separately.")
+    }
+
     /// From what is already known: "Planning 3 days… spinach and dill first. Nothing with nuts for Mihai."
     static func working(_ job: PlanJob, expiring: [String], people: [AllergyCheck.Person]) -> String {
         let days = Set(job.places.map(\.day)).count
@@ -70,6 +86,11 @@ extension PlanResult {
 }
 
 extension BlockedMeal {
+    /// What was asked for with the dishes that are in the way, as it was sent.
+    var wishes: [OwnWish] {
+        own.filter { own in own.wish != nil && dishes.contains { !own.people.isDisjoint(with: $0.eaters) } }
+    }
+
     /// Why it isn't planned, dish by dish and each for those who would eat it, and whom to offer "isn't eating" for.
     func found(in household: HouseholdInfo?, name: (String) -> String = Allergen.shown) -> (lines: [String], canStayAway: [AllergyCheck.Person]) {
         var lines: [String] = [], people: [AllergyCheck.Person] = []

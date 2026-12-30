@@ -19,6 +19,8 @@ struct PlanView: View {
     @State private var asksClear = false
     @State private var asksWho: AtMeal?
     @State private var givesOther: AtMeal?
+    /// A meal that isn't planned, maybe because of a wish.
+    @State private var changesWish: BlockedMeal?
     /// The shared dish of a meal with separate food.
     @State private var removing: PlannedMeal?
     /// Someone's own dish, though the shared one isn't surely safe for them.
@@ -66,12 +68,14 @@ struct PlanView: View {
         .sheet(item: $picking) { PickRecipeSheet(place: $0.dish.place, target: .dish($0.dish)) }
         .sheet(item: $asksWho) { WhoEatsWhatSheet(place: $0.place) }
         .sheet(item: $givesOther) { SomethingElseSheet(place: $0.place, person: $0.person!) { _ in } }
+        .sheet(item: $changesWish) { EatsSeparatelySheet(away: $0.away) }
         .sheet(item: $timing) { ReadyBySheet(recipe: $0.recipe, variant: $0.variant, meal: $0.meal) }
         .sheet(isPresented: $plan.isChangingDays, onDismiss: { if !plan.isPlanning { plan.foods = [] } }) { PlanSetupSheet() }
         .confirmationDialog("Plan everything again?", isPresented: $asksPlanAgain, titleVisibility: .visible) {
             Button("Plan again") { plan.planAgain(open(plan.meals)) }
         } message: {
-            Text("New meals replace the ones in the plan. The recipes stay in Recipes.")
+            let many = plan.tooMany(plan.slots(replacing: open(plan.meals))).map { " " + PlanText.tooMany($0) } ?? ""
+            Text(verbatim: String(localized: "New meals replace the ones in the plan. The recipes stay in Recipes.") + many)
         }
         .confirmationDialog("Clear the plan?", isPresented: $asksClear, titleVisibility: .visible) {
             Button("Clear plan", role: .destructive) { remove(plan.meals) }
@@ -289,6 +293,16 @@ struct PlanView: View {
             PlanCard(color: .beet, symbol: "exclamationmark.triangle", title: String(localized: "Not planned: \(meal.place.title)")) {
                 ForEach(Array(found.lines.enumerated()), id: \.offset) { Text(verbatim: $0.element) }
             } actions: {
+                // Not where the setup doesn't show it either.
+                if (home?.members.count ?? 0) > 1 {
+                    ForEach(meal.wishes, id: \.people) { own in
+                        Button { changesWish = meal } label: {
+                            Text(verbatim: PlanText.wish(own, in: home)).multilineTextAlignment(.leading)
+                                .font(.subheadline).foregroundStyle(Color.accentColor)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
                 Button("Plan another") { plan.planAgain(meal) }
                     .buttonStyle(.borderedProminent)
                 ForEach(found.canStayAway) { person in

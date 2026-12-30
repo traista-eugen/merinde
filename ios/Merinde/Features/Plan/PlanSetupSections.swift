@@ -11,6 +11,7 @@ struct PlanSetupSections: View {
     var onPlan: () -> Void = {}
 
     @State private var away: Set<UUID> = []
+    @State private var asksSeparate = false
 
     private var isNobodyEating: Bool { household.household?.isEmpty(without: away) == true }
 
@@ -19,54 +20,96 @@ struct PlanSetupSections: View {
         let today = Day(), now = Date()
         let days = plan.setup.daysShown(from: today)
         let taken = Set(plan.meals.map(\.place))
-        let places = plan.setup.places(from: today, now: now, taken: taken)
+        let slots = plan.setup.places(from: today, now: now, taken: taken).map { plan.slot($0, leavingOut: away) }
+        let many = plan.tooMany(slots), count = slots.count - (many?.left.count ?? 0)
         if !plan.foods.isEmpty { foods }
         Section {
-            Stepper(value: $plan.setup.days, in: PlanSetup.daysRange) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Days")
-                        Text(PlanText.range(days)).font(.footnote).foregroundStyle(Color.inkSecondary)
-                    }
-                    Spacer(minLength: 8)
-                    Text(plan.setup.days, format: .number).fontWeight(.semibold).monospacedDigit()
-                }
-            }
+            let hasOthers = (household.household?.members.count ?? 0) > 1
             Group {
-                if typeSize.isAccessibilitySize {
-                    ForEach(days, id: \.self) { chips($0, taken: taken, today: today, now: now) }
-                } else {
-                    grid(days, taken: taken, today: today, now: now)
+                Stepper(value: $plan.setup.days, in: PlanSetup.daysRange) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Days")
+                            Text(PlanText.range(days)).font(.footnote).foregroundStyle(Color.inkSecondary)
+                        }
+                        Spacer(minLength: 8)
+                        Text(plan.setup.days, format: .number).fontWeight(.semibold).monospacedDigit()
+                    }
                 }
+                Group {
+                    if typeSize.isAccessibilitySize {
+                        ForEach(days, id: \.self) { chips($0, taken: taken, today: today, now: now) }
+                    } else {
+                        grid(days, taken: taken, today: today, now: now)
+                    }
+                }
+                .buttonStyle(.plain)
+                if hasOthers { EatersPicker(away: $away) }
             }
-            .buttonStyle(.plain)
-            if (household.household?.members.count ?? 0) > 1 { EatersPicker(away: $away) }
-            Toggle("Prefer favourites", isOn: $plan.setup.preferFavourites).tint(Color.accentColor)
+            .foregroundStyle(Color.ink)
+            // On its own: its sheet would take the colour over, also for its buttons.
+            if hasOthers { separately }
+            Toggle("Prefer favourites", isOn: $plan.setup.preferFavourites).tint(Color.accentColor).foregroundStyle(Color.ink)
         } footer: {
             if isNobodyEating {
                 Label("Pick at least one person.", systemImage: "exclamationmark.circle").foregroundStyle(Color.beet)
             } else {
-                Text("Diets and allergies of everyone eating are respected.").foregroundStyle(Color.inkSecondary)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Diets and allergies of everyone eating are respected.")
+                    if let many { Text(verbatim: PlanText.tooMany(many)).foregroundStyle(Color.ink) }
+                }
+                .foregroundStyle(Color.inkSecondary)
             }
         }
-        .foregroundStyle(Color.ink)
         .listRowBackground(Color.card)
         Section {
             Button {
-                plan.plan(places.map { MealSlot($0, leftOut: away) }, foods: plan.foods)
+                plan.plan(slots, foods: plan.foods)
                 onPlan()
             } label: {
-                Text(places.isEmpty ? String(localized: "Pick a meal to plan") : String(localized: "Plan \(places.count) meals"))
+                Text(slots.isEmpty ? String(localized: "Pick a meal to plan") : String(localized: "Plan \(count) meals"))
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            .disabled(places.isEmpty || isNobodyEating || !connectivity.isOnline || plan.isPlanning)
+            .disabled(slots.isEmpty || isNobodyEating || !connectivity.isOnline || plan.isPlanning)
         } footer: {
             if !connectivity.isOnline { Text("Needs internet").frame(maxWidth: .infinity) }
         }
         .listRowInsets(EdgeInsets())
         .listRowBackground(Color.clear)
+    }
+
+    /// Opens who has something else, and says who does.
+    private var separately: some View {
+        let names = (household.household?.members ?? []).filter { member in
+            !away.contains(member.userID) && plan.separate.group(of: member.userID)?.meals.isEmpty == false
+        }.map { household.household!.shownName(of: $0) }
+        let shown = names.isEmpty ? String(localized: "Nobody") : names.formatted(.list(type: .and))
+        return Button { asksSeparate = true } label: {
+            HStack(spacing: 8) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        Text("Eats separately").foregroundStyle(Color.ink).lineLimit(1)
+                        Spacer(minLength: 0)
+                        Text(verbatim: shown).foregroundStyle(Color.inkSecondary).lineLimit(1)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Eats separately").foregroundStyle(Color.ink)
+                        Text(verbatim: shown).foregroundStyle(Color.inkSecondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(Color.inkSecondary).accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Eats separately")
+        .accessibilityValue(Text(verbatim: shown))
+        .accessibilityAddTraits(.isButton)
+        .sheet(isPresented: $asksSeparate) { EatsSeparatelySheet(away: away) }
     }
 
     /// What Use soon sent along.

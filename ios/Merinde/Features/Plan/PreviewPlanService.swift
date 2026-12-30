@@ -137,7 +137,7 @@ actor PreviewPlanService: PlanService {
                     checks: [MemberCheck(userID: PreviewRecipeService.mihai, conflicts: [
                         AllergyConflict(allergy: "nuts", allergen: "nuts", ingredient: 0, step: nil, text: call.language == "ro" ? "nuci" : "walnuts"),
                     ])],
-                    eaters: people)
+                    eaters: slot.own.first { $0.people.contains(PreviewRecipeService.mihai) }.map { Array($0.people) } ?? people)
                 result.blocked.append(BlockedMeal(place: slot.place, dishes: [cake]))
                 continue
             }

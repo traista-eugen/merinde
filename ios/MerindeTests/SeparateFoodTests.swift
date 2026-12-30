@@ -118,19 +118,6 @@ final class SeparateFoodTests: XCTestCase {
         }
     }
 
-    /// SplitMix64
-    private struct Seeded: RandomNumberGenerator {
-        var state: UInt64
-
-        mutating func next() -> UInt64 {
-            state &+= 0x9E37_79B9_7F4A_7C15
-            var z = state
-            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
-            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
-            return z ^ (z >> 31)
-        }
-    }
-
     // MARK: Giving someone something else
 
     func testServingsFollowThePeopleUnlessSomeoneSetThem() {
@@ -442,7 +429,52 @@ final class SeparateFoodTests: XCTestCase {
         guard case .planned(_, let other) = plan.route(to: roast.id, theirs, for: shared) else { return XCTFail() }
         XCTAssertEqual(plan.leavesOut(other, showing: hers.id), [ana, mihai])
         XCTAssertEqual(plan.separate(other, showing: hers.id)?.eaters, [ioana, dan])
-        XCTAssertEqual(plan.leavesOut(page, showing: hers.id), [ana, mihai, dan], "The opened one comes first")
+        // Also when it is one of them that is open: a change of it is for both.
+        XCTAssertEqual(plan.leavesOut(page, showing: hers.id), [ana, mihai])
+        XCTAssertEqual(plan.separate(page, showing: hers.id)?.eaters, [ioana, dan])
+        fakeRecipes.edits = [.success(FakeRecipeService.edited(hers))]
+        recipes.change(roast.id, hers, text: "add peanuts", meal: plan.leavesOut(page, showing: hers.id))
+        await recipes.waitForJobs()
+        XCTAssertEqual(fakeRecipes.editRequests.last?.eaters, [ioana, dan])
+        // "Cooked it" is about the one that was opened.
+        let dans = plan.dishes(at: dinner)[2]
+        guard case .planned(_, let his) = plan.route(to: roast.id, hers, for: dans) else { return XCTFail() }
+        XCTAssertEqual(plan.dishes(of: his, showing: hers.id).map(\.id), [dans.id, own.id])
+        XCTAssertEqual(plan.dishes(of: page, showing: hers.id).map(\.id), [own.id, dans.id])
+    }
+
+    func testTheSameRecipeOnTheSharedDishAndAnOwnOneIsForBoth() async {
+        give(roast.variants[0].id, to: 1)
+        await plan.load()
+        for dish in [shared, own] {
+            guard case .planned(_, let page) = plan.route(to: roast.id, roast.variants[0], for: dish) else { return XCTFail() }
+            XCTAssertEqual(plan.leavesOut(page, showing: roast.variants[0].id), [])
+            XCTAssertEqual(plan.separate(page, showing: roast.variants[0].id)?.dish.isShared, true, "Not only for Ioana")
+            XCTAssertEqual(plan.dishes(of: page).first?.id, dish.id)
+        }
+    }
+
+    func testAnotherVariantStartsAtTheServingsOfItsDish() async {
+        let (theirs, hers) = await planTwoVariants()
+        guard case .planned(_, var page) = plan.route(to: roast.id, hers, for: own) else { return XCTFail() }
+        func shown(_ variant: RecipeVariant) -> Int { recipes.servings(of: variant, meal: page) }
+        page.show(hers, planned: plan.servings(of: page, showing: hers.id))
+        XCTAssertEqual(shown(hers), 1)
+        page.show(theirs, planned: plan.servings(of: page, showing: theirs.id))
+        XCTAssertEqual(shown(theirs), 2)
+        page.setServings(5, of: theirs)
+        page.show(theirs, planned: 2)
+        XCTAssertEqual(shown(theirs), 5, "Set by the person")
+        // One that isn't planned there is as written.
+        let other = FakeRecipeService.variant("Spicy")
+        XCTAssertNil(plan.servings(of: page, showing: other.id))
+        page.show(other, planned: nil)
+        XCTAssertEqual(shown(other), other.current.content.servings)
+        // "Make it for 8" is about the number on the stepper too.
+        let bigger = RecipeVariant(id: theirs.id, name: theirs.name, current: RecipeVersion(
+            id: UUID(), number: 2, content: theirs.current.content.scaled(to: 8), createdBy: nil, createdAt: Date(), changeNote: "For 8"))
+        page.show(bigger, planned: 2)
+        XCTAssertEqual(shown(bigger), 8)
     }
 
     func testADishWithoutPeopleIsForEveryone() async {
@@ -607,7 +639,7 @@ final class SeparateFoodTests: XCTestCase {
         plan.planAgain(plan.unplanned[0])
         XCTAssertEqual(plan.unplanned.map(\.reason), [.tooMany])
         await plan.wait()
-        XCTAssertEqual(fake.requests.last?.slots, [slots[0]])
+        XCTAssertEqual(fake.requests.last?.slots, [MealSlot(lunch, own: [OwnWish(people: [mihai])])], "The setup has no wish for them")
         XCTAssertNotEqual(fake.calls[0], fake.calls[1], "Another request")
         plan.dismiss(plan.unplanned[0])
         XCTAssertTrue(plan.unplanned.isEmpty)
@@ -896,5 +928,18 @@ final class SeparateFoodTests: XCTestCase {
             XCTAssertEqual(saved, .notAll)
         }
         XCTAssertEqual(outcomes.count, 2)
+    }
+}
+
+/// SplitMix64
+struct Seeded: RandomNumberGenerator {
+    var state: UInt64
+
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
     }
 }

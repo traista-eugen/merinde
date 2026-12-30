@@ -68,11 +68,7 @@ struct WhoEatsWhatSheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: household.household?.shownName(of: member) ?? "").font(.body.weight(.semibold)).foregroundStyle(Color.ink)
                     Text(verbatim: food(dish, table, member)).foregroundStyle(Color.inkSecondary)
-                    if !member.needs.allergies.isEmpty {
-                        Text("Allergy: \(member.needs.allergies.map(Allergen.shown).formatted(.list(type: .and)))")
-                            .font(.footnote.weight(.semibold)).foregroundStyle(Color.beet)
-                    }
-                    if let diet = member.needs.dietSummary { Text(verbatim: diet).font(.footnote).foregroundStyle(Color.inkSecondary) }
+                    NeedsLines(needs: member.needs)
                     let notices = dish.map { recipes.check($0, for: [member.userID], in: household.household).notices } ?? []
                     if !notices.isEmpty { AllergyPills(notices: notices).padding(.top, 4) }
                 }
@@ -97,6 +93,19 @@ struct WhoEatsWhatSheet: View {
     private func food(_ dish: PlannedMeal?, _ table: MealTable, _ member: HouseholdMember) -> String {
         if let dish { return recipes.title(of: dish) }
         return table.leftOut.contains(member.userID) ? String(localized: "Not eating at home") : String(localized: "Nothing: it was cooked before they joined")
+    }
+}
+
+/// Someone's allergies, and their diet.
+struct NeedsLines: View {
+    let needs: MemberNeeds
+
+    var body: some View {
+        if !needs.allergies.isEmpty {
+            Text("Allergy: \(needs.allergies.map(Allergen.shown).formatted(.list(type: .and)))")
+                .font(.footnote.weight(.semibold)).foregroundStyle(Color.beet)
+        }
+        if let diet = needs.dietSummary { Text(verbatim: diet).font(.footnote).foregroundStyle(Color.inkSecondary) }
     }
 }
 

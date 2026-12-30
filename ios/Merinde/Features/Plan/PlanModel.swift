@@ -102,6 +102,26 @@ final class PlanModel {
         didSet { if setup != oldValue { store.set(try? JSONEncoder().encode(setup), forKey: Self.setupKey) } }
     }
 
+    /// Who has something else when the AI plans. Only people of this household; nobody as long as that isn't known.
+    var separate: EatsSeparately {
+        get {
+            guard let household = household(), kept.household == household.id else { return EatsSeparately() }
+            var known = kept.separate
+            known.keep(household.members)
+            return known
+        }
+        set { kept = KeptSeparate(household: household()?.id, separate: newValue) }
+    }
+
+    private struct KeptSeparate: Codable, Equatable {
+        var household: UUID?
+        var separate = EatsSeparately()
+    }
+
+    private var kept: KeptSeparate {
+        didSet { if kept != oldValue { store.set(try? JSONEncoder().encode(kept), forKey: Self.separateKey) } }
+    }
+
     /// New recipes were saved, or the plan has some this phone doesn't know yet.
     @ObservationIgnored var reloadRecipes: () async -> Void = {}
     @ObservationIgnored var knowsRecipe: (RecipeVariant.ID) -> Bool = { _ in true }
@@ -109,6 +129,8 @@ final class PlanModel {
     /// Who is in the household now, also those only the server knows yet: a meal's warnings must not miss them. Empty
     /// until that is known.
     @ObservationIgnored var members: () -> Set<UUID> = { [] }
+    /// The household as this phone last read it, without those only the server knows.
+    @ObservationIgnored var household: () -> (id: UUID, members: Set<UUID>)? = { nil }
     /// Those who have left it since the app was opened. An older answer may still name them.
     @ObservationIgnored var gone: () -> Set<UUID> = { [] }
     /// Reads the household again. Throws when that isn't possible.
@@ -139,11 +161,13 @@ final class PlanModel {
     @ObservationIgnored private var removals: [PlannedMeal.ID: Removal] = [:]
 
     private static let setupKey = "plan.setup"
+    private static let separateKey = "plan.separate"
 
     init(service: any PlanService, store: UserDefaults = .standard) {
         self.service = service
         self.store = store
         setup = store.data(forKey: Self.setupKey).flatMap { try? JSONDecoder().decode(PlanSetup.self, from: $0) } ?? PlanSetup()
+        kept = store.data(forKey: Self.separateKey).flatMap { try? JSONDecoder().decode(KeptSeparate.self, from: $0) } ?? KeptSeparate()
     }
 
     func dishes(at place: MealPlace) -> [PlannedMeal] { meals.filter { $0.place == place } }
@@ -181,11 +205,45 @@ final class PlanModel {
         return members().subtracting(eaters)
     }
 
-    /// The whole meal of a dish, for the AI: the same people eat separately again.
+    /// The whole meal of a dish, for the AI: the same people eat separately again, whatever the setup says by now.
     func slot(replacing meal: PlannedMeal) -> MealSlot {
         let table = table(of: meal)
-        return MealSlot(table.place, replaces: table.dishes.map(\.id), leftOut: table.leftOut, own: table.own)
+        var own = table.own
+        // When everyone eats separately, some of them have the shared dish.
+        let sharing = table.seats.first?.eaters ?? table.members
+        if own.count < MealTable.maxOwn, let theirs = asked(at: table.place, leavingOut: table.leftOut).first(where: { $0.people == sharing }) {
+            own.insert(theirs, at: 0)
+        }
+        return withWishes(MealSlot(table.place, replaces: table.dishes.map(\.id), leftOut: table.leftOut, own: own))
     }
+
+    private func asked(at place: MealPlace, leavingOut away: Set<UUID>) -> [OwnWish] {
+        separate.own(at: place.meal, for: members().subtracting(away))
+    }
+
+    /// What they would like is always what the setup says now, and only when it is for exactly these people: else a wish
+    /// could reach someone it wasn't written for, and one that was taken back would come again.
+    private func withWishes(_ slot: MealSlot) -> MealSlot {
+        let asked = asked(at: slot.place, leavingOut: slot.leftOut), members = members()
+        let own = slot.own.map { own in
+            OwnWish(people: own.people, wish: asked.first { $0.people == own.people.intersection(members) }?.wish)
+        }
+        return MealSlot(slot.place, replaces: slot.replaces, leftOut: slot.leftOut, own: own)
+    }
+
+    /// An empty place, for the AI, as the setup says.
+    func slot(_ place: MealPlace, leavingOut away: Set<UUID>) -> MealSlot {
+        MealSlot(place, leftOut: away, own: separate.own(at: place.meal, for: members()))
+    }
+
+    /// The whole meals of these dishes.
+    func slots(replacing meals: [PlannedMeal]) -> [MealSlot] {
+        let slots = meals.map(slot(replacing:))
+        return slots.map(\.place).uniqued().compactMap { place in slots.first { $0.place == place } }
+    }
+
+    /// What doesn't fit in one go, as far as this phone knows.
+    func tooMany(_ slots: [MealSlot]) -> TooManyDishes? { TooManyDishes(slots, for: members()) }
 
     /// The days to show, with the meals planned and those being planned.
     var days: [Day] {
@@ -231,6 +289,8 @@ final class PlanModel {
     /// Everyone counts, as in the recipes: those who left if they come back, and the others because the only one who
     /// was eating may have left. The server knows who still is left out of a meal, so the plan has to be read after this.
     func membersLeft() {
+        // Else someone who comes back later would eat separately without anyone saying so.
+        if kept.household != nil, kept.household == household()?.id { separate = separate }
         leaveCount += 1
         changeCount += 1
         for index in meals.indices { meals[index].leftOut = [] }
@@ -279,13 +339,10 @@ final class PlanModel {
     }
 
     /// The whole meals of these dishes.
-    func planAgain(_ meals: [PlannedMeal]) {
-        let slots = meals.map(slot(replacing:))
-        plan(slots.map(\.place).uniqued().compactMap { place in slots.first { $0.place == place } })
-    }
+    func planAgain(_ meals: [PlannedMeal]) { plan(slots(replacing: meals)) }
 
     /// The same people as when it was asked for. Meals that others planned since stay.
-    func planAgain(_ meals: UnplannedMeals) { plan(meals.slots) }
+    func planAgain(_ meals: UnplannedMeals) { plan(meals.slots.map(withWishes)) }
 
     func dismiss(_ meals: UnplannedMeals) { forget(Set(meals.slots.map(\.place))) }
 
@@ -294,6 +351,7 @@ final class PlanModel {
         unplanned.removeAll { $0.slots.isEmpty }
     }
 
+    /// After a lost answer: exactly the same request, so that nothing is planned or paid for twice.
     func retry() {
         guard let failed = job, !failed.isRunning else { return }
         // Meals that others planned since stay: the server compares.
@@ -323,7 +381,7 @@ final class PlanModel {
     /// Tries a meal that broke an allergy again, maybe without someone.
     func planAgain(_ meal: BlockedMeal, leavingOut person: UUID? = nil) {
         let away = meal.away.union(person.map { [$0] } ?? [])
-        plan([MealSlot(meal.place, replaces: dishes(at: meal.place).map(\.id), leftOut: away, own: meal.own)])
+        plan([withWishes(MealSlot(meal.place, replaces: dishes(at: meal.place).map(\.id), leftOut: away, own: meal.own))])
     }
 
     func dismissBlocked(_ place: MealPlace) { blocked.removeAll { $0.place == place } }
@@ -716,6 +774,8 @@ final class PlanModel {
         removals = [:]
         isChangingDays = false
         opensSetup = false
+        // Names people of the household, and what they would like.
+        kept = KeptSeparate()
     }
 
     /// For tests: waits until nothing is being planned.
