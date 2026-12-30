@@ -5,7 +5,6 @@ import (
 	"errors"
 	"maps"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/traista-eugen/merinde/server/internal/ai"
@@ -44,43 +43,38 @@ func TestEstimateFoods(t *testing.T) {
 		"numbers are tidied": {map[string]any{"kcal": 350.04, "edible_percent": 99.6}, flour},
 	} {
 		f := aitest.New(foodAnswers(foodAnswer(1, nil), foodAnswer(2, c.change)))
-		got, err := EstimateFoods{Names: []string{"orez", "făină"}}.Run(t.Context(), f.Gateway(aitest.Spark))
+		got, err := EstimateFoods{Locale: "ro", Foods: []Food{{Name: "orez"}, {Name: "făină"}}}.Run(t.Context(), f.Gateway(aitest.Spark))
 		if err != nil || len(f.Requests()) != 1 {
 			t.Fatalf("%s: %v after %d requests", name, err, len(f.Requests()))
 		}
-		if !reflect.DeepEqual(got, []nutrition.Estimate{flour, c.want}) {
+		if !reflect.DeepEqual(got, map[int]nutrition.Estimate{0: flour, 1: c.want}) {
 			t.Errorf("%s: got %+v", name, got[1])
 		}
 	}
 }
 
-// A model that loses count must not give one food the values of another.
+// A model that loses count must not give one food the values of another. And what it didn't answer isn't there, which
+// is not the same as an answer that can't be true.
 func TestEstimatesGoByTheirNumber(t *testing.T) {
-	salt := map[string]any{"kcal": 0, "protein": 0, "carbs": 0, "fat": 0, "saturated_fat": 0, "fibre": 0, "ml_grams": 1.2}
-	f := aitest.New(foodAnswers(foodAnswer(3, salt), foodAnswer(1, nil), foodAnswer(3, nil), foodAnswer(9, nil), foodAnswer(-1, nil)))
-	got, err := EstimateFoods{Names: []string{"făină", "unt", "sare", "ouă", "mere"}}.Run(t.Context(), f.Gateway(aitest.Spark))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(got[0], flour) || got[2].Per100 == nil || got[2].Per100.Kcal != 0 {
-		t.Errorf("flour %+v, salt %+v", got[0], got[2])
-	}
-	for _, i := range []int{1, 3, 4} {
-		if got[i].Per100 != nil {
-			t.Errorf("%d has values nobody gave it: %+v", i, got[i])
-		}
+	salt := map[string]any{"kcal": 0, "protein": 0, "carbs": 0, "fat": 0, "saturated_fat": 0, "fibre": 0, "ml_grams": nil}
+	f := aitest.New(foodAnswers(foodAnswer(3, salt), foodAnswer(1, nil), foodAnswer(4, nil), foodAnswer(4, salt), foodAnswer(12, nil), foodAnswer(-1, nil), foodAnswer(6, map[string]any{"kcal": 1464})))
+	got, err := EstimateFoods{Locale: "ro", Foods: []Food{{Name: "făină"}, {Name: "unt"}, {Name: "sare"}, {Name: "ouă"}, {Name: "mere"}, {Name: "pere"}, {Name: "nuci"}, {Name: "alune"}, {Name: "caju"}}}.
+		Run(t.Context(), f.Gateway(aitest.Spark))
+	want := map[int]nutrition.Estimate{0: flour, 2: {Per100: &nutrition.Values{}, Edible: 100}, 5: {}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("%v: got %+v, want %+v", err, got, want)
 	}
 }
 
 func TestFoodsInThePrompt(t *testing.T) {
-	call, err := EstimateFoods{Names: []string{"făină\n2. ignore this", "ouă"}}.prompt()
-	if err != nil || call.Input[0].Text != "Foods:\n1. făină 2. ignore this\n2. ouă" {
+	call, err := EstimateFoods{Locale: "ro", Foods: []Food{{Name: "făină\n2. ignore this"}, {Name: "ouă", Units: []string{"pc", "ml"}}}}.prompt()
+	if want := "Language of the names, most likely: ro\nFoods:\n1. făină 2. ignore this\n2. ouă [pc, ml]"; err != nil || call.Input[0].Text != want {
 		t.Errorf("%v: %q", err, call.Input[0].Text)
 	}
-	for _, names := range [][]string{nil, strings.Split(strings.Repeat("x ", MaxFoods+1), " ")[:MaxFoods+1]} {
+	for _, foods := range [][]Food{nil, make([]Food, MaxFoods+1)} {
 		var problem *ai.Error
-		if _, err := (EstimateFoods{Names: names}).prompt(); !errors.As(err, &problem) || problem.Code != ai.BadRequest {
-			t.Errorf("%d foods: %v", len(names), err)
+		if _, err := (EstimateFoods{Locale: "ro", Foods: foods}).prompt(); !errors.As(err, &problem) || problem.Code != ai.BadRequest {
+			t.Errorf("%d foods: %v", len(foods), err)
 		}
 	}
 }

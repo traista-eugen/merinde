@@ -24,6 +24,8 @@ create table public.food_estimate (
   clove_grams numeric(8, 3) check (clove_grams > 0),
   slice_grams numeric(8, 3) check (slice_grams > 0),
   bunch_grams numeric(8, 3) check (bunch_grams > 0),
+  -- The units whose weight a recipe needed when the AI was asked. A weight that is null and in here isn't asked again.
+  asked_units text[] not null default '{}' check (asked_units <@ array['ml', 'pc', 'clove', 'slice', 'bunch']),
   estimated_at timestamptz not null default now(),
   primary key (household_id, food),
   constraint food_estimate_whole_or_nothing check (
@@ -38,17 +40,47 @@ comment on table public.food_estimate is
 
 alter table public.food_estimate enable row level security;
 revoke all on public.food_estimate from anon, authenticated, service_role;
-grant select, insert, update on public.food_estimate to authenticated;
+grant select, insert on public.food_estimate to authenticated;
+grant update (kcal, protein, carbs, fat, saturated_fat, edible_percent, ml_grams, piece_grams, clove_grams, slice_grams,
+  bunch_grams, asked_units, estimated_at) on public.food_estimate to authenticated;
 grant all on public.food_estimate to service_role;
 create policy "Members have their household's estimates" on public.food_estimate
   for all to authenticated
   using (household_id in (select private.user_household_ids()))
   with check (household_id in (select private.user_household_ids()));
--- Two people at once: the first answer that can be used stays.
-create policy "Only a missing estimate is replaced" on public.food_estimate
-  as restrictive for update to authenticated
-  using (kcal is null)
-  with check (true);
+
+-- What is known stays, whoever asks again: a later answer only fills what was missing. So with two people at once the
+-- first answer that can be used stays, and a weight that nobody knew can still come. Without anything new the row isn't
+-- touched, and the phones hear nothing.
+create function private.keep_estimate() returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new.asked_units := array(select distinct u from unnest(old.asked_units || new.asked_units) as u order by u);
+  if old.kcal is not null then
+    new.kcal := old.kcal;
+    new.protein := old.protein;
+    new.carbs := old.carbs;
+    new.fat := old.fat;
+    new.saturated_fat := old.saturated_fat;
+    new.edible_percent := old.edible_percent;
+    new.ml_grams := coalesce(old.ml_grams, new.ml_grams);
+    new.piece_grams := coalesce(old.piece_grams, new.piece_grams);
+    new.clove_grams := coalesce(old.clove_grams, new.clove_grams);
+    new.slice_grams := coalesce(old.slice_grams, new.slice_grams);
+    new.bunch_grams := coalesce(old.bunch_grams, new.bunch_grams);
+    new.estimated_at := old.estimated_at;
+  end if;
+  if new is not distinct from old then
+    return null;
+  end if;
+  return new;
+end;
+$$;
+
+create trigger keep_estimate before update on public.food_estimate
+  for each row execute function private.keep_estimate();
 
 -- The recipes have other numbers now, so the phones read them again.
 create function private.tell_recipes() returns trigger

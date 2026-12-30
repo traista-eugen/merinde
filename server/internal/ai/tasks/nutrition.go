@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
 	"strings"
 
@@ -11,13 +12,20 @@ import (
 )
 
 // MaxFoods is how many foods one request asks about.
-const MaxFoods = 80
+const MaxFoods = 40
 
-// EstimateFoods asks what foods have per 100 g, and what a piece of them weighs (#37). It gets their names and nothing
-// else: no recipe, and nobody who eats it.
+// EstimateFoods asks what foods have per 100 g, and what a piece of them weighs (#37). It gets their names, the units
+// they are measured in and the language, and nothing else: no recipe, and nobody who eats it.
 type EstimateFoods struct {
 	Household string // for the usage only
-	Names     []string
+	Locale    string // the language the names are most likely in
+	Foods     []Food
+}
+
+type Food struct {
+	Name string
+	// Units are those the recipes need a weight for: ml, pc, clove, slice, bunch.
+	Units []string
 }
 
 type modelFood struct {
@@ -37,12 +45,12 @@ type modelFood struct {
 	Bunch         *float64 `json:"bunch_grams"`
 }
 
-// nutritionTask asks for exactly as many foods as there are names. The numbers have no upper limits here: one that is
+// nutritionTask takes fewer foods than were asked for too: what is there is paid for. The numbers have no upper limits here: one that is
 // wrong would throw away all of the answer, and estimate drops only its food.
 func nutritionTask(foods int) ai.Task {
 	amount := ai.Amount()
 	return ai.Task{
-		Name: "nutrition-estimate", Effort: ai.Low, MaxTokens: 14_000, System: nutritionSystem,
+		Name: "nutrition-estimate", Effort: ai.Low, MaxTokens: 10_000, System: nutritionSystem,
 		Schema: ai.Object(ai.Prop("foods", ai.Array(ai.Object(
 			ai.Prop("food", ai.Whole()),
 			ai.Prop("kcal", amount), ai.Prop("protein", amount), ai.Prop("carbs", amount), ai.Prop("fat", amount),
@@ -51,43 +59,48 @@ func nutritionTask(foods int) ai.Task {
 			ai.Prop("ml_grams", ai.Amount().OrNull()), ai.Prop("piece_grams", ai.Amount().OrNull()),
 			ai.Prop("clove_grams", ai.Amount().OrNull()), ai.Prop("slice_grams", ai.Amount().OrNull()),
 			ai.Prop("bunch_grams", ai.Amount().OrNull()),
-		), foods, foods))),
+		), 1, foods))),
 	}
 }
 
 func (in EstimateFoods) prompt() (ai.Call, error) {
-	if len(in.Names) < 1 || len(in.Names) > MaxFoods {
+	if len(in.Foods) < 1 || len(in.Foods) > MaxFoods {
 		return ai.Call{}, ai.Bad("1 to %d foods can be estimated at once", MaxFoods)
 	}
 	var b strings.Builder
-	b.WriteString("Foods:")
-	for i, name := range in.Names {
-		fmt.Fprintf(&b, "\n%d. %s", i+1, tidy(name))
+	fmt.Fprintf(&b, "Language of the names, most likely: %s\nFoods:", in.Locale) // the gateway refuses what isn't a language
+	for i, food := range in.Foods {
+		fmt.Fprintf(&b, "\n%d. %s", i+1, tidy(food.Name))
+		if len(food.Units) > 0 {
+			fmt.Fprintf(&b, " [%s]", strings.Join(food.Units, ", "))
+		}
 	}
-	// The answer has only numbers, so any language will do.
-	return ai.Call{Locale: "en", Household: in.Household, Input: ai.Text(b.String())}, nil
+	return ai.Call{Locale: in.Locale, Household: in.Household, Input: ai.Text(b.String())}, nil
 }
 
-// Run gives an estimate for every name, in their order. One without values is for an answer that can't be true.
-func (in EstimateFoods) Run(ctx context.Context, g *ai.Gateway) ([]nutrition.Estimate, error) {
+// Run gives the estimates by the place of their food. One without values is for an answer that can't be true. A food that
+// the answer skipped, or numbered twice, isn't there: nobody knows anything about it.
+func (in EstimateFoods) Run(ctx context.Context, g *ai.Gateway) (map[int]nutrition.Estimate, error) {
 	call, err := in.prompt()
 	if err != nil {
 		return nil, err
 	}
 	result, err := ai.Run[struct {
 		Foods []modelFood `json:"foods"`
-	}](ctx, g, nutritionTask(len(in.Names)), call)
+	}](ctx, g, nutritionTask(len(in.Foods)), call)
 	if err != nil {
 		return nil, err
 	}
-	list := make([]nutrition.Estimate, len(in.Names))
+	found, times := map[int]nutrition.Estimate{}, map[int]int{}
 	for _, food := range result.Data.Foods {
 		// By its number: a model that skips a food would otherwise give the next one's values to it.
-		if i := food.Food - 1; i >= 0 && i < float64(len(list)) && list[int(i)].Per100 == nil {
-			list[int(i)] = food.estimate()
+		if i := food.Food - 1; i >= 0 && i < float64(len(in.Foods)) {
+			found[int(i)] = food.estimate()
+			times[int(i)]++
 		}
 	}
-	return list, nil
+	maps.DeleteFunc(found, func(i int, _ nutrition.Estimate) bool { return times[i] > 1 })
+	return found, nil
 }
 
 func (f modelFood) estimate() nutrition.Estimate {

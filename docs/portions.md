@@ -209,6 +209,7 @@ Decision: [0013](decisions/0013-calorie-goal.md). Everyone eats the same dish; t
 - **When it doesn't fit** (a very rich or very light dish), it stays at 0.5 or 2 and says how many calories that is.
 - **You can take more or less** at one meal. The goal and the other meals don't move by themselves; the day's total does.
 - **A recipe without calories:** your portion set by hand counts, else 1.
+- **A recipe whose calories are [incomplete](nutrition.md#a-number-that-isnt-complete)** has more than the number says, so the part would be too big. Never show it without saying what isn't counted.
 - **What to cook:** everyone's portions together, rounded up to a whole serving, as in section 3. Until the dish is cooked, a changed goal or part changes the servings and the missing list too, unless someone set the servings by hand (`servings` is null when worked out, a number only when someone chose it). What is already on the shopping list stays.
 - **Always "about":** quantities, oil left in the pan and estimated foods make it imprecise. Rounded to 10 kcal.
 

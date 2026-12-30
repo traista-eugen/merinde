@@ -5,6 +5,7 @@ package nutrition
 import (
 	"encoding/json"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/traista-eugen/merinde/server/internal/allergy"
@@ -35,17 +36,22 @@ func (v Values) rounded() Values {
 
 // Possible says whether 100 g of a food can have these values, so that a number from the wrong column, or kJ read as
 // kcal, isn't used. Fibre and alcohol have calories too; without them the calories may seem a little high.
+//
+// Calories above what the rest adds up to can't be, and that is where kJ lands. Below is another matter: a sweetener or
+// baking powder has carbs with few calories or none, and some labels count the fibre of cocoa as carbs. So carbs needn't
+// have any, but protein, fat and alcohol do.
 func Possible(v Values, fibre, alcohol float64) bool {
 	for _, one := range []float64{v.Kcal, v.Protein, v.Carbs, v.Fat, v.Saturated, fibre, alcohol} {
 		if !(one >= 0) { // also what isn't a number
 			return false
 		}
 	}
-	if v.Kcal > 902 || v.Saturated > v.Fat || v.Protein+v.Carbs+v.Fat+fibre+alcohol > 102 {
+	if v.Kcal > 902 || v.Saturated > v.Fat || v.Protein+v.Carbs+v.Fat+alcohol > 102 || fibre > 102 {
 		return false
 	}
-	sum := 4*v.Protein + 4*v.Carbs + 9*v.Fat + 2*fibre + 7*alcohol
-	return math.Abs(v.Kcal-sum) <= max(40, sum/4)
+	least := 4*v.Protein + 9*v.Fat + 7*alcohol
+	most := least + 4*v.Carbs + 2*fibre
+	return v.Kcal >= least-max(40, least/4) && v.Kcal <= most+max(40, most/4)
 }
 
 // Weights are what one of a unit weighs, in grams. Nil: nobody knows, or there is no such thing as a slice of it.
@@ -77,6 +83,14 @@ type Estimate struct {
 	// Edible is how much of the food is eaten, in percent: less than 100 with bones, shell or peel.
 	Edible  float64
 	Weights Weights
+	// Asked are the units whose weight a recipe needed when the AI was asked: ml, pc, clove, slice, bunch. A weight that
+	// is nil and in here isn't asked about again.
+	Asked []string
+}
+
+// of is the weight of one of a unit.
+func (w Weights) of(unit string) *float64 {
+	return map[string]*float64{"ml": w.Ml, "pc": w.Piece, "clove": w.Clove, "slice": w.Slice, "bunch": w.Bunch}[unit]
 }
 
 // Label is product.nutrition: what a package says of 100 g, or of 100 ml. A nil value isn't on it.
@@ -186,9 +200,12 @@ type Line struct {
 
 // Facts are the nutrition of a dish.
 type Facts struct {
-	// PerServing is nil as long as something isn't estimated, and when nothing could be counted.
+	// PerServing is nil as long as something isn't estimated, and when nothing with calories could be counted.
 	PerServing *Values `json:"per_serving"`
-	Estimated  bool    `json:"estimated"`
+	// Estimated: something in it is an estimate, or it is incomplete.
+	Estimated bool `json:"estimated"`
+	// Incomplete: an ingredient isn't counted, so there is more in it than the numbers say.
+	Incomplete bool `json:"incomplete"`
 	// Ingredients has one line for each, in their order.
 	Ingredients []Line `json:"ingredients"`
 }
@@ -211,6 +228,7 @@ func Of(d Dish, estimates map[string]Estimate) *Facts {
 		all, line := in.count(known, d.Servings, fried)
 		if line.Missing != nil {
 			waits = waits || *line.Missing == NotEstimated
+			facts.Incomplete, facts.Estimated = true, true
 		} else {
 			one := all.times(1 / float64(d.Servings))
 			kcal := math.Round(one.Kcal)
@@ -220,8 +238,9 @@ func Of(d Dish, estimates map[string]Estimate) *Facts {
 		}
 		facts.Ingredients[i] = line
 	}
-	if counted && !waits {
-		rounded := sum.rounded()
+	rounded := sum.rounded()
+	// The salt alone, next to a chicken nobody can weigh, isn't a dish without calories.
+	if counted && !waits && (rounded.Kcal > 0 || !facts.Incomplete) {
 		facts.PerServing = &rounded
 	}
 	return facts
@@ -236,6 +255,70 @@ func (in Ingredient) NeedsEstimate(estimates map[string]Estimate) bool {
 	_, line := in.count(nil, 1, false)
 	return line.Missing != nil && *line.Missing == NotEstimated
 }
+
+// Weights are the units whose weight it takes to count an ingredient.
+func (in Ingredient) Weights() []string {
+	if in.Quantity == nil || in.Unit == nil {
+		return nil
+	}
+	_, unit := measure(*in.Quantity, *in.Unit)
+	list := weightsFor(unit, false)
+	if in.Label != nil && in.Label.Per == "100ml" { // and the others in case the label can't be used
+		for _, one := range weightsFor(unit, true) {
+			if !slices.Contains(list, one) {
+				list = append(list, one)
+			}
+		}
+	}
+	return list
+}
+
+// NeedsWeights are the units that keep a known food from being counted, and that nobody has asked about.
+func (in Ingredient) NeedsWeights(estimates map[string]Estimate) []string {
+	e, ok := estimates[Key(in.Name)]
+	if !ok {
+		return nil
+	}
+	if _, line := in.count(&e, 1, false); line.Missing == nil || *line.Missing != NoWeight || *in.Quantity > mostOfAnything {
+		return nil
+	}
+	return slices.DeleteFunc(in.Weights(), func(unit string) bool { return e.Weights.of(unit) != nil || slices.Contains(e.Asked, unit) })
+}
+
+// measure turns kitchen measures into g and ml. Pieces and the like stay.
+func measure(quantity float64, unit string) (float64, string) {
+	switch unit {
+	case "kg":
+		return quantity * 1000, "g"
+	case "l":
+		return quantity * 1000, "ml"
+	case "tsp":
+		return quantity * 5, "ml"
+	case "tbsp":
+		return quantity * 15, "ml"
+	case "cup":
+		return quantity * 250, "ml"
+	case "pinch":
+		return quantity * 0.5, "g"
+	}
+	return quantity, unit
+}
+
+// weightsFor are the weights that lead from a unit to grams, or to ml when a label counts by volume. Nil for a unit
+// nobody can weigh too.
+func weightsFor(unit string, perMl bool) []string {
+	var list []string
+	if slices.Contains([]string{"pc", "clove", "slice", "bunch"}, unit) || unit == "ml" && !perMl {
+		list = append(list, unit)
+	}
+	if perMl && unit != "ml" {
+		list = append(list, "ml")
+	}
+	return list
+}
+
+// mostOfAnything is more than anybody cooks, in any unit. What is above it is a slip.
+const mostOfAnything = 1e6
 
 // oilPerServing is how much oil for frying counts, in grams: two tablespoons. A rule of thumb.
 const oilPerServing = 27
@@ -273,52 +356,36 @@ func (in Ingredient) count(e *Estimate, servings int, fried bool) (Values, Line)
 		return missing(NoAmount)
 	}
 
-	quantity := max(*in.Quantity, 0)
-	amount, unit := quantity, *in.Unit // in g, ml or what is counted
-	switch unit {
-	case "kg":
-		amount, unit = quantity*1000, "g"
-	case "l":
-		amount, unit = quantity*1000, "ml"
-	case "tsp":
-		amount, unit = quantity*5, "ml"
-	case "tbsp":
-		amount, unit = quantity*15, "ml"
-	case "cup":
-		amount, unit = quantity*250, "ml"
-	case "pinch":
-		amount, unit = quantity*0.5, "g"
+	if *in.Quantity > mostOfAnything {
+		why := NoWeight
+		return Values{}, Line{Missing: &why}
 	}
+	amount, unit := measure(max(*in.Quantity, 0), *in.Unit) // in g, ml or what is counted
 	var w Weights
 	if e != nil {
 		w = e.Weights
 	}
-	// weigh goes from ml or pieces to g, with a weight only the estimate has.
-	weigh := func(one *float64) bool {
-		if one == nil {
-			return false
+	known := unit == "g" || unit == "ml" || len(weightsFor(unit, false)) > 0
+	for _, one := range weightsFor(unit, perMl) {
+		grams := w.of(one)
+		if grams == nil {
+			known = false
+			break
 		}
-		amount, line.Estimated = amount**one, true
-		return true
-	}
-	known := true
-	switch {
-	case perMl && unit == "ml":
-	case perMl: // the label counts by volume, and the recipe by weight or pieces
-		if unit != "g" {
-			known = weigh(map[string]*float64{"pc": w.Piece, "clove": w.Clove, "slice": w.Slice, "bunch": w.Bunch}[unit])
+		if perMl && one == "ml" {
+			amount /= *grams
+		} else {
+			amount *= *grams
 		}
-		if known = known && w.Ml != nil; known {
-			amount, line.Estimated = amount / *w.Ml, true
-		}
-	case unit != "g":
-		known = weigh(map[string]*float64{"ml": w.Ml, "pc": w.Piece, "clove": w.Clove, "slice": w.Slice, "bunch": w.Bunch}[unit])
+		line.Estimated = true
 	}
 	if !known {
 		return missing(NoWeight)
 	}
-	if source == "estimate" { // a package says what is in it without bones
+	// Bones and shells: a label is about what is eaten too. Without an estimate nobody knows, and all of it counts.
+	if e != nil && e.Per100 != nil && e.Edible < 100 {
 		amount *= e.Edible / 100
+		line.Estimated = true
 	}
 	most := oilPerServing * float64(servings)
 	if perMl {
@@ -330,27 +397,69 @@ func (in Ingredient) count(e *Estimate, servings int, fried bool) (Values, Line)
 	return per100.times(amount / 100), line
 }
 
-// isOil: what things are fried in, by the words of its name.
+// isOil: the food itself is what things are fried in. Tuna in oil isn't.
 func (in Ingredient) isOil() bool {
-	for word := range strings.FieldsSeq(allergy.Normalize(in.Name)) {
+	words := strings.Fields(allergy.Normalize(in.Name))
+	if len(words) == 0 {
+		return false
+	}
+	switch words[0] {
+	case "ulei", "uleiul", "uleiuri", "untura":
+		return true
+	}
+	for i, word := range words {
 		switch word {
-		case "ulei", "uleiul", "uleiuri", "oil", "oils", "untura", "lard":
-			return true
+		case "in", "with":
+			return false
+		case "oil", "oils", "lard":
+			return i+1 == len(words) || words[i+1] != "packed"
 		}
 	}
 	return false
 }
 
-// fries says whether something is fried: a step or an ingredient's name says so.
+// fries says whether something is fried in this recipe: a step does it, or its oil is there for that. Food that comes
+// fried, such as "pâine prăjită" or "fried onions", doesn't say so.
 func fries(d Dish) bool {
-	texts := append([]string{}, d.Steps...)
 	for _, in := range d.Ingredients {
-		texts = append(texts, in.Name)
+		if in.isOil() && saysFry(in.Name, true) {
+			return true
+		}
 	}
-	for _, text := range texts {
-		for word := range strings.FieldsSeq(allergy.Normalize(text)) {
-			if strings.HasPrefix(word, "praj") && !strings.HasPrefix(word, "prajitur") || strings.HasPrefix(word, "fry") || word == "fried" || word == "deepfry" {
-				return true
+	return slices.ContainsFunc(d.Steps, func(step string) bool { return saysFry(step, false) })
+}
+
+func saysFry(text string, evenFried bool) bool {
+	for sentence := range strings.FieldsFuncSeq(text, func(r rune) bool { return strings.ContainsRune(".!?;:\n", r) }) {
+		words := strings.Fields(allergy.Normalize(sentence))
+		at := func(i int) string {
+			if i < 0 || i >= len(words) {
+				return ""
+			}
+			return words[i]
+		}
+		for i, word := range words {
+			switch {
+			case word == "prajit", word == "prajita", word == "prajite", word == "fried":
+				if before := at(i - 1); evenFried || before == "pentru" || before == "la" { // "ulei pentru prăjit"
+					return true
+				}
+			case word == "prajiti": // "Prăjiți ceapa", but "cartofi prăjiți"
+				if before := at(i - 1); evenFried || before == "" || before == "si" || before == "apoi" {
+					return true
+				}
+			case strings.HasPrefix(word, "praj"):
+				if !strings.HasPrefix(word, "prajit") { // a cake, or a toaster
+					return true
+				}
+			case word == "fry", word == "deepfry":
+				if at(i-1) != "air" {
+					return true
+				}
+			case word == "frying":
+				if at(i-1) != "air" && at(i+1) != "pan" {
+					return true
+				}
 			}
 		}
 	}

@@ -38,6 +38,9 @@ func (c *cooks) cooksWith(ingredients ...string) {
 		('` + dumplings + `', '` + wholeHouse + `', '` + original + `', 3, '{"servings": 2, "steps": ["Gata."], "ingredients": [` + strings.Join(ingredients, ", ") + `]}')`)
 }
 
+// inRomanian is how a question starts, by the phone's language.
+const inRomanian = "Language of the names, most likely: ro\nFoods:\n"
+
 func grams(name string) string { return fmt.Sprintf(inDough, name) }
 
 func (c *cooks) nutritionNow() any {
@@ -54,7 +57,7 @@ func TestEstimateNutrition(t *testing.T) {
 		3: {"kcal": 1464}, // kJ
 	}))
 	c.cooksWith(grams("Făină"), `{"name": "Sare", "quantity": null, "unit": null, "allergens": []}`, grams("Mirodenii"), grams("FAINA"))
-	c.is("before", c.nutritionNow(), `{"per_serving": null, "estimated": false, "ingredients": [
+	c.is("before", c.nutritionNow(), `{"per_serving": null, "estimated": true, "incomplete": true, "ingredients": [
 		{"source": null, "estimated": false, "kcal": null, "left_in_pan": false, "missing": "not_estimated"},
 		{"source": null, "estimated": false, "kcal": null, "left_in_pan": false, "missing": "not_estimated"},
 		{"source": null, "estimated": false, "kcal": null, "left_in_pan": false, "missing": "not_estimated"},
@@ -77,7 +80,7 @@ func TestEstimateNutrition(t *testing.T) {
 	body := c.body(askDumplings)
 	got := c.want("POST", "/v1/ai/nutrition", c.ana, body, 200)
 	c.is("the answer", got, `{"left": 0, "versions": [{"id": "`+dumplings+`", "nutrition": {
-		"per_serving": {"kcal": 700, "protein": 20, "carbs": 144, "fat": 2, "saturated_fat": 0.4}, "estimated": true, "ingredients": [
+		"per_serving": {"kcal": 700, "protein": 20, "carbs": 144, "fat": 2, "saturated_fat": 0.4}, "estimated": true, "incomplete": true, "ingredients": [
 		{"source": "estimate", "estimated": true, "kcal": 350, "left_in_pan": false, "missing": null},
 		{"source": "estimate", "estimated": true, "kcal": 0, "left_in_pan": false, "missing": null},
 		{"source": null, "estimated": false, "kcal": null, "left_in_pan": false, "missing": "no_value"},
@@ -85,7 +88,7 @@ func TestEstimateNutrition(t *testing.T) {
 	c.is("in the list", c.nutritionNow(), mustJSON(at(got, "versions", 0, "nutrition")))
 	c.is("in the history", at(c.want("GET", "/v1/variants/"+original+"/versions", c.ana, "", 200), "versions", 0, "nutrition"), mustJSON(c.nutritionNow()))
 	// Each food once, in the words of the recipe, and the most used first.
-	if asked := c.asked(); asked != "Foods:\n1. Făină\n2. Sare\n3. Mirodenii" {
+	if asked := c.asked(); asked != inRomanian+"1. Făină\n2. Sare\n3. Mirodenii" {
 		t.Errorf("asked %q", asked)
 	}
 
@@ -164,13 +167,73 @@ func TestAFoodWithoutAnAnswerIsNotAskedAgain(t *testing.T) {
 	}
 	c.exec(`update public.recipe_version set content = jsonb_insert(content, '{ingredients,0}', '` + grams("Făină") + `') where id = '` + dumplings + `'`)
 	got := c.ask("nutrition", askDumplings, 200)
-	if asked := c.asked(); asked != "Foods:\n1. Făină\n2. Mirodenii" {
+	if asked := c.asked(); asked != inRomanian+"1. Făină\n2. Mirodenii" {
 		t.Errorf("asked %q", asked)
 	}
 	c.is("now it has one", at(got, "versions", 0, "nutrition", "per_serving", "kcal"), `700`)
 	if got := c.sql(`select count(*) from public.food_estimate where kcal = 350 and estimated_at > now() - interval '1 hour'`); got != "2" {
 		t.Errorf("%s good estimates", got)
 	}
+}
+
+// A recipe that measures a known food in another way needs a weight nobody asked for. It comes along with a new food,
+// once, and changes nothing that is known.
+func TestAWeightThatWasMissing(t *testing.T) {
+	t.Parallel()
+	c := newCooks(t, foodsOf(1, nil),
+		foodsOf(2, map[int]map[string]any{2: {"kcal": 360, "ml_grams": 0.9, "edible_percent": 50, "piece_grams": 150}}),
+		foodsOf(1, nil))
+	c.cooksWith(grams("Piept de pui"))
+	c.ask("nutrition", askDumplings, 200)
+	with := func(ingredients ...string) {
+		c.exec(`update public.recipe_version set content = content || '{"ingredients": [` + strings.Join(ingredients, ", ") + `]}' where id = '` + dumplings + `'`)
+	}
+	pieces, slices := `{"name": "Piept de pui", "quantity": 2, "unit": "pc", "allergens": []}`, `{"name": "Piept de pui", "quantity": 2, "unit": "slice", "allergens": []}`
+	with(pieces)
+	c.is("nobody knows", at(c.ask("nutrition", askDumplings, 200), "versions", 0, "nutrition", "ingredients", 0, "missing"), `"no_weight"`)
+	if n := len(c.fake.Requests()); n != 1 {
+		t.Fatalf("%d requests: one weight isn't worth one", n)
+	}
+	with(pieces, slices, grams("Orez"))
+	got := c.ask("nutrition", askDumplings, 200)
+	if asked := c.asked(); asked != inRomanian+"1. Orez\n2. Piept de pui [pc, slice]" {
+		t.Errorf("asked %q", asked)
+	}
+	c.is("two pieces", at(got, "versions", 0, "nutrition", "ingredients", 0, "kcal"), `525`) // 300 g, by the first answer
+	c.is("no slices", at(got, "versions", 0, "nutrition", "ingredients", 1, "missing"), `"no_weight"`)
+	if row := c.sql(`select concat_ws(' ', kcal, edible_percent, ml_grams, piece_grams, asked_units) from public.food_estimate where food = 'piept de pui'`); row != "350.00 100.0 0.500 150.000 {pc,slice}" {
+		t.Errorf("stored: %s", row)
+	}
+	// The slice was asked about, so it isn't again.
+	with(slices, `{"name": "Mălai", "quantity": 1, "unit": "cup", "allergens": []}`)
+	c.ask("nutrition", askDumplings, 200)
+	if asked := c.asked(); asked != inRomanian+"1. Mălai [ml]" {
+		t.Errorf("asked %q", asked)
+	}
+}
+
+// What the answer leaves out was never answered: it can be asked about at once.
+func TestAFoodTheAISkipped(t *testing.T) {
+	t.Parallel()
+	c := newCooks(t, foodsOf(1, nil), foodsOf(1, nil))
+	c.cooksWith(grams("Făină"), grams("Mălai"))
+	got := c.ask("nutrition", askDumplings, 200)
+	c.is("left", at(got, "left"), `1`)
+	c.is("the other", at(got, "versions", 0, "nutrition", "ingredients", 1, "missing"), `"not_estimated"`)
+	got = c.ask("nutrition", askDumplings, 200)
+	if asked := c.asked(); asked != inRomanian+"1. Mălai" {
+		t.Errorf("asked %q", asked)
+	}
+	c.is("whole", at(got, "versions", 0, "nutrition", "per_serving", "kcal"), `700`)
+}
+
+// A slip of the finger, or of the AI, must not keep anyone from their recipes.
+func TestAnAmountWithoutEnd(t *testing.T) {
+	t.Parallel()
+	c := newCooks(t, foodsOf(1, nil))
+	c.cooksWith(`{"name": "Făină", "quantity": 1e308, "unit": "kg", "allergens": []}`)
+	c.is("the answer", at(c.ask("nutrition", askDumplings, 200), "versions", 0, "nutrition", "ingredients", 0, "missing"), `"no_weight"`)
+	c.is("in the list", at(c.nutritionNow(), "per_serving"), `null`)
 }
 
 func TestAFailedRequestSavesNoEstimates(t *testing.T) {
@@ -211,7 +274,7 @@ func TestWhatTheAIGetsAboutFoods(t *testing.T) {
 	c.cooksWith(grams("Făină fără gluten pentru Ana"), grams("Unt"))
 	c.exec(`update public.recipe_version set change_note = 'secret note', content = content || '{"steps": ["secret step"]}' where id = '` + dumplings + `'`)
 	c.ask("nutrition", askDumplings, 200)
-	if asked := c.asked(); asked != "Foods:\n1. Făină fără gluten\n2. Unt" {
+	if asked := c.asked(); asked != inRomanian+"1. Făină fără gluten\n2. Unt" {
 		t.Errorf("asked %q", asked)
 	}
 	raw := mustJSON(c.fake.Requests()[0].Body)
@@ -233,7 +296,7 @@ func TestWhatTheAIGetsAboutFoods(t *testing.T) {
 	}
 	c.is("before he asks", his(), `null`)
 	c.want("POST", "/v1/ai/nutrition", c.bogdan, c.body(`"version_ids": ["`+dumplings+`", "bbbbbbbb-0000-0000-0000-0000000000a4"]`), 200)
-	if asked := c.asked(); asked != "Foods:\n1. Unt" {
+	if asked := c.asked(); asked != inRomanian+"1. Unt" {
 		t.Errorf("asked for Bogdan: %q", asked)
 	}
 	c.is("his butter", at(his(), "kcal"), `340`)
@@ -243,23 +306,29 @@ func TestWhatTheAIGetsAboutFoods(t *testing.T) {
 func TestFoodName(t *testing.T) {
 	members := []allergy.Eater{{Name: "Ana"}, {Name: "Ștefan"}, {Name: "Ana Maria"}, {Name: "Olive"}, {Name: "Member 4"}, {Name: "🙂"}}
 	for name, want := range map[string]string{
-		"pâine pentru Ana":                "pâine",
-		"pâine pentru Ana Maria, coaptă":  "pâine coaptă",
-		"unt pentru ana și Stefan, moale": "unt moale",
-		"bread for Ana & Ștefan":          "bread",
-		"bread for Ana, Olive and Ștefan": "bread",
-		"lapte (Ana)":                     "lapte",
-		"lapte (Ana Maria) rece":          "lapte rece",
-		"Ana's bread":                     "bread",
-		"Ana Maria’s bread":               "bread",
-		"olive oil":                       "olive oil",
-		"ulei pentru prăjit":              "ulei pentru prăjit",
-		"paste pentru Anabela":            "paste pentru Anabela",
-		"făină pentru Ana și ouă":         "făină și ouă",
-		"unt pentru":                      "unt pentru",
-		"lapte (rece)":                    "lapte (rece)",
-		"pentru Ana":                      "?",
-		"  lapte   acru ":                 "lapte acru",
+		"pâine pentru Ana":                    "pâine",
+		"pâine pentru Ana Maria, coaptă":      "pâine coaptă",
+		"unt pentru ana și Stefan, moale":     "unt moale",
+		"bread for Ana & Ștefan":              "bread",
+		"bread for Ana, Olive and Ștefan":     "bread",
+		"lapte (Ana)":                         "lapte",
+		"lapte (Ana Maria) rece":              "lapte rece",
+		"Ana's bread":                         "bread",
+		"Ana Maria’s bread":                   "bread",
+		"olive oil":                           "olive oil",
+		"ulei pentru prăjit":                  "ulei pentru prăjit",
+		"paste pentru Anabela":                "paste pentru Anabela",
+		"făină pentru Ana și ouă":             "făină și ouă",
+		"iaurtul lui Mihai și lui Ana":        "iaurtul lui Mihai și", // no Mihai here
+		"iaurtul lui Ștefan":                  "iaurtul",
+		"iaurtul lui Ștefan și lui Ana, rece": "iaurtul rece",
+		"pâine pentru Ana și pentru Ștefan":   "pâine",
+		"pâine pentru Ana și pentru prieteni": "pâine și pentru prieteni",
+		"pâinea Anei":                         "pâinea Anei",
+		"unt pentru":                          "unt pentru",
+		"lapte (rece)":                        "lapte (rece)",
+		"pentru Ana":                          "?",
+		"  lapte   acru ":                     "lapte acru",
 	} {
 		if got := foodName(name, members); got != want {
 			t.Errorf("%q: got %q, want %q", name, got, want)
@@ -270,7 +339,7 @@ func TestFoodName(t *testing.T) {
 // More than fit into one request: the most used first, and the rest is counted.
 func TestManyFoods(t *testing.T) {
 	t.Parallel()
-	c := newCooks(t, foodsOf(tasks.MaxFoods, nil), foodsOf(11, nil))
+	c := newCooks(t, foodsOf(tasks.MaxFoods, nil), foodsOf(tasks.MaxFoods, nil), foodsOf(11, nil))
 	var ids, sql []string
 	for i := range 3 {
 		var list []string
@@ -286,13 +355,14 @@ func TestManyFoods(t *testing.T) {
 	ids[0], ids[1] = ids[1], ids[0] // the answer goes by this order
 	list := `"version_ids": [` + strings.Join(ids, ", ") + `]`
 	got := c.ask("nutrition", list, 200)
-	c.is("left", at(got, "left"), `11`)
+	c.is("left", at(got, "left"), `51`)
 	c.is("the order", at(got, "versions", 0, "id"), ids[0])
 	c.is("the first is whole", at(got, "versions", 0, "nutrition", "per_serving", "kcal"), `10850`)
 	c.is("the last isn't", at(got, "versions", 2, "nutrition", "per_serving"), `null`)
-	if !strings.HasPrefix(c.asked(), "Foods:\n1. Făină\n2. Aliment 30\n") {
+	if !strings.HasPrefix(c.asked(), inRomanian+"1. Făină\n2. Aliment 30\n") {
 		t.Errorf("asked %q", c.asked()[:60])
 	}
+	c.is("fewer", at(c.ask("nutrition", list, 200), "left"), `11`)
 	c.is("then the rest", at(c.ask("nutrition", list, 200), "left"), `0`)
 }
 

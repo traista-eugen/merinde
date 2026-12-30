@@ -3,6 +3,7 @@ package nutrition
 import (
 	"encoding/json"
 	"math"
+	"strings"
 	"testing"
 )
 
@@ -28,6 +29,7 @@ var (
 		"usturoi":            of(140, 6, 28, 0.5, 0.1, Weights{Clove: ptr(5.0), Piece: ptr(50.0)}),
 		"paine":              of(260, 8, 50, 3, 0.6, Weights{Slice: ptr(30.0)}),
 		"patrunjel":          of(40, 3, 6, 1, 0.1, Weights{Bunch: ptr(60.0)}),
+		"pulpe":              {Per100: &Values{200, 20, 0, 13, 4}, Edible: 70},
 		"ceva":               {}, // its answer couldn't be true
 		"lapte de la vecini": of(65, 3.3, 4.8, 3.5, 2.3, Weights{Ml: ptr(1.03), Piece: ptr(1030.0)}),
 	}
@@ -89,6 +91,13 @@ func TestIngredients(t *testing.T) {
 		"a gap nobody can fill yet":      {some("Lapte", 100, "ml").with(&partly), -1, false, "not_estimated"},
 		"a gap nobody can fill":          {some("ceva", 100, "ml").with(&partly), -1, false, "no_value"},
 		"a product that can't be true":   {some("lapte de la vecini", 100, "g").with(&wrong), 65, true, "estimate"},
+		"a label of food with bones":     {some("pulpe", 100, "g").with(&perGram), 45, true, "label"},
+		"with bones, by the piece":       {some("pulpe", 1, "pc").with(&perGram), -1, false, "no_weight"},
+		"a label, and no good estimate":  {some("ceva", 100, "g").with(&perGram), 64, false, "label"},
+		"a million":                      {some("făină", 1e6, "g"), 3500000, true, "estimate"},
+		"more than a million":            {some("făină", 1e6+1, "g"), -1, false, "no_weight"},
+		"far too much":                   {some("făină", 1e308, "kg"), -1, false, "no_weight"},
+		"far too much of a product":      {some("Lapte", 1e308, "l").with(milk), -1, false, "no_weight"},
 		"a product to taste":             {Ingredient{Name: "lapte"}.with(milk), -1, false, "no_amount"},
 	} {
 		f := Of(Dish{Servings: 1, Ingredients: []Ingredient{c.in}}, known)
@@ -106,7 +115,7 @@ func TestIngredients(t *testing.T) {
 		if kcal != c.kcal || line.Estimated != c.estimated || is != c.is {
 			t.Errorf("%s: %v kcal, estimated %v, %q, want %+v", name, kcal, line.Estimated, is, c)
 		}
-		if (f.PerServing != nil) != (c.kcal >= 0) || f.Estimated != c.estimated {
+		if (f.PerServing != nil) != (c.kcal >= 0) || f.Estimated != (c.estimated || c.kcal < 0) || f.Incomplete != (c.kcal < 0) {
 			t.Errorf("%s: the dish is %+v", name, f)
 		}
 		if c.in.NeedsEstimate(known) != (is == "not_estimated") {
@@ -120,7 +129,7 @@ func TestPerServing(t *testing.T) {
 	f := Of(d, known)
 	// Flour 1400 kcal, eggs 216 g × 1.4 = 302.4, milk 320.
 	want := Values{Kcal: 506, Protein: 20.6, Carbs: 78.5, Fat: 10.8, Saturated: 4.7}
-	if f.PerServing == nil || *f.PerServing != want || !f.Estimated {
+	if f.PerServing == nil || *f.PerServing != want || !f.Estimated || !f.Incomplete {
 		t.Errorf("got %+v, want %+v", f.PerServing, want)
 	}
 	if *f.Ingredients[0].Kcal != 350 || *f.Ingredients[3].Missing != NoAmount {
@@ -143,12 +152,23 @@ func TestPerServing(t *testing.T) {
 		t.Errorf("without the potatoes: %+v", got)
 	}
 	// Only a product: not an estimate.
-	if got := Of(Dish{Servings: 1, Ingredients: []Ingredient{some("Lapte", 100, "ml").with(milk)}}, nil); got.Estimated || got.PerServing.Saturated != 2.3 {
+	if got := Of(Dish{Servings: 1, Ingredients: []Ingredient{some("Lapte", 100, "ml").with(milk)}}, nil); got.Estimated || got.Incomplete || got.PerServing.Saturated != 2.3 {
 		t.Errorf("only milk: %+v", got)
 	}
 	// Nothing could be counted: no zero.
 	if got := Of(Dish{Servings: 1, Ingredients: []Ingredient{{Name: "ulei"}}}, known); got.PerServing != nil {
 		t.Errorf("only oil to taste: %+v", got)
+	}
+	// Nor is the salt a dish without calories. A pot of salt water is.
+	if got := Of(Dish{Servings: 1, Ingredients: []Ingredient{some("sare", 5, "g"), some("pui", 1, "pc")}}, map[string]Estimate{"sare": known["sare"], "pui": of(200, 20, 0, 13, 4, Weights{})}); got.PerServing != nil || !got.Incomplete {
+		t.Errorf("salt, and a chicken nobody can weigh: %+v", got)
+	}
+	if got := Of(Dish{Servings: 1, Ingredients: []Ingredient{some("sare", 5, "g")}}, known); got.PerServing == nil || got.Incomplete {
+		t.Errorf("only salt: %+v", got)
+	}
+	// Milk by its label and oil to taste isn't an exact number.
+	if got := Of(Dish{Servings: 1, Ingredients: []Ingredient{some("Lapte", 100, "ml").with(milk), {Name: "ulei"}}}, known); !got.Estimated || !got.Incomplete || got.PerServing.Kcal != 64 {
+		t.Errorf("milk and oil to taste: %+v", got)
 	}
 	if Of(Dish{Servings: 0, Ingredients: d.Ingredients}, known) != nil || Of(Dish{Servings: 2}, known) != nil {
 		t.Error("a dish without servings or ingredients has numbers")
@@ -184,7 +204,17 @@ func TestOilForFrying(t *testing.T) {
 		"fried":              {some("ulei", 300, "g"), []string{"Amestecă.", "Prăjește chiftelele."}, 243, true},
 		"to fry":             {some("ulei", 300, "g"), []string{"Se prăjesc în ulei încins."}, 243, true},
 		"English":            {some("ulei", 300, "g"), []string{"Fry until golden."}, 243, true},
-		"deep-fried":         {some("ulei", 300, "g"), []string{"Serve the deep-fried fish."}, 243, true},
+		"deep-fry":           {some("ulei", 300, "g"), []string{"Deep-fry the fish."}, 243, true},
+		"in a frying pan":    {some("ulei", 300, "g"), []string{"Toast the nuts in a frying pan."}, 1350, false},
+		"while frying":       {some("ulei", 300, "g"), []string{"Turn it while frying."}, 243, true},
+		"in an air fryer":    {some("ulei", 300, "g"), []string{"Air-fry in the air fryer."}, 1350, false},
+		"with toast":         {some("ulei", 300, "g"), []string{"Bate maioneza. Servește cu pâine prăjită."}, 1350, false},
+		"with chips":         {some("ulei", 300, "g"), []string{"Servește cu cartofi prăjiți."}, 1350, false},
+		"with fried onions":  {some("ulei", 300, "g"), []string{"Top with fried onions."}, 1350, false},
+		"please fry":         {some("ulei", 300, "g"), []string{"Taie ceapa. Prăjiți-o 5 minute."}, 243, true},
+		"cut and fry":        {some("ulei", 300, "g"), []string{"Tăiați și prăjiți ceapa."}, 243, true},
+		"oil for frying":     {some("ulei", 300, "g"), []string{"Încinge uleiul pentru prăjit."}, 243, true},
+		"in a toaster":       {some("ulei", 300, "g"), []string{"Pune pâinea în prăjitor."}, 1350, false},
 		"a cake":             {some("ulei", 300, "g"), []string{"Taie prăjitura."}, 1350, false},
 		"named for frying":   {some("ulei pentru prăjit", 300, "g"), nil, -1, false},
 		"up to the limit":    {some("ulei", 54, "g"), []string{"Prăjește."}, 243, false},
@@ -200,6 +230,26 @@ func TestOilForFrying(t *testing.T) {
 		if kcal != c.kcal || line.LeftInPan != c.left {
 			t.Errorf("%s: %v kcal, left in the pan %v, want %v and %v", name, kcal, line.LeftInPan, c.kcal, c.left)
 		}
+	}
+	// What only lies in oil isn't oil, whatever else is fried.
+	for name, want := range map[string]bool{
+		"ton în ulei": false, "roșii uscate în ulei": false, "tuna in oil": false, "tuna in olive oil, drained": false, "anchovies with oil": false,
+		"oil-packed tuna": false, "conservă de ton cu ulei": false, "boiled potatoes": false, "": false,
+		"ulei": true, "Uleiul rămas": true, "ulei de măsline": true, "untură de porc": true, "olive oil": true, "Oil for frying": true,
+		"vegetable oil, to fry in": true, "lard": true,
+	} {
+		if got := some(name, 300, "g").isOil(); got != want {
+			t.Errorf("%q is oil: %v", name, got)
+		}
+	}
+	// Nuts that come fried don't fry anything.
+	nuts := map[string]Estimate{"ulei": known["ulei"], "arahide prajite": known["faina"]}
+	if f := Of(Dish{Servings: 2, Ingredients: []Ingredient{some("ulei", 300, "g"), some("arahide prăjite", 100, "g")}}, nuts); f.Ingredients[0].LeftInPan {
+		t.Error("the oil counts as for frying because of the nuts")
+	}
+	english := map[string]Estimate{"oil for fried fish": known["ulei"]}
+	if f := Of(Dish{Servings: 2, Ingredients: []Ingredient{some("Oil for fried fish", 300, "g")}}, english); !f.Ingredients[0].LeftInPan {
+		t.Error("oil for fried fish counts whole")
 	}
 	// The name alone says that it is for frying.
 	more := map[string]Estimate{"ulei pentru prajit": known["ulei"]}
@@ -230,6 +280,16 @@ func TestPossible(t *testing.T) {
 		"too many calories":   {Values{903, 0, 0, 100, 14}, 0, 0, false},
 		"negative":            {Values{64, -1, 5, 5, 2}, 0, 0, false},
 		"negative fibre":      {Values{64, 3, 5, 3.5, 2}, -1, 0, false},
+		"baking powder":       {Values{53, 0, 27.7, 0, 0}, 0.2, 0, true},
+		"erythritol":          {Values{0, 0, 100, 0, 0}, 0, 0, true},
+		"sweetener":           {Values{240, 0, 99, 0, 0}, 0, 0, true},
+		"US cocoa":            {Values{228, 19.6, 57.9, 13.7, 8.1}, 33, 0, true},
+		"US cocoa, no fibre":  {Values{228, 19.6, 57.9, 13.7, 8.1}, 0, 0, true},
+		"cocoa in kJ":         {Values{954, 19.6, 57.9, 13.7, 8.1}, 33, 0, false},
+		"baking powder in kJ": {Values{222, 0, 27.7, 0, 0}, 0, 0, false},
+		"fat without its own": {Values{300, 0, 0, 80, 10}, 0, 0, false},
+		"too much fibre":      {Values{190, 2, 2, 1, 0.2}, 103, 0, false},
+		"endless":             {Values{0, 0, math.Inf(1), 0, 0}, 0, 0, false},
 		"not a number":        {Values{math.NaN(), 0, 0, 0, 0}, 0, 0, false},
 	} {
 		if got := Possible(c.v, c.fibre, c.alcohol); got != c.want {
@@ -246,6 +306,38 @@ func TestPossibleWeights(t *testing.T) {
 	w = Weights{Ml: ptr(0.2), Piece: ptr(5000.0), Clove: ptr(50.0), Slice: ptr(1.0), Bunch: ptr(3.0)}.Possible()
 	if w.Ml == nil || w.Piece == nil || w.Clove == nil || w.Slice == nil || w.Bunch == nil {
 		t.Errorf("the limits themselves: %+v", w)
+	}
+}
+
+func TestWeightsToAskFor(t *testing.T) {
+	perMl := *milk
+	for name, c := range map[string]struct {
+		in         Ingredient
+		all, later string // when it is new, and when it is known without them
+	}{
+		"grams":            {some("faina", 1, "kg"), "", ""},
+		"a pinch":          {some("faina", 1, "pinch"), "", ""},
+		"to taste":         {Ingredient{Name: "faina"}, "", ""},
+		"a piece":          {some("faina", 1, "pc"), "pc", "pc"},
+		"known already":    {some("faina", 1, "tbsp"), "ml", ""},
+		"a spoon":          {some("ceapa", 1, "tsp"), "ml", "ml"},
+		"asked before":     {some("ceapa", 1, "slice"), "slice", ""},
+		"a can":            {some("ceapa", 1, "can"), "", ""},
+		"far too many":     {some("ceapa", 1e7, "pc"), "pc", ""},
+		"a label in ml":    {some("ceapa", 1, "ml").with(&perMl), "ml", ""},
+		"a label by g":     {some("ceapa", 1, "g").with(&perMl), "ml", "ml"},
+		"a label by pc":    {some("ceapa", 1, "pc").with(&perMl), "pc ml", "pc ml"},
+		"half of it known": {some("usturoi", 1, "pc").with(&perMl), "pc ml", "ml"},
+		"no good answer":   {some("ceva", 1, "pc"), "pc", ""},
+		"nobody asked it":  {some("altceva", 1, "pc"), "pc", ""},
+	} {
+		estimates := map[string]Estimate{"faina": known["faina"], "usturoi": known["usturoi"], "ceva": {}, "ceapa": {Per100: known["faina"].Per100, Edible: 90, Asked: []string{"slice"}}}
+		if got := strings.Join(c.in.Weights(), " "); got != c.all {
+			t.Errorf("%s: %q, want %q", name, got, c.all)
+		}
+		if got := strings.Join(c.in.NeedsWeights(estimates), " "); got != c.later {
+			t.Errorf("%s, later: %q, want %q", name, got, c.later)
+		}
 	}
 }
 

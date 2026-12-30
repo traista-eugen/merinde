@@ -136,8 +136,9 @@ What the numbers mean and where they come from: [nutrition.md](nutrition.md). Wo
 
 | `Nutrition` | |
 |-------------|-|
-| `per_serving` | `kcal`, `protein`, `carbs`, `fat`, `saturated_fat` (a part of `fat`), in grams, of one serving of `content.servings`. Null while an ingredient is `not_estimated`, or when none could be counted |
-| `estimated` | Show `~`: something in it is an estimate |
+| `per_serving` | `kcal`, `protein`, `carbs`, `fat`, `saturated_fat` (a part of `fat`), in grams, of one serving of `content.servings`. Null while an ingredient is `not_estimated`, or when nothing with calories could be counted |
+| `estimated` | Show `~`: something in it is an estimate, or it is `incomplete` |
+| `incomplete` | An ingredient isn't counted, so there is more in it than the numbers say. Never show them without [saying so](nutrition.md#a-number-that-isnt-complete) |
 | `ingredients` | One per ingredient of `content`, in its order: `source` (`open_food_facts`, `label`, `estimate`; null when it isn't counted), `estimated`, `kcal` it adds to a serving (null when it isn't counted), `left_in_pan` (oil for frying, of which only a part counts), `missing` |
 | `missing` | Null, or why it isn't counted: `no_amount`, `no_weight`, `no_value`, `not_estimated` ([what they mean](nutrition.md#what-doesnt-count)). Treat one you don't know as `no_value` |
 
@@ -226,7 +227,7 @@ All `POST`s also `text_too_long`, `ai_refused`, `stopped`, `ai_busy`, `invalid_o
 - **`saved: false`**: it goes against an eater's allergy, so nothing was saved, and what would have been is null. `checks` says why, with the `text`, as the content isn't there to look a place up in. Only a new recipe's is, in `draft`.
 - **`version`** is the number on the phone's screen. When there is a newer one: `changed`, and nothing is paid.
 - **Step times** are for a version with `times: null`, and make no new one. If it has them by now, those are the answer and nothing is paid. When two people ask at once, both get what was saved first.
-- **Nutrition** asks about the foods of these versions that nobody in the household has asked about, at most 80 in one request, and changes nothing in the recipes. When there are none, those are the answer and nothing is paid. With `left` above 0 ask again, with a new `request_id`. Versions that are gone aren't in the answer. Send it once after the AI saved a recipe, an edit, a variant or a plan with `not_estimated` in it, or on a tap.
+- **Nutrition** asks about the foods of these versions that nobody in the household has asked about, at most 40 in one request, and changes nothing in the recipes. When there are none, those are the answer and nothing is paid. With `left` above 0 ask again, with a new `request_id`, but only while it gets smaller: the AI may skip a food every time. `locale` is taken for the language of the recipes. Versions that are gone aren't in the answer. Send it once after the AI saved a recipe, an edit, a variant or a plan with `not_estimated` in it, or on a tap.
 - **`change_note`** of a new recipe is `Written from "…"`, which the app translates.
 
 **`meals` of a plan**, in the order they were asked for: `planned_on`, `meal`, `planned`, `kept`, `id`, `variant_id`, `title`, `checks` (empty for a meal that stayed as it was), `dishes`.

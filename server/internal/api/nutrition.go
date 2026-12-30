@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -21,7 +22,7 @@ import (
 type foods struct {
 	labels    map[string]*nutrition.Label // by product id
 	estimates map[string]nutrition.Estimate
-	// old are the foods whose last answer couldn't be true, and which may be asked about again.
+	// old are the foods whose last answer couldn't be true, long enough ago to ask again.
 	old map[string]bool
 }
 
@@ -66,10 +67,11 @@ func readFoods(ctx context.Context, tx db.Tx, m member, contents []tasks.Content
 		MlGrams, PieceGrams, CloveGrams *float64
 		SliceGrams, BunchGrams          *float64
 		Old                             bool
+		AskedUnits                      []string
 	}
 	found, err := rows[estimate](ctx, tx, `
 		select food, kcal, protein, carbs, fat, saturated_fat, edible_percent,
-			ml_grams, piece_grams, clove_grams, slice_grams, bunch_grams,
+			ml_grams, piece_grams, clove_grams, slice_grams, bunch_grams, asked_units,
 			estimated_at < now() - $3::interval as old
 		from public.food_estimate where household_id = $1 and food = any($2)`, m.household, keys, askAgain)
 	if err != nil {
@@ -82,6 +84,7 @@ func readFoods(ctx context.Context, tx db.Tx, m member, contents []tasks.Content
 				Per100:  &nutrition.Values{Kcal: *e.Kcal, Protein: *e.Protein, Carbs: *e.Carbs, Fat: *e.Fat, Saturated: *e.SaturatedFat},
 				Edible:  *e.EdiblePercent,
 				Weights: nutrition.Weights{Ml: e.MlGrams, Piece: e.PieceGrams, Clove: e.CloveGrams, Slice: e.SliceGrams, Bunch: e.BunchGrams},
+				Asked:   e.AskedUnits,
 			}
 		} else if e.Old {
 			f.old[e.Food] = true
@@ -132,20 +135,25 @@ func contentsOf(versions []*recipeVersion) []tasks.Content {
 type askable struct {
 	key, name string
 	uses      int
+	units     []string // whose weight the recipes need
 }
 
-// toAsk are the foods of some recipes that nobody has asked about yet, the most used first. When there are any, those
-// whose last answer couldn't be true come along at the end; on their own they aren't worth a request.
+// toAsk are the foods of some recipes that nobody has asked about yet, the most used first. When there are any, two kinds
+// come along at the end, which aren't worth a request on their own: those whose last answer couldn't be true, and those
+// measured in a unit that no recipe had when they were asked about, and whose weight nobody knows.
 func (f foods) toAsk(contents []tasks.Content) []askable {
 	var list, again []askable
 	for _, c := range contents {
 		for _, in := range f.dish(c).Ingredients {
-			to := &list
+			to, units := &list, in.Weights()
 			key := nutrition.Key(in.Name)
-			if f.old[key] {
+			if !in.NeedsEstimate(f.estimates) {
 				to = &again
-			} else if !in.NeedsEstimate(f.estimates) {
-				continue
+				if !f.old[key] {
+					if units = in.NeedsWeights(f.estimates); len(units) == 0 {
+						continue
+					}
+				}
 			}
 			i := slices.IndexFunc(*to, func(a askable) bool { return a.key == key })
 			if i < 0 {
@@ -153,6 +161,11 @@ func (f foods) toAsk(contents []tasks.Content) []askable {
 				*to = append(*to, askable{key: key, name: in.Name})
 			}
 			(*to)[i].uses++
+			for _, unit := range units {
+				if !slices.Contains((*to)[i].units, unit) {
+					(*to)[i].units = append((*to)[i].units, unit)
+				}
+			}
 		}
 	}
 	if len(list) == 0 {
@@ -162,7 +175,8 @@ func (f foods) toAsk(contents []tasks.Content) []askable {
 	return append(list, again...)
 }
 
-// foodName is a name as the AI gets it: without the people it is for, such as "for Ana and Mihai", "(Ana)" or "Ana's".
+// foodName is a name as the AI gets it: without the people it is for, such as "for Ana and Mihai", "lui Mihai", "(Ana)" or
+// "Ana's". Not every way to say it: "pâinea Anei" stays.
 // Someone can be called Olive, so a name on its own stays.
 func foodName(name string, members []allergy.Eater) string {
 	words := strings.Fields(name)
@@ -194,8 +208,10 @@ func peopleAt(words []string, members []allergy.Eater) int {
 		}
 		return most
 	}
-	switch allergy.Normalize(words[0]) {
-	case "pentru", "for":
+	isFor := func(word string) bool {
+		return slices.Contains([]string{"pentru", "for", "lui"}, allergy.Normalize(word))
+	}
+	if isFor(words[0]) {
 		n := 1 + nameAt(words[1:])
 		if n == 1 {
 			return 0
@@ -204,6 +220,9 @@ func peopleAt(words []string, members []allergy.Eater) int {
 			and := 0
 			if word := allergy.Normalize(words[n]); word == "si" || word == "and" || word == "" { // "&" is no word
 				and = 1
+			}
+			if n+and < len(words) && isFor(words[n+and]) {
+				and++
 			}
 			next := nameAt(words[n+and:])
 			if next == 0 {
@@ -266,7 +285,7 @@ func (s *api) estimateNutrition(w http.ResponseWriter, r *http.Request, session 
 	}
 	return s.askAI(w, r, session, body.ID, body, func(ctx context.Context, m member) (save, error) {
 		var ask []askable
-		var names []string
+		var names []tasks.Food
 		err := s.db.AsUser(ctx, m.user, func(tx db.Tx) error {
 			versions, err := read(ctx, tx, m)
 			if err != nil {
@@ -284,16 +303,16 @@ func (s *api) estimateNutrition(w http.ResponseWriter, r *http.Request, session 
 			ask = known.toAsk(contents)
 			ask = ask[:min(len(ask), tasks.MaxFoods)]
 			for _, food := range ask {
-				names = append(names, foodName(food.name, members))
+				names = append(names, tasks.Food{Name: foodName(food.name, members), Units: food.units})
 			}
 			return nil
 		})
 		if err != nil {
 			return nil, err
 		}
-		var estimates []nutrition.Estimate
+		var estimates map[int]nutrition.Estimate
 		if len(ask) > 0 {
-			if estimates, err = (tasks.EstimateFoods{Household: m.household.String(), Names: names}).Run(ctx, s.gateway); err != nil {
+			if estimates, err = (tasks.EstimateFoods{Household: m.household.String(), Locale: body.locale(), Foods: names}).Run(ctx, s.gateway); err != nil {
 				return nil, err
 			}
 		}
@@ -319,33 +338,29 @@ func (s *api) estimateNutrition(w http.ResponseWriter, r *http.Request, session 
 	})
 }
 
-// saveEstimates keeps the answers. When two people ask at once, the first one that can be used stays and both get it.
-func saveEstimates(ctx context.Context, tx db.Tx, m member, asked []askable, estimates []nutrition.Estimate) error {
+// saveEstimates keeps the answers, by the place of their food in asked. What is known already stays: the database only
+// takes what was missing (private.keep_estimate). So when two people ask at once, both get the first answer.
+func saveEstimates(ctx context.Context, tx db.Tx, m member, asked []askable, estimates map[int]nutrition.Estimate) error {
 	// In one order for everyone, so two requests never wait for each other.
-	order := make([]int, len(asked))
-	for i := range order {
-		order[i] = i
-	}
-	slices.SortFunc(order, func(a, b int) int { return cmp.Compare(asked[a].key, asked[b].key) })
+	order := slices.SortedFunc(maps.Keys(estimates), func(a, b int) int { return cmp.Compare(asked[a].key, asked[b].key) })
 	for _, i := range order {
 		e := estimates[i]
 		var kcal, protein, carbs, fat, saturated, edible *float64
 		if v := e.Per100; v != nil {
 			kcal, protein, carbs, fat, saturated, edible = &v.Kcal, &v.Protein, &v.Carbs, &v.Fat, &v.Saturated, &e.Edible
 		}
-		values := []any{m.household, asked[i].key, kcal, protein, carbs, fat, saturated, edible,
-			e.Weights.Ml, e.Weights.Piece, e.Weights.Clove, e.Weights.Slice, e.Weights.Bunch}
-		tag, err := tx.Exec(ctx, `
+		_, err := tx.Exec(ctx, `
 			insert into public.food_estimate (household_id, food, kcal, protein, carbs, fat, saturated_fat, edible_percent,
-				ml_grams, piece_grams, clove_grams, slice_grams, bunch_grams)
-			values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-			on conflict (household_id, food) do nothing`, values...)
-		if err == nil && tag.RowsAffected() == 0 {
-			_, err = tx.Exec(ctx, `
-				update public.food_estimate set kcal = $3, protein = $4, carbs = $5, fat = $6, saturated_fat = $7, edible_percent = $8,
-					ml_grams = $9, piece_grams = $10, clove_grams = $11, slice_grams = $12, bunch_grams = $13, estimated_at = now()
-				where household_id = $1 and food = $2 and kcal is null`, values...)
-		}
+				ml_grams, piece_grams, clove_grams, slice_grams, bunch_grams, asked_units)
+			values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, coalesce($14::text[], '{}'))
+			on conflict (household_id, food) do update set
+				kcal = excluded.kcal, protein = excluded.protein, carbs = excluded.carbs, fat = excluded.fat,
+				saturated_fat = excluded.saturated_fat, edible_percent = excluded.edible_percent,
+				ml_grams = excluded.ml_grams, piece_grams = excluded.piece_grams, clove_grams = excluded.clove_grams,
+				slice_grams = excluded.slice_grams, bunch_grams = excluded.bunch_grams,
+				asked_units = excluded.asked_units, estimated_at = excluded.estimated_at`,
+			m.household, asked[i].key, kcal, protein, carbs, fat, saturated, edible,
+			e.Weights.Ml, e.Weights.Piece, e.Weights.Clove, e.Weights.Slice, e.Weights.Bunch, asked[i].units)
 		if err != nil {
 			return err
 		}

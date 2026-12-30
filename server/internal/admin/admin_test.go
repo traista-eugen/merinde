@@ -30,6 +30,7 @@ import (
 	"github.com/traista-eugen/merinde/server/internal/ai/aitest"
 	"github.com/traista-eugen/merinde/server/internal/ai/store"
 	"github.com/traista-eugen/merinde/server/internal/auth"
+	"github.com/traista-eugen/merinde/server/internal/nutrition"
 	"github.com/traista-eugen/merinde/server/internal/testdb"
 	"github.com/traista-eugen/merinde/server/internal/vault"
 )
@@ -808,7 +809,7 @@ func TestSamplesOnOneProvider(t *testing.T) {
 		got = append(got, fmt.Sprint(result["name"], " ", result["ok"], " ", result["note"]))
 	}
 	want := []string{"Recipe false wrong answer format", "3-day plan false wrong answer format", "Separate food false wrong answer format", "Pantry text false wrong answer format",
-		"Receipt false wrong answer format", "Label false wrong answer format"}
+		"Receipt false wrong answer format", "Label false wrong answer format", "Nutrition false wrong answer format"}
 	if test["model"] != ai.DefaultModel(ai.OpenAI) || !slices.Equal(got, want) {
 		t.Errorf("%v: %q", test["model"], got)
 	}
@@ -838,6 +839,30 @@ func sampleResults(t *testing.T, label string) map[string]sampleResult {
 		results[r.Name] = r
 	}
 	return results
+}
+
+func TestTheNutritionSample(t *testing.T) {
+	is := func(kcal, piece float64) nutrition.Estimate {
+		return nutrition.Estimate{Per100: &nutrition.Values{Kcal: kcal}, Weights: nutrition.Weights{Piece: &piece}}
+	}
+	good := map[int]nutrition.Estimate{0: is(900, 1), 1: is(143, 60), 2: is(46, 30), 3: is(0, 1)}
+	if n := foodsRight(good); n != len(sampleFoods) {
+		t.Errorf("a good answer: %d right", n)
+	}
+	for name, change := range map[string]func(map[int]nutrition.Estimate){
+		"dried plums":       func(m map[int]nutrition.Estimate) { m[2] = is(240, 30) },
+		"too little for it": func(m map[int]nutrition.Estimate) { m[0] = is(500, 1) },
+		"skipped":           func(m map[int]nutrition.Estimate) { delete(m, 3) },
+		"can't be true":     func(m map[int]nutrition.Estimate) { m[3] = nutrition.Estimate{} },
+		"a heavy egg":       func(m map[int]nutrition.Estimate) { m[1] = is(143, 600) },
+		"an egg of nothing": func(m map[int]nutrition.Estimate) { m[1] = nutrition.Estimate{Per100: &nutrition.Values{Kcal: 143}} },
+	} {
+		bad := maps.Clone(good)
+		change(bad)
+		if n := foodsRight(bad); n != len(sampleFoods)-1 {
+			t.Errorf("%s: %d right", name, n)
+		}
+	}
 }
 
 // The separate dish can go wrong in ways that the other samples can't.
@@ -914,7 +939,7 @@ func TestTheLabelNeedsTheRightDateAndColumn(t *testing.T) {
 // As much time as a primary with a backup gets, and no more.
 func TestSamplesTakeAsLongAsAPrimary(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		fake := aitest.New(aitest.Hang, aitest.Hang, aitest.Hang, aitest.Hang, aitest.Hang, aitest.Hang)
+		fake := aitest.New(slices.Repeat([]aitest.Reply{aitest.Hang}, 7)...)
 		start := time.Now()
 		test := testOnSamples(t.Context(), fake.Gateway(), sampleTarget, start)
 		if took := time.Since(start); took != 72*time.Second {
