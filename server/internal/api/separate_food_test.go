@@ -172,6 +172,31 @@ func TestNotCookedAfterAll(t *testing.T) {
 	h.is("and is the meal", mustJSON(h.dinner(h.ioana)) == mustJSON([]any{meal}), "true")
 }
 
+// Dan is left out of a dinner by name, Ioana joins, and it is cooked for her and Ana. When Ana leaves, Dan doesn't come
+// to have eaten it, as Ioana did. Once nobody is left who did, it is for everyone, as before.
+func TestLeftOutOfACookedDishStaysSo(t *testing.T) {
+	t.Parallel()
+	h := newHomes(t)
+	h.exec(`delete from public.member where user_id in ('` + h.bogdanID + `', '` + h.ioanaID + `')`)
+	join := func(id string) {
+		h.exec(`insert into public.member (household_id, user_id) values ('` + acasa + `', '` + id + `')`)
+	}
+	join(h.danID)
+	h.want("POST", "/v1/plan", h.ana, `{"meals": [{"planned_on": "2026-11-01", "meal": "dinner", "replaces": null, "variant_id": "`+original+`",
+		"servings": 1, "left_out": ["`+h.danID+`"]}]}`, 200)
+	join(h.ioanaID)
+	id := at(h.dinner(h.ana)[0], "id").(string)
+	h.want("PATCH", "/v1/plan/"+id+"?dishes=all", h.ana, `{"cooked": true}`, 200)
+	h.exec(`delete from public.member where user_id = '` + h.anaID + `'`)
+	now := h.dinner(h.ioana)[0]
+	h.is("left out", at(now, "left_out"), `["`+h.danID+`"]`)
+	h.is("who ate it", at(now, "eaters"), `["`+h.ioanaID+`"]`)
+	h.exec(`delete from public.member where user_id = '` + h.ioanaID + `'`)
+	now = h.dinner(h.dan)[0]
+	h.is("left out in the end", at(now, "left_out"), `[]`)
+	h.is("who eats in the end", at(now, "eaters"), `null`)
+}
+
 // Whatever happens to a meal, everyone is on one dish of it or left out by name, and what is cooked keeps its people.
 func TestNobodyIsOnTwoDishesOrOnNone(t *testing.T) {
 	t.Parallel()
