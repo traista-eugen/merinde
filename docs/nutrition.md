@@ -54,7 +54,7 @@ What fails is dropped, never corrected:
 - **What:** one request with all new foods of up to 30 recipes, at most 80 foods; the most used go first. When there is nothing new, nobody is asked and nothing is paid.
 - **What the AI gets:** only the foods' names. No recipe, person, diet, allergy or goal; "for Ana" is cut off a name when Ana is in the household.
 - **What it costs:** about $0.0008 for a new recipe with a small model, $0.008 with Muse Spark ([ai-models.md](ai-models.md#task--model)). Less and less, as a household cooks with mostly the same foods.
-- **When it fails:** nothing is saved, and the button is there. The app doesn't try again by itself. A food whose answer couldn't be true is remembered too, and asked again only along with others, after 30 days at the earliest.
+- **When it fails:** nothing is saved, and the button is there. The app doesn't try again by itself. The gateway asks one more time when the answer's format is wrong, as for every task. A food whose answer couldn't be true is remembered too, and asked again only along with others, after 30 days at the earliest.
 
 ## Per day
 

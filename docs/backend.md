@@ -30,7 +30,7 @@ server/
   cmd/merinde/     the program: serve, migrate, health, user, admin
   cmd/fakeai/      made-up AI providers for development; not in the image
   deploy/          the script for a real server, its Compose file, and its tests
-  internal/        admin, ai, allergy, api, auth, config, db, https, live, vault (later: photos)
+  internal/        admin, ai, allergy, api, auth, config, db, https, live, nutrition, vault (later: photos)
   migrations/      SQL, applied in order at start
   postgres/        makes the database and its owner in a new container
   tests/database/  access rule tests (pgTAP)
@@ -115,7 +115,7 @@ Addresses: [api.md](api.md).
 
 | Step | Where |
 |------|-------|
-| Triggers call `NOTIFY merinde_live` on commit with the table and the household; many rows of one change are one message | migrations `20261228160000_live_updates.sql` and, for the usual meal times, `20261229140000_ready_by.sql` |
+| Triggers call `NOTIFY merinde_live` on commit with the table and the household; many rows of one change are one message | migrations `20261228160000_live_updates.sql` and, for the usual meal times, `20261229140000_ready_by.sql`, and for estimates `20261230120000_nutrition.sql` |
 | One connection outside the pools listens, asks every 30 s of silence whether it is still there, and opens again after a second | `internal/db/listen.go` |
 | The hub passes it on. News for a phone adds up while it is sending, so a slow one costs no memory | `internal/live` |
 | The stream itself, which holds no database connection | `internal/api/live.go` |
