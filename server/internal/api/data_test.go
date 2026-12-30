@@ -180,6 +180,9 @@ const anasTick = `{"sent_at": "2026-12-28T10:00:00.000Z", "ticks": [{"item_id": 
 // either nothing of hers or an error; "" is a success that changed nothing.
 var endpoints = []struct{ route, path, body, bogdan string }{
 	{"GET /v1/me", "", "", ""},
+	{"GET /v1/me/calorie-goal", "", "", ""},
+	{"PUT /v1/me/calorie-goal", "", `{"kcal": 2000, "consent_version": "1"}`, ""},
+	{"DELETE /v1/me/calorie-goal", "", "", ""},
 	{"GET /v1/live", "", "", "unavailable"}, // nothing listens in this test
 	{"GET /v1/household", "", "", ""},
 	{"POST /v1/household", "", `{"name": "Noua"}`, "already_in_household"},
@@ -205,6 +208,7 @@ var endpoints = []struct{ route, path, body, bogdan string }{
 	{"GET /v1/plan", "?from=2026-10-01", "", ""},
 	{"POST /v1/plan", "", `{"meals": [{"planned_on": "2026-10-30", "meal": "lunch", "replaces": null, "variant_id": "` + original + `"}]}`, "gone"},
 	{"PATCH /v1/plan/{id}", anasLunch, `{"cooked": true}`, "gone"},
+	{"PUT /v1/plan/{id}/part", anasLunch, `{"part": 1.5}`, "gone"},
 	{"POST /v1/plan/remove", "", `{"ids": ["` + anasLunch + `"]}`, ""},
 	{"GET /v1/list", "", "", ""},
 	{"POST /v1/list", "", `{"items": [{"name": "Unt", "quantity": 1, "unit": "pc"}]}`, ""},
@@ -261,7 +265,7 @@ func TestNobodyElseGetsIn(t *testing.T) {
 
 		h.refused(method, path, "", e.body, 401, "not_signed_in")
 		h.refused(method, path, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", e.body, 401, "not_signed_in")
-		if !slices.Contains([]string{"GET /v1/me", "POST /v1/household", "POST /v1/household/join"}, e.route) {
+		if !strings.Contains(e.route, " /v1/me") && e.route != "POST /v1/household" && e.route != "POST /v1/household/join" {
 			h.refused(method, path, h.dan, e.body, 403, "no_household")
 		}
 
@@ -625,7 +629,8 @@ func TestPlan(t *testing.T) {
 	t.Parallel()
 	h := newHomes(t)
 	lunch := `{"id": "` + anasLunch + `", "planned_on": "2026-10-30", "meal": "lunch", "dish": 0, "variant_id": "` + original + `", "servings": 2, "left_out": [], "for_people": null, "eaters": null, "cooked_at": null,
-		"ready_at": null, "no_ready_time": false, "cook_id": null, "cooked_amount": null, "cooked_unit": null, "cooked_servings": null}`
+		"ready_at": null, "no_ready_time": false, "cook_id": null, "cooked_amount": null, "cooked_unit": null, "cooked_servings": null,
+		"parts": [{"user_id": "` + h.anaID + `", "part": 1}, {"user_id": "` + h.ioanaID + `", "part": 1}], "to_cook": 2}`
 	h.is("plan", h.want("GET", "/v1/plan?from=2026-10-30", h.ioana, "", 200), `{"meals": [`+lunch+`]}`)
 	h.is("later", h.want("GET", "/v1/plan?from=2026-10-31", h.ioana, "", 200), `{"meals": []}`)
 	for _, from := range []string{"", "?from=", "?from=today", "?from=2026-13-01", "?from=2026-10-30T00:00:00Z"} {
@@ -648,7 +653,8 @@ func TestPlan(t *testing.T) {
 	meals := h.want("GET", "/v1/plan?from=2026-10-30", h.ana, "", 200)
 	h.is("in the order of the day", at(meals, "meals", 0),
 		`{"id": "`+breakfast+`", "planned_on": "2026-10-30", "meal": "breakfast", "dish": 0, "variant_id": "`+noEggs+`", "servings": 1, "left_out": ["`+h.ioanaID+`"], "for_people": null, "eaters": ["`+h.anaID+`"], "cooked_at": null,
-			"ready_at": null, "no_ready_time": false, "cook_id": "`+h.ioanaID+`", "cooked_amount": null, "cooked_unit": null, "cooked_servings": null}`)
+			"ready_at": null, "no_ready_time": false, "cook_id": "`+h.ioanaID+`", "cooked_amount": null, "cooked_unit": null, "cooked_servings": null,
+			"parts": [{"user_id": "`+h.anaID+`", "part": 1}], "to_cook": 1}`)
 
 	cooked := h.want("PATCH", "/v1/plan/"+anasLunch, h.ana, `{"cooked": true}`, 200)
 	h.is("cooked twice is the same", h.want("PATCH", "/v1/plan/"+anasLunch, h.ioana, `{"cooked": true}`, 200), h.json(cooked))

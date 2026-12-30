@@ -81,7 +81,8 @@ func TestPlanSeparateFoodWithAI(t *testing.T) {
 	c.is("two dishes", float64(len(now)), "2")
 	for i, who := range []string{c.anaID, c.ioanaID} {
 		c.is("eats", at(now, i, "eaters"), `["`+who+`"]`)
-		c.is("servings", at(now, i, "servings"), "1")
+		c.is("nobody chose servings", at(now, i, "servings"), "null")
+		c.is("to cook", at(now, i, "to_cook"), "1")
 		for _, field := range []string{"id", "variant_id", "eaters", "dish"} {
 			c.is("the answer's "+field, at(got, "meals", 0, "dishes", i, field), mustJSON(at(now, i, field)))
 		}
