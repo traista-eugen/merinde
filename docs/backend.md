@@ -218,6 +218,7 @@ Addresses: [api.md](api.md#photos). Why, and how recipes plug in: [recipe-photos
 | One: answered in; most memory | 0.3 s; 70 MB |
 | Eight at once: the last one answered in; most memory | 2.2 s; 149 MB, of which 58 MB is file cache |
 | A made-up picture like a photo, 2048 × 2048: stored; its small copy | 0.8 MB; 33 KB |
+| A backup with 300 new photos of 0.5 MB; the next one, with none | 4.3 s; 1.9 s |
 
 ## The rest
 

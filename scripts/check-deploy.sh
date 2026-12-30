@@ -381,8 +381,8 @@ part_install() {
   same "a second one is sent" "$(send_photo 2)" 200
   at 'copy_photos:sync "$BACKUPS/photos/$name.part"*' "$cut" backup
   same "a power cut while it is copied: no new backup" "$(newest merinde)" "$file"
-  at 'save:copy_photos' 'age() { return 1; }' backup
-  has "it can't be encrypted: there is no new backup" "$work/out" "there is no new backup"
+  at 'save:copy_photos' 'age() { [ "${FUNCNAME[1]}" != copy_photos ] && command age "$@"; }' backup
+  has "only the photo can't be encrypted: there is no new backup" "$work/out" "there is no new backup"
   same "  that is so" "$(newest merinde)" "$file"
   at 'save:mv "$file.part"*' "$cut" backup
   same "a power cut after the list: no new backup" "$(newest merinde)" "$file"
@@ -398,8 +398,11 @@ part_install() {
   same "a deleted one can't be opened" "$(opens_photo 1)" "404 404"
   pictures_are_old
   on one sh -c 'cd /var/lib/merinde/photos/*/ && touch .new-old .new-now && touch --date "2 days ago" .new-old'
-  at 'cmd_backup:forget_photos' 'docker stop merinde-postgres-1 >/dev/null' backup
-  same "the database can't be asked: every picture stays" "$(pictures)" "1 2"
+  local question
+  for question in 'all=$(databases)' 'all=$(photos_now)'; do
+    at "forget_photos:$question" 'docker stop merinde-postgres-1 >/dev/null' backup
+    same "  no answer: every picture stays" "$(pictures)" "1 2"
+  done
   must merinde backup
   all_right "after a new backup" "Acasă"
   same "its picture goes" "$(pictures)" 2
