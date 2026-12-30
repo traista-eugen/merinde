@@ -14,6 +14,7 @@ import (
 	"github.com/traista-eugen/merinde/server/internal/ai"
 	"github.com/traista-eugen/merinde/server/internal/ai/tasks"
 	"github.com/traista-eugen/merinde/server/internal/allergy"
+	"github.com/traista-eugen/merinde/server/internal/nutrition"
 )
 
 // The two tests behind the website: one minimal call that proves a key works, and the app's own tasks on made-up
@@ -193,6 +194,11 @@ func testOnSamples(ctx context.Context, g *ai.Gateway, target ai.Target, now tim
 			right, all := labelRight(read)
 			return right == all, fmt.Sprintf("%d of %d values right", right, all), err
 		}},
+		{"Nutrition", func() (bool, string, error) {
+			found, err := tasks.EstimateFoods{Locale: "ro", Foods: sampleFoods}.Run(ctx, g)
+			right := foodsRight(found)
+			return right == len(sampleFoods), fmt.Sprintf("%d of %d foods right", right, len(sampleFoods)), err
+		}},
 	}
 	test := sampleTest{At: now.UTC(), Model: target.Model, Results: make([]sampleResult, len(samples))}
 	var running sync.WaitGroup
@@ -241,6 +247,24 @@ func separateSample(k tasks.Kitchen, today string) tasks.Plan {
 			Source: tasks.Source{Title: "Tăiței cu arahide", VariantName: "Original", Content: noodles},
 		}},
 	}
+}
+
+// sampleFoods: "prune" are fresh plums in Romanian, and dried ones, with five times the calories, in English.
+var sampleFoods = []tasks.Food{{Name: "ulei de floarea-soarelui"}, {Name: "ouă", Units: []string{"pc"}}, {Name: "prune"}, {Name: "sare"}}
+
+// foodsRight counts the sample foods with calories, and for the egg a weight, that any table would agree with.
+func foodsRight(found map[int]nutrition.Estimate) (right int) {
+	for i, kcal := range [][2]float64{{860, 902}, {120, 170}, {35, 65}, {0, 5}} {
+		e, ok := found[i]
+		if !ok || e.Per100 == nil || e.Per100.Kcal < kcal[0] || e.Per100.Kcal > kcal[1] {
+			continue
+		}
+		if piece := e.Weights.Piece; i == 1 && (piece == nil || *piece < 40 || *piece > 80) {
+			continue
+		}
+		right++
+	}
+	return right
 }
 
 func allergens(conflicts int, err error) (bool, string, error) {

@@ -10,6 +10,7 @@ import (
 	"github.com/traista-eugen/merinde/server/internal/ai/tasks"
 	"github.com/traista-eugen/merinde/server/internal/auth"
 	"github.com/traista-eugen/merinde/server/internal/db"
+	"github.com/traista-eugen/merinde/server/internal/nutrition"
 )
 
 type recipe struct {
@@ -40,6 +41,8 @@ type recipeVersion struct {
 	// StepTimes is as stored, null for a version older than step times, and Times what the app gets.
 	StepTimes json.RawMessage `json:"-"`
 	Times     *recipeTimes    `json:"times" db:"-"`
+	// Nutrition of one serving, worked out for every answer and never stored. Null for content without ingredients.
+	Nutrition *nutrition.Facts `json:"nutrition" db:"-"`
 }
 
 // recipeTimes says how long a recipe takes. The totals are worked out from the steps, here and nowhere else.
@@ -69,10 +72,6 @@ const versionColumns = `id, version as number, content, change_note, created_by,
 // recipes has every variant with its newest version, oldest first.
 func (s *api) recipes(w http.ResponseWriter, r *http.Request, session auth.Session) error {
 	return s.asMember(w, r, session, func(ctx context.Context, tx db.Tx, m member) (any, error) {
-		members, err := newSaved(ctx, tx, m)
-		if err != nil {
-			return nil, err
-		}
 		found, err := tx.Query(ctx, `
 			select r.id, r.title, r.cover_colour, v.id, v.name, v.is_favourite,
 				n.id, n.version, n.content, n.change_note, n.created_by, n.created_at, n.step_times
@@ -88,6 +87,7 @@ func (s *api) recipes(w http.ResponseWriter, r *http.Request, session auth.Sessi
 		}
 		defer found.Close()
 		list := []recipe{}
+		var versions []*recipeVersion
 		for found.Next() {
 			var one recipe
 			var v recipeVariant
@@ -97,7 +97,7 @@ func (s *api) recipes(w http.ResponseWriter, r *http.Request, session auth.Sessi
 			if err != nil {
 				return nil, err
 			}
-			members.complete(&n)
+			versions = append(versions, &n)
 			v.Current = &n
 			if len(list) == 0 || list[len(list)-1].ID != one.ID {
 				list = append(list, one)
@@ -105,7 +105,10 @@ func (s *api) recipes(w http.ResponseWriter, r *http.Request, session auth.Sessi
 			last := &list[len(list)-1]
 			last.Variants = append(last.Variants, v)
 		}
-		return map[string][]recipe{"recipes": list}, found.Err()
+		if err := found.Err(); err != nil {
+			return nil, err
+		}
+		return map[string][]recipe{"recipes": list}, complete(ctx, tx, m, versions...)
 	})
 }
 
@@ -189,11 +192,11 @@ func (s *api) versions(w http.ResponseWriter, r *http.Request, session auth.Sess
 		if err != nil {
 			return nil, err
 		}
-		members, err := newSaved(ctx, tx, m)
+		all := make([]*recipeVersion, len(list))
 		for i := range list {
-			members.complete(&list[i])
+			all[i] = &list[i]
 		}
-		return map[string][]recipeVersion{"versions": list}, err
+		return map[string][]recipeVersion{"versions": list}, complete(ctx, tx, m, all...)
 	})
 }
 
@@ -237,6 +240,9 @@ func (s *api) restoreVersion(w http.ResponseWriter, r *http.Request, session aut
 			from public.recipe_version old
 			where old.id = $3 and old.recipe_variant_id = $1 and old.household_id = $2
 			returning `+versionColumns, id, m.household, body.Restore)
-		return withChecks(ctx, tx, m, v, err)
+		if err != nil {
+			return nil, err
+		}
+		return v, complete(ctx, tx, m, v)
 	})
 }

@@ -117,6 +117,7 @@ func handlerFor(s *api) http.Handler {
 	slow("POST /v1/ai/edits", s.editRecipe)
 	slow("POST /v1/ai/variants", s.makeVariant)
 	slow("POST /v1/ai/step-times", s.addStepTimes)
+	slow("POST /v1/ai/nutrition", s.estimateNutrition)
 	slow("POST /v1/ai/plan", s.planWithAI)
 	slow("POST /v1/ai/list", s.readList)
 	signedIn("DELETE /v1/ai/requests/{id}", s.stopAI)

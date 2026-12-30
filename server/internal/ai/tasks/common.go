@@ -93,4 +93,4 @@ func photos(images []ai.Part, max int) error {
 }
 
 // allTasks is every task, for the tests that hold for all of them.
-var allTasks = []ai.Task{generateTask, editTask, variantTask, planTask, pantryTask, labelTask, receiptTask, timesTask(3), separateTask}
+var allTasks = []ai.Task{generateTask, editTask, variantTask, planTask, pantryTask, labelTask, receiptTask, timesTask(3), separateTask, nutritionTask(3)}

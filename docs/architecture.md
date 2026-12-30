@@ -101,7 +101,7 @@ A website where the admin sets the AI providers for all users ([0008](decisions/
 | `ai_setting_history` | Every change: who, when, from, to; never a key | Admin through the website |
 
 - **Changing the order** is one transaction under a lock, so there is always exactly one primary. A page that shows an old order gets a 409 and reloads. A change works from the next AI request on.
-- **Tests:** a key is tried with one minimal call before it's saved, and again before its provider is turned on or made primary (unless it passed in the last 10 minutes). "Test on sample data" runs a recipe, a 3-day plan, a dinner with a separate dish, a pantry list, a made-up receipt and a made-up label, each with the 72 s a primary with a backup gets.
+- **Tests:** a key is tried with one minimal call before it's saved, and again before its provider is turned on or made primary (unless it passed in the last 10 minutes). "Test on sample data" runs a recipe, a 3-day plan, a dinner with a separate dish, a pantry list, a made-up receipt, a made-up label and the nutrition of 4 foods, each with the 72 s a primary with a backup gets.
 - **After a change** the page never says "not saved" unless the backend said so: when the answer is lost or unclear it loads the settings again and says what to check.
 - **Gemini** needs the age rule confirmed before it's turned on; saving its key isn't enough.
 
@@ -115,6 +115,7 @@ Each task calls the [AI gateway](ai-models.md#gateway), gets JSON checked agains
 | `recipe-edit` | `POST /v1/ai/edits` | current version, change | next version of the same variant |
 | `recipe-variant` | `POST /v1/ai/variants` | current version, missing items or wanted change | new variant |
 | `recipe-times` | `POST /v1/ai/step-times` | a version saved without step times | a time for each of its steps, on the same version |
+| `nutrition-estimate` | `POST /v1/ai/nutrition` | names of foods nobody has estimated yet, the units they are measured in | values per 100 g and weights of each, kept for the household ([rules](nutrition.md)) |
 | `meal-plan` | `POST /v1/ai/plan` | the meals to plan, pantry, saved recipes, eaters, who eats separately | those meals in the plan, with saved or new recipes |
 | `pantry-parse` | `POST /v1/ai/list` | typed or transcribed text | items with quantity, unit, estimated expiry |
 | `receipt-parse` | none yet | receipt photos | shop, date, lines, matched products |
@@ -295,6 +296,7 @@ Migrations live in `server/migrations/`; the tests that prove the access rules a
 |--------|------------|
 | `household`, `member`, `invite` | who belongs to which household (owner or member); 8-character invite code, valid 48 hours and for 5 people; each member's diets and allergies; the usual meal times (`meal_times`); demo flag (demo households never feed pooled prices) |
 | `pantry_item` | product, quantity and unit (or rough level: have / low / out), expires_on, whether the expiry is estimated, when the food came in |
+| `food_estimate` | food (its name without case and accents), values per 100 g, how much of it is eaten, what 1 ml, a piece, a clove, a slice and a bunch weigh, and which of these a recipe needed when the AI was asked; no values: the answer couldn't be true ([nutrition.md](nutrition.md)) |
 | `category_shelf_life` | product category → typical shelf life in days, for expiry estimates; read-only for members |
 | `pantry_event` | item, product, change, amount before, reason (bought, cooked, used, thrown away, corrected), batch (for Undo), list item it was ticked as, receipt line, member, time; feeds waste stats |
 | `recipe` → `recipe_variant` → `recipe_version` | recipe title, cover colour; variant name ("Original", "No eggs") and favourite flag; version content (servings, ingredients, steps), step times (null in older ones) and change note |

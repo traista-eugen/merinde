@@ -200,29 +200,27 @@ func (s saved) checks(content json.RawMessage) []memberCheck {
 	return newChecks(s.eaters, none)
 }
 
-// complete adds what isn't stored: the checks, and what follows from the step times.
-func (s saved) complete(v *recipeVersion) {
-	v.Checks = s.checks(v.Content)
-	v.Times = newTimes(v.StepTimes)
-}
-
-// withChecks adds the results to a version that was just read or saved.
-func withChecks(ctx context.Context, tx db.Tx, m member, v *recipeVersion, err error) (*recipeVersion, error) {
-	if err != nil {
-		return nil, err
-	}
+// complete adds to versions that were just read or saved what isn't stored: the checks, what follows from the step
+// times, and the nutrition.
+func complete(ctx context.Context, tx db.Tx, m member, versions ...*recipeVersion) error {
 	s, err := newSaved(ctx, tx, m)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	s.complete(v)
-	return v, nil
+	for _, v := range versions {
+		v.Checks = s.checks(v.Content)
+		v.Times = newTimes(v.StepTimes)
+	}
+	return addNutrition(ctx, tx, m, versions)
 }
 
 func readVersion(ctx context.Context, tx db.Tx, m member, id pgtype.UUID) (*recipeVersion, error) {
 	v, err := row[recipeVersion](ctx, tx, `
 		select `+versionColumns+` from public.recipe_version where id = $1 and household_id = $2`, id, m.household)
-	return withChecks(ctx, tx, m, v, err)
+	if err != nil {
+		return nil, err
+	}
+	return v, complete(ctx, tx, m, v)
 }
 
 // kitchen loads what every recipe task needs, and what also asks for, in one short transaction.

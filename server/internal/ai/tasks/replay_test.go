@@ -604,9 +604,10 @@ func TestOldTasks(t *testing.T) {
 		MaxTokens       int
 		Schema          json.RawMessage
 	}](t, raw)
-	// Two are new: the times, and a plan with separate food.
-	if len(old) != len(allTasks)-2 || allTasks[len(old)].Name != "recipe-times" || allTasks[len(old)+1].System != separateSystem {
-		t.Fatalf("%d tasks, want %d, recipe-times and the plan with separate food", len(allTasks), len(old))
+	// Three are new: the times, a plan with separate food, and nutrition.
+	if len(old) != len(allTasks)-3 || allTasks[len(old)].Name != "recipe-times" || allTasks[len(old)+1].System != separateSystem ||
+		allTasks[len(old)+2].Name != "nutrition-estimate" {
+		t.Fatalf("%d tasks, want %d, recipe-times, the plan with separate food and nutrition-estimate", len(allTasks), len(old))
 	}
 	for i, want := range old {
 		got := allTasks[i]

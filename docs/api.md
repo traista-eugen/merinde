@@ -96,7 +96,7 @@ Characters are Unicode code points (`unicodeScalars` in Swift), counted without 
 
 ## Recipes
 
-`Recipe` = `id`, `title`, `cover_colour`, `variants`: [`id`, `name`, `is_favourite`, `current`: `Version`]. `Version` = `id`, `number`, `content`, `change_note`, `created_by`, `created_at`, `checks`: [`Check`] ([Allergies](#allergies)), `times`: `Times` or null.
+`Recipe` = `id`, `title`, `cover_colour`, `variants`: [`id`, `name`, `is_favourite`, `current`: `Version`]. `Version` = `id`, `number`, `content`, `change_note`, `created_by`, `created_at`, `checks`: [`Check`] ([Allergies](#allergies)), `times`: `Times` or null, `nutrition`: `Nutrition` or null.
 
 | Address | Sends | Gets | Codes |
 |---------|-------|------|-------|
@@ -112,6 +112,7 @@ Characters are Unicode code points (`unicodeScalars` in Swift), counted without 
   - **Numbers count from 1,** unlike the places in `checks` and `changes`: `during` is a step, or null; `uses` are ingredients of `content`.
   - **Show its totals,** worked out from the steps. `content.total_minutes` is for older apps, and for a version with `times: null`, saved before there were any: [add them](#ai).
   - They are for the servings of `content`, and don't change with them.
+- **`Nutrition`** of one serving: [below](#nutrition). Null for a recipe without ingredients.
 - **A restore** is a new version with the note `Restored version N`, which the app translates. The server picks the number. If there is a newer version than `current`, nothing is saved: `changed`.
 - New recipes, variants and edits: [AI](#ai).
 
@@ -128,6 +129,24 @@ The rules are only on the server ([architecture.md](architecture.md#allergy-chec
 **Without a warning only when both lists of everyone who eats are empty.** A step is only named for an allergen that no ingredient has.
 
 `allergy_checks` of a `Member` says how each stored allergy is understood: `allergy`, `codes` (the allergens it names), `unchecked` (the parts that no list covers, empty when all of it is). For "kiwi și nuci": `["nuts"]`, `["kiwi"]`.
+
+### Nutrition
+
+What the numbers mean and where they come from: [nutrition.md](nutrition.md). Worked out for every answer from what the household knows now, never stored.
+
+| `Nutrition` | |
+|-------------|-|
+| `per_serving` | `kcal`, `protein`, `carbs`, `fat`, `saturated_fat` (a part of `fat`), in grams, of one serving of `content.servings`. Null while an ingredient is `not_estimated`, or when nothing with calories could be counted |
+| `estimated` | Show `~`: something in it is an estimate, or it is `incomplete` |
+| `incomplete` | An ingredient isn't counted, so there is more in it than the numbers say. Not for a little pepper "to taste". Never show them without [saying so](nutrition.md#a-number-that-isnt-complete) |
+| `can_ask` | [Asking the AI](#ai) can still tell something: a food without an estimate, or a weight nobody has asked about. Offer it, on a tap |
+| `ingredients` | One per ingredient of `content`, in its order: `source` (`open_food_facts`, `label`, `estimate`; null when it isn't counted), `estimated`, `kcal` it adds to a serving (null when it isn't counted), `left_in_pan` (oil for frying, of which only a part counts), `missing` |
+| `missing` | Null, or why it isn't counted: `no_amount`, `no_weight`, `no_value`, `not_estimated` ([what they mean](nutrition.md#what-doesnt-count)). Treat one you don't know as `no_value` |
+
+- **Round for the screen:** calories to 10, grams to 1.
+- Never ask because a screen opens.
+- **A day** has no address of its own: add up one serving of each dish that the same people eat ([rules](nutrition.md#per-day)).
+- **`product.nutrition`**, for whoever writes it ([#17](https://github.com/traista-eugen/merinde/issues/17)): `source` (`open_food_facts` or `label`), `per` (`100g` or `100ml`), `kcal`, `protein`, `carbs`, `fat`, `saturated_fat`, `fibre`, `alcohol`; null or missing is what the package doesn't say. Values that can't be true are ignored when read.
 
 ## Meal plan
 
@@ -194,6 +213,7 @@ Every address answers within 165 seconds, so let the phone wait a little longer.
 | `POST /v1/ai/edits` | `variant_id`, `version`, `change`, `eaters?`, `use_pantry?` | `saved`, `version`: `Version`, `changes`: places of new or different `ingredients` and `steps`; `eaters`, `checks` | `gone`, `changed` |
 | `POST /v1/ai/variants` | `variant_id`, `version`, `request`, `eaters?`, `use_pantry?` | `saved`, `variant` with its `current`; `eaters`, `checks` | `gone`, `changed` |
 | `POST /v1/ai/step-times` | `variant_id`, `version` | `version`: the same `Version`, now with `times` | `gone`, `changed` |
+| `POST /v1/ai/nutrition` | `version_ids`: 1 to 30 | `versions`: `id`, `nutrition`: `Nutrition` or null; `left`: how many foods can still be asked about, for an estimate or a weight | `gone` (all of them) |
 | `POST /v1/ai/plan` | `meals`: 1 to 28 of `planned_on`, `meal`, `replaces`, `own_dishes?`, on at most 7 days; `request?`, `prefer_favourites?`, `left_out?`, `use_pantry?` | `meals`, `eaters` | |
 | `POST /v1/ai/list` | `text`, `shopping?` | `items` | |
 | `DELETE /v1/ai/requests/{request_id}` | | `stopped` | |
@@ -208,6 +228,7 @@ All `POST`s also `text_too_long`, `ai_refused`, `stopped`, `ai_busy`, `invalid_o
 - **`saved: false`**: it goes against an eater's allergy, so nothing was saved, and what would have been is null. `checks` says why, with the `text`, as the content isn't there to look a place up in. Only a new recipe's is, in `draft`.
 - **`version`** is the number on the phone's screen. When there is a newer one: `changed`, and nothing is paid.
 - **Step times** are for a version with `times: null`, and make no new one. If it has them by now, those are the answer and nothing is paid. When two people ask at once, both get what was saved first.
+- **Nutrition** asks about the foods of these versions that nobody in the household has asked about, or not about the unit they are measured in, at most 40 in one request, and changes nothing in the recipes. When there are none, those are the answer and nothing is paid. With `left` above 0 ask again, with a new `request_id`, but only while it gets smaller: the AI may skip a food every time. `locale` is taken for the language of the recipes. Versions that are gone aren't in the answer. Send it once after the AI saved a recipe, an edit, a variant or a plan with `not_estimated` in it, or on a tap where `can_ask` is true.
 - **`change_note`** of a new recipe is `Written from "…"`, which the app translates.
 
 **`meals` of a plan**, in the order they were asked for: `planned_on`, `meal`, `planned`, `kept`, `id`, `variant_id`, `title`, `checks` (empty for a meal that stayed as it was), `dishes`.
@@ -250,7 +271,7 @@ data: {"table":"shopping_list_item"}
 | `table` | Read again |
 |---------|------------|
 | `shopping_list_item`, `pantry_item`, `meal_plan_entry` | The list, the pantry, the plan |
-| `recipe` | The recipes: one of them, a variant or a version was added, changed or deleted |
+| `recipe` | The recipes: one of them, a variant or a version was added, changed or deleted, or there are new estimates for their `nutrition` |
 | `member` | The household: someone joined, left, or changed their name, diets or allergies |
 | `household` | The household: someone changed the usual meal times |
 
