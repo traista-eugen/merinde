@@ -416,6 +416,9 @@ func (r recorded) run(t *testing.T, g *ai.Gateway) (any, error) {
 	return nil, nil
 }
 
+// lacking are errors that cost a whole plan before #152: plan_test.go has what happens now.
+var lacking = []string{"the plan has no ", "reuses unknown saved recipe"}
+
 // TestOldRuns sends the same input as the old tests did and compares every
 // request, the result, the error and the usage record.
 func TestOldRuns(t *testing.T) {
@@ -430,7 +433,7 @@ func TestOldRuns(t *testing.T) {
 				return // TestOldCalls
 			}
 			if r.Error != nil {
-				for _, text := range impossible {
+				for _, text := range append(lacking, impossible...) {
 					if strings.Contains(r.Error.Message+string(r.Input), text) {
 						return
 					}

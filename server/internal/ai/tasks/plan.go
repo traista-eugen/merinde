@@ -3,6 +3,7 @@ package tasks
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -83,8 +84,7 @@ type PlannedMeal struct {
 	Meal string
 	PlannedDish
 	Own []PlannedDish
-	// Failed: a dish is missing, so the meal must not be saved. Only in a plan with separate food, but there also a meal
-	// at which everyone eats the same. Slow: because there was no time for it.
+	// Failed: a dish is missing, so the meal must not be saved. Slow: because there was no time for it.
 	Failed, Slow bool
 }
 
@@ -305,7 +305,7 @@ func (p modelPlan) find(date, meal, group string) *modelMeal {
 				return &day.Meals[i]
 			}
 		}
-		return nil
+		// No answer yet: some models write a day in two pieces.
 	}
 	return nil
 }
@@ -344,28 +344,103 @@ func (in Plan) Run(ctx context.Context, g *ai.Gateway) (Planned, error) {
 	if groups != nil {
 		return in.separately(ctx, g, started, tables, result.Data, pantryRefs, savedRefs), nil
 	}
-	checker := allergy.NewChecker(in.Eaters)
-	out := Planned{Missing: result.Data.Missing, Unchecked: checker.Check(allergy.Dish{}).Unchecked}
+	out := Planned{Missing: result.Data.Missing, Unchecked: allergy.NewChecker(in.Eaters).Check(allergy.Dish{}).Unchecked}
+	var lacking []int
 	for _, day := range in.Days {
 		for _, name := range day.Meals {
-			answer := result.Data.find(day.Date, name, "")
-			if answer == nil {
-				return Planned{}, ai.Invalid("meal-plan: the plan has no %s on %s", name, day.Date)
+			meal := in.read(result.Data, day.Date, name, pantryRefs, savedRefs)
+			if meal.Failed {
+				lacking = append(lacking, len(out.Meals))
 			}
-			meal := PlannedMeal{Date: day.Date, Meal: name}
-			meal.UsesPantry = answer.pantry(pantryRefs)
-			if answer.SavedRef != nil {
-				saved, ok := savedRefs[*answer.SavedRef]
-				if !ok {
-					return Planned{}, ai.Invalid("meal-plan: %s %s reuses unknown saved recipe %s", day.Date, name, *answer.SavedRef)
-				}
-				meal.Saved = &saved
-			} else {
-				meal.New = answer.Recipe.recipe(pantryRefs)
-			}
-			meal.Conflicts = checker.Check(meal.Dish()).Conflicts
 			out.Meals = append(out.Meals, meal)
 		}
 	}
+	if len(lacking) == len(out.Meals) {
+		return Planned{}, ai.Invalid("meal-plan: the plan has none of the meals")
+	}
+	in.askAgain(ctx, g, started, &out, lacking)
 	return out, nil
+}
+
+// read is one meal of the answer. It has Failed when the model left it out, or took a saved recipe that isn't there.
+func (in Plan) read(answer modelPlan, date, name string, pantry map[string]PantryItem, saved map[string]SavedRecipe) PlannedMeal {
+	meal := PlannedMeal{Date: date, Meal: name}
+	made := answer.find(date, name, "")
+	switch {
+	case made == nil:
+		meal.Failed = true
+		return meal
+	case made.SavedRef != nil:
+		recipe, ok := saved[*made.SavedRef]
+		if !ok {
+			meal.Failed = true
+			return meal
+		}
+		meal.Saved = &recipe
+	default:
+		meal.New = made.Recipe.recipe(pantry)
+	}
+	meal.UsesPantry = made.pantry(pantry)
+	meal.Conflicts = allergy.NewChecker(in.Eaters).Check(meal.Dish()).Conflicts
+	return meal
+}
+
+// askAgain asks once more for the meals the model left out, and only for those: the others are paid for and stay, also
+// when this fails (#152).
+func (in Plan) askAgain(ctx context.Context, g *ai.Gateway, started time.Time, out *Planned, lacking []int) {
+	if len(lacking) == 0 {
+		return
+	}
+	g.Log.WarnContext(ctx, "ai: the plan lacks meals", "task", planTask.Name, "lacking", len(lacking), "of", len(out.Meals))
+	slow := func() {
+		for _, i := range lacking {
+			out.Meals[i].Slow = true
+		}
+	}
+	left := g.Limit() - time.Since(started)
+	if left < min(leastTime, g.Limit()/8) {
+		slow()
+		return
+	}
+	all := slices.Clone(out.Meals)
+	for i := range all { // pantryLeft counts per eater, and nothing for a meal that won't be saved
+		all[i].Eaters, all[i].Unsuited = in.Eaters, len(all[i].Conflicts) > 0
+	}
+	rest := in
+	rest.Days, rest.Planned, rest.Pantry = nil, slices.Clone(in.Planned), in.pantryLeft(all)
+	for i, meal := range out.Meals {
+		if !slices.Contains(lacking, i) {
+			fixed := FixedMeal{Date: meal.Date, Meal: meal.Meal, Title: meal.Title(0)}
+			for _, ingredient := range meal.Dish().Ingredients {
+				fixed.Ingredients = append(fixed.Ingredients, ingredient.Name)
+			}
+			rest.Planned = append(rest.Planned, fixed)
+			continue
+		}
+		if last := len(rest.Days) - 1; last >= 0 && rest.Days[last].Date == meal.Date {
+			rest.Days[last].Meals = append(rest.Days[last].Meals, meal.Meal)
+		} else {
+			rest.Days = append(rest.Days, PlanDay{Date: meal.Date, Meals: []string{meal.Meal}})
+		}
+	}
+	call, pantryRefs, savedRefs, err := rest.prompt()
+	var result ai.Result[modelPlan]
+	if err == nil {
+		result, err = ai.Run[modelPlan](ctx, g.Within(left), planTask, call)
+	}
+	if err != nil {
+		text := "unknown"
+		if failure, ok := errors.AsType[*ai.Error](err); ok {
+			text = failure.LogText()
+			if failure.Code == ai.Timeout {
+				slow()
+			}
+		}
+		g.Log.WarnContext(ctx, "ai: the lacking meals failed", "task", planTask.Name, "error", text)
+		return
+	}
+	for _, i := range lacking {
+		out.Meals[i] = in.read(result.Data, out.Meals[i].Date, out.Meals[i].Meal, pantryRefs, savedRefs)
+	}
+	out.Missing = append(out.Missing, result.Data.Missing...)
 }

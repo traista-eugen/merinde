@@ -1023,6 +1023,24 @@ func TestPlanLeavesOutWhatBreaksAnAllergy(t *testing.T) {
 	}
 }
 
+// The AI leaves out the dinner twice. The lunch is saved, and the dinner that was there stays (#152).
+func TestPlanSavesTheRestWhenAMealIsLeftOut(t *testing.T) {
+	t.Parallel()
+	c := newPlanners(t, planOf("2026-10-31", newMeal("lunch", "Omletă", spinach)), planOf("2026-10-31", newMeal("lunch", "Pilaf", spinach)))
+	got := c.ask("plan", twoMeal, 200)
+	c.is("lunch", at(got, "meals", 1, "planned"), `true`)
+	c.is("its title", at(got, "meals", 1, "title"), `"Omletă"`)
+	c.is("dinner", at(got, "meals", 0, "planned"), `false`)
+	c.is("why", at(got, "meals", 0, "kept"), `"failed"`)
+	if e := c.entry("2026-10-31", "dinner"); e != "null" {
+		t.Errorf("dinner: %s", e)
+	}
+	c.has("the second request", c.asked(), "- Saturday 2026-10-31: dinner\n", "2026-10-31 lunch: Omletă (")
+	if n := len(c.fake.Requests()); n != 2 {
+		t.Errorf("%d requests to the AI", n)
+	}
+}
+
 // While the AI plans, the stew gets a version in which nobody knows what became of the nuts. It is planned, with a warning.
 func TestPlanWarnsOfWhatMayBreakAnAllergy(t *testing.T) {
 	t.Parallel()
