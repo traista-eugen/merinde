@@ -193,7 +193,7 @@ func separateSchema() *ai.Schema {
 		dish(ai.Prop("recipe", recipeSchema(ai.Prop("title", titleSchema), ai.Prop("cover", coverSchema)))),
 		dish(ai.Prop("shared_changed", nextSchema(ai.Prop("variant_name", ai.String(1, 40)), ai.Prop("change_note", noteSchema)))),
 		dish(ai.Prop("change_saved", ai.String(1, 300))),
-	), len(Meals)*(1+MaxOwn))
+	), 1, len(Meals)*(1+MaxOwn))
 }
 
 // change is a dish that a second request has to write: the shared one of its meal, for other people.

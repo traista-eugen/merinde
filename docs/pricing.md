@@ -4,7 +4,7 @@ _Research, 30 Dec 2026. Not a decision, and nothing here is in the requirements.
 
 Every calculated number comes from [research/pricing.py](research/pricing.py). Change the assumptions at its top and run `python3 docs/research/pricing.py`.
 
-**Marks:** [M] measured with Muse Spark 1.3 on 30 Dec 2026, a few requests each; [E] estimate from [ai-models.md](ai-models.md), never measured; [S] from the source linked [below](#sources); [A] assumed by us.
+**Marks:** [M] measured with Muse Spark 1.3 (for Muse Ember's row, with Ember) on 30 Dec 2026, a few requests each; [E] estimate from [ai-models.md](ai-models.md), never measured; [S] from the source linked [below](#sources); [A] assumed by us.
 
 ## Recommendation
 
@@ -70,7 +70,7 @@ Tokens only, Muse Spark 1.3 at $1.25 in and $4.25 out per 1M [S]; $1 is 5.02 lei
 
 So let people regenerate recipes freely, and offer "only these days" before "the whole week".
 
-**Other models:** lei per month. **Their token use is NOT measured**; the range is 0.7 to 2 times Spark's tokens [A]. Quality isn't tested either.
+**Other models:** lei per month. **Token use is measured only for the two Muse models** (Ember's photos at twice Spark's estimate [A]). Ember's week is counted in 3 parts, Spark's as one request, so in parts Spark would cost more than here. For the others the range is 0.7 to 2 times Spark's tokens [A], and quality isn't tested.
 
 | Model | Light | Normal | Heavy |
 |-------|-------|--------|-------|
@@ -80,9 +80,9 @@ So let people regenerate recipes freely, and offer "only these days" before "the
 | Gemini 3.5 Flash-Lite | 0.87–2.49 | 2.90–8.29 | 8.61–24.59 |
 | GPT-6.1 Terra | 1.86–5.33 | 6.20–17.71 | 18.35–52.43 |
 | Claude Sonnet 5.6 | 3.73–10.65 | 12.40–35.42 | 36.70–104.87 |
-| Muse Ember 1.1, $0.07 / $0.35 [S] | 0.13–0.37 | 0.43–1.24 | 1.28–3.67 |
+| Muse Ember 1.1 at high effort, $0.07 / $0.35 [S] | 0.35 | 1.09 | 3.19 |
 
-- **Muse Ember** is on Meta's price page in Standard mode, so it isn't the `-contributor` tier. It isn't in [ai-models.md](ai-models.md) or our catalogue yet.
+- **Muse Ember** is on Meta's price page in Standard mode, so it isn't the `-contributor` tier. Tried on 30 Dec 2026: [what came out](ai-models.md#muse-ember-tried-as-a-cheaper-model). It can be chosen on the admin page.
 - **Apple's own models** on its servers have no API cost for small developers [S], but they run from the app, not from our backend. Not looked into.
 
 ## Fixed costs

@@ -5,7 +5,7 @@ Run:  python3 docs/research/pricing.py
 Change anything in "Assumptions" and run it again. Every calculated number in
 docs/pricing.md comes from this output. No dependencies.
 
-Marks: [M] measured on 30 Dec 2026 with Muse Spark 1.3 (a few requests each),
+Marks: [M] measured on 30 Dec 2026 with Muse Spark 1.3 (a few requests each) and Muse Ember 1.1,
        [E] estimate from docs/ai-models.md, never measured,
        [S] from an official page or a store page (links in docs/pricing.md),
        [A] assumed by us; nobody has checked it with real households.
@@ -17,7 +17,7 @@ Marks: [M] measured on 30 Dec 2026 with Muse Spark 1.3 (a few requests each),
 USD_PER_EUR = 1.0662
 RON_PER_EUR = 5.3496
 
-# USD per 1M tokens, in and out [S]. Only Spark was measured with our prompts.
+# USD per 1M tokens, in and out [S]. Only Spark and Ember were measured with our prompts.
 MAIN = "Muse Spark 1.3"
 MODELS = {
     MAIN: (1.25, 4.25),
@@ -27,9 +27,9 @@ MODELS = {
     "Gemini 3.5 Flash-Lite": (0.30, 2.50),
     "GPT-6.1 Terra": (1.00, 5.00),
     "Claude Sonnet 5.6": (2.00, 10.00),
-    "Muse Ember 1.1": (0.07, 0.35),  # not in our catalogue; quality unknown
+    "Muse Ember 1.1": (0.07, 0.35),  # at high effort
 }
-OTHER_TOKENS = (0.7, 2.0)  # [A] the others need 0.7 to 2 times Spark's tokens
+OTHER_TOKENS = (0.7, 2.0)  # [A] the others, except Ember, need 0.7 to 2 times Spark's tokens
 
 PLAN_PARTS = 3  # [A] a week asked for in 3 parts: the input 3 times
 
@@ -44,6 +44,17 @@ TOKENS = {
     "receipt": (6000, 3000),  # [E]
     "label": (2000, 400),  # [E]
     "nutrition": ((1028 + 1061) / 2, (4320 + 4926) / 2),  # [M], about 14 foods
+}
+
+# The same for models measured apart from Spark
+OWN_TOKENS = {
+    "Muse Ember 1.1": {  # at high effort, 30 Dec 2026
+        "recipe": (1723, 5480), "edit": (2136, 1881), "variant": (2227, 2808),  # [M]
+        "week plan": (5300 * PLAN_PARTS, 13000 * PLAN_PARTS),  # [M]: a part of 4 to 6 meals takes that much; a week at once 22,000
+        "separate dish": (6600 + 2227, 8700 + 2808),  # [M], tried twice
+        "food text": (1346, 2054), "nutrition": (1061, 4540),  # [M]
+        "receipt": (6000, 6000), "label": (2000, 800),  # [A] twice the output of Spark's estimate
+    },
 }
 
 # Actions per household and month [A]. A week plan is 14 meals.
@@ -113,7 +124,7 @@ PLAN_SECONDS = 80  # [M] 60 to 100 s for 14 meals; a script asking all day long
 
 def action(name, model=MAIN, tokens=1.0):
     """USD for one action, without failures or VAT."""
-    price, used = MODELS[model], TOKENS[name]
+    price, used = MODELS[model], OWN_TOKENS.get(model, TOKENS)[name]
     return (used[0] * price[0] + used[1] * price[1]) / 1e6 * tokens
 
 
@@ -215,13 +226,13 @@ def main():
 
     rows = []
     for model in MODELS:
-        low, high = (1, 1) if model == MAIN else OTHER_TOKENS
+        low, high = (1, 1) if model == MAIN or model in OWN_TOKENS else OTHER_TOKENS
         cells = []
         for kind in KINDS:
             a, b = ron(month(kind, model=model, tokens=low)), ron(month(kind, model=model, tokens=high))
             cells.append(lei(a) if a == b else f"{lei(a)} to {lei(b)}")
         rows.append((model, *cells))
-    table("Other models, lei per month (tokens NOT measured except Spark)", ["Model", *KINDS], rows)
+    table("Other models, lei per month (tokens NOT measured except the Muse models)", ["Model", *KINDS], rows)
 
     table("Fixed costs", ["Paying households", "lei per month", "per household", "EUR per household"],
           [(f"{n:,}", lei(fixed(n)), lei(fixed(n) / n), lei(eur(fixed(n) / n))) for n in HOUSEHOLDS])

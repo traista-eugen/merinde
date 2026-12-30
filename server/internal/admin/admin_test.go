@@ -865,6 +865,44 @@ func TestTheNutritionSample(t *testing.T) {
 	}
 }
 
+// The app saves the meals that came, but a model that leaves some out isn't fit.
+func TestThePlanSampleNeedsEveryMeal(t *testing.T) {
+	for name, c := range map[string]struct {
+		days int
+		note string
+	}{"well": {3, ""}, "one dinner": {1, "a meal is missing"}} {
+		synctest.Test(t, func(t *testing.T) {
+			var list []string
+			for n := range c.days {
+				list = append(list, `{"date": "`+time.Now().UTC().AddDate(0, 0, n).Format(time.DateOnly)+`", "meals": [{"meal": "dinner", "uses_pantry": [],
+					"recipe": {"title": "Orez", "cover": 1, "servings": 4, "ingredients": [{"name": "orez", "quantity": null, "unit": null, "pantry_ref": null, "allergens": []}],
+					"steps": [{"text": "Fierbe.", "name": "x", "minutes": 5, "hands_off": false, "during": null, "uses": [], "cook_through": false}]}}]}`)
+			}
+			fake := aitest.New()
+			for range 20 {
+				fake.Add(func(ctx context.Context, r aitest.Request) (*http.Response, error) {
+					if strings.Contains(string(r.Raw), "Plan these meals:") && !strings.Contains(string(r.Raw), "each dish for its group") {
+						return aitest.Chat(`{"missing": [], "days": [`+strings.Join(list, ",")+`]}`)(ctx, r)
+					}
+					return aitest.Chat("{}")(ctx, r)
+				})
+			}
+			for _, r := range testOnSamples(t.Context(), fake.Gateway(), sampleTarget, time.Now()).Results {
+				if r.Name != "3-day plan" {
+					continue
+				}
+				note := ""
+				if r.Note != nil {
+					note = *r.Note
+				}
+				if r.OK != (c.note == "") || note != c.note {
+					t.Errorf("%s: ok %t, %q", name, r.OK, note)
+				}
+			}
+		})
+	}
+}
+
 // The separate dish can go wrong in ways that the other samples can't.
 func TestTheSeparateFoodSample(t *testing.T) {
 	variant := func(from string) string {

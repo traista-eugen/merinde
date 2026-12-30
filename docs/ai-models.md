@@ -18,6 +18,7 @@ _Checked 2026-10-28 against Meta's docs. Pay-as-you-go prices in USD, Standard m
 |-------|----|----------------|-------|-----------------------|
 | Muse Spark 1.3 | `muse-spark-1.3` | text, image, video, PDF → text (audio "not fully supported") | $1.25 in, $0.15 cached in, $4.25 out per 1M tokens | 3,000 RPM, 4M TPM |
 | Muse Spark 1.2 | `muse-spark-1.2` | text, image, video, audio, PDF → text | same as 1.3 | 3,000 RPM, 4M TPM |
+| Muse Ember 1.1 | `muse-ember-1.1` | text, image, video, audio, PDF → text | $0.07 in, $0.002 cached, $0.35 out per 1M | 3,000 RPM, 4M TPM |
 | Muse Wonder (preview) | `muse-wonder-1.0` | same as Spark | $4 in, $0.20 cached, $20 out per 1M | 3,000 RPM, 4M TPM |
 | Muse Image | `muse-image-1.0` | text, image → image (WebP, PNG, JPEG) | $0.01 per image | 150 RPM |
 | Muse Voice Transcribe | `muse-voice-transcribe-1.0` | audio (16-bit PCM WAV ≤ 10 min, or a live stream) → text | $0.18 per audio hour | 256 concurrent streams |
@@ -53,6 +54,26 @@ All calls go through our backend, with each provider's JSON schema mode and the 
 | `nutrition-estimate`, 14 foods | the product's own values first; Spark 1.3 for the rest, low | 1,000 / 4,300 | $0.02 | 28 s. 40 foods aren't tried: at this rate about 12,000 out (limit 16,000) and 80 s, which is too long for a provider with a [backup](#gateway) behind it (72 s). With Haiku 5.5 or Luna about $0.002, if they need as many tokens. Each food once per household ([when](nutrition.md#asking-the-ai)) |
 | Allergy check | Code first, plus Spark inside recipe calls | — | $0 extra | Model labels allergens per ingredient; code adds the tags of the pantry product used (`product.allergens`, empty until barcodes fill it) and re-checks tags, names and steps against the 14 EU allergens. Never trust the model alone |
 | Recipe photo (optional) | Muse Image, `reasoning_strength: low` | — | $0.01 | Generate once per recipe, store with the other photos |
+
+**When a plan lacks a meal** ([#152](https://github.com/traista-eugen/merinde/issues/152)): both models sometimes skip one or two meals of a week. The server asks once more, for those only, telling what is planned and which food is left, within the same 120 seconds, and only when at least 30 are left. Tried with two meals taken out on purpose: 4 of 5 weeks came out whole; in the fifth (Spark) the time ran out and the other 12 meals were kept. What is still missing stays unplanned (`failed`); the rest is saved. A day written in two pieces is read whole. With separate food there is no second try, only `failed`. The admin page's sample fails a model that leaves out a meal twice.
+
+### Muse Ember, tried as a cheaper model
+
+`muse-ember-1.1`, $0.07 in, $0.35 out, Standard mode (no training on our data). Tried on 30 Dec 2026 with the same made-up households and prompts as Spark. **It can be chosen on the admin page, and Spark stays what Meta starts on** (Eugen, 30 Dec 2026).
+
+| | Ember, high effort | Ember, low or medium | Spark 1.3, low |
+|-|--------------------|----------------------|----------------|
+| Recipe | 17 s, 5,500 out | 8 s, 2,400 out (low) | 16–34 s, 3,100 out |
+| 14 meals | 45–53 s, 18,000–24,000 out; 4 to 6 meals take 11,000–18,000. With mostly saved recipes 8–26 s | faster | 60–100 s, 11,000–13,000 out |
+| Dishes with gluten in plans for someone allergic to it | none | in 4 of 11 plans, such as bulgur and orzo | none |
+| A normal month, with VAT | about 1.1 lei | less | 8.09 lei |
+
+- **Our code check caught all of them,** so none was saved. But it is the second lock, not the first: at low and medium effort Ember isn't safe enough for plans.
+- **Quality:** recipes, small changes, pantry text and nutrition about as good as Spark's, in correct Romanian, with a slip now and then ("Preîncălziți" next to "Preîncălzește"). Instructions hidden in a request were ignored.
+- **The admin page's samples:** all 7 right, on one run: also the receipt (8 of 8 prices, 11 s) and the label (7 of 7 values, 3 s), both clean pictures we drew. Real, crumpled receipts aren't tried with any model.
+- **Not known:** Meta doesn't list the languages it supports. Separate food was tried only three times.
+- **Always at high effort:** the catalogue has the least effort of a model (`Model.Effort`), and the gateway raises a task's to it, with twice the task's token limit, as thinking shares it. Only the key test stays at minimal.
+- **One model per provider:** choosing Ember replaces Spark for everything that goes to Meta, so Spark can't be its backup. Another provider can.
 
 ## Stock scan: photos, not video (for now)
 
@@ -112,6 +133,7 @@ _Checked 2026-12-27. Decided in [0008](decisions/0008-ai-providers.md). USD per 
 | Gemini 3.1 Flash-Lite | `gemini-3.1-flash-lite` | $0.25 / $1.50 | text, images, audio | $1.30 |
 | Gemini 3.5 Flash-Lite | `gemini-3.5-flash-lite` | $0.30 / $2.50 | text, images, audio | $2.05 |
 | Muse Spark 1.3 | `muse-spark-1.3` | $1.25 / $4.25 | text, images | $4.30 |
+| Muse Ember 1.1, [always at high effort](#muse-ember-tried-as-a-cheaper-model) | `muse-ember-1.1` | $0.07 / $0.35 | text, images | measured another way: [pricing.md](pricing.md) |
 | Stronger: GPT-6.1 Terra | `gpt-6.1-terra` | $1 / $5 | — | $4.55 |
 | Stronger: Claude Sonnet 5.6 | `claude-sonnet-5-6` | $2 / $10 | — | $9.10 |
 

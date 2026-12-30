@@ -52,8 +52,8 @@ type aiMeal struct {
 	Meal      string `json:"meal"`
 	Planned   bool   `json:"planned"`
 	// Kept says why not: "changed" by someone else since, "cooked" already, or "allergy": what the model wanted
-	// goes against someone's, so it isn't saved. With own dishes also "failed": a dish is missing, and "too_many":
-	// more dishes than one request can have.
+	// goes against someone's, so it isn't saved, or "failed": a dish is missing. With own dishes also "too_many": more
+	// dishes than one request can have.
 	Kept *string `json:"kept"`
 	// ID and VariantID of the new entry, the shared one.
 	ID        pgtype.UUID `json:"id"`
