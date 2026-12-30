@@ -18,7 +18,7 @@ const weighed = `- pc is only for food people count one by one, such as eggs or 
 `
 
 // oven: 9 of 16 real recipes said only "in the hot oven".
-const oven = `- A step that bakes or roasts in the oven gives its temperature in °C, and heating the oven is a step before it.
+const oven = `- A step that bakes or roasts in the oven gives its temperature in °C. Heating the oven is a step of its own shortly before it, hands_off, with preparation during it where possible; its minutes aren't counted in the baking step.
 `
 
 // fullNames is for the allergy check: a step that says "add the milk" warns, even when the only milk is coconut milk.
@@ -46,6 +46,7 @@ const sameFood = `
 // sameTimes keeps a change from guessing anew.
 const sameTimes = `
 - A step that stays the same keeps its name, minutes and the rest, when the current version has them.
+- The oven rule is only for steps that are new or that the change touches. Leave the others as they are, also without a temperature or a step that heats the oven.
 - during counts the steps you return: renumber it when steps are added, removed or moved.
 - uses counts places in the list of ingredients you return, not in the current version's: its refs (i1, i2) don't belong there.`
 
