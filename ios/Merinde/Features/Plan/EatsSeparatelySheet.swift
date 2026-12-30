@@ -123,15 +123,42 @@ struct EatsSeparatelySheet: View {
     private func wish(_ person: UUID, _ group: EatsSeparately.Group) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("What they'd like").font(.subheadline.weight(.semibold)).foregroundStyle(Color.ink).accessibilityHidden(true)
-            TextField("For example: no meat", text: Binding { group.wish } set: { plan.separate.setWish($0, for: person) }, axis: .vertical)
-                .lineLimit(1...4)
-                .padding(12)
-                .background(Color.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .accessibilityLabel("What they'd like")
+            WishField(wish: group.wish) { wish in
+                plan.separate.setWish(wish, for: person)
+                return plan.separate.group(of: person)?.wish ?? ""
+            }
             Text(group.wish.unicodeScalars.count >= EatsSeparately.maxWish
                 ? "It can't be longer than this." : "The AI keeps to their diet and allergies.")
                 .font(.footnote)
                 .foregroundStyle(Color.inkSecondary)
         }
+    }
+}
+
+/// Shows what is stored: bound to the model, it keeps what goes over the limit on screen.
+private struct WishField: View {
+    @State private var text: String
+    /// Stores it, and says what became of it.
+    private let store: (String) -> String
+
+    init(wish: String, store: @escaping (String) -> String) {
+        _text = State(initialValue: wish)
+        self.store = store
+    }
+
+    var body: some View {
+        TextField("For example: no meat", text: $text, axis: .vertical)
+            .lineLimit(1...4)
+            .padding(12)
+            .background(Color.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .accessibilityLabel("What they'd like")
+            .onChange(of: text) { _ = store(text) }
+            .task(id: text) {
+                // Once typing pauses. Cut at every key, the field misses some of the cuts and keeps more than is stored.
+                try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled else { return }
+                let stored = store(text)
+                if stored != text { text = stored }
+            }
     }
 }

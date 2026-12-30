@@ -287,7 +287,10 @@ One meal, up to 3 dishes: **the shared one, and others for people you name.** Ev
 - **Who is in no group has the shared dish.** So does someone with no meal picked, and whoever had "the same as Ioana" once Ioana is switched off or leaves.
 - **Remembered for one household,** gone on sign-out. Who leaves is taken out, and is on the shared dish if they come back.
 - **Someone who isn't eating** has no dish, whatever the setup says. If Ioana isn't, who has the same as her still gets that dish.
-- **"Plan again" and "Plan another"** keep who eats what at that meal, and take only the wish from the setup, when it is for exactly the same people. Else a wish could reach someone it wasn't written for.
+- **"Plan again", "Plan another", "Plan now" and "Try again" for a missing dish** keep who eats what at that meal. The wish is always the one the setup has now, and only when it is for exactly the same people. Else a wish could reach someone it wasn't written for, or one that was taken back would come again.
+- **"Try again" after a lost answer** repeats exactly the same request with the same id, old wish included, so nothing is planned or paid for twice.
+- **When a dish with a wish breaks an allergy,** the card says the wish that was sent and opens the page to change it.
+- **Someone alone in the household** has no own dish: the setup doesn't show it, so none is sent.
 - **More than 28 dishes** is said before sending, with the days that wait. The server decides: someone may have joined meanwhile.
 
 ### What the AI gets
@@ -362,7 +365,7 @@ Treat weight, together with age, sex and activity, as **health data** (GDPR Art.
 - **`meal-plan`:** pot within limits, rice cap, `same_as` pointing nowhere or too late, servings mismatch, a child's allergy with `eaters` left out.
 - **Stock:** cooking a 3-day pot subtracts once, with the adapted amounts.
 - **Calorie goal:** the example above; limits 0.5 and 2; nobody else can read or infer it through tables, views or errors, other than from the part; the prompt has no goal or number, and no word when one person eats the dish; deletion.
-- **Separate food:** nobody on two dishes; someone who joins is on the shared one, also after it was removed or nobody was left on it; one dish that can't be saved leaves the whole meal unplanned; a changed dish keeps the allergens the AI left out; removing an own dish or planning again when the shared dish is cooked; a dish someone else just added isn't overwritten; each dish checked against its own people; the "keep apart" line; removing a dish; the setup: nobody in two groups, someone who isn't eating or left the household, everyone separately, the 28-dish limit, and requests without own dishes as before.
+- **Separate food:** nobody on two dishes; someone who joins is on the shared one, also after it was removed or nobody was left on it; one dish that can't be saved leaves the whole meal unplanned; a changed dish keeps the allergens the AI left out; removing an own dish or planning again when the shared dish is cooked; a dish someone else just added isn't overwritten; each dish checked against its own people; the "keep apart" line; removing a dish; the setup: nobody in two groups, someone who isn't eating or left the household, everyone separately, someone alone, a wish that changed or was taken back before asking again, the 28-dish limit, and requests without own dishes as before.
 - **Adapting:** the example above in both directions; the saved recipe and other cookings stay the same; a receipt after a tick doesn't count twice; a rebalance that changes a fixed amount is rejected.
 
 ## Open questions

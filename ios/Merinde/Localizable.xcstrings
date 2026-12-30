@@ -2,6 +2,16 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "At most %lld dishes are planned at once, separate ones too. Left for later: %@. Then tap Plan now in the plan.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O dată se planifică cel mult %1$lld de mâncăruri, cu tot cu cele separate. Rămân pentru mai târziu: %2$@. Apoi atinge „Planifică acum” în plan."
+          }
+        }
+      }
+    },
     "Plan": {
       "localizations": {
         "ro": {
@@ -208,6 +218,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gospodărie"
+          }
+        }
+      }
+    },
+    "The wish for %@: “%@”. You can change it in Eats separately.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dorința pentru %1$@: „%2$@”. O poți schimba în „Mănâncă separat”."
           }
         }
       }
@@ -8542,16 +8562,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mai lung de atât nu se poate."
-          }
-        }
-      }
-    },
-    "That's %lld dishes, and at most %lld are planned at once. Left for later: %@. Then tap Plan now in the plan.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sunt %1$lld de mâncăruri, iar o dată se planifică cel mult %2$lld. Rămân pentru mai târziu: %3$@. Apoi atinge „Planifică acum” în plan."
           }
         }
       }

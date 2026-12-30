@@ -639,7 +639,7 @@ final class SeparateFoodTests: XCTestCase {
         plan.planAgain(plan.unplanned[0])
         XCTAssertEqual(plan.unplanned.map(\.reason), [.tooMany])
         await plan.wait()
-        XCTAssertEqual(fake.requests.last?.slots, [slots[0]])
+        XCTAssertEqual(fake.requests.last?.slots, [MealSlot(lunch, own: [OwnWish(people: [mihai])])], "The setup has no wish for them")
         XCTAssertNotEqual(fake.calls[0], fake.calls[1], "Another request")
         plan.dismiss(plan.unplanned[0])
         XCTAssertTrue(plan.unplanned.isEmpty)

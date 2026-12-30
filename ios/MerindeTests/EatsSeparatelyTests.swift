@@ -292,31 +292,125 @@ final class EatsSeparatelyTests: XCTestCase {
             await plan.wait()
             let left = plan.unplanned[0]
             XCTAssertEqual(left.slots, [slot])
-            // Also when the setup says something else by then.
+            // The same people, also when the setup says something else by then, but only what they would like now.
             let before = plan.separate
+            for wish in ["soup", ""] {
+                plan.separate.setWish(wish, for: ioana)
+                fake.answers = [.success(answer)]
+                plan.planAgain(plan.unplanned[0])
+                await plan.wait()
+                XCTAssertEqual(fake.requests.last?.slots[0].own, [OwnWish(people: [ioana, mihai], wish: wish.isEmpty ? nil : wish), OwnWish(people: [dan])])
+            }
             plan.separate = EatsSeparately()
-            plan.planAgain(left)
+            plan.planAgain(plan.unplanned[0])
             await plan.wait()
-            XCTAssertEqual(fake.requests.last?.slots, [slot])
+            XCTAssertEqual(fake.requests.last?.slots[0].own, [OwnWish(people: [ioana, mihai]), OwnWish(people: [dan])])
             plan.separate = before
         }
-        // After a failure it is the same request, with the same id.
+    }
+
+    func testAfterALostAnswerItIsTheSameRequestWhateverTheSetupSaysNow() async {
+        remember()
+        let slot = plan.slot(dinner, leavingOut: [])
         fake.answers = [.failure(URLError(.timedOut))]
         plan.plan([slot])
         await plan.wait()
+        plan.separate.setWish("soup", for: ioana)
         plan.retry()
         await plan.wait()
-        XCTAssertEqual(fake.requests.suffix(2).map(\.slots), [[slot], [slot]])
-        XCTAssertEqual(fake.calls.suffix(2).first, fake.calls.last)
-        // A wish against an allergy isn't planned, and "Plan another" asks for the same people.
-        fake.answers = [.success(PlanResult(blocked: [BlockedMeal(place: dinner, dishes: [
-            BlockedMeal.Dish(title: "Walnut cake", checks: [FakeRecipeService.nuts(ioana)], eaters: [ioana, mihai]),
-        ])]))]
-        plan.plan([slot])
+        XCTAssertEqual(slot.own[0].wish, "no meat")
+        XCTAssertEqual(fake.requests.map(\.slots), [[slot], [slot]])
+        XCTAssertEqual(fake.calls.count, 2)
+        XCTAssertEqual(fake.calls[0], fake.calls[1])
+    }
+
+    // MARK: A wish against an allergy
+
+    /// Ioana and Mihai's dish breaks an allergy.
+    private func block(_ wish: String = "with nuts") async {
+        remember()
+        plan.separate.setWish(wish, for: ioana)
+        fake.answers = Array(repeating: .success(PlanResult(blocked: [BlockedMeal(place: dinner, dishes: [
+            BlockedMeal.Dish(title: "Walnut cake", checks: [FakeRecipeService.nuts(mihai)], eaters: [ioana, mihai]),
+        ])])), count: 4)
+        plan.plan([plan.slot(dinner, leavingOut: [])])
         await plan.wait()
-        plan.planAgain(plan.blocked[0])
+    }
+
+    private func another(leavingOut person: UUID? = nil) async -> [OwnWish]? {
+        plan.planAgain(plan.blocked[0], leavingOut: person)
         await plan.wait()
-        XCTAssertEqual(fake.requests.last?.slots.map(\.own), [slot.own])
+        return fake.requests.last?.slots[0].own
+    }
+
+    func testPlanAnotherSendsTheWishOfNow() async {
+        await block()
+        var own = await another()
+        XCTAssertEqual(own, [OwnWish(people: [ioana, mihai], wish: "with nuts"), OwnWish(people: [dan])], "Nothing was changed")
+        plan.separate.setWish("with seeds", for: ioana)
+        own = await another()
+        XCTAssertEqual(own, [OwnWish(people: [ioana, mihai], wish: "with seeds"), OwnWish(people: [dan])])
+        plan.separate.setWish("", for: ioana)
+        own = await another()
+        XCTAssertEqual(own, [OwnWish(people: [ioana, mihai]), OwnWish(people: [dan])], "It doesn't come back")
+    }
+
+    func testPlanAnotherWithoutSomeoneKeepsTheWishOfTheOthers() async {
+        await block()
+        plan.separate.setWish("with seeds", for: ioana)
+        let own = await another(leavingOut: mihai)
+        XCTAssertEqual(own, [OwnWish(people: [ioana], wish: "with seeds"), OwnWish(people: [dan])])
+        XCTAssertEqual(fake.requests.last?.leftOut, [mihai])
+    }
+
+    func testAWishOnlyReachesThePeopleItWasWrittenFor() async {
+        await block()
+        // They don't have the same any more.
+        plan.separate.giveOwn(mihai)
+        let own = await another()
+        XCTAssertEqual(own, [OwnWish(people: [ioana, mihai]), OwnWish(people: [dan])])
+    }
+
+    func testPlanAnotherAfterSomeoneLeft() async {
+        await block()
+        home.remove(mihai)
+        plan.membersLeft()
+        let own = await another()
+        XCTAssertEqual(own?.first?.wish, "with nuts", "It is Ioana's")
+    }
+
+    func testTheCardSaysTheWishThatWasSent() async {
+        await block()
+        plan.separate.setWish("with seeds", for: ioana)
+        XCTAssertEqual(plan.blocked[0].wishes, [OwnWish(people: [ioana, mihai], wish: "with nuts")])
+        // The shared dish is in the way: that had no wish.
+        let shared = BlockedMeal(place: dinner, dishes: [
+            BlockedMeal.Dish(title: "Walnut cake", checks: [FakeRecipeService.nuts(ana)], eaters: [ana]),
+        ], own: plan.blocked[0].own)
+        XCTAssertEqual(shared.wishes, [])
+        // Dan had none.
+        let dans = BlockedMeal(place: dinner, dishes: [
+            BlockedMeal.Dish(title: "Walnut cake", checks: [FakeRecipeService.nuts(dan)], eaters: [dan]),
+        ], own: plan.blocked[0].own)
+        XCTAssertEqual(dans.wishes, [])
+        let long = PlanText.wish(OwnWish(people: [ioana], wish: String(repeating: "a", count: 500)), in: nil)
+        XCTAssertTrue(long.contains(String(repeating: "a", count: 80) + "…"))
+        XCTAssertFalse(long.contains(String(repeating: "a", count: 81)))
+    }
+
+    func testWhoeverIsAloneEatsWithNobody() async {
+        remember()
+        plan.separate.add(ana)
+        plan.separate.setWish("soup", for: dan)
+        await planned([nil])
+        home = [dan]
+        XCTAssertEqual(plan.separate, EatsSeparately())
+        XCTAssertEqual(plan.slot(dinner, leavingOut: []).own, [])
+        XCTAssertEqual(plan.slot(replacing: plan.meals[0]).own, [])
+        // And it stays that way when others join.
+        plan.membersLeft()
+        home = [dan, mihai]
+        XCTAssertEqual(plan.separate, EatsSeparately())
     }
 
     // MARK: Too many dishes
@@ -332,12 +426,10 @@ final class EatsSeparatelyTests: XCTestCase {
         plan.separate.toggle(.lunch, for: ioana)
         // 5 a day.
         var many = plan.tooMany(week())
-        XCTAssertEqual(many?.dishes, 35)
         XCTAssertEqual(many?.left, week().suffix(6).map(\.place), "Whole days, the last ones")
         plan.separate.add(dan)
         plan.separate.toggle(.breakfast, for: dan)
         many = plan.tooMany(week())
-        XCTAssertEqual(many?.dishes, 49)
         XCTAssertEqual(many?.left.count, 9)
         XCTAssertEqual(many?.left.first?.day, Day().adding(days: 5))
         // Someone who isn't eating needs no dish.

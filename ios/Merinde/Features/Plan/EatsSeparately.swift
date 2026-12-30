@@ -71,8 +71,10 @@ struct EatsSeparately: Codable, Equatable, Sendable {
         groups[index].wish = String(String.UnicodeScalarView(wish.unicodeScalars.prefix(Self.maxWish)))
     }
 
-    /// Without those who aren't in the household any more. Their dish goes with them.
+    /// Without those who aren't in the household any more. Their dish goes with them. Someone who is alone has nobody to
+    /// eat separately from, and the setup doesn't show this then.
     mutating func keep(_ members: Set<UUID>) {
+        if members.count < 2 { groups = [] }
         groups.removeAll { group in group.owner.map { !members.contains($0) } ?? true }
         for index in groups.indices { groups[index].people.removeAll { !members.contains($0) } }
     }
@@ -104,12 +106,11 @@ extension MealSlot {
 struct TooManyDishes: Equatable, Sendable {
     static let limit = 28
 
-    let dishes: Int
     let left: [MealPlace]
 
     /// Nil when all of them fit.
     init?(_ slots: [MealSlot], for members: Set<UUID>) {
-        var all = 0, left: [MealPlace] = []
+        var left: [MealPlace] = []
         // The same people are left out of all meals of a request.
         for leftOut in slots.map(\.leftOut).uniqued() {
             var dishes = 0
@@ -118,9 +119,8 @@ struct TooManyDishes: Equatable, Sendable {
                 dishes += days[day]!.reduce(0) { $0 + $1.dishes(for: members) }
                 if dishes > Self.limit { left += days[day]!.map(\.place) }
             }
-            all += dishes
         }
         guard !left.isEmpty else { return nil }
-        (self.dishes, self.left) = (all, left.sorted())
+        self.left = left.sorted()
     }
 }

@@ -205,16 +205,30 @@ final class PlanModel {
         return members().subtracting(eaters)
     }
 
-    /// The whole meal of a dish, for the AI: the same people eat separately again, whatever the setup says by now. Their
-    /// wish isn't in the plan, so it is the one of the setup when that has the same people together.
+    /// The whole meal of a dish, for the AI: the same people eat separately again, whatever the setup says by now.
     func slot(replacing meal: PlannedMeal) -> MealSlot {
-        let table = table(of: meal), asked = separate.own(at: meal.place.meal, for: members().subtracting(table.leftOut))
+        let table = table(of: meal)
         var own = table.own
-        for index in own.indices { own[index].wish = asked.first { $0.people == own[index].people }?.wish }
         // When everyone eats separately, some of them have the shared dish.
         let sharing = table.seats.first?.eaters ?? table.members
-        if own.count < MealTable.maxOwn, let theirs = asked.first(where: { $0.people == sharing }) { own.insert(theirs, at: 0) }
-        return MealSlot(table.place, replaces: table.dishes.map(\.id), leftOut: table.leftOut, own: own)
+        if own.count < MealTable.maxOwn, let theirs = asked(at: table.place, leavingOut: table.leftOut).first(where: { $0.people == sharing }) {
+            own.insert(theirs, at: 0)
+        }
+        return withWishes(MealSlot(table.place, replaces: table.dishes.map(\.id), leftOut: table.leftOut, own: own))
+    }
+
+    private func asked(at place: MealPlace, leavingOut away: Set<UUID>) -> [OwnWish] {
+        separate.own(at: place.meal, for: members().subtracting(away))
+    }
+
+    /// What they would like is always what the setup says now, and only when it is for exactly these people: else a wish
+    /// could reach someone it wasn't written for, and one that was taken back would come again.
+    private func withWishes(_ slot: MealSlot) -> MealSlot {
+        let asked = asked(at: slot.place, leavingOut: slot.leftOut), members = members()
+        let own = slot.own.map { own in
+            OwnWish(people: own.people, wish: asked.first { $0.people == own.people.intersection(members) }?.wish)
+        }
+        return MealSlot(slot.place, replaces: slot.replaces, leftOut: slot.leftOut, own: own)
     }
 
     /// An empty place, for the AI, as the setup says.
@@ -328,7 +342,7 @@ final class PlanModel {
     func planAgain(_ meals: [PlannedMeal]) { plan(slots(replacing: meals)) }
 
     /// The same people as when it was asked for. Meals that others planned since stay.
-    func planAgain(_ meals: UnplannedMeals) { plan(meals.slots) }
+    func planAgain(_ meals: UnplannedMeals) { plan(meals.slots.map(withWishes)) }
 
     func dismiss(_ meals: UnplannedMeals) { forget(Set(meals.slots.map(\.place))) }
 
@@ -337,6 +351,7 @@ final class PlanModel {
         unplanned.removeAll { $0.slots.isEmpty }
     }
 
+    /// After a lost answer: exactly the same request, so that nothing is planned or paid for twice.
     func retry() {
         guard let failed = job, !failed.isRunning else { return }
         // Meals that others planned since stay: the server compares.
@@ -366,7 +381,7 @@ final class PlanModel {
     /// Tries a meal that broke an allergy again, maybe without someone.
     func planAgain(_ meal: BlockedMeal, leavingOut person: UUID? = nil) {
         let away = meal.away.union(person.map { [$0] } ?? [])
-        plan([MealSlot(meal.place, replaces: dishes(at: meal.place).map(\.id), leftOut: away, own: meal.own)])
+        plan([withWishes(MealSlot(meal.place, replaces: dishes(at: meal.place).map(\.id), leftOut: away, own: meal.own))])
     }
 
     func dismissBlocked(_ place: MealPlace) { blocked.removeAll { $0.place == place } }
