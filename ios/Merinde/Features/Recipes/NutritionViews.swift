@@ -4,7 +4,6 @@ import SwiftUI
 /// Shown, not judged: no colours for high or low.
 struct NutritionCard: View {
     @Environment(RecipesModel.self) private var recipes
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     let nutrition: RecipeNutrition
     let content: RecipeContent
@@ -50,14 +49,22 @@ struct NutritionCard: View {
 
     private func strip(_ values: RecipeNutrition.Values) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            // One below the other when the text is very large.
-            let layout = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
-            layout {
-                number(NutritionText.energy(values.kcal, isEstimated: nutrition.isEstimated), "kcal")
-                number(NutritionText.grams(values.protein), "protein")
-                number(NutritionText.grams(values.carbs), "carbs")
-                number(NutritionText.grams(values.fat), "fat")
+            // Never a cut word: two by two when four don't fit, and one below the other when the text is very large.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    kcal(values)
+                    Spacer(minLength: 12)
+                    protein(values)
+                    Spacer(minLength: 12)
+                    carbs(values)
+                    Spacer(minLength: 12)
+                    fat(values)
+                }
+                Grid(alignment: .leading, horizontalSpacing: 32, verticalSpacing: 8) {
+                    GridRow { kcal(values); protein(values) }
+                    GridRow { carbs(values); fat(values) }
+                }
+                VStack(alignment: .leading, spacing: 8) { kcal(values); protein(values); carbs(values); fat(values) }
             }
             missing.font(.footnote.weight(.semibold))
             HStack(spacing: 4) {
@@ -67,6 +74,7 @@ struct NutritionCard: View {
             .font(.footnote)
             .foregroundStyle(Color.inkSecondary)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
 
@@ -76,9 +84,12 @@ struct NutritionCard: View {
             Text(name).font(.caption).foregroundStyle(Color.inkSecondary)
         }
         .lineLimit(1)
-        .minimumScaleFactor(0.7)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
+
+    private func kcal(_ values: RecipeNutrition.Values) -> some View { number(NutritionText.energy(values.kcal, isEstimated: nutrition.isEstimated), "kcal") }
+    private func protein(_ values: RecipeNutrition.Values) -> some View { number(NutritionText.grams(values.protein), "protein") }
+    private func carbs(_ values: RecipeNutrition.Values) -> some View { number(NutritionText.grams(values.carbs), "carbs") }
+    private func fat(_ values: RecipeNutrition.Values) -> some View { number(NutritionText.grams(values.fat), "fat") }
 
     @ViewBuilder
     private var missing: some View {
