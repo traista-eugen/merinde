@@ -414,7 +414,9 @@ func TestNobodyIsOnTwoDishesOrOnNone(t *testing.T) {
 			slices.Sort(ate)
 			slices.Sort(got)
 			// With nobody left it was for, a meal without other dishes counts for everyone, as before.
-			if len(ate) > 0 && !slices.Equal(ate, got) && (at(now[i], "eaters") != nil || len(ate) == 0) {
+			id := at(dish, "id").(string)
+			ateThen := slices.ContainsFunc(ate, func(p string) bool { return slices.Contains(cookedFor[id], p) })
+			if len(ate) > 0 && !slices.Equal(ate, got) && (at(now[i], "eaters") != nil || ateThen) {
 				fail("a cooked dish was for %v, and now %v", ate, got)
 			}
 		}
