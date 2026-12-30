@@ -1,0 +1,75 @@
+# Nutrition
+
+_Rules for [#37](https://github.com/traista-eugen/merinde/issues/37), 2026-12-30. [#60](https://github.com/traista-eugen/merinde/issues/60) (portions) and [#132](https://github.com/traista-eugen/merinde/issues/132) (calorie goal) build on them. API: [api.md](api.md#nutrition)._
+
+Calories, protein, carbs, fat and saturated fat, **shown and nothing more**: no goals, advice, colours or praise ([vision](vision.md)). Nutrition never decides anything about allergies.
+
+## Per serving
+
+- **Worked out in code** (`server/internal/nutrition`) from the ingredients, every time a recipe is read, and never stored. So a change, a variant, a restored or an old version always has its own numbers.
+- **Per serving of the recipe as written.** Cooking it for more people changes the amounts, not what one serving has.
+- **`~` when anything is estimated,** also when only the weight of "2 pieces" is.
+- **On screen** calories are rounded to 10, grams to 1.
+
+### Where a value comes from
+
+| | Source | Stored |
+|-|--------|--------|
+| 1 | The product the ingredient uses, when its package says it: Open Food Facts or a label photo | `product.nutrition`, shared like the product. Only the backend writes it, from [#17](https://github.com/traista-eugen/merinde/issues/17) on |
+| 2 | An AI estimate for the food's name. It also fills what a label leaves out, often saturated fat | `food_estimate`, private to the household |
+
+- **An estimate** has the values per 100 g of what is eaten, how much of the food that is (bones, peel), and what 1 ml, a piece, a clove, a slice and a bunch weigh. All at once, so no food is asked about twice.
+- **The same food** is the same name, whatever its case, accents and punctuation.
+- **Why not one list for all households:** the names come from people's own recipes, so they could say who cooks what, and one household's odd name would set the numbers of another. A food costs well under a cent. Estimates don't go into `product.nutrition` either, because products are shared.
+
+### What doesn't count
+
+Nothing is counted as zero without a word. An ingredient that can't be counted is listed with its reason, and the rest is added up without it:
+
+| Reason | Means |
+|--------|-------|
+| `no_amount` | "To taste". Not for salt, water and other food with at most 5 kcal per 100 g: those are zero in any amount |
+| `no_weight` | Nobody knows what "1 piece" of it weighs |
+| `no_value` | The AI's answer couldn't be true |
+| `not_estimated` | Nobody has asked yet. Until then the recipe has no numbers at all: a total without the chicken would only mislead |
+
+### Simple rules
+
+- **Raw or cooked:** the weight counts as the ingredient is written, raw or dry unless its name says otherwise ("cooked rice"). Water that boils off or soaks in has no calories, so the cooked weight doesn't matter.
+- **Oil for frying:** oil or lard counts up to 2 tablespoons (27 g) per serving when the recipe fries something; the rest stays in the pan, and the ingredient says so. Our own rule of thumb, not a measured value.
+- **Everything else counts whole,** also fat that drips off and wine that partly boils away.
+- **Measures:** teaspoon 5 ml, tablespoon 15 ml, cup 250 ml, pinch 0.5 g.
+
+### Checked in code
+
+What fails is dropped, never corrected:
+
+- **Per 100 g:** at most 902 kcal, no nutrient below 0, all of them together at most 102 g, saturated fat not above fat.
+- **Calories fit the rest:** 4 kcal per g of protein and carbs, 9 of fat, 7 of alcohol, 2 of fibre, within 25% or 40 kcal. This catches kJ read as kcal.
+- **Weights:** 1 ml 0.2–2 g, a piece 0.1–5,000 g, a clove 0.05–50 g, a slice 1–500 g, a bunch 3–1,000 g. A wrong weight goes alone; the values stay.
+
+## Asking the AI
+
+- **When:** right after the AI saved a recipe, a change, a variant or a plan, the app asks once for the foods that are new. For older recipes there is a button. **Never** because someone opens a screen.
+- **What:** one request with all new foods of up to 30 recipes, at most 80 foods; the most used go first. When there is nothing new, nobody is asked and nothing is paid.
+- **What the AI gets:** only the foods' names. No recipe, person, diet, allergy or goal; "for Ana" is cut off a name when Ana is in the household.
+- **What it costs:** about $0.0008 for a new recipe with a small model, $0.008 with Muse Spark ([ai-models.md](ai-models.md#task--model)). Less and less, as a household cooks with mostly the same foods.
+- **When it fails:** nothing is saved, and the button is there. The app doesn't try again by itself. A food whose answer couldn't be true is remembered too, and asked again only along with others, after 30 days at the earliest.
+
+## Per day
+
+A day has no single number for everyone, so **a total is always what one person eats who takes one serving of each of their dishes**, never a sum over dishes that nobody eats together.
+
+- **Everyone has the same dishes that day:** one line, "~1,850 kcal · 86 g protein".
+- **Someone has another dish, or isn't eating at a meal:** a line for each group of people with the same dishes: "You and Mihai ~1,850 kcal · 86 g protein", "Ioana ~1,600 kcal · 70 g protein".
+- **Each dish** has its own number per serving.
+- **A dish without numbers** (not estimated, or its recipe is deleted) is named: "without lunch". No total when no dish has any.
+- **Cooked meals count,** snacks too. What wasn't planned doesn't: this isn't a food diary.
+- **Worked out on the phone** from the plan and the recipes it shows, like what a plan needs. So it is right at once after a change or Undo.
+- One serving each, until people have portions ([#60](https://github.com/traista-eugen/merinde/issues/60)).
+
+## Not in this part
+
+- Looking up barcodes ([#17](https://github.com/traista-eugen/merinde/issues/17)). It writes `product.nutrition` as described in [api.md](api.md#nutrition), and `label-read` then has to read saturated fat too.
+- Correcting an estimate by hand.
+- A recipe that wasn't saved because of an allergy has no numbers.
