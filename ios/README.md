@@ -93,6 +93,7 @@ Run the unit tests and the check for missing Romanian texts (and post `local/ios
 | `Merinde/Features/List/` | `ShoppingListModel` (rows, unsent ticks, adding), `ShoppingListService` (protocol) with its real and sample implementations, the list |
 | `Merinde/Shared/Dictation/` | Speech to text on the phone: `Dictation` (state), `SpeechListener` (protocol) and the system one, `MicButton` |
 | `Merinde/Shared/` | Pieces every tab uses: `TabRootScaffold`, appearance, pills and initials (`Components`), toasts, `Connectivity`, `LiveUpdates` (what others change), `PhoneStore` (files for offline use), amounts and units (`Amount`), AI failures (`AIFailure`), `Allergen`, dates sent to the backend (`Day`) |
+| `Merinde/AppIcon.icon` | The [app icon](../docs/design/brand.md), in layers; open it in Icon Composer |
 | `Merinde/Assets.xcassets` | Colour sets from the [design system](../docs/design/design-system.md#colour) |
 | `Merinde/Localizable.xcstrings` | English and Romanian strings ([0006](../docs/decisions/0006-app-languages.md)); every user-facing string goes here, except the permission texts in `InfoPlist.xcstrings` |
 | `MerindeTests/` | Unit tests. Logic goes in plain Swift types (like `AuthModel`) so it can be tested without UI |
