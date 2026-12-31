@@ -3,6 +3,7 @@ package api
 import (
 	"cmp"
 	"context"
+	"maps"
 	"math"
 	"net/http"
 	"slices"
@@ -158,10 +159,12 @@ func (s *api) spending(w http.ResponseWriter, r *http.Request, session auth.Sess
 // market is where a household shops: prices are only compared within a country and a currency.
 type market struct{ Country, Currency string }
 
-func findMarket(ctx context.Context, tx db.Tx, m member) (market, error) {
+// It is where most receipts of the last 60 days are from, so that a holiday doesn't change it, else the latest.
+func findMarket(ctx context.Context, tx db.Tx, m member, today day) (market, error) {
 	found, err := rows[market](ctx, tx, `
 		select s.country::text, r.currency::text from public.receipt r join public.shop s on s.id = r.shop_id
-		where r.household_id = $1 order by r.purchased_on desc, r.created_at desc, r.id limit 1`, m.household)
+		where r.household_id = $1 group by s.country, r.currency
+		order by count(*) filter (where r.purchased_on >= $2) desc, max(r.purchased_on) desc, 1, 2 limit 1`, m.household, today.minus(priceDays))
 	if err != nil || len(found) == 0 {
 		return market{"RO", "RON"}, err
 	}
@@ -284,7 +287,7 @@ func (s *api) priceChanges(w http.ResponseWriter, r *http.Request, session auth.
 		return err
 	}
 	return s.asMember(w, r, session, func(ctx context.Context, tx db.Tx, m member) (any, error) {
-		where, err := findMarket(ctx, tx, m)
+		where, err := findMarket(ctx, tx, m, today)
 		if err != nil {
 			return nil, err
 		}
@@ -363,7 +366,7 @@ func (s *api) productPrices(w http.ResponseWriter, r *http.Request, session auth
 		if err != nil {
 			return nil, err
 		}
-		where, err := findMarket(ctx, tx, m)
+		where, err := findMarket(ctx, tx, m, today)
 		if err != nil {
 			return nil, err
 		}
@@ -467,31 +470,67 @@ type listed struct {
 	PieceKilos *float64
 }
 
-// cost is what it costs at this price, in bani; false when they can't be compared. Without an amount: one pack, or one
-// kilo or litre of what is weighed.
-func (item listed) cost(p seen, today day) (int64, bool) {
-	amount := 1.0
-	switch {
-	case item.Quantity == nil || item.Unit == nil:
-		if p.PackAmount != nil {
-			amount, _ = inPriceUnit(*p.PackAmount, *p.PackUnit)
+// amounts say how much of it every shop is asked for, by the unit of its prices: a shop with a smaller pot isn't cheaper.
+// Without an amount that is one pack, of the size that most of these prices are for, or one kilo or litre of what is
+// weighed. "2" are two of those. Pieces and kilos can only stand for each other when it is known what one weighs. A price
+// in another unit can't be compared.
+func (item listed) amounts(prices []seen) map[string]float64 {
+	isCounted, times := false, 1.0
+	if item.Quantity != nil && item.Unit != nil {
+		if *item.Unit != "pc" {
+			amount, unit := inPriceUnit(*item.Quantity, *item.Unit)
+			return map[string]float64{unit: amount}
 		}
-	case *item.Unit != "pc":
-		var unit string
-		if amount, unit = inPriceUnit(*item.Quantity, *item.Unit); unit != p.PriceUnit {
-			return 0, false
-		}
-	case p.PriceUnit == "pc":
-		amount = *item.Quantity
-	case p.PackAmount != nil:
-		amount, _ = inPriceUnit(*p.PackAmount, *p.PackUnit)
-		amount *= *item.Quantity
-	case p.PriceUnit == "kg" && item.PieceKilos != nil:
-		amount = *item.Quantity * *item.PieceKilos
-	default:
-		return 0, false
+		isCounted, times = true, *item.Quantity
 	}
-	return bani(amount * p.now(today)), true
+	type size struct {
+		unit   string
+		amount float64
+	}
+	sizes := map[size]int{}
+	for _, p := range prices {
+		switch {
+		case isCounted && p.PriceUnit == "pc":
+			sizes[size{"pc", 1}]++
+		case p.PackAmount != nil && p.PackUnit != nil:
+			amount, unit := inPriceUnit(*p.PackAmount, *p.PackUnit)
+			sizes[size{unit, amount}]++
+		case !isCounted:
+			sizes[size{p.PriceUnit, 1}]++
+		case p.PriceUnit == "kg" && item.PieceKilos != nil:
+			sizes[size{"kg", *item.PieceKilos}]++
+		}
+	}
+	if len(sizes) == 0 {
+		return nil
+	}
+	usual := slices.MinFunc(slices.Collect(maps.Keys(sizes)), func(a, b size) int {
+		return cmp.Or(sizes[b]-sizes[a], cmp.Compare(a.amount, b.amount), strings.Compare(a.unit, b.unit))
+	})
+	if isCounted && item.PieceKilos != nil && (usual == size{"pc", 1} || usual == size{"kg", *item.PieceKilos}) {
+		return map[string]float64{"pc": times, "kg": times * *item.PieceKilos}
+	}
+	return map[string]float64{usual.unit: times * usual.amount}
+}
+
+// costs are what the item costs at each chain, by chain key, from the cheapest of the products it stands for.
+func (item listed) costs(prices []seen, today day) map[string]offer {
+	var costs map[string]offer
+	amounts := item.amounts(prices)
+	for _, p := range prices {
+		amount, ok := amounts[p.PriceUnit]
+		if !ok {
+			continue
+		}
+		if costs == nil {
+			costs = map[string]offer{}
+		}
+		cost := bani(amount * p.now(today))
+		if known, ok := costs[p.ChainKey]; !ok || cost < known.cost {
+			costs[p.ChainKey] = offer{p.Chain, cost}
+		}
+	}
+	return costs
 }
 
 func inPriceUnit(amount float64, unit string) (float64, string) {
@@ -523,6 +562,8 @@ type split struct {
 	Saves int64       `json:"saves"`
 	Total int64       `json:"total"`
 	Shops []splitShop `json:"shops"`
+	// LeftOut are the items that neither sum has: the cheapest shop alone has no price for them, so nothing can be saved.
+	LeftOut []pgtype.UUID `json:"left_out"`
 }
 
 type listShops struct {
@@ -540,7 +581,7 @@ func (s *api) listShops(w http.ResponseWriter, r *http.Request, session auth.Ses
 		return err
 	}
 	return s.asMember(w, r, session, func(ctx context.Context, tx db.Tx, m member) (any, error) {
-		where, err := findMarket(ctx, tx, m)
+		where, err := findMarket(ctx, tx, m, today)
 		if err != nil {
 			return nil, err
 		}
@@ -585,28 +626,15 @@ func (s *api) listShops(w http.ResponseWriter, r *http.Request, session auth.Ses
 
 		costs := make([]map[string]offer, len(items))
 		for _, same := range []bool{true, false} { // "Lapte 3,5%" only when nobody has a price for "lapte"
-			from := make([]map[string]offer, len(items))
+			offers := make([][]seen, len(items))
 			for _, f := range foods {
-				i := f.Ordinal - 1
-				if f.IsSame != same {
-					continue
-				}
-				for _, p := range newest[f.ProductID] {
-					cost, ok := items[i].cost(p, today)
-					if !ok {
-						continue
-					}
-					if from[i] == nil {
-						from[i] = map[string]offer{}
-					}
-					if known, ok := from[i][p.ChainKey]; !ok || cost < known.cost {
-						from[i][p.ChainKey] = offer{p.Chain, cost}
-					}
+				if f.IsSame == same {
+					offers[f.Ordinal-1] = slices.AppendSeq(offers[f.Ordinal-1], maps.Values(newest[f.ProductID]))
 				}
 			}
 			for i := range costs {
 				if costs[i] == nil {
-					costs[i] = from[i]
+					costs[i] = items[i].costs(offers[i], today)
 				}
 			}
 		}
@@ -663,7 +691,8 @@ func compareShops(currency string, items []listed, costs []map[string]offer) lis
 		}
 		if len(all) > 0 {
 			slices.Sort(all)
-			usual[i] = all[(len(all)-1)/2]
+			// Of an even number, half way between the two in the middle: not knowing a price is no advantage.
+			usual[i] = (all[(len(all)-1)/2] + all[len(all)/2] + 1) / 2
 			out.Priced++
 		}
 	}
@@ -698,34 +727,16 @@ func compareShops(currency string, items []listed, costs []map[string]offer) lis
 	return out
 }
 
-// bestSplit is the pair of chains that saves most against the cheapest one, or nil when it isn't worth it. Only prices we
-// know save anything: what the cheapest chain has no price for costs the same in both sums.
+// bestSplit is the pair of chains that saves most against the cheapest one, or nil when it isn't worth it. Only what the
+// cheapest chain has a price for is in it, and the two together must have one for all of that: nobody should go to two
+// shops to find that the rest costs who knows what.
 func bestSplit(currency string, items []listed, costs []map[string]offer, shops []shopTotal) *split {
 	base := shops[0]
 	var best *split
 	for a := range shops {
 		for _, second := range shops[a+1:] {
-			pair := [2]shopTotal{shops[a], second}
-			this := split{Shops: []splitShop{{Chain: pair[0].Chain}, {Chain: pair[1].Chain}}}
-			for i, item := range items {
-				first, inFirst := costs[i][pair[0].key]
-				other, inOther := costs[i][pair[1].key]
-				if !inFirst && !inOther {
-					continue
-				}
-				at, cost := 0, first.cost
-				if !inFirst || inOther && other.cost < first.cost {
-					at, cost = 1, other.cost
-				}
-				this.Shops[at].Total += cost
-				this.Shops[at].Items = append(this.Shops[at].Items, item.ID)
-				if now, ok := costs[i][base.key]; ok {
-					this.Saves += now.cost - cost
-				}
-			}
-			this.Total = base.Total - this.Saves
-			if len(this.Shops[0].Items) > 0 && len(this.Shops[1].Items) > 0 && (best == nil || this.Saves > best.Saves) {
-				best = &this
+			if this := splitBetween(items, costs, base, shops[a], second); this != nil && (best == nil || this.Saves > best.Saves) {
+				best = this
 			}
 		}
 	}
@@ -733,4 +744,33 @@ func bestSplit(currency string, items []listed, costs []map[string]offer, shops 
 		return nil
 	}
 	return best
+}
+
+// splitBetween is nil when these two can't replace the base, or one of them does it alone.
+func splitBetween(items []listed, costs []map[string]offer, base, one, two shopTotal) *split {
+	this := split{Shops: []splitShop{{Chain: one.Chain}, {Chain: two.Chain}}, LeftOut: []pgtype.UUID{}}
+	for i, item := range items {
+		now, ok := costs[i][base.key]
+		if !ok {
+			this.LeftOut = append(this.LeftOut, item.ID)
+			continue
+		}
+		first, inFirst := costs[i][one.key]
+		other, inOther := costs[i][two.key]
+		if !inFirst && !inOther {
+			return nil
+		}
+		at, cost := 0, first.cost
+		if !inFirst || inOther && other.cost < first.cost {
+			at, cost = 1, other.cost
+		}
+		this.Shops[at].Total += cost
+		this.Shops[at].Items = append(this.Shops[at].Items, item.ID)
+		this.Total += cost
+		this.Saves += now.cost - cost
+	}
+	if len(this.Shops[0].Items) == 0 || len(this.Shops[1].Items) == 0 {
+		return nil
+	}
+	return &this
 }

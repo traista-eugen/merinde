@@ -1,12 +1,12 @@
 -- Reading prices (#15, #19, #20, #35).
 --   private.prices_seen()   what these products cost, per chain and week: everyone's prices, and the household's own that
---                           can't be shared.
+--                           aren't shared.
 --   private.foods_like()    the products a name on the list can stand for.
 
 -- With the reader's rights. One row per product, chain, unit and week, with the price in the middle of what was seen, as somebody really paid it.
 -- With 3 prices or more, one that is over 5 times the middle one or under a fifth of it is left out: a comma in the wrong
--- place, or somebody's joke. The household's own come from its receipts when they can't be in the pool: its own products
--- and shops, and all of a demo household.
+-- place, or somebody's joke. The household's own come from its receipts, for itself only: products and shops it named, what
+-- somebody typed or corrected, and all of a demo household. Those that the pool has already count once.
 create function private.prices_seen(
   p_household_id uuid, p_products uuid[], p_from date, p_country text, p_currency public.currency_code
 ) returns table (
@@ -33,14 +33,17 @@ as $$
     from public.receipt_line l
     join public.receipt r on r.id = l.receipt_id
     join public.shop s on s.id = r.shop_id
-    join public.product p on p.id = l.product_id
-    join public.household h on h.id = r.household_id
     cross join lateral private.line_amount(l.quantity, l.unit, l.pack_amount, l.pack_unit) a
     cross join lateral (select case when l.unit = 'pc' then l.quantity else a.amount end as pieces) each
     where r.household_id = p_household_id and l.product_id = any (p_products) and l.kind = 'item'
       and date_trunc('week', r.purchased_on) >= p_from and s.country = p_country and r.currency = p_currency
-      and (p.household_id is not null or s.household_id is not null or h.is_demo)
       and l.paid / a.amount between 0.05 and 5000
+      and not exists (
+        select 1 from public.price_observation o
+        where o.product_id = l.product_id and o.shop_id = r.shop_id and o.currency = r.currency
+          and o.observed_on = date_trunc('week', r.purchased_on)::date and o.price_unit = a.price_unit
+          and o.price_paid = round(l.paid / each.pieces, 2)
+          and (o.pack_amount, o.pack_unit) is not distinct from (l.pack_amount, l.pack_unit))
   ), typical as (
     select s.product_id, s.price_unit, percentile_disc(0.5) within group (order by s.unit_price) as middle, count(*) as prices
     from seen s group by s.product_id, s.price_unit

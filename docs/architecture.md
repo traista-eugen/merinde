@@ -373,14 +373,15 @@ Migrations live in `server/migrations/`; the tests that prove the access rules a
 
 [#15](https://github.com/traista-eugen/merinde/issues/15), [#19](https://github.com/traista-eugen/merinde/issues/19), [#20](https://github.com/traista-eugen/merinde/issues/20), [#35](https://github.com/traista-eugen/merinde/issues/35). Addresses: [api.md](api.md#spending-and-prices). Code: `server/internal/api/prices.go`, `private.prices_seen()`.
 
-- **Whose:** everyone's shared prices. Also the household's own that can't be shared: of products and shops it named itself, and in a demo household all.
-- **Only within** the country and currency of the household's latest receipt (else Romania, RON), and the same unit (kg, l, pc).
+- **Whose:** everyone's shared prices. Also the household's own that weren't shared, for itself only: products and shops it named, what somebody typed or corrected, and in a demo household all.
+- **Only within** the country and currency of most of the household's receipts in the last 60 days (else of the latest, else Romania, RON), and the same unit (kg, l, pc).
 - **One price** per chain and week: the one in the middle. With 3 or more prices of a product, those over 5 times the middle one or under a fifth of it don't count.
 - **How long:** 60 days as a price of today, 3 months in the chart. An offer counts 2 weeks from its Monday, then the price before the discount.
 - **A list item** stands for its product, else products of the same name, else those that only add a number: "lapte" for "Lapte 3,5%", never "Lapte de cocos". Of several, the cheapest at each chain.
 - **Pieces of what is sold by weight** ("4 bananas") are weighed by the household's [estimates](nutrition.md); without one, the item has no price.
-- **Whole packs** aren't counted: 200 g of a 400 g pot cost half of it.
-- **Split:** the pair that saves most against the cheapest shop, from prices known at both ends. Thresholds: [Compare shops](design/pantry-plan-list.md#compare-shops-sheet-medium).
+- **One amount** per item at every shop: what the list says, else the pack that most of the prices are for. Whole packs aren't counted: 200 g of a 400 g pot cost half of it.
+- **A price that a shop doesn't have** counts at the middle one of the others, the average of two when they are even.
+- **Split:** the pair that saves most against the cheapest shop, for what that one has a price for. The two together must have all of it. The rest is left out of the sums and named. Thresholds: [Compare shops](design/pantry-plan-list.md#compare-shops-sheet-medium).
 
 ## Ingredient matching
 

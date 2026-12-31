@@ -171,9 +171,9 @@ _Approved 2026-12-29 ([#133](https://github.com/traista-eugen/merinde/issues/133
 ## Compare shops (sheet, medium)
 
 - All totals use unit prices (per kg, litre or piece), so pack sizes compare fairly ([#40](https://github.com/traista-eugen/merinde/issues/40)).
-- **Split card** (Herb-tinted, only when it saves ≥ 5 RON, or 1 EUR, and ≥ 5%): "Split and save 6,10 RON", total "78,10 RON instead of 84,20 at Lidl alone", then one line per shop with its items and subtotal ([#35](https://github.com/traista-eugen/merinde/issues/35)).
+- **Split card** (Herb-tinted, only when it saves ≥ 5 RON, or 1 EUR, and ≥ 5%): "Split and save 6,10 RON", total "78,10 RON instead of 84,20 at Lidl alone", then one line per shop with its items and subtotal, and "Without soap: no price at Lidl" for what is left out ([#35](https://github.com/traista-eugen/merinde/issues/35)).
 - **One shop:** a row per shop with estimated total and "5 of 6 priced"; the cheapest gets a Herb "Cheapest" pill.
-- Footnote: "From receipts scanned by Merinde households in the last 60 days."
+- Footnote: "From receipts scanned by Merinde households in the last 60 days, some with a loyalty card."
 
 ## Done shopping (sheet, medium)
 

@@ -2,6 +2,9 @@ package api
 
 import (
 	"fmt"
+	"maps"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -110,7 +113,11 @@ func TestProductPrices(t *testing.T) {
 	h.buys(h.ana, "Lidl", "2026-10-20", 1494, `{"product_id": "`+cream+`", "quantity": 2, "pack": {"amount": 200, "unit": "g"}, "paid": 1400, "discount": 94}`)
 	h.is("the rise", at(h.want("GET", "/v1/products/"+cream+"/prices"+pricesOn, h.ana, "", 200), "since_last"), `{"chain": "Lidl", "bought_on": "2026-10-20",
 		"price_unit": "kg", "was": 3735, "now": 4200, "percent": 12, "seen_in": "2026-10-26"}`)
-	h.is("her own price isn't counted a second time", at(h.want("GET", "/v1/products/"+cream+"/prices"+pricesOn, h.ana, "", 200), "shops", 1, "points", 0, "unit_price"), `3990`)
+	week := func(token string) any {
+		return at(h.want("GET", "/v1/products/"+cream+"/prices"+pricesOn, token, "", 200), "shops", 1, "points", 0, "unit_price")
+	}
+	h.is("what she typed counts for her", week(h.ana), `3500`)
+	h.is("and for nobody else", week(h.bogdan), `3990`)
 	changes := h.want("GET", "/v1/price-changes"+pricesOn, h.ioana, "", 200)
 	h.is("in the list too", changes, `{"currency": "RON", "changes": [{"product": {"id": "`+cream+`", "name": "Smântână 20%"}, "chain": "Lidl", "bought_on": "2026-10-20",
 		"price_unit": "kg", "was": 3735, "now": 4200, "percent": 12, "seen_in": "2026-10-26"}]}`)
@@ -131,6 +138,10 @@ func TestOwnPrices(t *testing.T) {
 	h.is("mine", at(h.want("GET", "/v1/products/"+id+"/prices"+pricesOn, h.ioana, "", 200), "shops", 0, "now"), `5000`)
 	h.refused("GET", "/v1/products/"+id+"/prices"+pricesOn, h.bogdan, "", 404, "gone")
 	h.is("nothing in the pool", h.pool(), `"null"`)
+	// Nor is what somebody typed, but the household sees it.
+	h.buys(h.ana, "Lidl", "2026-10-27", 800, `{"product_id": "`+cream+`", "pack": {"amount": 200, "unit": "g"}, "paid": 800}`)
+	h.is("typed at home", at(h.want("GET", "/v1/products/"+cream+"/prices"+pricesOn, h.ioana, "", 200), "shops", 0, "now"), `4000`)
+	h.is("not elsewhere", h.want("GET", "/v1/products/"+cream+"/prices"+pricesOn, h.bogdan, "", 200)["shops"], `[]`)
 
 	// Euros and lei, Romania and Germany: never in one comparison.
 	h.exec(`insert into public.shop (id, chain, country, currency) values ('00000000-0000-0000-0000-00000000050d', 'Rewe', 'DE', 'EUR')`)
@@ -173,12 +184,12 @@ func TestListShops(t *testing.T) {
 
 	got := h.want("GET", "/v1/list/shops"+pricesOn, h.ana, "", 200)
 	h.is("how many", []any{got["items"], got["priced"], got["cheapest"]}, `[4, 3, "Kaufland"]`)
-	// 27 + 8 + 5.40; 21 + 16.58 + 6; Mega only has the bananas, and the others count as elsewhere: 21 + 8 + 1.20.
+	// 27 + 8 + 5.40; 21 + 16.58 + 6; Mega only has the bananas, and the others count half way between the two: 24 + 12.29 + 1.20.
 	h.is("shops", got["shops"], `[{"chain": "Kaufland", "total": 4040, "priced": 3, "missing": ["`+soap+`"]},
 		{"chain": "Lidl", "total": 4358, "priced": 3, "missing": ["`+soap+`"]},
-		{"chain": "Mega Image", "total": 3020, "priced": 1, "missing": ["`+milkItem+`", "`+creamItem+`", "`+soap+`"]}]`)
+		{"chain": "Mega Image", "total": 3749, "priced": 1, "missing": ["`+milkItem+`", "`+creamItem+`", "`+soap+`"]}]`)
 	h.is("a split", got["split"], `{"saves": 600, "total": 3440, "shops": [
-		{"chain": "Kaufland", "total": 1340, "items": ["`+creamItem+`", "`+bananaItem+`"]}, {"chain": "Lidl", "total": 2100, "items": ["`+milkItem+`"]}]}`)
+		{"chain": "Kaufland", "total": 1340, "items": ["`+creamItem+`", "`+bananaItem+`"]}, {"chain": "Lidl", "total": 2100, "items": ["`+milkItem+`"]}], "left_out": ["`+soap+`"]}`)
 
 	h.exec(`update public.shopping_list_item set quantity = 2 where id = '` + milkItem + `'`)
 	h.is("saving 4 lei isn't worth it", at(h.want("GET", "/v1/list/shops"+pricesOn, h.ana, "", 200), "split"), `null`)
@@ -213,6 +224,62 @@ func TestChangeSince(t *testing.T) {
 	}
 }
 
+// Every shop is asked for the same amount.
+func TestCostsOfAnItem(t *testing.T) {
+	today, _ := parseDay("2026-10-30")
+	price := func(chain, unit string, one float64, pack float64, packUnit string) seen {
+		p := seen{ChainKey: chain, Chain: chain, PriceUnit: unit, Week: today, UnitPrice: one, RegularUnitPrice: one}
+		if pack > 0 {
+			p.PackAmount, p.PackUnit = &pack, &packUnit
+		}
+		return p
+	}
+	loose := func(chain string, one float64) seen { return price(chain, "kg", one, 0, "") }
+	small, big, other := price("A", "kg", 40, 200, "g"), price("B", "kg", 34.75, 400, "g"), price("C", "kg", 36, 400, "g")
+	n := func(v float64) *float64 { return &v }
+	pc, g := "pc", "g"
+	for name, c := range map[string]struct {
+		item   listed
+		prices []seen
+		want   string
+	}{
+		"the usual pack everywhere":         {listed{}, []seen{small, big, other}, "A1600 B1390 C1440"},
+		"as many of one as of another":      {listed{}, []seen{big, small}, "A800 B695"},
+		"two of them":                       {listed{Quantity: n(2), Unit: &pc}, []seen{small, big, other}, "A3200 B2780 C2880"},
+		"weighed, and in a pack":            {listed{}, []seen{loose("A", 10), loose("B", 12), price("C", "kg", 8, 500, "g")}, "A1000 B1200 C800"},
+		"a pound":                           {listed{Quantity: n(500), Unit: &g}, []seen{small, big, price("C", "l", 1, 1, "l")}, "A2000 B1738"},
+		"pieces that we know the weight of": {listed{Quantity: n(3), Unit: &pc, PieceKilos: n(0.2)}, []seen{loose("A", 10), loose("B", 12), price("C", "pc", 2.5, 1, "pc")}, "A600 B720 C750"},
+		"and that we don't":                 {listed{Quantity: n(3), Unit: &pc}, []seen{price("A", "pc", 2, 1, "pc"), price("B", "pc", 3, 1, "pc"), price("C", "kg", 8, 500, "g")}, "A600 B900"},
+		"ten eggs":                          {listed{Quantity: n(10), Unit: &pc}, []seen{price("A", "pc", 1, 10, "pc"), price("B", "pc", 1.1, 6, "pc")}, "A1000 B1100"},
+		"eggs":                              {listed{}, []seen{price("A", "pc", 1, 10, "pc"), price("B", "pc", 1.1, 10, "pc"), price("C", "pc", 0.9, 6, "pc")}, "A1000 B1100 C900"},
+		"nothing says how much":             {listed{Quantity: n(3), Unit: &pc}, []seen{loose("A", 10)}, ""},
+	} {
+		var got []string
+		costs := c.item.costs(c.prices, today)
+		for _, chain := range slices.Sorted(maps.Keys(costs)) {
+			got = append(got, chain+strconv.Itoa(int(costs[chain].cost)))
+		}
+		if all := strings.Join(got, " "); all != c.want {
+			t.Errorf("%s: got %q, want %q", name, all, c.want)
+		}
+	}
+}
+
+// A holiday doesn't change where a household shops.
+func TestUsualMarket(t *testing.T) {
+	t.Parallel()
+	h := newPrices(t) // and Ana's receipt of 1 October
+	currency := func(today string) any {
+		return h.want("GET", "/v1/list/shops?today="+today, h.ana, "", 200)["currency"]
+	}
+	h.buys(h.ana, "Lidl", "2026-10-05", 1000)
+	h.want("PUT", "/v1/receipts/"+h.sqlID(), h.ana, `{"date": "2026-10-29", "currency": "EUR", "total": 1200, "shop": {"chain": "Lidl", "country": "DE"}, "lines": []}`, 200)
+	h.is("one receipt from Germany", currency("2026-10-30"), `"RON"`)
+	h.is("nothing for a long time but that", currency("2026-12-20"), `"EUR"`)
+	h.buys(h.ana, "Lidl", "2026-12-01", 1000)
+	h.is("as many of both", currency("2026-12-20"), `"RON"`)
+}
+
 func TestCompareShops(t *testing.T) {
 	items := make([]listed, 4)
 	for i := range items {
@@ -235,13 +302,17 @@ func TestCompareShops(t *testing.T) {
 		costs                           []map[string]offer
 	}{
 		{"one shop", "RON", "", "", costs("A100", "A100", "", "")},
-		{"just worth it", "RON", "A", "A8500+B0500", costs("A8500 B9999", "A1000 B500", "", "")},
+		{"just worth it", "RON", "A", "A8500+B0500 -23", costs("A8500 B9999", "A1000 B500", "", "")},
 		{"a ban short of 5 lei", "RON", "A", "", costs("A5000 B9999", "A1000 B501", "", "")},
 		{"5 lei of more than 100", "RON", "A", "", costs("A9600 B10999", "A1000 B500", "", "")},
-		{"a euro is worth more", "EUR", "A", "A1000+B0100", costs("A1000 B2000", "A200 B100", "", "")},
+		{"a euro is worth more", "EUR", "A", "A1000+B0100 -23", costs("A1000 B2000", "A200 B100", "", "")},
 		// Only C has the last one, and B none of the cheap ones: nothing is saved by not knowing a price.
 		{"unknown saves nothing", "RON", "A", "", costs("A1000 B1000", "A1000 B1000", "A1000", "C1 D9000")},
-		{"nor costs anything", "RON", "A", "A5000+B3400", costs("A5000 B5999", "A1000 B400", "B3000 C3000", "")},
+		{"nor costs anything", "RON", "A", "A5000+B0400 -23", costs("A5000 B5999", "A1000 B400", "B3000 C3000", "")},
+		// B and C save more, but nobody knows what the third costs there.
+		{"two shops without the rest", "RON", "A", "A6000+B4000 -3", costs("A5000 B4000 D9000", "A5000 C4000 D9000", "A1000 D9000", "")},
+		// Half way between 12 and 20 counts for C, not the 12.
+		{"not knowing isn't cheap", "RON", "A", "", costs("A1000 B1000 C900", "A1200 B2000", "", "")},
 		{"too little known", "RON", "A", "", costs("A900 B1000", "A900 B1000", "A900 B1000", "C1")},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -252,6 +323,15 @@ func TestCompareShops(t *testing.T) {
 			}
 			if got.Split != nil {
 				split = fmt.Sprintf("%s%04d+%s%04d", got.Split.Shops[0].Chain, got.Split.Shops[0].Total, got.Split.Shops[1].Chain, got.Split.Shops[1].Total)
+				if len(got.Split.LeftOut) > 0 {
+					split += " -"
+				}
+				for _, id := range got.Split.LeftOut {
+					split += strconv.Itoa(int(id.Bytes[0]))
+				}
+				if sum := got.Split.Shops[0].Total + got.Split.Shops[1].Total; got.Split.Total != sum {
+					t.Errorf("the split is %d, and its shops %d", got.Split.Total, sum)
+				}
 			}
 			if cheapest != c.cheapest || split != c.split {
 				t.Errorf("got %q, %q; want %q, %q", cheapest, split, c.cheapest, c.split)

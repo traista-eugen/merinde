@@ -336,10 +336,12 @@ Money is whole bani or cents, as with [receipts](#receipts). The rules: [archite
 **`ListShops`**, for what isn't ticked: `currency`, `items` (how many), `priced` (how many have a price anywhere), `cheapest` (a chain), `shops`, `split`.
 
 - **`shops`**, the cheapest first: `chain`, `total`, `priced`, `missing` (ids of list items). Show "≈", and "5 of 6 priced".
-- **`total` stands for the same things at every shop:** what a shop has no price for counts at the middle price of the others.
+- **`total` stands for the same things at every shop:** what a shop has no price for counts at the middle price of the others (half way between the two in the middle). They use **prices with a loyalty card** where that is what was paid: say so.
 - **`cheapest: null`**: fewer than two shops know at least half of the prices. Hide the card.
-- **`split`**: `saves`, `total`, and two `shops` with `chain`, `total`, `items` (ids). Null when it isn't worth it: under 5 RON (1 EUR) or 5%. An item that is in neither has no price at either.
-- **An item without an amount** counts as one pack, or one kilo or litre of what is weighed.
+- **`split`**: `saves`, `total`, two `shops` with `chain`, `total`, `items` (ids), and `left_out` (ids). Null when it isn't worth it, under 5 RON (1 EUR) or 5%, or when no two shops have a price for all that the cheapest one has.
+  - The two totals add up to `total`. **"Instead of" is `total` + `saves`**, not the cheapest shop's `total`: that one also counts what is in `left_out`, which it has no price for. Say "without soap".
+- **The same amount at every shop.** Without one on the list it is one pack, of the size most prices are for, or one kilo or litre of what is weighed. "2" are two of those.
+- **A name can stand for several kinds:** "smântână" is also "Smântână 12%" and "Smântână 20%", and each shop counts with its cheapest. So the totals are about what is on the list, not the very same product.
 
 Read them again when `receipt` or, for the list, `shopping_list_item` [changes](#live-updates). Other households' prices change without telling.
 
