@@ -178,11 +178,6 @@ func (s *api) photo(w http.ResponseWriter, r *http.Request, session auth.Session
 	return nil
 }
 
-// deletePhoto removes the row, and from then on nobody can open the picture. Its files go after a later backup.
-func (s *api) deletePhoto(w http.ResponseWriter, r *http.Request, session auth.Session) error {
-	return s.deleteOne(w, r, session, `delete from public.photo where id = $1 and household_id = $2`)
-}
-
 // cleanPhotos deletes the rows of photos nothing shows. What that means is private.photo_is_used() in the database.
 func (s *api) cleanPhotos(ctx context.Context) error {
 	return s.db.AsService(ctx, func(tx db.Tx) error {

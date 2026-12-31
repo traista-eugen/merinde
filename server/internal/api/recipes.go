@@ -14,16 +14,20 @@ import (
 )
 
 type recipe struct {
-	ID          pgtype.UUID     `json:"id"`
-	Title       string          `json:"title"`
-	CoverColour int             `json:"cover_colour"`
-	Variants    []recipeVariant `json:"variants"`
+	ID          pgtype.UUID `json:"id"`
+	Title       string      `json:"title"`
+	CoverColour int         `json:"cover_colour"`
+	// CoverPhotoID is the household's own photo, or null.
+	CoverPhotoID pgtype.UUID     `json:"cover_photo_id"`
+	Variants     []recipeVariant `json:"variants"`
 }
 
 type recipeVariant struct {
 	ID          pgtype.UUID `json:"id"`
 	Name        string      `json:"name"`
 	IsFavourite bool        `json:"is_favourite"`
+	// CoverPhotoID is null for a variant without its own: it shows the recipe's.
+	CoverPhotoID pgtype.UUID `json:"cover_photo_id"`
 	// Current is the newest version. Not in the answer to a change of the variant itself.
 	Current *recipeVersion `json:"current,omitempty" db:"-"`
 }
@@ -43,6 +47,7 @@ type recipeVersion struct {
 	Times     *recipeTimes    `json:"times" db:"-"`
 	// Nutrition of one serving, worked out for every answer and never stored. Null for content without ingredients.
 	Nutrition *nutrition.Facts `json:"nutrition" db:"-"`
+	Photos    []stepPhoto      `json:"photos" db:"-"`
 }
 
 // recipeTimes says how long a recipe takes. The totals are worked out from the steps, here and nowhere else.
@@ -73,7 +78,7 @@ const versionColumns = `id, version as number, content, change_note, created_by,
 func (s *api) recipes(w http.ResponseWriter, r *http.Request, session auth.Session) error {
 	return s.asMember(w, r, session, func(ctx context.Context, tx db.Tx, m member) (any, error) {
 		found, err := tx.Query(ctx, `
-			select r.id, r.title, r.cover_colour, v.id, v.name, v.is_favourite,
+			select r.id, r.title, r.cover_colour, r.cover_photo_id, v.id, v.name, v.is_favourite, v.cover_photo_id,
 				n.id, n.version, n.content, n.change_note, n.created_by, n.created_at, n.step_times
 			from public.recipe r
 			join public.recipe_variant v on v.recipe_id = r.id
@@ -92,7 +97,7 @@ func (s *api) recipes(w http.ResponseWriter, r *http.Request, session auth.Sessi
 			var one recipe
 			var v recipeVariant
 			var n recipeVersion
-			err := found.Scan(&one.ID, &one.Title, &one.CoverColour, &v.ID, &v.Name, &v.IsFavourite,
+			err := found.Scan(&one.ID, &one.Title, &one.CoverColour, &one.CoverPhotoID, &v.ID, &v.Name, &v.IsFavourite, &v.CoverPhotoID,
 				&n.ID, &n.Number, &n.Content, &n.ChangeNote, &n.CreatedBy, &n.CreatedAt, &n.StepTimes)
 			if err != nil {
 				return nil, err
@@ -125,12 +130,16 @@ func (s *api) editVariant(w http.ResponseWriter, r *http.Request, session auth.S
 	var body struct {
 		Name        *string `json:"name"`
 		IsFavourite *bool   `json:"is_favourite"`
+		newCover
 	}
 	if err := readJSON(w, r, dataBody, &body); err != nil {
 		return err
 	}
-	if body.Name == nil && body.IsFavourite == nil {
-		return invalid("Send name or is_favourite.")
+	if body.Name == nil && body.IsFavourite == nil && !body.Cover.Sent {
+		return invalid("Send name, is_favourite or cover_photo_id.")
+	}
+	if err := body.newCover.check(); err != nil {
+		return err
 	}
 	if body.Name != nil {
 		if *body.Name, err = text("name", *body.Name, 80); err != nil {
@@ -138,10 +147,21 @@ func (s *api) editVariant(w http.ResponseWriter, r *http.Request, session auth.S
 		}
 	}
 	return s.asMember(w, r, session, func(ctx context.Context, tx db.Tx, m member) (any, error) {
-		return row[recipeVariant](ctx, tx, `
-			update public.recipe_variant set name = coalesce($3, name), is_favourite = coalesce($4, is_favourite)
-			where id = $1 and household_id = $2
-			returning id, name, is_favourite`, id, m.household, body.Name, body.IsFavourite)
+		one, err := row[recipeVariant](ctx, tx, `
+			update public.recipe_variant set name = coalesce($3, name), is_favourite = coalesce($4, is_favourite),
+				cover_photo_id = case when $5 then $6 else cover_photo_id end
+			where id = $1 and household_id = $2 and (not $5 or (
+				(cover_photo_id is not distinct from $7 or cover_photo_id is not distinct from $6)
+				and ($6::uuid is null or exists (select from public.photo p where p.id = $6 and p.household_id = $2 and p.kind = 'recipe'))))
+			returning id, name, is_favourite, cover_photo_id`,
+			id, m.household, body.Name, body.IsFavourite, body.Cover.Sent, body.Cover.Value, body.Replaces.Value)
+		if err != gone || !body.Cover.Sent {
+			return one, err
+		}
+		if err := mustExist(ctx, tx, `select from public.recipe_variant where id = $1 and household_id = $2`, id, m.household); err != nil {
+			return nil, err
+		}
+		return nil, body.refused(ctx, tx, m)
 	})
 }
 
@@ -233,10 +253,11 @@ func (s *api) restoreVersion(w http.ResponseWriter, r *http.Request, session aut
 			return nil, changed
 		}
 		v, err := row[recipeVersion](ctx, tx, `
-			insert into public.recipe_version (household_id, recipe_variant_id, version, content, step_times, change_note)
+			insert into public.recipe_version (household_id, recipe_variant_id, version, content, step_times, change_note, restored_from)
 			select old.household_id, old.recipe_variant_id,
 				(select max(n.version) + 1 from public.recipe_version n where n.recipe_variant_id = $1),
-				old.content, old.step_times, 'Restored version ' || old.version -- the app translates this
+				old.content, old.step_times, 'Restored version ' || old.version, -- the app translates this
+				old.version
 			from public.recipe_version old
 			where old.id = $3 and old.recipe_variant_id = $1 and old.household_id = $2
 			returning `+versionColumns, id, m.household, body.Restore)

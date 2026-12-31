@@ -18,7 +18,7 @@ struct MainTabView: View {
     /// Nil until the plan, its recipes, the usual times and what is on the stove are known, so no reminder goes because of a slow connection.
     private var toStart: [MealToStart]? {
         guard plan.state == .loaded, recipes.state == .loaded, kitchen.owner != nil, let home = household.household else { return nil }
-        return plan.toStart(recipes, in: home, cooking: kitchen.cooking?.meal?.place)
+        return plan.toStart(recipes, in: home, cooking: kitchen.cooking)
     }
 
     var body: some View {

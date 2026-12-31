@@ -13,6 +13,8 @@ struct OpenMeal: Hashable {
     /// In the plan, when it was opened.
     let id: PlannedMeal.ID?
     let place: MealPlace?
+    /// Those an own dish is for, nil for the shared one.
+    let people: Set<UUID>?
     let variant: RecipeVariant.ID
     /// "Mihai isn't eating", on this screen.
     private(set) var tapped: Set<UUID> = []
@@ -23,8 +25,8 @@ struct OpenMeal: Hashable {
     /// Picked on this screen, only to look at or to cook.
     private var picked: [RecipeVariant.ID: Servings] = [:]
 
-    init(planned: Int?, of variant: RecipeVariant, id: PlannedMeal.ID? = nil, place: MealPlace? = nil) {
-        (self.id, self.place, self.variant) = (id, place, variant.id)
+    init(planned: Int?, of variant: RecipeVariant, id: PlannedMeal.ID? = nil, place: MealPlace? = nil, people: Set<UUID>? = nil) {
+        (self.id, self.place, self.people, self.variant) = (id, place, people, variant.id)
         show(variant, planned: planned)
     }
 

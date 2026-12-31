@@ -403,7 +403,7 @@ final class SeparateFoodTests: XCTestCase {
                 recipes.change(roast.id, shown, text: "add peanut sauce to \(about)", meal: leavesOut)
                 await recipes.waitForJobs()
                 XCTAssertEqual(fakeRecipes.editRequests.last?.eaters, eaters, about)
-                XCTAssertEqual(plan.nextToCook(shown.id, opened: plan.dishes(of: page, showing: shown.id).first?.id)?.id, its.id, about)
+                XCTAssertEqual(plan.target(of: page, showing: shown.id), .dish(Cooking.Meal(its)), about)
             }
         }
     }
@@ -669,8 +669,18 @@ final class SeparateFoodTests: XCTestCase {
         XCTAssertEqual(toStart(), ["Roast"], "That one is Mihai's to start")
         _ = await plan.setTiming(TimingChange(cook: ana), own.id)
         XCTAssertEqual(toStart(), ["Chickpeas"])
-        XCTAssertEqual(plan.toStart(recipes, in: home, cooking: dinner).count, 0, "On the stove: whoever cooks is in the kitchen")
-        XCTAssertEqual(plan.toStart(recipes, in: home, cooking: MealPlace(day: dinner.day, meal: .lunch)).count, 2)
+        // The chickpeas start at 17:10, the roast at 18:20.
+        func left(_ dish: PlannedMeal, _ recipe: Recipe) -> [String] {
+            let cooking = Cooking(recipe, recipe.variants[0], for: plan.opened(dish, recipe.variants[0]), recipes, plan, in: home, now: noon)
+            return plan.toStart(recipes, in: home, cooking: cooking).map(\.title)
+        }
+        XCTAssertEqual(left(own, fakeRecipes.saved[1]), [], "Whoever cooks the chickpeas is in the kitchen when the roast starts")
+        XCTAssertEqual(left(shared, fakeRecipes.saved[0]), ["Chickpeas"], "The roast went on first, and nobody has thought of the chickpeas")
+        fake.saved.append(PlannedMeal(id: UUID(), place: MealPlace(day: dinner.day.adding(days: 1), meal: .dinner), variantID: chickpeas.variants[0].id, servings: 1))
+        await plan.load()
+        XCTAssertEqual(left(own, fakeRecipes.saved[1]), ["Chickpeas"], "Tomorrow's stays")
+        fake.saved.removeLast()
+        await plan.load()
         try await plan.setCooked(true, own.id)
         XCTAssertEqual(toStart(), ["Roast"], "The other is still to do")
     }
@@ -727,14 +737,53 @@ final class SeparateFoodTests: XCTestCase {
     func testCookingMarksTheDishItWasOpenedFrom() async throws {
         fake.saved[1] = PlannedMeal(id: UUID(), place: dinner, dish: 1, forPeople: [ioana], variantID: roast.variants[0].id, servings: 1)
         await plan.load()
-        XCTAssertEqual(plan.nextToCook(roast.variants[0].id)?.id, shared.id)
-        XCTAssertEqual(plan.nextToCook(roast.variants[0].id, opened: own.id)?.id, own.id)
-        XCTAssertEqual(plan.nextToCook(roast.variants[0].id, opened: UUID())?.id, shared.id, "It isn't in the plan any more")
-        let pantry = PantryModel(service: FakePantryService()), model = CookedModel(FakeRecipeService.content, servings: 1, opened: own.id)
+        XCTAssertEqual(CookedTarget.recipe(on: dinner.day).find(roast.variants[0].id, in: plan.meals)?.id, shared.id)
+        let target = plan.target(of: plan.opened(own, roast.variants[0]), showing: roast.variants[0].id)
+        let pantry = PantryModel(service: FakePantryService()), model = CookedModel(FakeRecipeService.content, servings: 1, for: target)
         let saved = await model.save(roast.variants[0].id, in: pantry, plan: plan)
         XCTAssertEqual(saved?.planned, own.id)
         XCTAssertEqual(plan.dishes(at: dinner).map(\.isCooked), [false, true])
         XCTAssertEqual(eaters, [[ana, mihai], [ioana]])
+    }
+
+    /// Everyone has roast: the shared one, Ioana's own and Mihai's own.
+    func testSomeoneElsesDishIsNeverMarked() async throws {
+        let variant = roast.variants[0], pantry = PantryModel(service: FakePantryService())
+        func dish(_ index: Int, _ people: Set<UUID>) -> PlannedMeal {
+            PlannedMeal(id: UUID(), place: dinner, dish: index, forPeople: people, variantID: variant.id, servings: 1)
+        }
+        fake.saved = [fake.saved[0], dish(1, [ioana]), dish(2, [mihai])]
+        await plan.load()
+        let mihais = plan.dishes(at: dinner)[2], page = plan.opened(mihais, variant)
+        // Mihai's is removed while its page is open.
+        fake.saved.removeLast()
+        for isLoaded in [false, true] {
+            if isLoaded { await plan.load() }
+            let saved = await CookedModel(FakeRecipeService.content, servings: 1, for: plan.target(of: page, showing: variant.id))
+                .save(variant.id, in: pantry, plan: plan)
+            XCTAssertEqual(saved, CookedModel.Outcome())
+            let cooking = Cooking(roast, variant, for: page, recipes, plan, in: household, now: Date())
+            XCTAssertEqual(cooking.target, .dish(Cooking.Meal(mihais)))
+        }
+        XCTAssertEqual(fake.saved.map(\.isCooked), [false, false])
+        // Saved again it has another id, and is still his.
+        fake.saved.append(dish(1, [mihai]))
+        await plan.load()
+        let saved = await CookedModel(FakeRecipeService.content, servings: 1, for: .dish(Cooking.Meal(mihais))).save(variant.id, in: pantry, plan: plan)
+        XCTAssertEqual(saved?.planned, fake.saved[2].id)
+        XCTAssertEqual(fake.saved.map(\.isCooked), [false, false, true])
+    }
+
+    /// The page shows another variant than the meal has.
+    func testAVariantTheMealDoesntHaveMarksNothing() async {
+        let other = RecipeVariant(id: UUID(), name: "Spicy", current: roast.variants[0].current)
+        let page = plan.opened(shared, roast.variants[0])
+        XCTAssertEqual(plan.target(of: page, showing: other.id), .nothing)
+        fake.saved.append(PlannedMeal(id: UUID(), place: MealPlace(day: dinner.day, meal: .lunch), variantID: other.id, servings: 1))
+        await plan.load()
+        XCTAssertEqual(plan.target(of: page, showing: other.id), .nothing, "Lunch has it")
+        let cooking = Cooking(roast, other, for: page, recipes, plan, in: household, now: Date())
+        XCTAssertEqual(cooking.target, .nothing)
     }
 
     func testEachDishTakesItsOwnFood() {

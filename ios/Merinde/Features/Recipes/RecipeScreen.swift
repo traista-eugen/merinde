@@ -48,7 +48,11 @@ struct RecipeScreen: View {
             if !new.isSubset(of: old) { meal?.countTapped() }
         }
         .sheet(item: $history) { HistorySheet(target: $0) }
-        .sheet(item: $cooking) { CookedSheet(variant: $0, servings: recipes.servings(of: $0, meal: meal), opened: planned($0.id)?.id ?? meal?.id) }
+        .sheet(item: $cooking) { variant in
+            CookedSheet(
+                variant: variant, servings: recipes.servings(of: variant, meal: meal),
+                for: meal.map { plan.target(of: $0, showing: variant.id) } ?? .recipe(on: Day()))
+        }
         .sheet(item: $planning) { target in
             if let recipe = recipes.recipe(target.recipe) {
                 AddToPlanSheet(recipe: recipe, variant: target.variant) { meal?.count($0) }

@@ -62,27 +62,41 @@ final class CookedModel {
     private var marking: PlannedMeal.ID?
 
     /// Whether saving marks a planned meal, also one that may be marked already, as the plan can show by now.
-    func marksMeal(_ variant: RecipeVariant.ID, in plan: PlanModel) -> Bool { toMark(variant, in: plan) != nil }
+    func marksMeal(_ variant: RecipeVariant.ID, in plan: PlanModel) -> Bool {
+        if marking != nil { return true }
+        if let dish = target.find(variant, in: plan.meals) { return !dish.isCooked }
+        // Only the server knows by now, so it is asked.
+        if case .dish(let meal) = target { return plan.state != .loaded || meal.place.day < Day() }
+        return false
+    }
 
-    /// The planned dish the recipe was opened from, if it was. Saved again, it has a new id.
-    private let opened: PlannedMeal.ID?
-    /// The planned dish that was cooked in cooking mode: this one or none, never the next one with the same recipe.
-    private let cooked: Cooking.Meal?
+    private let target: CookedTarget
 
-    init(_ content: RecipeContent, servings: Int, opened: PlannedMeal.ID? = nil, cooked: Cooking.Meal? = nil, kept: Kept? = nil) {
+    init(_ content: RecipeContent, servings: Int, for target: CookedTarget, kept: Kept? = nil) {
         self.content = content
-        (self.opened, self.cooked) = (opened, cooked)
+        self.target = target
         self.servings = kept?.servings ?? servings
         skipped = kept?.skipped ?? []
         (sent, marking) = (kept?.sent, kept?.marking)
     }
 
-    /// The same one when it is tried again.
-    private func toMark(_ variant: RecipeVariant.ID, in plan: PlanModel) -> PlannedMeal.ID? {
+    /// The same one when it is tried again. Nil when there is none, or someone marked it already: then neither the servings
+    /// nor Undo are about what they cooked.
+    private func toMark(_ variant: RecipeVariant.ID, in plan: PlanModel) async throws -> PlannedMeal.ID? {
         if let marking { return marking }
-        guard let cooked else { return plan.nextToCook(variant, opened: opened)?.id }
+        guard target != .nothing else { return nil }
+        if plan.state != .loaded {
+            await plan.load()
+            guard plan.state == .loaded else { throw AIFailure.unavailable }
+        }
+        if let dish = target.find(variant, in: plan.meals) { return dish.isCooked ? nil : dish.id }
         // The plan is read from today on, so after midnight only the server knows last night's.
-        guard let dish = plan.dish(of: cooked, showing: variant) else { return cooked.id }
+        if case .recipe(let day) = target, day >= Day() { return nil }
+        return try await ask(variant, plan)
+    }
+
+    private func ask(_ variant: RecipeVariant.ID, _ plan: PlanModel) async throws -> PlannedMeal.ID? {
+        guard let day = target.day, let dish = target.find(variant, in: try await plan.read(from: day)) else { return nil }
         return dish.isCooked ? nil : dish.id
     }
 
@@ -130,15 +144,12 @@ final class CookedModel {
         (isSaving, didFail) = (true, false)
         defer { isSaving = false }
         do {
-            // Saved again, the meal has another id, which only the plan knows.
-            if cooked != nil, plan.state != .loaded {
-                await plan.load()
-                guard plan.state == .loaded else { throw AIFailure.unavailable }
-            }
+            // First, so that nothing is subtracted as long as nobody can say.
+            let meal = try await toMark(variant, in: plan)
             var outcome = try await subtract(from: pantry)
             // Also when someone used the food already: the meal was eaten.
             do {
-                outcome.planned = try await mark(variant, in: plan)
+                if let meal { outcome.planned = try await mark(meal, variant, in: plan) }
             } catch {
                 guard outcome.batch != nil else {
                     sent = nil
@@ -156,8 +167,7 @@ final class CookedModel {
         }
     }
 
-    private func mark(_ variant: RecipeVariant.ID, in plan: PlanModel) async throws -> PlannedMeal.ID? {
-        guard let meal = toMark(variant, in: plan) else { return nil }
+    private func mark(_ meal: PlannedMeal.ID, _ variant: RecipeVariant.ID, in plan: PlanModel) async throws -> PlannedMeal.ID? {
         marking = meal
         keep()
         do {
@@ -168,10 +178,10 @@ final class CookedModel {
             if error.isRefusal || AIFailure(error) == .offline { marking = nil }
             // Someone took it out of the plan.
             if error.isRefusal { await plan.load() }
-            if let cooked, error.isRefusal(.gone) {
-                // Or saved it again just now. Else there is nothing to mark, today or on a second try.
-                guard let dish = plan.dish(of: cooked, showing: variant), dish.id != meal else { return nil }
-                return try await mark(variant, in: plan)
+            if error.isRefusal(.gone) {
+                // Or saved it again just now. Else there is nothing to mark. This throws when nobody can say.
+                guard let now = try await ask(variant, plan), now != meal else { return nil }
+                return try await mark(now, variant, in: plan)
             }
             throw error
         }
@@ -243,9 +253,9 @@ struct CookedSheet: View {
     /// Set when the model isn't the sheet's own: then what was sent waits there, and that is where it goes on.
     private let onSaved: ((CookedModel.Outcome) -> Void)?
 
-    init(variant: RecipeVariant, servings: Int, opened: PlannedMeal.ID? = nil) {
+    init(variant: RecipeVariant, servings: Int, for target: CookedTarget) {
         self.variant = variant.id
-        _model = State(initialValue: CookedModel(variant.current.content, servings: servings, opened: opened))
+        _model = State(initialValue: CookedModel(variant.current.content, servings: servings, for: target))
         onSaved = nil
     }
 

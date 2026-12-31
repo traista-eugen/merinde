@@ -195,7 +195,7 @@ final class CookingModel {
     func cookedModel() -> CookedModel? {
         guard let cooking else { return nil }
         if let cooked, cooked.id == cooking.id { return cooked.model }
-        let model = CookedModel(cooking.content, servings: cooking.servings, cooked: cooking.meal, kept: cooking.kept)
+        let model = CookedModel(cooking.content, servings: cooking.servings, for: cooking.target, kept: cooking.kept)
         model.onKeep = { [weak self, id = cooking.id] kept in
             guard self?.cooking?.id == id else { return }
             self?.edit { $0.kept = kept }
@@ -229,7 +229,14 @@ extension Cooking {
         _ recipe: Recipe, _ variant: RecipeVariant, for open: OpenMeal? = nil, readyBy: Date? = nil, _ recipes: RecipesModel, _ plan: PlanModel,
         in home: HouseholdInfo, now: Date
     ) {
-        let planned = open.flatMap { plan.dish(of: $0, showing: variant.id) }, dish = planned?.isCooked == false ? planned : nil
+        let target = open.map { plan.target(of: $0, showing: variant.id) } ?? .recipe(on: Day(now))
+        let planned = open == nil ? nil : target.find(variant.id, in: plan.meals), dish = planned?.isCooked == false ? planned : nil
+        var meal: Meal?, fromRecipes: Day?
+        switch target {
+        case .dish(let opened): meal = planned.map(Meal.init) ?? opened
+        case .recipe(let day): fromRecipes = day
+        case .nothing: break
+        }
         let ready = readyBy ?? dish.flatMap { plan.start(of: $0, variant.current, in: home)?.ready }
         let away = open.map { plan.leavesOut($0, showing: variant.id) } ?? recipes.leftOut(of: recipe.id)
         let safety = Safety(
@@ -239,7 +246,7 @@ extension Cooking {
         self.init(
             user: home.currentUserID, household: home.id, recipe: recipe.id, variant: variant.id, version: variant.current.id,
             title: recipe.title, content: variant.current.content, times: variant.current.times,
-            servings: recipes.servings(of: variant, meal: open), meal: dish.map { Meal(id: $0.id, place: $0.place) },
+            servings: recipes.servings(of: variant, meal: open), meal: meal, fromRecipes: fromRecipes,
             readyBy: ready.flatMap { now.timeIntervalSince($0) < Self.old ? $0 : nil }, safety: safety, now: now)
     }
 }
@@ -247,13 +254,7 @@ extension Cooking {
 // MARK: Allergies
 
 extension PlanModel {
-    /// The dish that is being cooked, as it is in the plan now: saved again, it has a new id.
-    func dish(of cooked: Cooking.Meal, showing variant: RecipeVariant.ID) -> PlannedMeal? {
-        let dishes = dishes(of: cooked, showing: variant)
-        return dishes.first { $0.id == cooked.id } ?? dishes.first { !$0.isCooked } ?? dishes.first
-    }
-
-    /// By its id also when its recipe was deleted.
+    /// All with the recipe, also someone else's: when in doubt, a person counts. By its id also when its recipe was deleted.
     private func dishes(of cooked: Cooking.Meal, showing variant: RecipeVariant.ID) -> [PlannedMeal] {
         meals.filter { $0.id == cooked.id || ($0.place == cooked.place && $0.variantID == variant) }
     }

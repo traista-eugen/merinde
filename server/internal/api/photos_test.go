@@ -418,40 +418,42 @@ func TestASlowUpload(t *testing.T) {
 	}
 }
 
-// The program does the hourly clean-up. What counts as used, and that nothing is deleted while nobody can say, is
-// tested in the database (photos.test.sql).
+// The program does the hourly clean-up. What counts as used is tested in the database (recipe_photos.test.sql).
 func TestUnusedPhotosGo(t *testing.T) {
 	t.Parallel()
 	var inside *api
 	h := furnish(newServerWith(t, func(a *api, _ *http.Server) { inside = a }))
-	h.exec(`update public.photo set created_at = now() - interval '2 days' where id = '` + anasPhoto + `'`)
-	clean := func() string {
-		t.Helper()
-		if err := inside.cleanPhotos(t.Context()); err != nil {
-			t.Fatal(err)
-		}
+	left := func() string {
 		return h.sql(`select string_agg(right(id::text, 2), ' ' order by id) from public.photo`)
 	}
-	if got := clean(); got != "e3 e4" {
-		t.Errorf("nobody can say yet: %s", got)
-	}
-	h.exec(`create or replace function private.photo_is_used(one public.photo) returns boolean language sql stable as 'select false'`)
+	h.want("PATCH", "/v1/recipes/"+anasSoup, h.ana, `{"cover_photo_id": "`+anasPhoto+`", "replaces": null}`, 200)
+	h.want("POST", add(newPhoto), h.ana, testJPEG, 200)
+	h.exec(`update public.photo set created_at = now() - interval '2 days' where id <> '` + newPhoto + `'`)
 	hourly, stop := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() { (&API{inside: inside}).Clean(hourly); close(done) }()
 	for range 200 {
-		if h.sql(`select count(*) from public.photo`) == "1" {
+		if left() == "e3 e9" {
 			break
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
 	stop()
 	<-done
-	if got := h.sql(`select string_agg(right(id::text, 2), ' ' order by id) from public.photo`); got != "e4" {
-		t.Errorf("unused for two days: %s", got)
+	if got := left(); got != "e3 e9" {
+		t.Errorf("a cover, and one sent just now: %s", got)
 	}
-	h.refused("GET", "/v1/photos/"+anasPhoto, h.ana, "", 404, "gone")
-	if !h.hasFiles(anasPhoto) {
+	h.refused("GET", "/v1/photos/"+anasOther, h.ana, "", 404, "gone")
+	if !h.hasFiles(anasOther) {
 		t.Error("the program deleted the files itself")
+	}
+
+	// Replaced by another, it isn't used any more.
+	h.want("PATCH", "/v1/recipes/"+anasSoup, h.ana, `{"cover_photo_id": "`+newPhoto+`", "replaces": "`+anasPhoto+`"}`, 200)
+	if err := inside.cleanPhotos(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := left(); got != "e9" {
+		t.Errorf("after another cover: %s", got)
 	}
 }

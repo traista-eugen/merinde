@@ -38,6 +38,8 @@ struct Cooking: Codable, Equatable, Identifiable, Sendable {
     struct Meal: Codable, Equatable, Sendable {
         let id: PlannedMeal.ID
         let place: MealPlace
+        /// Those an own dish is for, nil for the shared one.
+        var people: Set<UUID>?
     }
 
     let id: UUID
@@ -53,6 +55,8 @@ struct Cooking: Codable, Equatable, Identifiable, Sendable {
     private(set) var times: RecipeTimes?
     let servings: Int
     let meal: Meal?
+    /// The day it was begun from Recipes. Nil when it was opened for a meal.
+    let fromRecipes: Day?
     /// When it should be ready, if it has a time.
     let readyBy: Date?
     var safety: Safety
@@ -71,12 +75,12 @@ struct Cooking: Codable, Equatable, Identifiable, Sendable {
 
     init(
         id: UUID = UUID(), user: UUID, household: UUID, recipe: Recipe.ID, variant: RecipeVariant.ID, version: RecipeVersion.ID,
-        title: String, content: RecipeContent, times: RecipeTimes?, servings: Int, meal: Meal? = nil, readyBy: Date? = nil,
+        title: String, content: RecipeContent, times: RecipeTimes?, servings: Int, meal: Meal? = nil, fromRecipes: Day? = nil, readyBy: Date? = nil,
         safety: Safety = Safety(), now: Date
     ) {
         (self.id, self.user, self.household, self.recipe, self.variant, self.version) = (id, user, household, recipe, variant, version)
         (self.title, self.content, self.servings, self.meal, self.safety) = (title, content, servings, meal, safety)
-        self.readyBy = readyBy
+        (self.fromRecipes, self.readyBy) = (fromRecipes, readyBy)
         self.times = times?.steps.count == content.steps.count ? times : nil
         begun[0] = now
         if content.steps.isEmpty { finishedAt = now }
@@ -88,6 +92,8 @@ struct Cooking: Codable, Equatable, Identifiable, Sendable {
 extension Cooking {
     var count: Int { content.steps.count }
     var isFinished: Bool { finishedAt != nil }
+    /// What "Cooked it" marks.
+    var target: CookedTarget { meal.map(CookedTarget.dish) ?? fromRecipes.map(CookedTarget.recipe) ?? .nothing }
 
     /// "Roast". Nil when nobody named it.
     func name(of step: Int) -> String? {
@@ -274,4 +280,8 @@ extension Cooking {
             StepAmount(index: index, ingredient: ingredients[index], isShared: uses.filter { $0.contains(index) }.count > 1)
         }
     }
+}
+
+extension Cooking.Meal {
+    init(_ dish: PlannedMeal) { self.init(id: dish.id, place: dish.place, people: dish.forPeople) }
 }

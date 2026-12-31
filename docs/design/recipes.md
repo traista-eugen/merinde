@@ -78,14 +78,14 @@ _Rules: [portions.md](../portions.md#set-by-hand) ([#60](https://github.com/trai
 
 ### Photos
 
-_Approved 2026-12-29 ([#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://github.com/traista-eugen/merinde/issues/118)). Rules: [recipe-photos.md](../recipe-photos.md). Not built yet._
+_Approved 2026-12-29 ([#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://github.com/traista-eugen/merinde/issues/118)). Rules: [recipe-photos.md](../recipe-photos.md). In the app not built yet._
 
 | | |
 |-|-|
 | Cover | The photo fills the header under a dark gradient; title and meta stay white. A button on the photo: "Add a photo" or "Change". In lists and the plan it replaces the colour tile; without a photo the colour and initial stay |
 | Adding a cover | Sheet: Take a photo, Choose from library, Use a photo from a step. Changing adds "Remove photo". Footnote: "Only your household sees it. Where you took it is removed from the photo, and the AI never gets it." |
 | Placing | Black full screen: drag, pinch to zoom, thirds grid; "Use photo", "Another photo". Cancel closes |
-| On a step | 64 pt tiles under the time, then a camera tile until there are 5, or 60 in the recipe |
+| On a step | 64 pt tiles under the time, then a camera tile until there are 5, or 60 in the variant |
 | Full screen | "Step 2 · Roast", "1 of 2 · Ana, 30 Oct"; swipe, zoom, the caption under it; Caption, Move, Cover, Delete |
 | Caption | One line in a sheet, up to 120 characters; empty removes it |
 | Move | The recipe's steps as a list, full ones greyed out, and Other photos |
@@ -168,3 +168,4 @@ Opens from the button under the steps or from More ([#10](https://github.com/tra
 | Servings | Stepper, starts at the servings on the recipe page; amounts rescale |
 | Rows | Each ingredient with the amount to subtract and what's left ("Spinach −500 g → out", "−3 → 3 left"), one line per pantry item it comes from; tap to skip ("Skipped"). Grey, without a toggle: "Not in the pantry", "Tracked roughly, so nothing is subtracted", "Can't tell how much of 400 g this is", "To taste, so nothing is subtracted" |
 | Action | "Subtract from pantry" → toast "Subtracted 7 items · Undo"; "Someone used these already" when nothing was left. A planned meal can be marked without subtracting: "Mark as cooked". Cancel after a lost answer takes back what may have been saved. A failure stays in the sheet: "Couldn't save it. Try again." When only the mark on the planned meal fails: "Subtracted 7 items. The planned meal couldn't be marked as cooked. · Undo" |
+| Which planned meal it marks | Here and at the end of [cooking mode](cooking.md#the-end). Opened from a planned dish: that dish or none. Already marked by someone, or gone: none, and never someone else's dish of that meal. Opened from Recipes: a dish of that day with this recipe that isn't cooked yet, else none. Never one of a later day |

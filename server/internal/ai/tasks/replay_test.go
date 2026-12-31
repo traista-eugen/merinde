@@ -27,8 +27,8 @@ import (
 // left out: a nutrition value that isn't a number, which JSON can't hold.
 //
 // What Go added after that is taken off before comparing: the instructions
-// fullNames, sameFood and sameTimes, and the references to the version before
-// (withRefs, noRefs, noRefFields). The steps of a recipe were texts, next to a
+// fullNames, sameFood, sameSteps and sameTimes, and the references to the version
+// before (withRefs, withStepRefs, noRefs, noRefFields). The steps of a recipe were texts, next to a
 // total the model guessed; now each has its time (withTimes, noTimeFields).
 
 type recorded struct {
@@ -188,14 +188,22 @@ func withRefs(reply string) string {
 	return compact(r)
 }
 
-var refInPrompt = regexp.MustCompile(`"ref":"i\d+",`)
+// withStepRefs is an old reply to an edit, after withTimes, which says that every step is new.
+func withStepRefs(reply string) string {
+	return strings.ReplaceAll(reply, `"cook_through":false`, `"cook_through":false,"from_step":null`)
+}
+
+var (
+	refInPrompt  = regexp.MustCompile(`"ref":"i\d+",`)
+	stepInPrompt = regexp.MustCompile(`\{"ref":"s\d+","text":("(?:[^"\\]|\\.)*")\}`)
+)
 
 // noRefs is a request without the references in its messages.
 func noRefs(body map[string]any) map[string]any {
 	for _, m := range body["messages"].([]any) {
 		m := m.(map[string]any)
 		if text, ok := m["content"].(string); ok && m["role"] == "user" {
-			m["content"] = refInPrompt.ReplaceAllString(text, "")
+			m["content"] = stepInPrompt.ReplaceAllString(refInPrompt.ReplaceAllString(text, ""), "$1")
 		}
 	}
 	return body
@@ -203,7 +211,7 @@ func noRefs(body map[string]any) map[string]any {
 
 // noRefFields is a schema without the fields for them.
 func noRefFields(schema any) any {
-	isNew := func(name any) bool { return name == "from_ref" || name == "removed" }
+	isNew := func(name any) bool { return name == "from_ref" || name == "removed" || name == "from_step" }
 	switch s := schema.(type) {
 	case []any:
 		for i := range s {
@@ -444,7 +452,11 @@ func TestOldRuns(t *testing.T) {
 				if name == "recipe-edit" || name == "recipe-variant" {
 					reply = withRefs(reply)
 				}
-				fake.Add(aitest.Chat(withTimes(reply)))
+				reply = withTimes(reply)
+				if name == "recipe-edit" {
+					reply = withStepRefs(reply)
+				}
+				fake.Add(aitest.Chat(reply))
 			}
 			got, err := r.run(t, fake.Gateway(aitest.Spark))
 			if r.Error != nil {
@@ -622,7 +634,7 @@ func TestOldTasks(t *testing.T) {
 	}
 	for i, want := range old {
 		got := allTasks[i]
-		system := strings.NewReplacer(weighed, "", oven, "", dishFirst, "", fullMeals, "", varied, "", packaged, "", fullNames, "", sameFood, "", sameTimes, "", timeRules, "- total_minutes: preparation plus cooking time.").Replace(got.System)
+		system := strings.NewReplacer(weighed, "", oven, "", dishFirst, "", fullMeals, "", varied, "", packaged, "", fullNames, "", sameFood, "", sameSteps, "", sameTimes, "", timeRules, "- total_minutes: preparation plus cooking time.").Replace(got.System)
 		if got.Name != want.Name || system != want.System || string(got.Effort) != cmp.Or(lowered[want.Name], want.ReasoningEffort) || got.MaxTokens != cmp.Or(raised[want.Name], want.MaxTokens) {
 			t.Errorf("%s: the name, instructions, effort or limit differ", want.Name)
 		}
@@ -633,7 +645,7 @@ func TestOldTasks(t *testing.T) {
 			days["items"].(map[string]any)["properties"].(map[string]any)["meals"].(map[string]any)["minItems"] = 1
 		}
 		same(t, want.Name+" schema", schema, want.Schema)
-		order := slices.DeleteFunc(fieldOrder(t, compact(got.Schema)), func(name string) bool { return name == "from_ref" || name == "removed" })
+		order := slices.DeleteFunc(fieldOrder(t, compact(got.Schema)), func(name string) bool { return name == "from_ref" || name == "removed" || name == "from_step" })
 		if at := slices.Index(order, "text"); at > 0 { // the fields of a step
 			order = slices.Delete(order, at, at+1+len(timeFields()))
 			order = slices.Insert(order, slices.Index(order, "servings")+1, "total_minutes")

@@ -226,6 +226,12 @@ var endpoints = []struct{ route, path, body, bogdan string }{
 	{"POST /v1/plan/remove", "", `{"ids": ["` + anasLunch + `"]}`, ""},
 	{"POST /v1/photos", "?kind=recipe&id=" + anasPhoto, testJPEG, ""}, // his own, under the same id
 	{"GET /v1/photos/{id}", anasOther, "", "gone"},
+	{"PATCH /v1/recipes/{id}", anasSoup, `{"cover_photo_id": "` + anasPhoto + `", "replaces": null}`, "gone"},
+	{"POST /v1/variants/{id}/photos", original, `{"photo_id": "` + anasPhoto + `", "version_id": "` + version1 + `"}`, "gone"},
+	{"POST /v1/variants/{id}/photos", noEggs, `{"photo_id": "` + anasPhoto + `", "version_id": "` + version1b + `"}`, "gone"},
+	{"POST /v1/variants/{id}/photos/move", noEggs, `{"photo_id": "` + anasPhoto + `", "version_id": "` + version1b + `", "step": null}`, "gone"},
+	{"PATCH /v1/photos/{id}", anasPhoto, `{"caption": "Hacked"}`, "gone"},
+	{"POST /v1/variants/{id}/photos/remove", noEggs, `{"photo_id": "` + anasPhoto + `"}`, "gone"},
 	{"DELETE /v1/photos/{id}", anasPhoto, "", ""},
 	{"GET /v1/list", "", "", ""},
 	{"POST /v1/list", "", `{"items": [{"name": "Unt", "quantity": 1, "unit": "pc"}]}`, ""},
@@ -627,8 +633,8 @@ func TestRecipes(t *testing.T) {
 	}
 
 	variant := "/v1/variants/" + noEggs
-	h.is("favourite", h.want("PATCH", variant, h.ana, `{"is_favourite": true}`, 200), `{"id": "`+noEggs+`", "name": "No eggs", "is_favourite": true}`)
-	h.is("rename", h.want("PATCH", variant, h.ana, `{"name": " Fără ouă "}`, 200), `{"id": "`+noEggs+`", "name": "Fără ouă", "is_favourite": true}`)
+	h.is("favourite", h.want("PATCH", variant, h.ana, `{"is_favourite": true}`, 200), `{"id": "`+noEggs+`", "name": "No eggs", "is_favourite": true, "cover_photo_id": null}`)
+	h.is("rename", h.want("PATCH", variant, h.ana, `{"name": " Fără ouă "}`, 200), `{"id": "`+noEggs+`", "name": "Fără ouă", "is_favourite": true, "cover_photo_id": null}`)
 	for _, body := range []string{`{}`, `{"name": " "}`, `{"name": null}`, `{"is_favourite": "yes"}`} {
 		h.refused("PATCH", variant, h.ana, body, 400, "invalid_request")
 	}

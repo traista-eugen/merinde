@@ -196,7 +196,7 @@ final class CookedModelTests: XCTestCase {
                 Ingredient(name: "ou", quantity: 1, unit: "pc", allergens: [], productID: nil),
                 Ingredient(name: "sare", quantity: 5, unit: "g", allergens: [], productID: nil),
             ], steps: []),
-        servings: 4)
+        servings: 4, for: .recipe(on: Day()))
 
     private func changes() -> [PantryChange] { CookedModel.changes(model.stock(in: [spinach, eggs, salt])) }
 
@@ -309,7 +309,6 @@ final class CookedModelTests: XCTestCase {
         planned.cookedError = nil
         planned.saved[0].isCooked = true
         await plan.load()
-        XCTAssertNil(plan.nextToCook(variant))
         XCTAssertTrue(model.marksMeal(variant, in: plan), "The sheet says to try again")
         let saved = await save()
         XCTAssertEqual(saved, CookedModel.Outcome(planned: planned.saved[0].id))
@@ -328,11 +327,30 @@ final class CookedModelTests: XCTestCase {
 
     func testAMealThatIsGoneFromThePlanIsntMarkedForEver() async {
         await planDinner()
-        planned.cookedError = APIError.refused(.gone)
         planned.saved = []
-        let failed = await save()
-        XCTAssertNil(failed)
-        XCTAssertNil(plan.nextToCook(variant), "The plan was read again")
+        let saved = await save()
+        XCTAssertEqual(saved, CookedModel.Outcome(), "Nothing to mark any more")
+        XCTAssertEqual(plan.meals, [], "The plan was read again")
+    }
+
+    /// The server says it is gone, and lists it all the same.
+    func testAMealThatIsRefusedIsntSentAgainAndAgain() async {
+        await planDinner()
+        planned.refusals = 1
+        let saved = await save()
+        XCTAssertEqual(saved, CookedModel.Outcome())
+        XCTAssertFalse(planned.saved[0].isCooked)
+    }
+
+    func testNobodyCanSayWhatBecameOfTheMeal() async {
+        await stocked()
+        await planDinner()
+        planned.saved = []
+        planned.loadError = URLError(.timedOut)
+        let saved = await save()
+        XCTAssertEqual(saved?.count, 2)
+        XCTAssertEqual(saved?.isUnmarked, true, "It may be there under another id")
+        XCTAssertNil(saved?.planned, "Nothing for Undo")
     }
 
     func testWhatIsSubtractedStaysAlthoughTheMealIsntMarked() async {

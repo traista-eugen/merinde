@@ -314,7 +314,7 @@ final class PortionTests: XCTestCase {
 
     func testTheCookedSheetSendsItsOwnNumber() async {
         await planDinner()
-        let pantry = PantryModel(service: FakePantryService()), model = CookedModel(soup.variants[0].current.content, servings: 3, opened: now.id)
+        let pantry = PantryModel(service: FakePantryService()), model = CookedModel(soup.variants[0].current.content, servings: 3, for: .dish(Cooking.Meal(now)))
         await pantry.load()
         model.servings = 7
         let saved = await model.save(soup.variants[0].id, in: pantry, plan: plan)
