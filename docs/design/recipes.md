@@ -55,11 +55,11 @@ Top to bottom, in one `ScrollView` on `Paper`:
 
 ### Step times
 
-_Approved 2026-12-29 ([#110](https://github.com/traista-eugen/merinde/issues/110), [#111](https://github.com/traista-eugen/merinde/issues/111)). Built, without Start cooking._
+_Approved 2026-12-29 ([#110](https://github.com/traista-eugen/merinde/issues/110), [#111](https://github.com/traista-eugen/merinde/issues/111), [#112](https://github.com/traista-eugen/merinde/issues/112)). Built._
 
 | | |
 |-|-|
-| Above the steps | "1 h 40 min in total · 25 min of work". With [#112](https://github.com/traista-eugen/merinde/issues/112): **Start cooking** (`.borderedProminent`, full width, [cooking mode](cooking.md)). "Ready by…" as a text button, also in More ([sheet](pantry-plan-list.md#ready-by-sheet-large), with day and meal) |
+| Above the steps | "1 h 40 min in total · 25 min of work". **Start cooking** (`.borderedProminent`, full width, [cooking mode](cooking.md)). "Ready by…" as a text button, also in More ([sheet](pantry-plan-list.md#ready-by-sheet-large), with day and meal) |
 | Under each step | Hands-on: `clock` "10 min". Runs on its own: `flame` "1 h 20 min · runs on its own". Done alongside: "15 min · during step 2". VoiceOver says "1 hour, 20 minutes" |
 | Recipe saved earlier | Its total only, and a card: "This recipe only has a total time. It may leave out marinating or resting." Add step times; "Adding times…" while it works; when it fails, the reason and Try again. No new version. In the history, only the total |
 | Servings changed | "The times are for 4 servings. 8 may take longer."; for fewer, only the first sentence. The line above the steps then only says "Amounts in the steps are for 4 servings." |

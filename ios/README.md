@@ -65,7 +65,7 @@ Run the unit tests and the check for missing Romanian texts (and post `local/ios
 
 **Strings**
 
-- `scripts/check-ios-strings.py` reads the strings of the last successful build, so build first. Plurals need `one`, `few` and `other` in Romanian, each with the number.
+- `scripts/check-ios-strings.py` reads the strings of the last successful build, so build first; when builds for two processors left theirs, the newest counts. Plurals need `one`, `few` and `other` in Romanian, each with the number.
 - "s‑a" and "să‑i" take the hyphen that doesn't break (U+2011) in Romanian texts, or a line ends in "s-". The same script checks it. It looks the same, and the Romanian voice on the Mac reads it the same.
 
 **Simulator**
@@ -88,6 +88,7 @@ Run the unit tests and the check for missing Romanian texts (and post `local/ios
 | `Merinde/Features/Recipes/` | `RecipesModel` (list, and the recipes being written), `RecipeService` (protocol) with its real and sample implementations, `AllergyCheck` (shows the server's checks), the list, the New recipe sheet, the recipe page, its history and the change bar |
 | `Merinde/Features/Recipes/RecipeStock.swift` | What the pantry has of a recipe, with `KitchenMeasure` (units), `PlateWeight` (about how many grams a serving has), `PantryCard` and the Cooked it sheet |
 | `Merinde/Features/Reminders/` | Reminders as local notifications: `ReminderPlan` (food that expires), `StartReminders` (when to start cooking), `RemindersModel`, the settings and the Use soon screen |
+| `Merinde/Features/Cooking/` | Cooking mode: `Cooking` (the state kept on the phone: recipe, step, timers), `CookingTimer`, `CookingModel` (one recipe at a time, resume, Cooked it), the screen and its end |
 | `Merinde/Features/Plan/` | `PlanModel` (the plan, planning with AI, changes and Undo), `MealTable` (who eats what at a meal), `KeepApart` (its warnings), `PlanStock` (missing food per dish), `PlanService` (protocol) with its real and sample implementations, the plan, its setup and sheets |
 | `Merinde/Features/Pantry/` | `PantryModel` (list, edits, corrections, undo) and `QuickAddModel` (one Update pantry sheet), `PantryService` (protocol) with its real and sample implementations, the list, the item page, the Update pantry sheet and the review screen, `PantryMatch` (which food a name means) |
 | `Merinde/Features/List/` | `ShoppingListModel` (rows, unsent ticks, adding), `ShoppingListService` (protocol) with its real and sample implementations, the list |

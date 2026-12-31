@@ -1,0 +1,820 @@
+import XCTest
+@testable import Merinde
+
+/// Times counted in minutes from when cooking began.
+private let start = Date(timeIntervalSinceReferenceDate: 800_000_000 - 800_000_000.truncatingRemainder(dividingBy: 60))
+private func at(_ minutes: Double) -> Date { start.addingTimeInterval(minutes * 60) }
+
+private func step(
+    _ minutes: Int, _ name: String? = nil, free: Bool = false, during: Int? = nil, uses: [Int] = [], cookThrough: Bool = false
+) -> RecipeTimes.Step {
+    RecipeTimes.Step(name: name, minutes: minutes, handsOff: free, during: during, uses: uses, cookThrough: cookThrough)
+}
+
+private func cook(
+    _ steps: [RecipeTimes.Step]?, count: Int? = nil, ingredients: [Ingredient] = [], servings: Int = 4, readyBy: Double? = nil
+) -> Cooking {
+    let count = count ?? steps?.count ?? 0
+    return Cooking(
+        user: UUID(), household: UUID(), recipe: UUID(), variant: UUID(), version: UUID(), title: "Chicken",
+        content: RecipeContent(servings: 4, totalMinutes: 30, ingredients: ingredients, steps: (0..<count).map { "Text \($0 + 1)" }),
+        times: steps.map { RecipeTimes(totalMinutes: 1, handsOnMinutes: 0, steps: $0) }, servings: servings, readyBy: readyBy.map(at), now: start)
+}
+
+/// The example of docs/cooking-times.md, 100 minutes.
+private let roastChicken = [
+    step(10, "Season"), step(80, "Roast", free: true, cookThrough: true), step(15, "Salad", during: 2), step(10, "Rest", free: true),
+]
+/// 0 is hands-off, 1 to 3 alongside, 4 after all of them.
+private let threeAlongside = [step(30, "Bake", free: true), step(5, during: 1), step(5, during: 1), step(5, during: 1), step(5)]
+
+final class CookingTests: XCTestCase {
+    private func minutes(_ date: Date?) -> Double? { date.map { $0.timeIntervalSince(start) / 60 } }
+
+    // MARK: Order
+
+    func testTheExampleFromTheDocs() {
+        var chicken = cook(roastChicken)
+        XCTAssertEqual(minutes(chicken.ready(at: start)), 100)
+        XCTAssertEqual(chicken.visible, [0])
+        chicken.finish(0, at: at(10))
+        XCTAssertEqual(chicken.step, 1)
+        XCTAssertFalse(chicken.isOpen(2), "Its oven isn't on yet")
+        chicken.startTimer(1, at: at(10))
+        XCTAssertEqual(chicken.visible, [0, 1, 2])
+        XCTAssertEqual(chicken.meanwhile(1)?.step, 2)
+        XCTAssertEqual(minutes(chicken.meanwhile(1)?.startBy), 75)
+        chicken.open(2, at: at(70))
+        chicken.finish(2, at: at(85))
+        XCTAssertEqual(chicken.step, 1, "Back to the roast")
+        XCTAssertNil(chicken.meanwhile(1))
+        chicken.finish(1, at: at(90))
+        XCTAssertTrue(chicken.timers.isEmpty)
+        XCTAssertEqual(chicken.step, 3)
+        chicken.startTimer(3, at: at(90))
+        chicken.finish(3, at: at(100))
+        XCTAssertEqual(chicken.finishedAt, at(100))
+        XCTAssertEqual(minutes(chicken.ready(at: at(500))), 100)
+    }
+
+    func testAfterAStepAlongsideComesTheNextOneAlongside() {
+        var baking = cook(threeAlongside)
+        baking.startTimer(0, at: start)
+        XCTAssertEqual(baking.visible, [0, 1], "One at a time")
+        XCTAssertEqual(minutes(baking.meanwhile(0)?.startBy), 15, "All three have to fit")
+        baking.open(1, at: at(1))
+        baking.finish(1, at: at(6))
+        XCTAssertEqual(baking.step, 2)
+        baking.finish(2, at: at(11))
+        XCTAssertEqual(baking.step, 3)
+        XCTAssertFalse(baking.isOpen(4))
+        baking.finish(3, at: at(16))
+        XCTAssertEqual(baking.step, 0)
+        baking.finish(0, at: at(30))
+        XCTAssertEqual(baking.step, 4)
+    }
+
+    /// The oven is off before the salad is made.
+    func testTheParentIsDoneFirst() {
+        var baking = cook(threeAlongside)
+        baking.startTimer(0, at: start)
+        baking.open(1, at: at(1))
+        baking.finish(0, at: at(30))
+        XCTAssertEqual(baking.step, 1, "What is open stays open")
+        baking.finish(1, at: at(31))
+        XCTAssertEqual(baking.step, 2)
+        baking.finish(2, at: at(32))
+        baking.finish(3, at: at(33))
+        XCTAssertEqual(baking.step, 4, "Not back to one that is done")
+    }
+
+    func testFinishingAStepThatIsntPossibleOrDoneDoesNothing() {
+        var chicken = cook(roastChicken)
+        for wrong in [-1, 1, 2, 3, 4] { chicken.finish(wrong, at: start) }
+        XCTAssertTrue(chicken.done.isEmpty)
+        chicken.finish(0, at: at(1))
+        let before = chicken
+        chicken.finish(0, at: at(2))
+        chicken.open(0, at: at(2))
+        XCTAssertEqual(chicken, before)
+    }
+
+    /// Only the nearest before it that is hands-off and not alongside another itself.
+    func testWrongDuringCountsAsNone() {
+        func parents(_ steps: [RecipeTimes.Step]) -> [Int?] { cook(steps).parents }
+        XCTAssertEqual(parents([step(5), step(5, during: 1)]), [nil, nil], "The cook is busy")
+        XCTAssertEqual(parents([step(5, free: true), step(5, during: 2)]), [nil, nil], "Itself")
+        XCTAssertEqual(parents([step(5, free: true), step(5, during: 0), step(5, during: -3)]), [nil, nil, nil])
+        XCTAssertEqual(parents([step(5, during: 2), step(5, free: true)]), [nil, nil], "A later one")
+        XCTAssertEqual(parents([step(5, free: true), step(5), step(5, during: 1)]), [nil, nil, nil], "Not the nearest")
+        XCTAssertEqual(parents([step(5, free: true), step(5, free: true, during: 1), step(5, during: 2)]), [nil, 0, nil], "Alongside itself")
+        XCTAssertEqual(parents([step(5, free: true), step(5, during: 1), step(5, during: 1)]), [nil, 0, 0])
+    }
+
+    func testWithoutTimesTheStepsComeOneAfterTheOther() {
+        var plain = cook(nil, count: 2)
+        XCTAssertNil(plain.ready(at: start))
+        XCTAssertFalse(plain.canStartTimer(0))
+        plain.startTimer(0, at: start)
+        XCTAssertTrue(plain.timers.isEmpty)
+        plain.finish(0, at: at(1))
+        XCTAssertEqual(plain.step, 1)
+        plain.finish(1, at: at(2))
+        XCTAssertTrue(plain.isFinished)
+        XCTAssertNil(cook([step(5)], count: 2).times, "They don't fit the steps")
+        XCTAssertTrue(cook(nil, count: 0).isFinished)
+    }
+
+    func testTimesThatComeLaterAreAddedOnce() {
+        var plain = cook(nil, count: 4)
+        plain.finish(0, at: at(1))
+        plain.add(RecipeTimes(totalMinutes: 1, handsOnMinutes: 1, steps: [step(1)]))
+        XCTAssertNil(plain.times)
+        plain.add(RecipeTimes(totalMinutes: 100, handsOnMinutes: 25, steps: roastChicken))
+        XCTAssertTrue(plain.canStartTimer(1))
+        XCTAssertEqual(plain.done, [0])
+        let before = plain
+        plain.add(RecipeTimes(totalMinutes: 1, handsOnMinutes: 1, steps: Array(repeating: step(1), count: 4)))
+        XCTAssertEqual(plain, before)
+    }
+
+    // MARK: Timers
+
+    private func roasting() -> Cooking {
+        var cooking = cook(roastChicken)
+        cooking.finish(0, at: start)
+        cooking.startTimer(1, at: start)
+        return cooking
+    }
+
+    /// Nothing counts down: with the app closed over the end it is just later.
+    func testATimerIsTheMomentItEnds() throws {
+        let kept = try JSONDecoder().decode(Cooking.self, from: JSONEncoder().encode(roasting()))
+        XCTAssertEqual(kept, roasting().with(id: kept))
+        let timer = try XCTUnwrap(kept.timer(of: 1))
+        XCTAssertEqual(minutes(timer.endsAt), 80)
+        XCTAssertEqual(timer.secondsLeft(at: at(79)), 60)
+        XCTAssertEqual(timer.secondsLeft(at: at(79.99)), 1)
+        XCTAssertFalse(timer.hasEnded(at: at(79.99)))
+        XCTAssertEqual(timer.share(at: at(40)), 0.5)
+        XCTAssertTrue(kept.ended(at: at(79)).isEmpty)
+        XCTAssertEqual(kept.ended(at: at(80)).map(\.step), [1])
+        XCTAssertEqual(kept.ended(at: at(3_000)).map(\.step), [1], "The next day it still says so")
+        XCTAssertEqual(timer.secondsLeft(at: at(3_000)), 0)
+        XCTAssertEqual(timer.share(at: at(3_000)), 0)
+        XCTAssertFalse(kept.done.contains(1), "Only the cook knows whether it is done")
+        // Someone set the clock an hour back, then forward.
+        XCTAssertEqual(timer.secondsLeft(at: at(-60)), 140 * 60)
+        XCTAssertEqual(timer.share(at: at(-60)), 1)
+        XCTAssertTrue(timer.hasEnded(at: at(90)))
+    }
+
+    func testTimersEndOnAWholeSecond() {
+        var cooking = cook([step(1, free: true)])
+        cooking.startTimer(0, at: start.addingTimeInterval(0.25))
+        XCTAssertEqual(cooking.timers[0].endsAt, start.addingTimeInterval(60))
+        XCTAssertEqual(cooking.timers[0].secondsLeft(at: start.addingTimeInterval(0.25)), 60, "1:00, not 1:01")
+        cooking.addMinute(0, at: start.addingTimeInterval(200.5))
+        XCTAssertEqual(cooking.timers[0].endsAt, start.addingTimeInterval(260))
+    }
+
+    func testSeveralAtOnce() {
+        var cooking = cook([step(30, free: true), step(10, free: true, during: 1), step(5)])
+        cooking.startTimer(0, at: start)
+        cooking.open(1, at: at(1))
+        cooking.startTimer(1, at: at(1))
+        XCTAssertEqual(cooking.running(at: at(5)).map(\.step), [1, 0], "The next one to end is first")
+        XCTAssertEqual(cooking.running(at: at(15)).map(\.step), [0])
+        XCTAssertEqual(cooking.ended(at: at(15)).map(\.step), [1])
+        XCTAssertEqual(cooking.ended(at: at(31)).map(\.step), [1, 0])
+        cooking.finish(0, at: at(31))
+        XCTAssertEqual(cooking.ended(at: at(31)).map(\.step), [1])
+        XCTAssertEqual(cooking.step, 1)
+    }
+
+    func testOneMoreMinute() {
+        var cooking = roasting()
+        cooking.addMinute(1, at: at(10))
+        XCTAssertEqual(minutes(cooking.timers[0].endsAt), 81)
+        XCTAssertEqual(cooking.timers[0].length, 81 * 60)
+        cooking.addMinute(1, at: at(100))
+        XCTAssertEqual(minutes(cooking.timers[0].endsAt), 101, "From now, not from when it ended")
+        XCTAssertEqual(cooking.timers[0].share(at: at(100)), 1)
+        cooking.addMinute(1, at: at(100))
+        XCTAssertEqual(minutes(cooking.timers[0].endsAt), 102)
+        cooking.addMinute(3, at: at(100))
+        XCTAssertEqual(cooking.timers.count, 1)
+    }
+
+    func testStoppingATimer() {
+        var cooking = roasting()
+        cooking.startTimer(1, at: at(5))
+        XCTAssertEqual(minutes(cooking.timers[0].endsAt), 80, "It runs already")
+        cooking.open(2, at: at(5))
+        cooking.stopTimer(1)
+        XCTAssertTrue(cooking.timers.isEmpty)
+        XCTAssertEqual(cooking.step, 1, "The salad waits for the oven again")
+        XCTAssertTrue(cooking.canStartTimer(1))
+        XCTAssertFalse(cooking.canStartTimer(0), "Busy and done")
+        cooking.startTimer(1, at: at(10))
+        XCTAssertEqual(minutes(cooking.timers[0].endsAt), 90)
+    }
+
+    func testWhatVoiceOverSaysByItself() {
+        var cooking = cook([step(6, free: true), step(1, free: true, during: 1)])
+        cooking.startTimer(0, at: start)
+        func next(_ after: Double) -> [[Double]] { cooking.nextMilestones(after: at(after)).map { [self.minutes($0.at)!, Double($0.minutesLeft)] } }
+        XCTAssertEqual(next(0), [[1, 5]])
+        XCTAssertEqual(next(1), [[5, 1]])
+        XCTAssertEqual(next(5), [[6, 0]])
+        XCTAssertEqual(next(6), [])
+        cooking.open(1, at: at(5))
+        cooking.startTimer(1, at: at(5))
+        XCTAssertEqual(next(5), [[6, 0], [6, 0]], "Both end together, and one of a minute doesn't begin with it")
+    }
+
+    // MARK: Ready
+
+    func testReadyMovesWithTheCook() {
+        var chicken = cook(roastChicken, readyBy: 105)
+        XCTAssertEqual(minutes(chicken.ready(at: at(4))), 100, "Under way since it was opened")
+        XCTAssertEqual(minutes(chicken.ready(at: at(25))), 115, "It takes longer")
+        XCTAssertEqual(chicken.minutesLate(at: at(25)), 10)
+        XCTAssertNil(chicken.minutesLate(at: at(4)))
+        chicken.finish(0, at: at(5))
+        XCTAssertEqual(minutes(chicken.ready(at: at(5))), 95, "Faster")
+        XCTAssertEqual(minutes(chicken.ready(at: at(15))), 105, "The oven waits for a tap")
+        chicken.startTimer(1, at: at(15))
+        XCTAssertEqual(minutes(chicken.ready(at: at(50))), 105)
+        XCTAssertEqual(minutes(chicken.ready(at: at(90))), 115, "15 minutes of salad are still to do, then it rests")
+        chicken.addMinute(1, at: at(90))
+        XCTAssertEqual(minutes(chicken.ready(at: at(90))), 115)
+    }
+
+    /// The bread rises for 20 minutes, and what is done meanwhile takes 40.
+    func testAlongsideCanTakeLonger() {
+        var bread = cook([step(20, free: true), step(40, during: 1), step(10)])
+        XCTAssertEqual(minutes(bread.ready(at: start)), 50)
+        bread.startTimer(0, at: start)
+        XCTAssertLessThan(bread.meanwhile(0)!.startBy, start)
+        bread.open(1, at: at(5))
+        XCTAssertEqual(minutes(bread.ready(at: at(5))), 55)
+    }
+
+    func testReadyIsWholeMinutesAndNoneWithoutATimeToKeep() {
+        let chicken = cook(roastChicken)
+        XCTAssertEqual(minutes(chicken.ready(at: at(20.5))), 111)
+        XCTAssertNil(chicken.minutesLate(at: at(500)))
+        XCTAssertEqual(CookingText.ready(chicken, at: start), "Ready at about \(ReadyByText.time(at(100)))")
+        let late = cook(roastChicken, readyBy: 90)
+        XCTAssertEqual(CookingText.ready(late, at: start), "Ready at \(ReadyByText.time(at(100))) · 10 min late")
+    }
+
+    // MARK: Amounts and texts
+
+    private let oil = Ingredient(name: "Oil", quantity: 3, unit: "tbsp", allergens: [], productID: nil)
+    private let salt = Ingredient(name: "Salt", quantity: nil, unit: nil, allergens: [], productID: nil)
+    private let meat = Ingredient(name: "Chicken", quantity: 1, unit: "kg", allergens: [], productID: nil)
+
+    func testAStepShowsWhatItUses() {
+        let steps = [step(5, uses: [3, 1, 9, 0]), step(5, uses: [1]), step(5)]
+        let cooking = cook(steps, ingredients: [oil, salt, meat], servings: 8)
+        XCTAssertEqual(cooking.amounts(of: 0).map(\.index), [0, 2], "In the recipe's order, without what isn't there")
+        XCTAssertEqual(cooking.amounts(of: 0).map(\.isShared), [true, false])
+        XCTAssertEqual(cooking.amounts(of: 0).map(\.ingredient.quantity), [6, 2], "For the servings")
+        XCTAssertEqual(CookingText.amount(cooking.amounts(of: 0)[0]), "of 6 tbsp")
+        XCTAssertEqual(CookingText.amount(cooking.amounts(of: 0)[1]), "2 kg")
+        XCTAssertTrue(cooking.amounts(of: 2).isEmpty)
+        XCTAssertTrue(CookingText.servings(cooking).contains("8"))
+        XCTAssertTrue(CookingText.servings(cooking).contains("4"), "The text says amounts for what it was written for")
+    }
+
+    /// Better too much than a step without its amounts.
+    func testAllAmountsWhenNobodyKnowsWhatAStepUses() {
+        let all = [oil, salt, meat]
+        for cooking in [cook(nil, count: 2, ingredients: all), cook([step(5), step(5)], ingredients: all), cook([step(5, uses: [7]), step(5)], ingredients: all)] {
+            XCTAssertEqual(cooking.amounts(of: 1).map(\.index), [0, 1, 2])
+            XCTAssertEqual(cooking.amounts(of: 1).map(\.isShared), [false, false, false])
+        }
+    }
+
+    func testTexts() {
+        XCTAssertEqual(CookingText.left(59), "0:59")
+        XCTAssertEqual(CookingText.left(3_600), "1:00:00")
+        XCTAssertEqual(CookingText.left(0), "0:00")
+        XCTAssertEqual(CookingText.name(0, of: cook([step(1, "  ")])), "Step 1")
+        XCTAssertEqual(CookingText.name(0, of: cook([step(1, " Roast ")])), "Roast")
+        XCTAssertEqual(CookingText.name(1, of: cook(nil, count: 2)), "Step 2")
+        let tomorrow = Day(start).adding(days: 1).date
+        XCTAssertNotEqual(CookingText.time(tomorrow, from: start), ReadyByText.time(tomorrow), "With its day")
+    }
+
+    // MARK: Notifications
+
+    func testTheNotificationSaysWhatToCheck() {
+        let timers = roasting().reminders
+        XCTAssertEqual(timers.map(\.title), ["Time's up: Roast"])
+        XCTAssertEqual(timers[0].body, "Chicken. Check that it's cooked through.")
+        XCTAssertEqual(timers[0].endsAt, at(80))
+        var other = roasting()
+        XCTAssertNotEqual(other.reminders[0].id, timers[0].id, "Of another cooking")
+        let id = other.reminders[0].id
+        other.addMinute(1, at: at(1))
+        XCTAssertEqual(other.reminders[0].id, id, "It moves instead of coming twice")
+    }
+}
+
+private extension Cooking {
+    /// The same but for the ids, which are made anew each time.
+    func with(id other: Cooking) -> Cooking {
+        var copy = Cooking(
+            id: other.id, user: other.user, household: other.household, recipe: other.recipe, variant: other.variant, version: other.version,
+            title: title, content: content, times: times, servings: servings, now: start)
+        copy.finish(0, at: start)
+        copy.startTimer(1, at: start)
+        return copy
+    }
+}
+
+@MainActor
+final class CookingModelTests: XCTestCase {
+    private let store = PhoneStore(folder: .temporaryDirectory.appending(path: "cooking-\(UUID().uuidString)"))
+    private var now = start
+    private lazy var model = CookingModel(store: store) { [unowned self] in now }
+    private let me = CookingModel.Owner(user: UUID(), household: UUID())
+    private let ana = UUID(), mihai = UUID()
+    private let fakeRecipes = FakeRecipeService(), fakePlan = FakePlanService(), fakePantry = FakePantryService()
+    private lazy var recipes = RecipesModel(service: fakeRecipes)
+    private let defaults = UserDefaults(suiteName: "cooking-tests")!
+    private lazy var plan = PlanModel(service: fakePlan, store: defaults)
+    private lazy var pantry = PantryModel(service: fakePantry)
+
+    override func tearDown() {
+        store.erase("cooking.json")
+        UserDefaults().removePersistentDomain(forName: "cooking-tests")
+    }
+
+    private func cooking(_ steps: [RecipeTimes.Step] = roastChicken, variant: UUID = UUID(), for owner: CookingModel.Owner? = nil) -> Cooking {
+        let owner = owner ?? me
+        return Cooking(
+            user: owner.user, household: owner.household, recipe: UUID(), variant: variant, version: UUID(), title: "Chicken",
+            content: RecipeContent(servings: 4, totalMinutes: 30, ingredients: [], steps: steps.map { _ in "Text" }),
+            times: RecipeTimes(totalMinutes: 1, handsOnMinutes: 0, steps: steps), servings: 4, now: now)
+    }
+
+    /// Later than any double tap.
+    private func wait(_ seconds: TimeInterval = 5) { now += seconds }
+
+    private func reopened(_ owner: CookingModel.Owner? = nil) -> CookingModel {
+        let model = CookingModel(store: store) { [unowned self] in now }
+        model.resume(for: owner ?? me)
+        return model
+    }
+
+    // MARK: Kept
+
+    func testAClosedAppGoesOnWhereItWas() {
+        model.resume(for: me)
+        model.begin(cooking())
+        wait()
+        model.finish(0)
+        wait()
+        model.startTimer(1)
+        wait(81 * 60)
+        let again = reopened()
+        XCTAssertEqual(again.cooking, model.cooking)
+        XCTAssertEqual(again.shown, 1)
+        XCTAssertEqual(again.cooking?.ended(at: now).map(\.step), [1])
+    }
+
+    func testItIsOnePersonsInOneHousehold() {
+        model.resume(for: me)
+        model.begin(cooking())
+        XCTAssertNil(reopened(.init(user: UUID(), household: me.household)).cooking)
+        XCTAssertNil(reopened().cooking, "And it is gone from the phone")
+        model.begin(cooking(variant: UUID()))
+        model.stopForWanted()
+        XCTAssertNotNil(reopened().cooking)
+        XCTAssertNil(reopened(.init(user: me.user, household: UUID())).cooking)
+    }
+
+    func testSigningOutErasesIt() {
+        model.resume(for: me)
+        model.begin(cooking())
+        model.mealToCook = UUID()
+        model.reset()
+        XCTAssertNil(model.cooking)
+        XCTAssertNil(model.mealToCook)
+        XCTAssertNil(model.owner)
+        XCTAssertNil(reopened().cooking)
+    }
+
+    func testNobodyKnowsWhatIsBeingCookedBeforeItIsReadOnce() {
+        XCTAssertNil(model.owner)
+        model.resume(for: me)
+        model.begin(cooking())
+        let before = model.cooking
+        model.resume(for: me)
+        XCTAssertEqual(model.cooking, before)
+        store.write("nonsense", to: "cooking.json")
+        XCTAssertNil(reopened().cooking)
+    }
+
+    // MARK: Which recipe
+
+    func testAnotherRecipeAsksFirst() {
+        model.resume(for: me)
+        let soup = cooking(), pie = cooking()
+        model.begin(soup)
+        model.begin(pie)
+        XCTAssertEqual(model.cooking?.id, soup.id)
+        XCTAssertEqual(model.wanted?.id, pie.id)
+        model.keepCooking()
+        XCTAssertNil(model.wanted)
+        XCTAssertEqual(reopened().cooking?.id, soup.id)
+        model.begin(pie)
+        model.stopForWanted()
+        XCTAssertEqual(model.cooking?.id, pie.id)
+        XCTAssertNil(model.wanted)
+        XCTAssertEqual(reopened().cooking?.id, pie.id)
+    }
+
+    func testTheSameRecipeAgainGoesOn() {
+        model.resume(for: me)
+        let soup = cooking()
+        model.begin(soup)
+        wait()
+        model.finish(0)
+        model.begin(cooking(variant: soup.variant))
+        XCTAssertNil(model.wanted)
+        XCTAssertEqual(model.cooking?.step, 1)
+    }
+
+    // MARK: Taps
+
+    func testTheSecondTapOfTwoDoesntFinishTheNextStep() {
+        model.resume(for: me)
+        model.begin(cooking([step(5), step(5), step(5)]))
+        model.finish(0)
+        XCTAssertEqual(model.shown, 0, "Still the tap on Start cooking")
+        wait()
+        model.finish(0)
+        now += 0.3
+        model.finish(1)
+        XCTAssertEqual(model.cooking?.done, [0])
+        now += 0.4
+        model.finish(1)
+        XCTAssertEqual(model.cooking?.done, [0, 1], "A quick cook")
+        // The clock is set back by an hour: taps go on counting.
+        now -= 3600
+        model.finish(2)
+        XCTAssertEqual(model.cooking?.isFinished, true)
+    }
+
+    func testStartingATimerTwiceDoesntFinishItsStep() {
+        model.resume(for: me)
+        model.begin(cooking([step(5, free: true), step(5)]))
+        wait()
+        model.startTimer(0)
+        now += 0.2
+        model.finish(0)
+        XCTAssertEqual(model.cooking?.timers.count, 1)
+        // Each tap on +1 counts.
+        model.addMinute(0)
+        model.addMinute(0)
+        XCTAssertEqual(model.cooking?.timers[0].length, 7 * 60)
+    }
+
+    func testTheEndNeedsATapOfItsOwn() {
+        model.resume(for: me)
+        model.begin(cooking([step(5)]))
+        wait()
+        model.finish(0)
+        XCTAssertFalse(model.isSettled)
+        wait(1)
+        XCTAssertTrue(model.isSettled)
+    }
+
+    // MARK: Looking
+
+    func testLookingAtADoneStepChangesNothing() {
+        model.resume(for: me)
+        model.begin(cooking([step(5), step(5), step(5)]))
+        XCTAssertNil(model.neighbour(-1))
+        XCTAssertNil(model.neighbour(1), "The next one isn't possible yet")
+        wait()
+        model.finish(0)
+        let before = model.cooking
+        XCTAssertEqual(model.neighbour(-1), 0)
+        model.show(0)
+        XCTAssertEqual(model.shown, 0)
+        XCTAssertEqual(model.cooking, before)
+        XCTAssertEqual(model.neighbour(1), 1)
+        model.show(2)
+        XCTAssertEqual(model.shown, 0, "Not possible yet")
+        model.backToOpen()
+        XCTAssertEqual(model.shown, 1)
+        model.show(0)
+        model.show(1)
+        XCTAssertEqual(model.shown, 1)
+        XCTAssertNil(model.looking)
+    }
+
+    // MARK: The recipe meanwhile
+
+    private func home(_ allergies: [UUID: [String]] = [:]) -> HouseholdInfo {
+        HouseholdInfo(
+            id: me.household, name: "P",
+            members: [ana, mihai].map { id in
+                HouseholdMember(userID: id, displayName: id == ana ? "Ana" : "Mihai", role: .member, needs: MemberNeeds(allergies: allergies[id] ?? []))
+            }, currentUserID: ana)
+    }
+
+    private var roast = FakeRecipeService.recipe("Roast")
+
+    /// The roast for these members, begun from the recipe or a meal.
+    private func begin(_ checks: [MemberCheck], in home: HouseholdInfo, for meal: OpenMeal? = nil) async {
+        roast.variants[0].current.checks = checks
+        fakeRecipes.saved = [roast]
+        recipes.members = { home.memberIDs }
+        await recipes.load()
+        model.resume(for: CookingModel.Owner(user: home.currentUserID, household: home.id))
+        model.begin(Cooking(roast, roast.variants[0], for: meal, recipes, plan, in: home, now: now))
+    }
+
+    private func notices(in home: HouseholdInfo) -> [String] { model.cooking?.check(recipes, plan, in: home).notices.map(\.text) ?? [] }
+
+    func testTimesComeFromTheSameVersionOnly() async {
+        await begin([], in: home())
+        XCTAssertNil(model.cooking?.times)
+        var newer = roast
+        newer.variants[0].current = FakeRecipeService.recipe("Other").variants[0].current
+        newer.variants[0].current.times = RecipeTimes(totalMinutes: 5, handsOnMinutes: 5, steps: [step(5)])
+        fakeRecipes.saved = [newer]
+        await recipes.load()
+        let before = model.cooking
+        model.recipesChanged(recipes, in: home())
+        XCTAssertEqual(model.cooking, before, "Someone changed the recipe")
+        roast.variants[0].current.times = RecipeTimes(totalMinutes: 7, handsOnMinutes: 7, steps: [step(7)])
+        fakeRecipes.saved = [roast]
+        await recipes.load()
+        model.recipesChanged(recipes, in: home())
+        XCTAssertEqual(model.cooking?.times?.steps, [step(7)])
+        XCTAssertEqual(reopened(model.owner).cooking?.times?.steps, [step(7)])
+    }
+
+    // MARK: Allergies
+
+    func testTheWarningsComeAlongAndOutliveTheRecipe() async {
+        let home = home([mihai: ["nuts"]])
+        await begin([FakeRecipeService.nuts(mihai)], in: home)
+        let before = notices(in: home)
+        XCTAssertEqual(before, ["Mihai: nuts"])
+        fakeRecipes.saved = []
+        await recipes.load()
+        model.recipesChanged(recipes, in: home)
+        XCTAssertNil(recipes.current(of: model.cooking!))
+        XCTAssertEqual(notices(in: home), before, "Deleted")
+        let closed = reopened(model.owner)
+        XCTAssertEqual(closed.cooking?.check(RecipesModel(service: fakeRecipes), plan, in: home).notices.map(\.text), before, "And the app closed")
+        XCTAssertEqual(closed.cooking?.check(recipes, plan, in: home).notes(ingredient: 0), ["Mihai: allergic to nuts"])
+        XCTAssertEqual(closed.cooking?.check(recipes, plan, in: nil).conflicts.count, 1, "Before the household is known")
+    }
+
+    /// The recipe is gone, so no server can look at it again.
+    func testANewAllergyIsToBeChecked() async {
+        await begin([FakeRecipeService.nuts(mihai)], in: home([mihai: ["nuts"]]))
+        fakeRecipes.saved = []
+        await recipes.load()
+        XCTAssertEqual(notices(in: home([mihai: ["nuts", "kiwi"]])), ["Mihai: nuts", "check: kiwi (Mihai)"])
+        XCTAssertEqual(notices(in: home([mihai: ["nuts"], ana: ["fish"]])), ["Mihai: nuts", "check: fish (Ana)"], "Someone without a check")
+        XCTAssertEqual(notices(in: home([mihai: ["nuts"]])), ["Mihai: nuts"])
+    }
+
+    func testANewCheckOfTheSameVersionReplacesTheOld() async {
+        let home = home([mihai: ["nuts"]])
+        await begin([], in: home)
+        roast.variants[0].current.checks = [FakeRecipeService.nuts(mihai)]
+        fakeRecipes.saved = [roast]
+        await recipes.load()
+        XCTAssertEqual(notices(in: home), ["Mihai: nuts"])
+        model.recipesChanged(recipes, in: home)
+        XCTAssertEqual(reopened(model.owner).cooking?.safety.checks, [FakeRecipeService.nuts(mihai)])
+    }
+
+    private lazy var dinner = MealPlace(day: Day(now), meal: .dinner)
+
+    private func planned(leavingOut away: Set<UUID>) async -> OpenMeal {
+        fakePlan.saved = [PlannedMeal(id: UUID(), place: dinner, variantID: roast.variants[0].id, servings: 2, leftOut: away)]
+        await plan.load()
+        return plan.opened(plan.meals[0], roast.variants[0])
+    }
+
+    func testWhomThePlanCountsAgainIsWarnedAbout() async {
+        let home = home([mihai: ["nuts"]])
+        now = Date()
+        let open = await planned(leavingOut: [mihai])
+        XCTAssertEqual(plan.meals[0].leftOut, [mihai])
+        await begin([FakeRecipeService.nuts(mihai)], in: home, for: open)
+        XCTAssertEqual(notices(in: home), [])
+        XCTAssertEqual(model.cooking?.meal?.id, plan.meals[0].id)
+        fakePlan.saved[0].leftOut = []
+        await plan.load()
+        XCTAssertEqual(notices(in: home), ["Mihai: nuts"])
+        fakePlan.saved = []
+        await plan.load()
+        XCTAssertEqual(notices(in: home), ["Mihai: nuts"], "The meal is gone: nobody says any more that Mihai doesn't eat")
+    }
+
+    func testTappedNotEatingStays() async {
+        let home = home([mihai: ["nuts"]])
+        now = Date()
+        var open = await planned(leavingOut: [])
+        open.leaveOut(mihai)
+        await begin([FakeRecipeService.nuts(mihai)], in: home, for: open)
+        XCTAssertEqual(notices(in: home), [])
+        fakePlan.saved = []
+        await plan.load()
+        XCTAssertEqual(notices(in: home), [], "Said here, for this meal")
+    }
+
+    /// Dan isn't eating, and nothing names Mihai any more but the check that came along.
+    func testSomeoneOnlyTheCheckNamesCounts() async {
+        let home = home([mihai: ["nuts"]]), dan = UUID()
+        now = Date()
+        var open = await planned(leavingOut: [])
+        open.leaveOut(dan)
+        await begin([FakeRecipeService.nuts(mihai)], in: home, for: open)
+        fakeRecipes.saved = []
+        recipes.members = { [self.ana, dan] }
+        await recipes.load()
+        XCTAssertFalse(recipes.knownPeople.contains(mihai))
+        XCTAssertEqual(notices(in: home), ["Mihai: nuts"])
+    }
+
+    func testKeepApartStaysWhenThePlanCantSayAnyMore() async {
+        let home = home([mihai: ["nuts"]]), roastForAna = roast.variants[0].id
+        let stew = FakeRecipeService.recipe("Stew")
+        now = Date()
+        roast.variants[0].current.checks = [FakeRecipeService.nuts(mihai)]
+        fakeRecipes.saved = [roast, stew]
+        recipes.members = { home.memberIDs }
+        await recipes.load()
+        fakePlan.saved = [
+            PlannedMeal(id: UUID(), place: dinner, variantID: stew.variants[0].id, servings: 1),
+            PlannedMeal(id: UUID(), place: dinner, dish: 1, forPeople: [ana], variantID: roastForAna, servings: 1),
+        ]
+        plan.members = { home.memberIDs }
+        await plan.load()
+        model.resume(for: CookingModel.Owner(user: home.currentUserID, household: home.id))
+        let open = plan.opened(plan.meals.first { $0.variantID == roastForAna }!, roast.variants[0])
+        model.begin(Cooking(roast, roast.variants[0], for: open, recipes, plan, in: home, now: now))
+        func apart(_ plan: PlanModel) -> [String]? { model.cooking?.keepApart(recipes, plan, in: home).map(\.person) }
+        XCTAssertEqual(apart(plan), ["Mihai"])
+        XCTAssertEqual(apart(PlanModel(service: FakePlanService())), ["Mihai"], "The plan isn't here yet")
+        fakePlan.saved = []
+        await plan.load()
+        XCTAssertEqual(apart(plan), ["Mihai"], "Out of the plan, still on the stove")
+    }
+
+    func testAWarningIsShortOnlyOnceItWasSeenInFull() async {
+        let allergic = home([mihai: ["nuts"]])
+        await begin([FakeRecipeService.nuts(mihai)], in: allergic)
+        func warnings(_ home: HouseholdInfo) -> CookingWarnings { CookingWarnings(model.cooking!, recipes, plan, in: home) }
+        XCTAssertTrue(warnings(allergic).isNew)
+        wait()
+        model.finish(0, seen: warnings(allergic).notices)
+        XCTAssertFalse(warnings(allergic).isNew)
+        XCTAssertEqual(warnings(allergic).notices, ["Mihai: nuts"], "Still there")
+        XCTAssertTrue(warnings(home([mihai: ["nuts"], ana: ["fish"]])).isNew)
+    }
+
+    // MARK: The meal
+
+    func testTheMealsTimeCounts() async throws {
+        now = Date()
+        roast.variants[0].current.times = RecipeTimes(totalMinutes: 30, handsOnMinutes: 30, steps: [step(30)])
+        let open = await planned(leavingOut: [])
+        fakePlan.saved[0].timing = MealTiming(ready: .at(TimeOfDay(minutes: 19 * 60)))
+        await plan.load()
+        fakeRecipes.saved = [roast]
+        await recipes.load()
+        func cooking(at time: Date, readyBy: Date? = nil) -> Cooking {
+            Cooking(roast, roast.variants[0], for: open, readyBy: readyBy, recipes, plan, in: home(), now: time)
+        }
+        let seven = TimeOfDay(minutes: 19 * 60).on(dinner.day)
+        XCTAssertEqual(cooking(at: seven).readyBy, seven)
+        XCTAssertEqual(cooking(at: seven.addingTimeInterval(3600)).readyBy, seven, "Late")
+        XCTAssertNil(cooking(at: seven.addingTimeInterval(20 * 3600)).readyBy, "The next day")
+        XCTAssertNil(cooking(at: seven, readyBy: seven.addingTimeInterval(-13 * 3600)).readyBy, "Long gone")
+        XCTAssertEqual(cooking(at: seven, readyBy: seven.addingTimeInterval(600)).readyBy, seven.addingTimeInterval(600), "Picked just now")
+        XCTAssertEqual(cooking(at: seven).servings, 2, "As planned")
+        fakePlan.saved[0].isCooked = true
+        await plan.load()
+        XCTAssertNil(cooking(at: seven).meal, "Cooked already: another time, not this meal")
+    }
+
+    // MARK: Cooked it
+
+    private let spinach = PantryItem(id: UUID(), name: "Spanac", amount: .quantity(900, .g), expiresOn: nil, isEstimated: false)
+    private var spinachLeft: PantryAmount? { fakePantry.saved.first?.amount }
+
+    /// At the end, with 500 g of spinach to subtract and the meal to mark.
+    private func atTheEnd() async -> CookedModel? {
+        now = Date()
+        fakePantry.saved = [spinach]
+        await pantry.load()
+        let open = await planned(leavingOut: [])
+        roast.variants[0].current.checks = []
+        await begin([], in: home(), for: open)
+        model.stop()
+        var whole = Cooking(roast, roast.variants[0], for: open, recipes, plan, in: home(), now: now)
+        whole = Cooking(
+            user: whole.user, household: whole.household, recipe: whole.recipe, variant: whole.variant, version: whole.version, title: "Roast",
+            content: whole.content, times: nil, servings: 4, meal: whole.meal, now: now)
+        model.begin(whole)
+        wait()
+        model.finish(0)
+        XCTAssertEqual(model.cooking?.isFinished, true)
+        return model.cookedModel()
+    }
+
+    func testCookedItSubtractsOnceAndMarksTheMeal() async throws {
+        let ended = await atTheEnd(), cooked = try XCTUnwrap(ended)
+        XCTAssertEqual(cooked.taken(in: pantry.items).map(\.before), [.quantity(900, .g)])
+        XCTAssertEqual(cooked.taken(in: pantry.items).map(\.left), [.quantity(400, .g)])
+        async let first = cooked.save(roast.variants[0].id, in: pantry, plan: plan)
+        async let second = cooked.save(roast.variants[0].id, in: pantry, plan: plan)
+        let saved = await [first, second].compactMap(\.self)
+        XCTAssertEqual(saved.count, 1, "A double tap")
+        XCTAssertEqual(spinachLeft, .quantity(400, .g))
+        XCTAssertTrue(plan.meals[0].isCooked)
+        XCTAssertEqual(fakePlan.cookings.map(\.servings), [4], "What was really cooked")
+    }
+
+    /// The answer got lost, and the app was closed before anyone tried again.
+    func testAClosedAppDoesntSubtractTwice() async throws {
+        let ended = await atTheEnd(), cooked = try XCTUnwrap(ended)
+        (fakePantry.changeError, fakePantry.losesAnswers) = (URLError(.networkConnectionLost), true)
+        let failed = await cooked.save(roast.variants[0].id, in: pantry, plan: plan)
+        XCTAssertNil(failed)
+        XCTAssertEqual(spinachLeft, .quantity(400, .g), "It was saved")
+        fakePantry.changeError = nil
+        let again = reopened(model.owner), newPantry = PantryModel(service: fakePantry)
+        await newPantry.load()
+        XCTAssertEqual(again.cooking?.isFinished, true)
+        let second = try XCTUnwrap(again.cookedModel())
+        XCTAssertEqual(second.taken(in: newPantry.items).map(\.before), [.quantity(900, .g)], "As it was before")
+        let saved = await second.save(roast.variants[0].id, in: newPantry, plan: plan)
+        XCTAssertEqual(saved?.batch, fakePantry.batches[0])
+        XCTAssertEqual(spinachLeft, .quantity(400, .g))
+        XCTAssertTrue(plan.meals[0].isCooked)
+    }
+
+    /// Closed while the first try was still waiting for its answer.
+    func testWhatIsSentIsWrittenDownFirst() async throws {
+        let ended = await atTheEnd(), cooked = try XCTUnwrap(ended)
+        let whileSending = Counter()
+        fakePantry.whileWaiting = { [self] in
+            await MainActor.run { if reopened(model.owner).cooking?.sent != nil { _ = whileSending.next() } }
+        }
+        _ = await cooked.save(roast.variants[0].id, in: pantry, plan: plan)
+        XCTAssertGreaterThan(whileSending.count, 0)
+    }
+
+    /// The pantry is done, and only the mark is missing.
+    func testAClosedAppMarksTheSameMeal() async throws {
+        let ended = await atTheEnd(), cooked = try XCTUnwrap(ended)
+        fakePlan.cookedError = URLError(.timedOut)
+        let first = await cooked.save(roast.variants[0].id, in: pantry, plan: plan)
+        XCTAssertEqual(first?.isUnmarked, true)
+        fakePlan.cookedError = nil
+        let second = try XCTUnwrap(reopened(model.owner).cookedModel())
+        let saved = await second.save(roast.variants[0].id, in: pantry, plan: plan)
+        XCTAssertEqual(saved?.planned, plan.meals[0].id)
+        XCTAssertEqual(spinachLeft, .quantity(400, .g))
+    }
+
+    func testTheSameModelUntilItIsOver() async throws {
+        let ended = await atTheEnd(), cooked = try XCTUnwrap(ended)
+        cooked.servings = 6
+        XCTAssertTrue(model.cookedModel() === cooked)
+        model.stop()
+        XCTAssertNil(model.cookedModel())
+        XCTAssertNil(reopened(model.owner).cooking)
+        cooked.onKeep(nil)
+        XCTAssertNil(model.cooking, "An answer that comes late brings nothing back")
+    }
+
+    func testThePlanSavedTheMealAnew() async throws {
+        _ = await atTheEnd()
+        let old = try XCTUnwrap(model.cooking?.meal?.id)
+        fakePlan.saved = [PlannedMeal(id: UUID(), place: dinner, variantID: roast.variants[0].id, servings: 3)]
+        await plan.load()
+        XCTAssertNotEqual(plan.dish(of: model.cooking!)?.id, old)
+        XCTAssertEqual(plan.dish(of: model.cooking!)?.id, fakePlan.saved[0].id)
+        fakePlan.saved = [PlannedMeal(id: UUID(), place: MealPlace(day: dinner.day.adding(days: 1), meal: .dinner), variantID: roast.variants[0].id, servings: 3)]
+        await plan.load()
+        XCTAssertNil(plan.dish(of: model.cooking!), "Tomorrow's is another meal")
+    }
+}

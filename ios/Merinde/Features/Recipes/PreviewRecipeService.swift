@@ -362,15 +362,24 @@ actor PreviewRecipeService: RecipeService {
                 ])
     }
 
-    private static let pieTimes = times(65, 30, [step(10, handsOff: true), step(15, during: 1), step(5), step(10), step(35, handsOff: true)])
-    private static let troutTimes = times(35, 10, [step(10, handsOff: true), step(10, during: 1), step(25, handsOff: true)])
+    private static let pieTimes = times(65, 30, [
+        step(10, named("Cuptorul", "Oven"), handsOff: true), step(15, named("Spanacul", "Spinach"), during: 1, uses: [1, 5, 6, 8]),
+        step(5, named("Umplutura", "Filling"), uses: [2, 3, 4]), step(10, named("Foile", "Layers"), uses: [6, 7]),
+        step(35, named("Coace", "Bake"), handsOff: true, cookThrough: true),
+    ])
+    private static let troutTimes = times(35, 10, [
+        step(10, named("Cuptorul", "Oven"), handsOff: true), step(10, named("Tava", "Tray"), during: 1, uses: [1, 3, 4]),
+        step(25, named("Coace", "Bake"), handsOff: true, uses: [2], cookThrough: true),
+    ])
+
+    private static func named(_ ro: String, _ en: String) -> String { AppLocale.language == "ro" ? ro : en }
 
     private static func times(_ total: Int, _ work: Int, _ steps: [RecipeTimes.Step]) -> RecipeTimes {
         RecipeTimes(totalMinutes: total, handsOnMinutes: work, steps: steps)
     }
 
-    private static func step(_ minutes: Int, _ name: String? = nil, handsOff: Bool = false, during: Int? = nil) -> RecipeTimes.Step {
-        RecipeTimes.Step(name: name, minutes: minutes, handsOff: handsOff, during: during)
+    private static func step(_ minutes: Int, _ name: String? = nil, handsOff: Bool = false, during: Int? = nil, uses: [Int] = [], cookThrough: Bool = false) -> RecipeTimes.Step {
+        RecipeTimes.Step(name: name, minutes: minutes, handsOff: handsOff, during: during, uses: uses, cookThrough: cookThrough)
     }
 
     private static func trout(_ language: String) -> RecipeContent {

@@ -7,7 +7,7 @@ Your own photos: one on the recipe, and as many as you need on its steps, to see
 | Part | What | Needs |
 |------|------|-------|
 | 1 ([#117](https://github.com/traista-eugen/merinde/issues/117)) | Your photo on a recipe | Storage ([#116](https://github.com/traista-eugen/merinde/issues/116)) |
-| 2 ([#118](https://github.com/traista-eugen/merinde/issues/118)) | Photos on the steps | Storage; in cooking mode once that is built ([#112](https://github.com/traista-eugen/merinde/issues/112)) |
+| 2 ([#118](https://github.com/traista-eugen/merinde/issues/118)) | Photos on the steps | Storage, cooking mode ([#112](https://github.com/traista-eugen/merinde/issues/112)) |
 | 3 ([#116](https://github.com/traista-eugen/merinde/issues/116)) | Storage on our server; built first, and used by receipts too ([#16](https://github.com/traista-eugen/merinde/issues/16)) | Our own server ([#92](https://github.com/traista-eugen/merinde/issues/92)) |
 
 ## 1. Your photo on a recipe

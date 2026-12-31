@@ -7,6 +7,7 @@ struct SystemNotifications: NotificationScheduler {
     static let startCategory = "start"
     static let snoozeAction = "snooze"
     static let planAction = "plan"
+    static let cookAction = "cook"
     private static let foodsKey = "foods"
     private static let userKey = "user"
     private static let kindKey = "kind"
@@ -32,9 +33,9 @@ struct SystemNotifications: NotificationScheduler {
     }
 
     /// An old one would mislead, and its "In 10 minutes" would take the place of the right one.
-    func clearStarts(except ids: Set<String>) async {
+    func clear(_ kind: Reminder.Kind, except ids: Set<String>) async {
         let shown = await center.deliveredNotifications().map(\.request.identifier)
-        center.removeDeliveredNotifications(withIdentifiers: Self.ids(shown, of: [.start]).filter { !ids.contains($0) })
+        center.removeDeliveredNotifications(withIdentifiers: Self.ids(shown, of: [kind]).filter { !ids.contains($0) })
     }
 
     /// Those that `Reminder.id` made for these kinds.
@@ -60,15 +61,28 @@ struct SystemNotifications: NotificationScheduler {
         switch reminder.kind {
         case .expiry: content.categoryIdentifier = Self.expiryCategory
         case .start: if !reminder.isEarly { content.categoryIdentifier = Self.startCategory }
-        case .nudge: break
+        case .nudge, .timer: break
         }
         content.userInfo = [Self.userKey: user.uuidString, Self.kindKey: reminder.kind.rawValue]
         if let meal = reminder.meal { content.userInfo[Self.mealKey] = meal.uuidString }
         if let foods = try? JSONEncoder().encode(reminder.foods) { content.userInfo[Self.foodsKey] = String(decoding: foods, as: UTF8.self) }
-        let when = DateComponents(
-            year: reminder.day.year, month: reminder.day.month, day: reminder.day.day, hour: reminder.minutes / 60, minute: reminder.minutes % 60)
         try? await center.add(
-            UNNotificationRequest(identifier: reminder.id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
+            UNNotificationRequest(
+                identifier: reminder.id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: Self.when(reminder), repeats: false)))
+    }
+
+    /// A timer ends at a moment, wherever the phone is and whatever the clocks do that night. The others follow the kitchen
+    /// clock.
+    static func when(_ reminder: Reminder) -> DateComponents {
+        guard let at = reminder.at else {
+            return DateComponents(
+                year: reminder.day.year, month: reminder.day.month, day: reminder.day.day, hour: reminder.minutes / 60, minute: reminder.minutes % 60)
+        }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        // Not a moment before the app says so too.
+        let whole = Date(timeIntervalSinceReferenceDate: at.timeIntervalSinceReferenceDate.rounded(.up))
+        return calendar.dateComponents([.calendar, .timeZone, .year, .month, .day, .hour, .minute, .second], from: whole)
     }
 
     static func user(in content: UNNotificationContent) -> UUID? { (content.userInfo[userKey] as? String).flatMap(UUID.init) }
@@ -96,21 +110,28 @@ struct SystemNotifications: NotificationScheduler {
                 intentIdentifiers: []),
             UNNotificationCategory(
                 identifier: startCategory,
-                actions: [UNNotificationAction(identifier: snoozeAction, title: String(localized: "In 10 minutes"))], intentIdentifiers: []),
+                actions: [
+                    UNNotificationAction(identifier: cookAction, title: String(localized: "Start cooking"), options: .foreground),
+                    UNNotificationAction(identifier: snoozeAction, title: String(localized: "In 10 minutes")),
+                ],
+                intentIdentifiers: []),
         ])
     }
 }
 
 extension AppDelegate: UNUserNotificationCenterDelegate {
-    /// While the app is open too: each comes only once.
+    /// While the app is open too: each comes only once. Cooking mode says on the screen itself which timer has ended.
     func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions { [.banner, .sound] }
+    ) async -> UNNotificationPresentationOptions {
+        SystemNotifications.kind(of: notification.request.content) == .timer ? [.sound] : [.banner, .sound]
+    }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let content = response.notification.request.content
         let actions: [String: ReminderAction] = [
-            UNNotificationDefaultActionIdentifier: .open, SystemNotifications.planAction: .plan, SystemNotifications.snoozeAction: .snooze,
+            UNNotificationDefaultActionIdentifier: .open, SystemNotifications.planAction: .plan, SystemNotifications.cookAction: .cook,
+            SystemNotifications.snoozeAction: .snooze,
         ]
         guard let action = actions[response.actionIdentifier] else { return }
         let time = (response.notification.request.trigger as? UNCalendarNotificationTrigger)?.dateComponents

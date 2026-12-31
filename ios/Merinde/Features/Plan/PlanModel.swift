@@ -327,8 +327,9 @@ final class PlanModel {
         return AllergyCheck(variant.current.checks, eaters: eaters(of: dish.meal), in: household)
     }
     /// Its variant, opened as planned.
-    func route(to recipe: Recipe.ID, _ variant: RecipeVariant, for meal: PlannedMeal) -> RecipeRoute {
-        .planned(recipe, OpenMeal(planned: meal.cookedServings ?? meal.planned, of: variant, id: meal.id, place: meal.place))
+    func route(to recipe: Recipe.ID, _ variant: RecipeVariant, for meal: PlannedMeal) -> RecipeRoute { .planned(recipe, opened(meal, variant)) }
+    func opened(_ meal: PlannedMeal, _ variant: RecipeVariant) -> OpenMeal {
+        OpenMeal(planned: meal.cookedServings ?? meal.planned, of: variant, id: meal.id, place: meal.place)
     }
     /// Also those who have another dish of the same meal.
     func notEating(_ dish: PlannedMeal) -> Set<UUID> {

@@ -1,6 +1,6 @@
 # Cooking screens
 
-_Approved by the user 2026-12-29. Stories: [#110](https://github.com/traista-eugen/merinde/issues/110), [#111](https://github.com/traista-eugen/merinde/issues/111), [#112](https://github.com/traista-eugen/merinde/issues/112), [#115](https://github.com/traista-eugen/merinde/issues/115), [#118](https://github.com/traista-eugen/merinde/issues/118). Rules and data: [cooking-times.md](../cooking-times.md). Nothing here is built._
+_Approved by the user 2026-12-29. Stories: [#110](https://github.com/traista-eugen/merinde/issues/110), [#111](https://github.com/traista-eugen/merinde/issues/111), [#112](https://github.com/traista-eugen/merinde/issues/112), [#115](https://github.com/traista-eugen/merinde/issues/115), [#118](https://github.com/traista-eugen/merinde/issues/118). Rules and data: [cooking-times.md](../cooking-times.md). Built: cooking mode and the reminder, without photos, Lock Screen and Dynamic Island._
 
 Read from across the kitchen, with wet hands: large text, one main button, nothing small to hit.
 
@@ -12,10 +12,11 @@ Opens from Start cooking on the recipe, the plan's meal menu or the reminder. Th
 
 | Part | |
 |------|-|
-| Top | × (Stop cooking, asks first), "Step 2 of 4" with "Ready at 19:00" under it, camera button (photos of this step, [#118](https://github.com/traista-eugen/merinde/issues/118)) |
+| Top | × (Stop cooking, asks first: it also stops the timers), "Step 2 of 4" with "Ready at 19:00" under it, camera button (photos of this step, [#118](https://github.com/traista-eugen/merinde/issues/118)) |
 | Progress | One bar per step, filled up to the current one. From 9 steps on: one bar for all |
 | Step | Name (Display serif), then the text (Title 2 size; Title 3 with a running timer) |
 | Amounts | Card with what this step uses, for the servings picked. Food that several steps use says "of 3 tbsp". Under it "Amounts for 4 servings. The screen stays on." When scaled: "These amounts are for 8 servings. Amounts and times in the text are for 4." |
+| Allergies | On the first step the recipe's whole warning, then a pill on every step and at the end; a note on the ingredient itself. From the plan, "keep apart" when the other dish is for someone allergic to this one |
 | Photos | The step's photos, the first one large with its caption |
 | Main button | "Done, next step" pinned at the bottom; "It's done" while this step's timer runs: it ends the timer and finishes the step. A swipe goes back to look, without undoing anything |
 | What comes next | After a step done alongside: the next one alongside it, else the step whose timer runs. The step after that only once that timer is done |
@@ -41,17 +42,18 @@ Opens from Start cooking on the recipe, the plan's meal menu or the reminder. Th
 | Coming back | Opens at the same step, with the timers as they are |
 | Someone changes or deletes the recipe | Nothing: cooking goes on with the version and servings it started with |
 | Another recipe is being cooked | "You're cooking Ciorbă de pui. Stop that?" Keep cooking / Stop it |
-| Nothing may ring | Before the first timer: "This phone won't ring with Merinde closed", Allow (opens Settings if it was refused before) / Go on |
+| Nothing may ring | Before the first timer: "This phone won't ring with Merinde closed", Allow (opens Settings if it was refused before) / Go on. It asks right after the tap that starts the timer, which already runs |
+| A timer rings with Merinde closed | Notification: "Time's up: Roast", with the recipe under it. A tap opens cooking mode |
 | Largest text | Ring becomes a line of text; the amounts wrap; the main button stays pinned |
 | VoiceOver | Reads the step, then the amounts; a timer reads "Roast, 58 minutes left", and says so at 5 minutes, 1 minute and the end |
 
 ### The end
 
-"Enjoy!", "Roast chicken with salad · ready at 19:04". A tile "Take a photo of the dish" ([#117](https://github.com/traista-eugen/merinde/issues/117)), what goes from the pantry ("Chicken 1.6 kg → 0"), then **Cooked it** and "Change amounts", which opens the [Cooked it sheet](recipes.md#cooked-it-sheet-medium).
+"Enjoy!", "Roast chicken with salad · ready at 19:04". A tile "Take a photo of the dish" ([#117](https://github.com/traista-eugen/merinde/issues/117)), what goes from the pantry ("Chicken 1.6 kg → 0"), then **Cooked it** and "Change amounts", which opens the [Cooked it sheet](recipes.md#cooked-it-sheet-medium). When nothing in the pantry changes, it says so and "Change amounts" is left out.
 
 ## Reminder
 
-"Time to start: Roast chicken with salad", "Ready by 19:00. First: Season." Actions: Start cooking (not built yet), In 10 minutes. Tap → recipe.
+"Time to start: Roast chicken with salad", "Ready by 19:00. First: Season." Actions: Start cooking, In 10 minutes. Tap → recipe.
 
 When the start falls between 22:00 and 7:00, it comes at the 20:00 before: "Start at 6:10 tomorrow: Cozonac" or "Start at 23:00 tonight: Cozonac", "Ready by 10:00. First: Dough." This early one has no actions.
 

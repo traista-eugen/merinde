@@ -39,6 +39,8 @@ struct Reminder: Equatable, Sendable {
         case expiry, nudge
         /// Time to start cooking a planned meal.
         case start
+        /// A timer in cooking mode has ended.
+        case timer
 
         /// The ones about the pantry are worked out together.
         static let pantry: Set<Kind> = [.expiry, .nudge]
@@ -54,10 +56,14 @@ struct Reminder: Equatable, Sendable {
     var meal: PlannedMeal.ID?
     /// Comes the evening before a start at night, so there is nothing to put off yet.
     var isEarly = false
+    /// Which timer, and when it ends, to the second. The others come at a time of the kitchen clock.
+    var timer: String?
+    var at: Date?
 
-    /// One for each meal, and of the others one of each kind a day, so scheduling it again replaces it.
-    var id: String { meal.map(Self.startID) ?? "\(kind.rawValue)-\(day.iso)" }
+    /// One for each meal and each timer, and of the others one of each kind a day, so scheduling it again replaces it.
+    var id: String { meal.map(Self.startID) ?? timer.map(Self.timerID) ?? "\(kind.rawValue)-\(day.iso)" }
     static func startID(_ meal: PlannedMeal.ID) -> String { "\(Kind.start.rawValue)-\(meal.uuidString)" }
+    static func timerID(_ timer: String) -> String { "\(Kind.timer.rawValue)-\(timer)" }
 
     static func expiry(_ foods: [ReminderFood], on day: Day, minutes: Int) -> Reminder {
         let text = ReminderText.expiry(foods, on: day)

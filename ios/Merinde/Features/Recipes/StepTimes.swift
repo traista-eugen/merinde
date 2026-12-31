@@ -2,8 +2,8 @@ import SwiftUI
 
 /// How long a version of a recipe takes ([step times](../../../../docs/cooking-times.md#1-step-times)). The totals are
 /// the server's: it works them out from the steps.
-struct RecipeTimes: Decodable, Equatable, Sendable {
-    struct Step: Decodable, Equatable, Sendable {
+struct RecipeTimes: Codable, Equatable, Sendable {
+    struct Step: Codable, Equatable, Sendable {
         /// "Roast". Nil from what was saved without one.
         var name: String?
         let minutes: Int
@@ -11,10 +11,15 @@ struct RecipeTimes: Decodable, Equatable, Sendable {
         let handsOff: Bool
         /// The number of the step it is done alongside, from 1.
         let during: Int?
+        /// The numbers of the ingredients it needs, from 1.
+        var uses: [Int] = []
+        /// Raw meat, fish or eggs are cooked in it, so the cook has to check.
+        var cookThrough = false
 
         enum CodingKeys: String, CodingKey {
-            case name, minutes, during
+            case name, minutes, during, uses
             case handsOff = "hands_off"
+            case cookThrough = "cook_through"
         }
     }
 
@@ -34,6 +39,17 @@ struct RecipeTimes: Decodable, Equatable, Sendable {
         let day = 24 * 60
         return steps.count == content.steps.count && steps.allSatisfy { (1...day).contains($0.minutes) }
             && [totalMinutes, handsOnMinutes].allSatisfy { (0...day * steps.count).contains($0) }
+    }
+}
+
+extension RecipeTimes.Step {
+    /// The times count also when what a step uses can't be read.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            name: try values.decodeIfPresent(String.self, forKey: .name), minutes: try values.decode(Int.self, forKey: .minutes),
+            handsOff: try values.decode(Bool.self, forKey: .handsOff), during: try values.decodeIfPresent(Int.self, forKey: .during),
+            uses: (try? values.decode([Int].self, forKey: .uses)) ?? [], cookThrough: (try? values.decode(Bool.self, forKey: .cookThrough)) ?? false)
     }
 }
 

@@ -8,8 +8,8 @@ protocol NotificationScheduler: Sendable {
     func askPermission() async
     /// These, instead of those of the same kinds that are waiting.
     func replace(_ kinds: Set<Reminder.Kind>, with reminders: [Reminder], for user: UUID) async
-    /// Takes the starts that show away, but for these ids.
-    func clearStarts(except ids: Set<String>) async
+    /// Takes those of a kind that show away, but for these ids.
+    func clear(_ kind: Reminder.Kind, except ids: Set<String>) async
     /// One more, or instead of the one with the same id.
     func add(_ reminder: Reminder, for user: UUID) async
     /// The food in the waiting reminder with this id.
@@ -20,7 +20,7 @@ protocol NotificationScheduler: Sendable {
 
 /// What someone did with a reminder on the lock screen.
 enum ReminderAction: Sendable {
-    case open, plan, snooze
+    case open, plan, cook, snooze
 }
 
 enum ReminderPermission: Sendable {
@@ -38,6 +38,8 @@ final class RemindersModel {
         case plan([String])
         /// The recipe of a planned meal.
         case meal(PlannedMeal.ID)
+        /// "Start cooking" on it.
+        case cook(PlannedMeal.ID)
     }
 
     private(set) var settings = ReminderSettings()
@@ -54,6 +56,8 @@ final class RemindersModel {
     @ObservationIgnored private var plannedDays: Set<Day>?
     /// The dishes with a start time. Nil until the plan, the recipes and the usual times are known.
     @ObservationIgnored private var meals: [MealToStart]?
+    /// Of cooking mode. Nil until it is known what is being cooked, so none goes because the app has just started.
+    @ObservationIgnored private var timers: [CookingTimer]?
     /// One at a time, so an older plan never lands on top of a newer one.
     @ObservationIgnored private var scheduling: Task<Void, Never>?
 
@@ -86,6 +90,7 @@ final class RemindersModel {
         permission = await scheduler.permission()
         await reschedule()
         await rescheduleStarts(now: now)
+        await rescheduleTimers(now: now)
     }
 
     func pantryChanged(_ items: [PantryItem]) async {
@@ -101,6 +106,12 @@ final class RemindersModel {
     func startsChanged(_ meals: [MealToStart], now: Date = Date()) async {
         self.meals = meals
         await rescheduleStarts(now: now)
+    }
+
+    /// Whatever the member chose for the other reminders: someone started these just now.
+    func timersChanged(_ timers: [CookingTimer], now: Date = Date()) async {
+        self.timers = timers
+        await rescheduleTimers(now: now)
     }
 
     func change(_ edit: (inout ReminderSettings) -> Void) async {
@@ -144,18 +155,21 @@ final class RemindersModel {
     func respond(_ action: ReminderAction, to reminder: Reminder, for user: UUID?, now: Date = Date()) async {
         guard let user, store.string(forKey: Self.userKey) == user.uuidString else { return }
         if reminder.kind == .start { return await respondToStart(action, reminder, for: user, now: now) }
+        // Cooking mode is there already, with what has ended on top.
+        if reminder.kind == .timer { return }
         let today = Day(now)
         switch action {
         case .open: opened = reminder.kind == .expiry ? .useSoon : .plan([])
         // What has expired since is nothing to cook with.
         case .plan: opened = .plan(reminder.foods.filter { $0.expiresOn >= today }.map(\.name))
         case .snooze: await snooze(reminder, for: user, today: today)
+        case .cook: break
         }
     }
 
     private func respondToStart(_ action: ReminderAction, _ reminder: Reminder, for user: UUID, now: Date) async {
         guard let meal = reminder.meal else { return }
-        guard action == .snooze else { return opened = .meal(meal) }
+        guard action == .snooze else { return opened = action == .cook ? .cook(meal) : .meal(meal) }
         let later = now.addingTimeInterval(Double(StartReminders.putOffBy) * 60)
         var putOff = putOff.filter { $0.value > now }
         putOff[meal] = later
@@ -196,7 +210,7 @@ final class RemindersModel {
 
     /// When the person signs out or leaves the household: nobody must hear about this pantry any more.
     func reset() async {
-        (user, items, plannedDays, meals, opened, settings) = (nil, nil, nil, nil, nil, ReminderSettings())
+        (user, items, plannedDays, meals, timers, opened, settings) = (nil, nil, nil, nil, nil, nil, ReminderSettings())
         store.removeObject(forKey: Self.putOffKey)
         store.removeObject(forKey: Self.toldKey)
         store.removeObject(forKey: Self.announcedKey)
@@ -225,7 +239,18 @@ final class RemindersModel {
         let current = StartReminders.current(meals, told: told, now: now)
         await enqueue { [scheduler] in
             await scheduler.replace([.start], with: reminders, for: user)
-            await scheduler.clearStarts(except: current)
+            await scheduler.clear(.start, except: current)
+        }
+    }
+
+    private func rescheduleTimers(now: Date) async {
+        guard let user, let timers else { return }
+        let reminders = permission == .allowed ? CookingTimer.reminders(timers, now: now) : []
+        // What has ended and isn't done stays on the Lock Screen.
+        let current = Set(timers.filter { $0.endsAt <= now.addingTimeInterval(1) }.map { Reminder.timerID($0.id) })
+        await enqueue { [scheduler] in
+            await scheduler.replace([.timer], with: reminders, for: user)
+            await scheduler.clear(.timer, except: current)
         }
     }
 

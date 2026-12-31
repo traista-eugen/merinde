@@ -8,6 +8,7 @@ struct RecipeScreen: View {
     @Environment(PlanModel.self) private var plan
     @Environment(ShoppingListModel.self) private var shoppingList
     @Environment(ToastCenter.self) private var toasts
+    @Environment(CookingModel.self) private var kitchen
     let route: RecipeRoute
     /// The planned meal this was opened from, until it closes. Nil when it wasn't.
     @State private var meal: OpenMeal?
@@ -57,7 +58,9 @@ struct RecipeScreen: View {
             if let recipe = recipes.recipe(target.recipe) {
                 // The planned meal it is open for, or another variant in its place, or a new one.
                 let dish = planned(target.variant.id), planned = dish?.variantID == target.variant.id && dish?.isCooked == false ? dish : nil
-                ReadyBySheet(recipe: recipe, variant: target.variant, meal: planned, place: meal?.place.flatMap(plan.open)) { meal?.count($0) }
+                ReadyBySheet(
+                    recipe: recipe, variant: target.variant, meal: planned, place: meal?.place.flatMap(plan.open), onUndo: { meal?.count($0) },
+                    onCook: { cook(recipe, target.variant, readyBy: $0) })
             }
         }
         .sheet(item: $editing) { job in
@@ -100,6 +103,13 @@ struct RecipeScreen: View {
         }
     }
 
+    /// As it is on the screen, which can be behind the variant the sheet was opened with.
+    private func cook(_ recipe: Recipe, _ variant: RecipeVariant, readyBy: Date? = nil) {
+        guard let home = household.household else { return }
+        let current = recipes.recipe(recipe.id)?.variants.first { $0.id == variant.id } ?? variant
+        kitchen.begin(Cooking(recipe, current, for: meal, readyBy: readyBy, recipes, plan, in: home, now: kitchen.now))
+    }
+
     private func planned(_ shown: RecipeVariant.ID) -> PlannedMeal? { meal.flatMap { plan.dishes(of: $0, showing: shown).first } }
 
     private func saved(_ recipe: Recipe) -> some View {
@@ -108,6 +118,7 @@ struct RecipeScreen: View {
         let actions = RecipePageActions(
             history: { history = HistoryTarget(recipe: recipe.id, variant: $0.id) },
             newVariant: { variantRequests += 1 },
+            cook: { cook(recipe, $0) },
             cooked: { cooking = $0 },
             plan: { planning = VariantTarget(recipe: recipe.id, variant: $0) },
             readyBy: { timing = VariantTarget(recipe: recipe.id, variant: $0) },
@@ -232,6 +243,7 @@ struct RecipeScreen: View {
 struct RecipePageActions {
     let history: (RecipeVariant) -> Void
     let newVariant: () -> Void
+    let cook: (RecipeVariant) -> Void
     let cooked: (RecipeVariant) -> Void
     let plan: (RecipeVariant) -> Void
     let readyBy: (RecipeVariant) -> Void
@@ -344,7 +356,8 @@ struct RecipePage<Cards: View, Bar: View>: View {
                             content: shown, times: variant?.current.times ?? unsavedTimes, variant: variant, stock: stock, check: check,
                             written: content.servings, highlights: variant.map(highlights) ?? RecipeHighlights(),
                             nutrition: variant?.current.nutrition, onShowNutrition: onShowNutrition,
-                            onReadyBy: variant.flatMap { variant in actions.map { actions in { actions.readyBy(variant) } } })
+                            onReadyBy: variant.flatMap { variant in actions.map { actions in { actions.readyBy(variant) } } },
+                            onCook: variant.flatMap { variant in actions.map { actions in { actions.cook(variant) } } })
                         if let variant, let actions {
                             Button { actions.cooked(variant) } label: { Text("Cooked it").frame(maxWidth: .infinity) }
                                 .buttonStyle(.bordered)
@@ -492,6 +505,8 @@ struct RecipeBody: View {
     var onShowNutrition: () -> Void = {}
     /// Only for a recipe that can be planned.
     var onReadyBy: (() -> Void)?
+    /// Only for a saved recipe, as it is now.
+    var onCook: (() -> Void)?
 
     /// VoiceOver goes along when the strip's tap scrolls to the section.
     @AccessibilityFocusState private var isNutritionFocused: Bool
@@ -544,6 +559,11 @@ struct RecipeBody: View {
                     .font(.footnote)
                     .foregroundStyle(Color.inkSecondary)
                 }
+            }
+            if let onCook, !content.steps.isEmpty {
+                Button(action: onCook) { Text("Start cooking").frame(maxWidth: .infinity) }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
             }
             if let onReadyBy, !content.steps.isEmpty {
                 Button("Ready by…", systemImage: "clock", action: onReadyBy)
@@ -678,7 +698,7 @@ private struct IngredientRow: View {
 }
 
 /// Under an ingredient or a step that isn't safe for someone.
-private struct AllergyNotes: View {
+struct AllergyNotes: View {
     let notes: [String]
 
     var body: some View {
