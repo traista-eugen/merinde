@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -28,17 +29,18 @@ const (
 	// scanBody is the photos of one receipt together, as base64.
 	scanBody = 6 << 20
 	// scanTime is how long they may take to get here.
-	scanTime = 2 * time.Minute
-	// scansArriving is how many are taken in at the same time, because of the memory.
-	scansArriving = 3
+	scanTime = time.Minute
+	// scansArriving is how many are taken in at the same time, because of the memory. One person sends one.
+	scansArriving = 6
 	maxLines      = 200
 	// mostMoney is a million, in hundredths.
 	mostMoney = 100_000_000
 )
 
 var (
-	scanTooLarge  = &Problem{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Message: "The photos of a receipt have at most 6 MB together as base64, and 2048 pixels on a side."}
-	receiptExists = Problem{Status: http.StatusConflict, Code: "receipt_exists", Message: "This looks like a receipt that is already saved."}
+	scanTooLarge   = &Problem{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Message: "The photos of a receipt have at most 6 MB together as base64, and 2048 pixels on a side."}
+	unknownProduct = Problem{Status: http.StatusNotFound, Code: "unknown_product", Message: "One of the products isn't there any more. Choose another."}
+	receiptExists  = Problem{Status: http.StatusConflict, Code: "receipt_exists", Message: "This looks like a receipt that is already saved."}
 )
 
 // All money is in hundredths, bani or cents: whole numbers, never a fraction.
@@ -46,6 +48,14 @@ var (
 type product struct {
 	ID   pgtype.UUID `json:"id"`
 	Name string      `json:"name"`
+}
+
+// foundProduct has what the screen needs after a line is given another product.
+type foundProduct struct {
+	product
+	Allergens []allergy.Allergen `json:"allergens"`
+	Packs     []pack             `json:"packs"`
+	TickedID  pgtype.UUID        `json:"ticked_id"`
 }
 
 type pack struct {
@@ -76,16 +86,28 @@ type scannedLine struct {
 	IsFood        bool     `json:"is_food"`
 	Uncertain     bool     `json:"uncertain"`
 	Product       *product `json:"product"` // null: it will be a new one
-	// HiddenAllergens are named on the receipt but not by the product.
+	// Allergens are all that the receipt names, and HiddenAllergens those of them the product doesn't have. The phone
+	// sends them back, so they aren't lost when it saves long after, or with another product.
+	Allergens       []allergy.Allergen `json:"allergens"`
 	HiddenAllergens []allergy.Allergen `json:"hidden_allergens"`
-	// OnList: somebody ticked it on the list, so it is in the pantry already.
-	OnList bool `json:"on_list"`
+	// TickedID is what somebody ticked on the list that this seems to be, so it is in the pantry already.
+	TickedID pgtype.UUID `json:"ticked_id"`
+}
+
+// tickedFood was ticked on the list around the day of a receipt, and no receipt stands for it yet.
+type tickedFood struct {
+	ID       pgtype.UUID `json:"id"`
+	Name     string      `json:"name"`
+	Quantity *float64    `json:"quantity"`
+	Unit     *string     `json:"unit"`
+	Level    *string     `json:"level"`
 }
 
 type scan struct {
 	IsReceipt bool     `json:"is_receipt"`
 	Shop      shopName `json:"shop"`
 	Date      *string  `json:"date"`
+	IsOld     bool     `json:"is_old"` // more than a year: the year may be misread
 	Time      *string  `json:"time"`
 	Currency  *string  `json:"currency"`
 	Total     *int64   `json:"total"`
@@ -93,27 +115,61 @@ type scan struct {
 	Difference   *int64         `json:"difference"`
 	Saved        int64          `json:"saved"`
 	AlreadySaved *receiptInList `json:"already_saved"`
+	Ticked       []tickedFood   `json:"ticked"`
 	Lines        []scannedLine  `json:"lines"`
+}
+
+// arrivals are the receipts on their way here: one of each person, so that nobody with a slow network, or many of
+// them, holds up the others for long.
+type arrivals struct {
+	mu     sync.Mutex
+	people map[pgtype.UUID]bool
+}
+
+// enter takes a place. False: this person is sending one already, or too many others are.
+func (a *arrivals) enter(person pgtype.UUID) (leave func(), ok bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.people[person] || len(a.people) >= scansArriving {
+		return nil, false
+	}
+	if a.people == nil {
+		a.people = map[pgtype.UUID]bool{}
+	}
+	a.people[person] = true
+	return func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		delete(a.people, person)
+	}, true
 }
 
 // scanReceipt reads the photos of one receipt. Nothing of them is kept, and nothing is saved before a person has
 // checked it.
 func (s *api) scanReceipt(w http.ResponseWriter, r *http.Request, session auth.Session) error {
-	select {
-	case s.scans <- struct{}{}:
-	default:
+	// First of all: whoever is refused below also has to finish, as the rest of the body is read before the answer goes out.
+	control := http.NewResponseController(w)
+	if err := errors.Join(control.SetReadDeadline(time.Now().Add(s.scanTime)), control.SetWriteDeadline(time.Now().Add(s.scanTime+aiWait))); err != nil {
+		return err
+	}
+	// Before anything is taken in: only members scan.
+	err := s.db.AsUser(r.Context(), session.User.ID, func(tx db.Tx) error {
+		_, err := findMember(r.Context(), tx, session.User.ID)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	leave, ok := s.scans.enter(session.User.ID)
+	if !ok {
 		return unavailable
 	}
 	var body struct {
 		aiOptions
 		Photos [][]byte `json:"photos"`
 	}
-	control := http.NewResponseController(w)
-	err := errors.Join(control.SetReadDeadline(time.Now().Add(scanTime)), control.SetWriteDeadline(time.Now().Add(scanTime+aiWait)))
-	if err == nil {
-		err = readJSON(w, r, scanBody, &body)
-	}
-	<-s.scans
+	err = readJSON(w, r, scanBody, &body)
+	leave()
 	if err == tooLarge {
 		return scanTooLarge
 	}
@@ -207,23 +263,27 @@ func (k known) pack() *pack {
 	return &pack{*k.PackAmount, *k.PackUnit}
 }
 
-// hides are the allergens in the texts that the product says nothing of. Allergies are strict: such a match is never
-// made without asking.
-func (k known) hides(texts ...string) []allergy.Allergen { return k.lacks(namedIn(texts)) }
+func (k known) allergens() []allergy.Allergen { return allergy.Tags(k.Name, k.Allergens) }
 
+// lacks are those of the allergens that the product says nothing of. Allergies are strict: such a match is never made
+// without asking.
 func (k known) lacks(named []allergy.Allergen) []allergy.Allergen {
-	has := allergy.Tags(k.Name, k.Allergens)
+	has := k.allergens()
 	return slices.DeleteFunc(slices.Clone(named), func(a allergy.Allergen) bool { return slices.Contains(has, a) })
 }
 
 // namedIn are the allergens that the texts name, and the tags.
-func namedIn(texts []string, tags ...string) []allergy.Allergen {
+func namedIn(texts []string, tags ...allergy.Allergen) []allergy.Allergen {
 	for _, text := range texts {
-		for _, a := range allergy.InName(text) {
-			tags = append(tags, string(a))
+		tags = append(tags, allergy.InName(text)...)
+	}
+	named := []allergy.Allergen{}
+	for _, a := range allergy.All {
+		if slices.Contains(tags, a) {
+			named = append(named, a)
 		}
 	}
-	return allergy.Tags("", tags)
+	return named
 }
 
 // completeScan matches the lines to products: by what their text meant before at this chain, first to this household
@@ -231,10 +291,20 @@ func namedIn(texts []string, tags ...string) []allergy.Allergen {
 func completeScan(ctx context.Context, tx db.Tx, m member, read tasks.Receipt, today day) (scan, error) {
 	out := scan{
 		IsReceipt: read.IsReceipt, Date: read.Date, Time: read.Time, Currency: read.Currency, Total: hundredths(read.Total),
-		Shop: shopName{read.Shop.Chain, read.Shop.Branch, read.Shop.Country}, Lines: []scannedLine{},
+		Shop: shopName{read.Shop.Chain, read.Shop.Branch, read.Shop.Country}, Ticked: []tickedFood{}, Lines: []scannedLine{},
 	}
 	if !read.IsReceipt {
 		return out, nil
+	}
+	bought := today
+	if read.Date != nil {
+		if d, err := parseDay(*read.Date); err == nil {
+			bought, out.IsOld = d, d.Time.Before(today.Time.AddDate(-1, 0, 0))
+		}
+	}
+	// A chain we know is spelled our way, so its texts are found however the receipt writes it.
+	if err := tx.QueryRow(ctx, `select coalesce(private.known_chain($1), $1)`, read.Shop.Chain).Scan(&out.Shop.Chain); err != nil {
+		return out, err
 	}
 	if out.Shop.Country == nil && read.Currency != nil && *read.Currency == "RON" {
 		out.Shop.Country = new("RO")
@@ -261,7 +331,7 @@ func completeScan(ctx context.Context, tx db.Tx, m member, read tasks.Receipt, t
 			select raw_text, false, product_id, pack_amount, pack_unit from public.product_alias
 			where chain = private.normalise_name($2) and raw_text = any ($3)
 		) n join public.product p on p.id = n.product_id
-		order by n.own desc`, m.household, read.Shop.Chain, keys)
+		order by n.own desc`, m.household, out.Shop.Chain, keys)
 	if err != nil {
 		return out, err
 	}
@@ -275,12 +345,12 @@ func completeScan(ctx context.Context, tx db.Tx, m member, read tasks.Receipt, t
 	}
 
 	paid := int64(0)
-	var found []pgtype.UUID
+	var found, picked []pgtype.UUID // the AI's, where it differs
 	for i, line := range read.Lines {
 		l := scannedLine{
 			Kind: line.Kind, RawText: line.RawText, Name: line.Name, Quantity: 1, Unit: "pc", Packs: []pack{},
 			Paid: *hundredths(&line.PaidPrice), DiscountLabel: line.DiscountLabel, LoyaltyCard: line.LoyaltyCardNeeded, IsFood: line.IsFood,
-			Uncertain: line.Uncertain, HiddenAllergens: []allergy.Allergen{},
+			Uncertain: line.Uncertain, Allergens: []allergy.Allergen{}, HiddenAllergens: []allergy.Allergen{},
 		}
 		if line.Discount != nil {
 			l.Discount = *hundredths(line.Discount)
@@ -288,7 +358,7 @@ func completeScan(ctx context.Context, tx db.Tx, m member, read tasks.Receipt, t
 		if line.Quantity != nil && line.Unit != nil {
 			l.Quantity, l.Unit = *line.Quantity, *line.Unit
 		} else {
-			l.Uncertain = true
+			l.Uncertain, line.Doubtful = true, true
 		}
 		if line.PackSize != nil && l.Unit == "pc" {
 			l.Pack = &pack{line.PackSize.Amount, line.PackSize.Unit}
@@ -301,17 +371,27 @@ func completeScan(ctx context.Context, tx db.Tx, m member, read tasks.Receipt, t
 		out.Saved += l.Discount
 
 		if l.Kind == tasks.Item {
-			match, sure := chooseProduct(line, keys[i], names[i], byText, byID, byName)
-			if match != nil {
-				l.Product, l.Name = match.product(), match.Name
-				l.HiddenAllergens = match.hides(line.RawText, line.Name)
-				l.Uncertain = l.Uncertain || !sure || len(l.HiddenAllergens) > 0
-				if l.Pack == nil && l.Unit == "pc" {
-					l.Pack = match.pack()
+			c := chooseProduct(line, keys[i], names[i], byText, byID, byName)
+			l.Allergens = c.named
+			if c.match != nil {
+				l.Product, l.Name = c.match.product(), c.match.Name
+				l.HiddenAllergens = c.match.lacks(c.named)
+				if c.match.Own { // the household has answered what it is, so only the amounts can be in doubt
+					l.Uncertain = line.Doubtful
 				}
-				found = append(found, match.ProductID)
+				l.Uncertain = l.Uncertain || !c.sure || len(l.HiddenAllergens) > 0
+				if l.Pack == nil && l.Unit == "pc" {
+					l.Pack = c.match.pack()
+				}
+				found = append(found, c.match.ProductID)
+				if c.picked != nil {
+					picked = append(picked, c.picked.ProductID)
+				}
 			} else if line.NewProductName != nil {
 				l.Name = *line.NewProductName
+			}
+			if c.picked != nil && l.IsFood {
+				l.TickedID = c.picked.ProductID // the product for now, see below
 			}
 		}
 		out.Lines = append(out.Lines, l)
@@ -319,30 +399,93 @@ func completeScan(ctx context.Context, tx db.Tx, m member, read tasks.Receipt, t
 	if out.Total != nil {
 		out.Difference = new(*out.Total - paid)
 	}
-	if err := addPacksAndTicks(ctx, tx, m, &out, found, today); err != nil {
+
+	packs, err := packsOf(ctx, tx, m, found)
+	if err != nil {
+		return out, err
+	}
+	ticks, err := ticksOf(ctx, tx, m, append(found, picked...), bought)
+	if err != nil {
+		return out, err
+	}
+	for i := range out.Lines {
+		l := &out.Lines[i]
+		pickedProduct := l.TickedID
+		l.TickedID = pgtype.UUID{}
+		if l.Product == nil {
+			continue
+		}
+		l.Packs = packs[l.Product.ID]
+		if l.IsFood {
+			// What the AI takes it for may be how the household calls it: "Lapte" is ticked, and this is "Lapte Zuzu".
+			if l.TickedID = ticks[l.Product.ID]; !l.TickedID.Valid {
+				l.TickedID = ticks[pickedProduct]
+			}
+		}
+	}
+	if out.Ticked, err = rows[tickedFood](ctx, tx, `
+		select e.id, p.canonical_name as name, e.change as quantity, e.unit, e.level
+		from private.open_ticks($1, null) e join public.product p on p.id = e.product_id
+		where private.is_near(e.occurred_at, $2) order by p.canonical_name, e.occurred_at, e.id limit 100`, m.household, bought.Date); err != nil {
 		return out, err
 	}
 	out.AlreadySaved, err = alreadySaved(ctx, tx, m, out)
 	return out, err
 }
 
-// chooseProduct finds what a line stands for; nil when nothing fits. Not sure: somebody has to look at it.
-func chooseProduct(line tasks.ReceiptLine, key, name string, byText []known, byID map[string]known, byName map[string]likely) (match *known, sure bool) {
-	for _, k := range byText { // the household's own first
-		if key != "" && k.RawText == key && (k.Own || len(k.hides(line.RawText, line.Name)) == 0) {
-			return &k, true
-		}
-	}
+// choice is what a line seems to be.
+type choice struct {
+	match  *known // nil when nothing fits
+	picked *known // the AI's, when that is another one
+	sure   bool   // false: somebody has to look at it
+	// named are the allergens on the receipt: in its text, in what the AI wrote it out as, and of what the AI picked.
+	named []allergy.Allergen
+}
+
+func chooseProduct(line tasks.ReceiptLine, key, name string, byText []known, byID map[string]known, byName map[string]likely) (c choice) {
+	c.named = namedIn([]string{line.RawText, line.Name, name})
 	if line.ProductID != nil {
 		if k, ok := byID[*line.ProductID]; ok {
-			return &k, true
+			c.picked = &k
+			c.named = namedIn(nil, append(c.named, k.allergens()...)...)
 		}
-		return nil, false
 	}
-	if k, ok := byName[name]; ok && name != "" && len(k.hides(line.RawText, line.Name)) == 0 {
-		return &k.known, k.exact
+	hiding := false            // what the text means for everyone doesn't have the allergens
+	for _, k := range byText { // the household's own first
+		if key == "" || k.RawText != key {
+			continue
+		}
+		if !k.Own && len(k.lacks(c.named)) > 0 {
+			hiding = true
+			continue
+		}
+		c.match = &k
+		switch {
+		case c.picked != nil && c.picked.ProductID == k.ProductID:
+			c.picked, c.sure = nil, true
+		case k.Own:
+			c.sure = true
+		case c.picked != nil:
+			c.sure = false
+		default:
+			c.sure = name == "" || shareWord(k.Name, name)
+		}
+		return c
 	}
-	return nil, false
+	if line.ProductID != nil {
+		c.match, c.picked, c.sure = c.picked, nil, !hiding
+		return c
+	}
+	if k, ok := byName[name]; ok && name != "" && len(k.lacks(c.named)) == 0 {
+		c.match, c.sure = &k.known, k.exact
+	}
+	return c
+}
+
+// shareWord says whether two names have a word in common. "Kinder Bueno" and "Baton" don't.
+func shareWord(a, b string) bool {
+	words := strings.Fields(allergy.Normalize(a))
+	return slices.ContainsFunc(strings.Fields(allergy.Normalize(b)), func(word string) bool { return slices.Contains(words, word) })
 }
 
 func productsByID(ctx context.Context, tx db.Tx, ids []string) (map[string]known, error) {
@@ -391,47 +534,41 @@ func productsLike(ctx context.Context, tx db.Tx, names []string) (map[string]lik
 	return byName, nil
 }
 
-// addPacksAndTicks adds what the household and the others know of the products found.
-func addPacksAndTicks(ctx context.Context, tx db.Tx, m member, out *scan, found []pgtype.UUID, today day) error {
+// packsOf are the sizes the household and the others know of these products, the most common first.
+func packsOf(ctx context.Context, tx db.Tx, m member, products []pgtype.UUID) (map[pgtype.UUID][]pack, error) {
 	type seen struct {
 		ProductID pgtype.UUID
 		Amount    float64
 		Unit      string
 	}
-	packs, err := rows[seen](ctx, tx, `
+	found, err := rows[seen](ctx, tx, `
 		select product_id, pack_amount as amount, pack_unit as unit from (
 			select product_id, pack_amount, pack_unit from public.receipt_name where household_id = $1 and product_id = any ($2)
 			union all select product_id, pack_amount, pack_unit from public.product_alias where product_id = any ($2)
 			union all select product_id, pack_amount, pack_unit from public.price_observation where product_id = any ($2)
 		) p where pack_amount is not null
-		group by 1, 2, 3 order by count(*) desc, 2, 3`, m.household, found)
-	if err != nil {
-		return err
+		group by 1, 2, 3 order by count(*) desc, 2, 3`, m.household, products)
+	packs := map[pgtype.UUID][]pack{}
+	for _, id := range products {
+		packs[id] = []pack{}
 	}
-	bought := today.Date
-	if out.Date != nil {
-		if d, err := parseDay(*out.Date); err == nil {
-			bought = d.Date
+	for _, p := range found {
+		if len(packs[p.ProductID]) < 4 {
+			packs[p.ProductID] = append(packs[p.ProductID], pack{p.Amount, p.Unit})
 		}
 	}
-	ticked, err := rows[struct{ ID pgtype.UUID }](ctx, tx, `
-		select id from unnest($2::uuid[]) as id where private.ticked_food($1, id, $3) is not null`, m.household, found, bought)
-	if err != nil {
-		return err
+	return packs, err
+}
+
+// ticksOf says which of these products were ticked on the list around a day.
+func ticksOf(ctx context.Context, tx db.Tx, m member, products []pgtype.UUID, bought day) (map[pgtype.UUID]pgtype.UUID, error) {
+	found, err := rows[struct{ ID, Tick pgtype.UUID }](ctx, tx, `
+		select id, private.ticked_food($1, id, $3) as tick from unnest($2::uuid[]) as id`, m.household, products, bought.Date)
+	ticks := map[pgtype.UUID]pgtype.UUID{}
+	for _, f := range found {
+		ticks[f.ID] = f.Tick
 	}
-	for i := range out.Lines {
-		l := &out.Lines[i]
-		if l.Product == nil {
-			continue
-		}
-		for _, p := range packs {
-			if p.ProductID == l.Product.ID && len(l.Packs) < 4 {
-				l.Packs = append(l.Packs, pack{p.Amount, p.Unit})
-			}
-		}
-		l.OnList = l.IsFood && slices.ContainsFunc(ticked, func(t struct{ ID pgtype.UUID }) bool { return t.ID == l.Product.ID })
-	}
-	return nil
+	return ticks, err
 }
 
 // alreadySaved finds a receipt that looks like the same paper, as save_receipt() does.
@@ -568,7 +705,7 @@ func findReceipt(ctx context.Context, tx db.Tx, m member, id pgtype.UUID) (*save
 			l.pack_amount, l.pack_unit, (l.paid * 100)::bigint as paid, (l.discount * 100)::bigint as discount, l.discount_label,
 			l.loyalty_card, l.is_food, round(l.paid * 100 / a.amount)::bigint as unit_price, a.price_unit,
 			(select case when e.shopping_list_item_id is null then 'added' else 'from_list' end
-			 from public.pantry_event e where e.receipt_line_id = l.id limit 1) as pantry
+			 from public.pantry_event e where e.id = l.pantry_event_id) as pantry
 		from public.receipt_line l
 		left join public.product p on p.id = l.product_id
 		left join lateral private.line_amount(l.quantity, l.unit, l.pack_amount, l.pack_unit) a on l.kind = 'item'
@@ -616,6 +753,10 @@ type checkedLine struct {
 	LoyaltyCard   bool        `json:"loyalty_card"`
 	IsFood        *bool       `json:"is_food"` // true when it isn't sent
 	Pantry        *bool       `json:"pantry"`  // the same
+	TickedID      pgtype.UUID `json:"ticked_id"`
+	// As the reading gave them.
+	Allergens       []allergy.Allergen `json:"allergens"`
+	HiddenAllergens []allergy.Allergen `json:"hidden_allergens"`
 }
 
 // receiptToSave is the JSON that save_receipt() takes.
@@ -648,7 +789,9 @@ type lineToSave struct {
 	LoyaltyCard   bool               `json:"loyalty_card"`
 	IsFood        bool               `json:"is_food"`
 	Pantry        bool               `json:"pantry"`
+	TickedID      *string            `json:"ticked_id"`
 	Allergens     []allergy.Allergen `json:"allergens"`
+	OfProduct     []allergy.Allergen `json:"of_product"`
 	HidesAllergen bool               `json:"hides_allergen"`
 }
 
@@ -717,6 +860,12 @@ func (l checkedLine) clean() (lineToSave, error) {
 		Kind: cmp.Or(l.Kind, tasks.Item), Unit: cmp.Or(l.Unit, "pc"), Quantity: 1, Discount: l.Discount, LoyaltyCard: l.LoyaltyCard,
 		RawText: tasks.CleanLineText(cut(l.RawText, 200)), Name: cut(tasks.CleanName(l.Name), 80),
 		DiscountLabel: short(l.DiscountLabel, tasks.CleanLabel, 60),
+		Allergens:     slices.Concat(l.Allergens, l.HiddenAllergens), OfProduct: []allergy.Allergen{},
+	}
+	for _, a := range out.Allergens {
+		if !slices.Contains(allergy.All, a) {
+			return out, invalid("allergens must be codes as the reading gave them.")
+		}
 	}
 	if !slices.Contains([]string{tasks.Item, tasks.Deposit, tasks.Return}, out.Kind) {
 		return out, invalid("kind must be item, deposit or return.")
@@ -748,8 +897,13 @@ func (l checkedLine) clean() (lineToSave, error) {
 		out.Pantry = out.IsFood && (l.Pantry == nil || *l.Pantry)
 		if l.ProductID.Valid {
 			out.ProductID = new(l.ProductID.String())
-		} else if out.Name == "" {
-			return out, invalid("an item needs a product_id or a name.")
+		} else if out.Name == "" { // such as a barcode, which is no reason to refuse the whole receipt
+			if out.Name = cut(out.RawText, 80); out.Name == "" {
+				return out, invalid("an item needs a product_id or a name.")
+			}
+		}
+		if l.TickedID.Valid {
+			out.TickedID = new(l.TickedID.String())
 		}
 		out.Key = aliasKey(out.RawText)
 	}
@@ -797,8 +951,9 @@ func (s *api) saveReceipt(w http.ResponseWriter, r *http.Request, session auth.S
 	})
 }
 
-// nameAllergens adds what the texts say. The reading's name of a line counts as long as the person kept what the
-// reading made of it: "UNT ARAH." only says peanuts once it is written out.
+// nameAllergens adds what the receipt says, whatever product was chosen: in the text, in a name somebody typed, and in
+// what the reading made of it, as "UNT ARAH." only says peanuts once it is written out. Together with what the phone
+// sent back, as the reading is gone after a day.
 func nameAllergens(ctx context.Context, tx db.Tx, reading pgtype.UUID, lines []lineToSave) error {
 	var read scan
 	var answer json.RawMessage
@@ -821,25 +976,25 @@ func nameAllergens(ctx context.Context, tx db.Tx, reading pgtype.UUID, lines []l
 	}
 	for i := range lines {
 		l := &lines[i]
-		texts, tags := []string{l.RawText}, []string{}
+		texts := []string{l.RawText}
 		if l.ProductID == nil {
 			texts = append(texts, l.Name)
 		}
 		for _, was := range read.Lines {
-			if was.RawText != l.RawText || l.RawText == "" {
-				continue
-			}
-			kept := was.Product == nil && l.ProductID == nil && was.Name == l.Name ||
-				was.Product != nil && l.ProductID != nil && was.Product.ID.String() == *l.ProductID
-			if kept {
-				for _, a := range was.HiddenAllergens {
-					tags = append(tags, string(a))
-				}
+			if was.RawText == l.RawText && l.RawText != "" {
+				l.Allergens = slices.Concat(l.Allergens, was.Allergens)
 			}
 		}
-		l.Allergens = namedIn(texts, tags...)
+		l.Allergens = namedIn(texts, l.Allergens...)
 		if l.ProductID != nil {
-			l.HidesAllergen = len(products[*l.ProductID].lacks(l.Allergens)) > 0
+			p, ok := products[*l.ProductID]
+			if !ok {
+				problem := unknownProduct
+				problem.About = *l.ProductID
+				return &problem
+			}
+			l.OfProduct = p.allergens()
+			l.HidesAllergen = len(p.lacks(l.Allergens)) > 0
 		}
 	}
 	return nil
@@ -860,31 +1015,65 @@ func (s *api) deleteReceipt(w http.ResponseWriter, r *http.Request, session auth
 	})
 }
 
-// products finds a product to correct a line with.
+// products finds a product to correct a line with. `date` is the receipt's, for what was ticked around it.
 func (s *api) products(w http.ResponseWriter, r *http.Request, session auth.Session) error {
 	query, err := text("q", r.URL.Query().Get("q"), 80)
 	if err != nil {
 		return err
 	}
+	bought, err := parseDay(cmp.Or(r.URL.Query().Get("date"), time.Now().UTC().Format(time.DateOnly)))
+	if err != nil {
+		return invalid("date must be a day such as 2026-10-30.")
+	}
 	return s.asMember(w, r, session, func(ctx context.Context, tx db.Tx, m member) (any, error) {
-		list, err := rows[product](ctx, tx, `select id, canonical_name as name from public.search_products($1, 20)`, query)
-		return map[string][]product{"products": list}, err
+		found, err := rows[struct {
+			ID        pgtype.UUID
+			Name      string
+			Allergens []string
+		}](ctx, tx, `
+			select f.id, f.canonical_name as name, p.allergens
+			from public.search_products($1, 20) with ordinality as f (id, canonical_name, n) join public.product p on p.id = f.id
+			order by f.n`, query)
+		if err != nil {
+			return nil, err
+		}
+		ids := make([]pgtype.UUID, len(found))
+		for i, f := range found {
+			ids[i] = f.ID
+		}
+		packs, err := packsOf(ctx, tx, m, ids)
+		if err != nil {
+			return nil, err
+		}
+		ticks, err := ticksOf(ctx, tx, m, ids, bought)
+		if err != nil {
+			return nil, err
+		}
+		list := make([]foundProduct, len(found))
+		for i, f := range found {
+			list[i] = foundProduct{product{f.ID, f.Name}, allergy.Tags(f.Name, f.Allergens), packs[f.ID], ticks[f.ID]}
+		}
+		return map[string][]foundProduct{"products": list}, nil
 	})
 }
 
 // --- The text of a line ---
 
+// money is a price as printed: "8,29", "1.234,56" or "1,234.56".
+const money = `(?:\d+[.,]\d{2}|\d{1,3}(?:\.\d{3})+,\d{2}|\d{1,3}(?:,\d{3})+\.\d{2})`
+
 var (
 	// "2 x 5,49", "2 BUC X 5,49", "0,456 kg x 12,99", "1.000 * 4.99"
-	timesPrice = regexp.MustCompile(`(?:^|\s)\d+(?:[.,]\d+)?\s*(?:buc|bucati|kg|g|l|ml|pcs)?\.?\s*[x*×]\s*\d+[.,]\d{2}(?:\s*(?:lei|ron|eur|€))?(?:\s*/\s*(?:buc|kg|l))?(?:\s|=|$)`)
+	timesPrice = regexp.MustCompile(`(?:^|\s)\d+(?:[.,]\d+)?\s*(?:buc|bucati|kg|g|l|ml|pcs)?\.?\s*[x*×]\s*` + money + `(?:\s*(?:lei|ron|eur|€))?(?:\s*/\s*(?:buc|kg|l))?(?:\s|=|$)`)
 	// "2 x " in front
 	timesFirst = regexp.MustCompile(`^\s*\d+\s*(?:buc\.?)?\s*[x*×]\s+`)
 	// Scales print three decimals: "0,456 kg".
 	weighed = regexp.MustCompile(`(?:^|\s)\d+[.,]\d{3}\s*kg(?:\s|$)`)
 	// "8,29", "-3,00lei", "16,58A" with the letter of its VAT
-	price    = regexp.MustCompile(`^[-+]?\d+[.,]\d{2}(?:lei|ron|eur|€)?[a-e*]?$`)
+	price    = regexp.MustCompile(`^[-+]?` + money + `(?:lei|ron|eur|€)?[a-e*]?$`)
 	currency = regexp.MustCompile(`^(?:lei|ron|eur|€)$`)
 	vat      = regexp.MustCompile(`^[a-e*]$`)
+	vatRate  = regexp.MustCompile(`^\d{1,2}(?:[.,]\d{1,2})?%$`)
 	size     = regexp.MustCompile(`^(?:kg|g|gr|ml|cl|l|%)$`)
 )
 
@@ -903,7 +1092,7 @@ func aliasKey(raw string) string {
 			kept = append(kept, word)
 			continue
 		}
-		for _, part := range []*regexp.Regexp{currency, vat} {
+		for _, part := range []*regexp.Regexp{currency, vat, vatRate} {
 			if len(words) > 0 && part.MatchString(words[0]) {
 				words = words[1:]
 			}

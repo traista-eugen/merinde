@@ -517,10 +517,10 @@ func TestPantry(t *testing.T) {
 	week := h.sql(`select (now() at time zone 'UTC')::date + 7`)
 	milkRow := func(quantity string) string {
 		return `{"id": "` + anasMilk + `", "product_id": "` + milk + `", "name": "Lapte", "category": "dairy_fresh",
-			"quantity": ` + quantity + `, "unit": "l", "level": null, "expires_on": "` + week + `", "expiry_estimated": true}`
+			"quantity": ` + quantity + `, "unit": "l", "level": null, "expires_on": "` + week + `", "expiry_estimated": true, "allergens": ["milk"]}`
 	}
 	saltRow := `{"id": "` + anasSalt + `", "product_id": "` + salt + `", "name": "Sare", "category": "spices",
-		"quantity": null, "unit": null, "level": "low", "expires_on": "` + h.sql(`select (now() at time zone 'UTC')::date + 730`) + `", "expiry_estimated": true}`
+		"quantity": null, "unit": null, "level": "low", "expires_on": "` + h.sql(`select (now() at time zone 'UTC')::date + 730`) + `", "expiry_estimated": true, "allergens": []}`
 	h.is("pantry", h.want("GET", "/v1/pantry", h.ioana, "", 200), `{"items": [`+milkRow("2")+`, `+saltRow+`]}`)
 
 	// Editing: null and missing differ.

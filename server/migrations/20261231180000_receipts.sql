@@ -4,9 +4,45 @@
 --   delete_receipt()   takes a receipt away, and on request what it put in the pantry.
 --   search_products()  finds a product by part of its name, to correct a line.
 -- What is shared names a chain, a product, a price and a week. Never a branch, a day, a household or a receipt.
+-- No program has written shops, receipts or prices before this. Rows somebody added by hand are kept where they fit.
 
 ---------------------------------------------------------------------------------------------------
 -- Shops: a chain in a country. The branch tells where somebody lives, so it stays on their receipt.
+
+-- The chains whose name everyone may see, as we spell them. Null for all others: such a name can be a person's
+-- ("II Popescu Ana"), so it stays with the household.
+create function private.known_chain(name text) returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select k.chain from (values
+    ('auchan', 'Auchan'), ('my auchan', 'Auchan'), ('myauchan', 'Auchan'), ('annabella', 'Annabella'),
+    ('carrefour', 'Carrefour'), ('carrefour express', 'Carrefour Express'), ('carrefour market', 'Carrefour Market'),
+    ('cora', 'Cora'), ('dm', 'dm'), ('dm drogerie markt', 'dm'), ('freshful', 'Freshful'), ('kaufland', 'Kaufland'),
+    ('la doi pasi', 'La Doi Pași'), ('lidl', 'Lidl'), ('mega image', 'Mega Image'), ('metro', 'Metro'),
+    ('penny', 'Penny'), ('penny market', 'Penny'), ('profi', 'Profi'), ('selgros', 'Selgros'),
+    ('selgros cash carry', 'Selgros'), ('shop go', 'Shop&Go'), ('supeco', 'Supeco'), ('unicarm', 'Unicarm'),
+    ('albert heijn', 'Albert Heijn'), ('aldi', 'Aldi'), ('biedronka', 'Biedronka'), ('billa', 'Billa'),
+    ('colruyt', 'Colruyt'), ('conad', 'Conad'), ('coop', 'Coop'), ('delhaize', 'Delhaize'), ('edeka', 'Edeka'),
+    ('esselunga', 'Esselunga'), ('hofer', 'Hofer'), ('intermarche', 'Intermarché'), ('jumbo', 'Jumbo'),
+    ('leclerc', 'E.Leclerc'), ('e leclerc', 'E.Leclerc'), ('mercadona', 'Mercadona'), ('monoprix', 'Monoprix'),
+    ('netto', 'Netto'), ('rewe', 'Rewe'), ('spar', 'Spar'), ('tesco', 'Tesco')
+  ) k (key, chain) where k.key = private.normalise_name(name)
+$$;
+revoke all on function private.known_chain(text) from public, anon;
+grant execute on function private.known_chain(text) to authenticated;
+
+-- Two branches of a chain become one shop; the receipts keep their branch.
+alter table public.receipt add column branch text check (char_length(branch) <= 80);
+update public.receipt r set branch = left(btrim(s.branch), 80) from public.shop s where s.id = r.shop_id and btrim(s.branch) <> '';
+create temporary table one_shop on commit drop as
+  select id, first_value(id) over (partition by private.normalise_name(chain), country, currency order by created_at, id) as kept
+  from public.shop;
+update public.receipt r set shop_id = o.kept from one_shop o where o.id = r.shop_id and o.kept <> o.id;
+update public.price_observation p set shop_id = o.kept from one_shop o where o.id = p.shop_id and o.kept <> o.id;
+delete from public.shop s using one_shop o where o.id = s.id and o.kept <> o.id;
+
 alter table public.shop
   drop constraint shop_chain_branch_country_key,
   drop column branch,
@@ -16,7 +52,7 @@ create unique index shop_is_one on public.shop (private.normalise_name(chain), c
 create index on public.shop (household_id) where household_id is not null;
 
 comment on column public.shop.household_id is
-  'Null for a chain read on a receipt; set for a name a member typed, which only that household sees.';
+  'Null for a chain that known_chain() has; set for any other name, which only that household sees.';
 
 drop policy "Signed-in users read shops" on public.shop;
 create policy "Read shared shops and your household's own" on public.shop
@@ -44,8 +80,9 @@ create table public.receipt_name (
   product_id uuid not null references public.product (id) on delete cascade,
   pack_amount numeric(12, 3) check (pack_amount > 0),
   pack_unit public.measure_unit,
-  -- Whether it counts for everyone: the text came from a photo and hides no allergen.
+  -- Whether it counts for everyone: the text came from a photo and hides no allergen. The pack too, only as it was read.
   shared boolean not null default false,
+  pack_is_read boolean not null default false,
   updated_at timestamptz not null default now(),
   primary key (household_id, chain, raw_text),
   check ((pack_amount is null) = (pack_unit is null))
@@ -72,11 +109,9 @@ grant select (id, chain, raw_text, product_id, pack_amount, pack_unit) on public
 alter table public.receipt
   drop column photo_path,
   drop column prices_recorded_at,
-  add column branch text check (char_length(branch) <= 80),
   add column purchased_time time;
 
 alter table public.receipt_line
-  drop column unit_price,
   add column kind text not null default 'item' check (kind in ('item', 'deposit', 'return')),
   add column name text,
   add column paid numeric(12, 2) not null default 0 check (paid >= 0),
@@ -85,12 +120,22 @@ alter table public.receipt_line
   add column pack_unit public.measure_unit,
   add column is_food boolean not null default true,
   add constraint receipt_line_pack_is_whole check ((pack_amount is null) = (pack_unit is null));
+update public.receipt_line set paid = round(greatest(0, unit_price * quantity - discount), 2) where unit_price is not null;
+alter table public.receipt_line drop column unit_price;
 alter table public.receipt_line rename column loyalty_card_discount to loyalty_card;
 
 comment on column public.receipt_line.kind is 'item, deposit (SGR and the like), or return: money given back, also written as a positive amount.';
 comment on column public.receipt_line.paid is 'For the whole line, after its discount.';
 comment on column public.receipt_line.pack_amount is
   'What one piece holds. Null: not known, so the line has no price per kg, litre or piece. 1 pc: sold by the piece.';
+
+-- The purchase in the pantry that a line stands for. Two lines can be one: ticked "2 l", and 2 x 1 l on the receipt.
+alter table public.pantry_event add unique (id, household_id);
+alter table public.receipt_line
+  add column pantry_event_id uuid,
+  add foreign key (pantry_event_id, household_id)
+    references public.pantry_event (id, household_id) on delete set null (pantry_event_id);
+create index on public.receipt_line (pantry_event_id) where pantry_event_id is not null;
 
 create index on public.receipt (household_id, purchased_on desc);
 create index on public.receipt_line (product_id);
@@ -103,6 +148,9 @@ create table private.deleted_receipt (
   id uuid not null,
   primary key (household_id, id)
 );
+
+-- The receipt a reading was saved as. No foreign key: after that one was deleted, it still doesn't count again.
+alter table public.ai_request add column receipt_id uuid;
 
 create trigger tell_added after insert on public.receipt
   referencing new table as changed for each statement execute function private.tell_household();
@@ -118,6 +166,8 @@ comment on column public.pantry_item.allergens is
 
 ---------------------------------------------------------------------------------------------------
 -- Prices.
+delete from public.price_observation where unit_price not between 0.05 and 5000;
+update public.price_observation set observed_on = date_trunc('week', observed_on)::date where extract(isodow from observed_on) <> 1;
 alter table public.price_observation
   add column pack_amount numeric(12, 3),
   add column pack_unit public.measure_unit,
@@ -214,58 +264,80 @@ $$;
 revoke all on function private.share_prices(uuid, integer[]) from public, anon, authenticated;
 
 ---------------------------------------------------------------------------------------------------
--- The food somebody ticked on the list that a receipt line stands for: the same product or name, ticked from the day
--- before to two days after, and no receipt yet. It is in the pantry already.
-create function private.ticked_food(p_household_id uuid, p_product_id uuid, p_purchased_on date) returns uuid
+-- Food ticked on the list that no receipt stands for yet, or only this one.
+create function private.open_ticks(p_household_id uuid, p_receipt_id uuid) returns setof public.pantry_event
+language sql
+stable
+set search_path = ''
+as $$
+  select e.* from public.pantry_event e
+  where e.household_id = p_household_id and e.shopping_list_item_id is not null
+    and e.reason = 'bought' and e.pantry_item_id is not null
+    and (e.receipt_line_id is null
+      or exists (select 1 from public.receipt_line l where l.id = e.receipt_line_id and l.receipt_id = p_receipt_id))
+$$;
+-- Bought together, as far as anybody can tell: from the day before the receipt to two days after.
+create function private.is_near(moment timestamptz, purchased_on date) returns boolean
+language sql
+stable
+set search_path = ''
+as $$ select moment >= purchased_on - 1 and moment < purchased_on + 3 $$;
+
+-- The one with the product or name of a receipt line. It is in the pantry already.
+create function private.ticked_food(p_household_id uuid, p_product_id uuid, p_purchased_on date, p_receipt_id uuid default null)
+returns uuid
 language sql
 stable
 set search_path = ''
 as $$
   select e.id
-  from public.pantry_event e
+  from private.open_ticks(p_household_id, p_receipt_id) e
   join public.product ticked on ticked.id = e.product_id
   join public.product p on p.id = p_product_id
-  where e.household_id = p_household_id and e.shopping_list_item_id is not null and e.receipt_line_id is null
-    and e.reason = 'bought' and e.pantry_item_id is not null
-    and e.occurred_at >= p_purchased_on - 1 and e.occurred_at < p_purchased_on + 3
+  where private.is_near(e.occurred_at, p_purchased_on)
     and (ticked.id = p.id or private.normalise_name(ticked.canonical_name) = private.normalise_name(p.canonical_name))
-  order by ticked.id = p.id desc, e.occurred_at, e.id
+  order by e.receipt_line_id is null desc, ticked.id = p.id desc, e.occurred_at, e.id
   limit 1
 $$;
-revoke all on function private.ticked_food(uuid, uuid, date) from public, anon;
-grant execute on function private.ticked_food(uuid, uuid, date) to authenticated;
+revoke all on function private.open_ticks(uuid, uuid), private.is_near(timestamptz, date),
+  private.ticked_food(uuid, uuid, date, uuid) from public, anon;
+grant execute on function private.open_ticks(uuid, uuid), private.is_near(timestamptz, date),
+  private.ticked_food(uuid, uuid, date, uuid) to authenticated;
 
--- Puts one saved line in the pantry, once. Ticked food is there already: then the receipt only says how much, as long as
--- nobody touched it. Food the household tracks by level is refilled. `named` are the allergens on the receipt.
-create function private.stock_receipt_line(p_line public.receipt_line, bought_at timestamptz, purchased_on date, named text[])
-returns void
+-- What a line brought: a pack's size counts, also when it is in pieces ("OUA 10BUC").
+create function private.line_brings(p_line public.receipt_line) returns table (amount numeric, unit public.measure_unit)
+language sql
+immutable
+set search_path = ''
+as $$
+  select case when p_line.unit = 'pc' then p_line.quantity * coalesce(p_line.pack_amount, 1) else p_line.quantity end,
+    case when p_line.unit = 'pc' then coalesce(p_line.pack_unit, 'pc') else p_line.unit end
+$$;
+revoke all on function private.line_brings(public.receipt_line) from public, anon, authenticated;
+
+-- Puts one saved line in the pantry, once, and returns the purchase it stands for. Ticked food is there already: what
+-- somebody pointed at (`p_ticked`), or what has the same name. Food the household tracks by level is refilled.
+-- `named` are the allergens on the receipt, `of_product` those of the line's product, for food that is there as another.
+create function private.stock_receipt_line(
+  p_line public.receipt_line, bought_at timestamptz, purchased_on date, p_ticked uuid, named text[], of_product text[]
+) returns uuid
 language plpgsql
 set search_path = ''
 as $$
 declare
-  ticked public.pantry_event;
+  bought public.pantry_event;
   item public.pantry_item;
-  amount numeric := p_line.quantity;
-  measured_in public.measure_unit := p_line.unit;
+  brings record;
+  extra text[] := named;
 begin
-  if p_line.unit = 'pc' and p_line.pack_unit <> 'pc' then
-    amount := p_line.quantity * p_line.pack_amount;
-    measured_in := p_line.pack_unit;
+  select e.* into bought from private.open_ticks(p_line.household_id, p_line.receipt_id) e where e.id = p_ticked;
+  if not found then
+    select e.* into bought from public.pantry_event e
+    where e.id = private.ticked_food(p_line.household_id, p_line.product_id, purchased_on, p_line.receipt_id);
   end if;
-
-  select e.* into ticked from public.pantry_event e
-  where e.id = private.ticked_food(p_line.household_id, p_line.product_id, purchased_on);
   if found then
-    select * into item from public.pantry_item i where i.id = ticked.pantry_item_id for update;
-    if ticked.quantity_before is null and ticked.level_before is null
-       and (item.quantity, item.unit, item.level) is not distinct from (ticked.change, ticked.unit, ticked.level)
-       and not exists (select 1 from public.pantry_event e where e.pantry_item_id = item.id and e.id <> ticked.id) then
-      update public.pantry_item i
-      set quantity = amount, unit = measured_in, level = null where i.id = item.id;
-      update public.pantry_event e
-      set change = amount, unit = measured_in, level = null where e.id = ticked.id;
-    end if;
-    update public.pantry_event e set receipt_line_id = p_line.id where e.id = ticked.id;
+    select * into item from public.pantry_item i where i.id = bought.pantry_item_id for update;
+    update public.pantry_event e set receipt_line_id = p_line.id where e.id = bought.id and e.receipt_line_id is null;
   else
     select * into item from public.pantry_item i
     where i.household_id = p_line.household_id and i.level is not null and i.product_id in (
@@ -284,21 +356,72 @@ begin
       end if;
       insert into public.pantry_event
         (household_id, pantry_item_id, product_id, level, reason, level_before, stocked_at_before, receipt_line_id, occurred_at)
-      values (item.household_id, item.id, item.product_id, 'have', 'bought', item.level, item.stocked_at, p_line.id, bought_at);
+      values (item.household_id, item.id, item.product_id, 'have', 'bought', item.level, item.stocked_at, p_line.id, bought_at)
+      returning * into bought;
     else
+      select * into brings from private.line_brings(p_line);
       select * into item from public.add_pantry_items(p_line.household_id, jsonb_build_array(jsonb_build_object(
-        'product_id', p_line.product_id, 'quantity', amount, 'unit', measured_in)));
+        'product_id', p_line.product_id, 'quantity', brings.amount, 'unit', brings.unit)));
       update public.pantry_item i set stocked_at = bought_at, expires_on = null where i.id = item.id;
-      update public.pantry_event e set receipt_line_id = p_line.id, occurred_at = bought_at where e.pantry_item_id = item.id;
+      update public.pantry_event e set receipt_line_id = p_line.id, occurred_at = bought_at where e.pantry_item_id = item.id
+      returning * into bought;
     end if;
   end if;
 
+  if item.product_id <> p_line.product_id then
+    select named || of_product || p.allergens into extra from public.product p where p.id = p_line.product_id;
+  end if;
   update public.pantry_item i
-  set allergens = array(select distinct a from unnest(i.allergens || named) a order by a)
-  where i.id = item.id and not named <@ i.allergens;
+  set allergens = array(select distinct a from unnest(i.allergens || extra) a order by a)
+  where i.id = item.id and not extra <@ i.allergens;
+  return bought.id;
 end;
 $$;
-revoke all on function private.stock_receipt_line(public.receipt_line, timestamptz, date, text[]) from public, anon, authenticated;
+revoke all on function private.stock_receipt_line(public.receipt_line, timestamptz, date, uuid, text[], text[])
+  from public, anon, authenticated;
+
+-- The receipt says how much of the ticked food was bought, all its lines together, as long as nobody touched the food
+-- since. A line that says only "1 piece" doesn't change what the list said.
+create function private.count_ticked_food(p_receipt_id uuid) returns void
+language plpgsql
+set search_path = ''
+as $$
+declare
+  ticked public.pantry_event;
+  receipt record;
+begin
+  for ticked in
+    select e.* from public.pantry_event e
+    where e.shopping_list_item_id is not null
+      and e.id in (select l.pantry_event_id from public.receipt_line l where l.receipt_id = p_receipt_id)
+  loop
+    continue when ticked.level_before is not null or not exists (
+      select 1 from public.pantry_item i
+      where i.id = ticked.pantry_item_id
+        and (i.quantity, i.unit, i.level) is not distinct from (ticked.change, ticked.unit, ticked.level)
+        and not exists (select 1 from public.pantry_event e where e.pantry_item_id = i.id and e.id <> ticked.id));
+
+    -- Null when one of the lines measures something else.
+    select case when count(*) = count(in_first.amount) then sum(in_first.amount) end as amount, first.unit,
+      bool_and(l.unit <> 'pc' or l.pack_unit is not null) as is_known
+    into receipt
+    from public.receipt_line l
+    cross join lateral private.line_brings(l) b
+    cross join lateral (
+      select (private.line_brings(f)).unit from public.receipt_line f
+      where f.receipt_id = p_receipt_id and f.pantry_event_id = ticked.id order by f.line_no limit 1) first
+    cross join lateral (select private.convert_amount(b.amount, b.unit, first.unit) as amount) in_first
+    where l.receipt_id = p_receipt_id and l.pantry_event_id = ticked.id
+    group by first.unit;
+    continue when receipt.amount is null
+      or ticked.change is not null and not (receipt.is_known and (receipt.unit <> 'pc' or ticked.unit = 'pc'));
+
+    update public.pantry_item i set quantity = receipt.amount, unit = receipt.unit, level = null where i.id = ticked.pantry_item_id;
+    update public.pantry_event e set change = receipt.amount, unit = receipt.unit, level = null where e.id = ticked.id;
+  end loop;
+end;
+$$;
+revoke all on function private.count_ticked_food(uuid) from public, anon, authenticated;
 
 -- The other way round: as before (20261228150000), but what a receipt has brought isn't added again by ticking it.
 create or replace function private.stock_list_item(p_item public.shopping_list_item, p_made_at timestamptz) returns uuid
@@ -310,6 +433,8 @@ declare
   staple public.pantry_item;
   item_name text := left(btrim(p_item.name), 80);
   food uuid := coalesce(p_item.product_id, private.product_named(p_item.household_id, item_name));
+  food_name text := private.normalise_name(coalesce(
+    (select p.canonical_name from public.product p where p.id = p_item.product_id), item_name));
 begin
   if p_item.category = 'non_food' then -- also when is_food says so
     return null;
@@ -322,7 +447,10 @@ begin
     select b.id from public.pantry_event b
     join public.receipt_line l on l.id = b.receipt_line_id
     join public.receipt r on r.id = l.receipt_id
-    where b.household_id = p_item.household_id and b.product_id = food and b.shopping_list_item_id is null
+    join public.product p on p.id = b.product_id
+    where b.household_id = p_item.household_id and b.shopping_list_item_id is null
+      -- The name too: the household's own product becomes everyone's when a receipt has it.
+      and (p.id = food or private.normalise_name(p.canonical_name) = food_name)
       and b.reason = 'bought' and b.pantry_item_id is not null and r.created_at > p_item.created_at
       and b.occurred_at between p_made_at - interval '2 days' and p_made_at + interval '1 day'
     order by b.occurred_at desc, b.id limit 1)
@@ -364,7 +492,7 @@ end;
 $$;
 
 -- What a chain's text means for everyone: what most households say, and the newest answer when they are even. So one
--- wrong correction doesn't stay, and one household can't change what others agree on.
+-- wrong correction doesn't stay, and one household can't change what two others agree on.
 create function private.agree_on_name(p_chain text, p_text text) returns void
 language sql
 set search_path = ''
@@ -380,7 +508,8 @@ as $$
   ) most
   left join lateral (
     select n.pack_amount, n.pack_unit from public.receipt_name n
-    where n.chain = p_chain and n.raw_text = p_text and n.shared and n.product_id = most.product_id and n.pack_amount is not null
+    where n.chain = p_chain and n.raw_text = p_text and n.shared and n.product_id = most.product_id
+      and n.pack_is_read and n.pack_amount is not null
     group by n.pack_amount, n.pack_unit
     order by count(*) desc, max(n.updated_at) desc
     limit 1
@@ -393,11 +522,13 @@ revoke all on function private.agree_on_name(text, text) from public, anon, auth
 -- Saves a receipt a person has checked. The program has validated and cleaned `sent`; money is whole bani (or cents):
 --   { request_id?, save_anyway, chain?, country, currency, branch?, date, time?, total,
 --     lines: [{ kind, raw_text, key, name?, product_id?, quantity, unit, pack_amount?, pack_unit?, paid, discount,
---               discount_label?, loyalty_card, is_food, pantry, allergens, hides_allergen }] }
--- `key` is raw_text without amounts, for the names; `allergens` are those the text names; `hides_allergen`: the product
--- doesn't have them all, so the match is never everyone's.
--- What everyone gets comes from the photo: `request_id` is its reading (ai_request), and only a chain, a text or a new
--- product's name that is in that answer is shared. A name somebody typed becomes the household's own product.
+--               discount_label?, loyalty_card, is_food, pantry, ticked_id?, allergens, of_product, hides_allergen }] }
+-- `key` is raw_text without amounts, for the names; `ticked_id` is the purchase somebody ticked that this line is;
+-- `allergens` are those the receipt names, `of_product` those of the chosen product; `hides_allergen`: the product
+-- doesn't have all of the receipt's, so the match is never everyone's.
+-- What everyone gets comes from the photo. `request_id` is its reading (ai_request), which counts for one receipt, and
+-- each of its lines for one line. A name needs the chain and the text as read; a price also the day and all its amounts.
+-- A new product is everyone's when it is food with the name that was read. Everything else stays with the household.
 -- Returns {"result": "saved" | "same" (this id is saved already) | "deleted" (and was deleted) | "exists", "id": …}:
 -- "exists" is another receipt from the same chain, day and time with the same total, unless save_anyway.
 create function public.save_receipt(p_household_id uuid, p_id uuid, sent jsonb) returns jsonb
@@ -408,8 +539,13 @@ as $$
 #variable_conflict use_column
 declare
   reading jsonb;
+  used_lines integer[] := '{}';
+  read_line record;
+  is_same_chain boolean;
+  is_same_receipt boolean;
   is_demo boolean;
-  the_chain text := nullif(btrim(sent ->> 'chain'), '');
+  our_chain text := private.known_chain(sent ->> 'chain');
+  the_chain text := coalesce(our_chain, nullif(btrim(sent ->> 'chain'), ''));
   chain_key text := private.normalise_name(the_chain);
   the_date date := (sent ->> 'date')::date;
   the_time time := (sent ->> 'time')::time;
@@ -422,6 +558,7 @@ declare
   is_read boolean;
   is_common boolean;
   line public.receipt_line;
+  purchase uuid;
   shared_lines integer[] := '{}';
   shared_names text[] := '{}';
   a_name text;
@@ -464,23 +601,26 @@ begin
 
   select h.is_demo into is_demo from public.household h where h.id = p_household_id;
   if not is_demo then
-    select a.answer::jsonb into reading from public.ai_request a
-    where a.user_id = auth.uid() and a.id = (sent ->> 'request_id')::uuid and a.household_id = p_household_id;
+    update public.ai_request a set receipt_id = p_id
+    where a.user_id = auth.uid() and a.id = (sent ->> 'request_id')::uuid and a.household_id = p_household_id
+      and a.answer is not null and a.receipt_id is null
+    returning a.answer::jsonb into reading;
     -- One receipt at a time changes what is everyone's, so two never make the same product or wait for each other.
     perform pg_advisory_xact_lock(hashtextextended('catalogue', 0));
   end if;
 
+  is_same_chain := coalesce(our_chain = private.known_chain(reading #>> '{shop,chain}'), false);
+  is_same_receipt := is_same_chain and coalesce(reading ->> 'date' = the_date::text
+    and reading ->> 'currency' = sent ->> 'currency' and reading #>> '{shop,country}' = sent ->> 'country', false);
+
   if chain_key <> '' then
     select * into the_shop from public.shop s
     where private.normalise_name(s.chain) = chain_key and s.country = sent ->> 'country' and s.currency = sent ->> 'currency'
-      and (s.household_id is null or s.household_id = p_household_id)
-    order by s.household_id is null desc limit 1;
+      and s.household_id is not distinct from case when our_chain is null then p_household_id end;
     if not found then
       insert into public.shop (chain, country, currency, household_id)
       values (the_chain, sent ->> 'country', (sent ->> 'currency')::public.currency_code,
-        case when coalesce(private.normalise_name(reading #>> '{shop,chain}') = chain_key
-                and reading #>> '{shop,country}' = sent ->> 'country' and reading ->> 'currency' = sent ->> 'currency', false)
-          then null else p_household_id end)
+        case when our_chain is null then p_household_id end)
       returning * into the_shop;
     end if;
   end if;
@@ -490,7 +630,6 @@ begin
     (sent ->> 'currency')::public.currency_code);
 
   bought_at := least(now(), (the_date + coalesce(the_time, time '12:00')) at time zone 'Europe/Bucharest');
-  perform set_config('merinde.pantry_batch', p_id::text, true);
 
   for item in
     select e.n::integer as n, l.*
@@ -498,12 +637,27 @@ begin
     cross join lateral jsonb_to_record(e.value) as l(
       kind text, raw_text text, key text, name text, product_id uuid, quantity numeric, unit public.measure_unit,
       pack_amount numeric, pack_unit public.measure_unit, paid bigint, discount bigint, discount_label text,
-      loyalty_card boolean, is_food boolean, pantry boolean, allergens text[], hides_allergen boolean)
+      loyalty_card boolean, is_food boolean, pantry boolean, ticked_id uuid, allergens text[],
+      of_product text[], hides_allergen boolean)
     order by e.n
   loop
     product := null;
-    is_read := reading is not null and item.raw_text <> '' and exists (
-      select 1 from jsonb_array_elements(reading -> 'lines') r where r ->> 'raw_text' = item.raw_text);
+    -- The line of the reading it was, of those with this text the one with the same amounts.
+    select r.n::integer as n, r.value ->> 'name' as name, (r.value ->> 'is_food')::boolean as is_food,
+      case when item.pack_amount is null then jsonb_typeof(r.value -> 'pack') is distinct from 'object' else exists (
+        select 1 from jsonb_array_elements(jsonb_build_array(r.value -> 'pack') || coalesce(r.value -> 'packs', '[]')) k
+        where (k ->> 'amount')::numeric = item.pack_amount and k ->> 'unit' = item.pack_unit::text) end as has_pack,
+      coalesce((r.value ->> 'paid')::bigint = item.paid and (r.value ->> 'discount')::bigint = item.discount
+        and (r.value ->> 'loyalty_card')::boolean = item.loyalty_card and r.value ->> 'kind' = item.kind
+        and (r.value ->> 'quantity')::numeric = item.quantity and r.value ->> 'unit' = item.unit::text, false) as has_amounts
+    into read_line
+    from jsonb_array_elements(reading -> 'lines') with ordinality as r(value, n)
+    where item.raw_text <> '' and r.value ->> 'raw_text' = item.raw_text and r.n <> all (used_lines)
+    order by has_amounts desc, has_pack desc, r.n limit 1;
+    is_read := found;
+    if is_read then
+      used_lines := used_lines || read_line.n;
+    end if;
 
     if item.kind = 'item' then
       if item.product_id is not null then
@@ -528,11 +682,10 @@ begin
           insert into public.product (canonical_name, default_unit, category, allergens, household_id)
           values (btrim(item.name), coalesce(item.pack_unit, item.unit), case when not item.is_food then 'non_food' end,
             coalesce(item.allergens, '{}'),
-            -- A name for everyone is short and plain, and one the photo gave.
-            case when is_read and item.name ~ '^[A-Za-z0-9\u00c0-\u024f\u0370-\u03ff\u0400-\u052f][A-Za-z0-9\u00c0-\u024f\u0370-\u03ff\u0400-\u052f %.,''’&()/+-]{1,59}$'
+            -- A name for everyone is of food, short and plain, and one the photo gave.
+            case when is_read and item.is_food and read_line.is_food and item.name = read_line.name
+                and item.name ~ '[[:alpha:]]{2}' and item.name ~ '^[A-Za-z0-9\u00c0-\u024f\u0370-\u03ff\u0400-\u052f][A-Za-z0-9\u00c0-\u024f\u0370-\u03ff\u0400-\u052f %.,''’&()/+-]{1,59}$'
                 and array_length(string_to_array(item.name, ' '), 1) <= 8
-                and exists (select 1 from jsonb_array_elements(reading -> 'lines') r
-                  where r ->> 'raw_text' = item.raw_text and r ->> 'name' = item.name)
               then null else p_household_id end)
           returning id into product;
         end if;
@@ -549,34 +702,42 @@ begin
     ) returning * into line;
     continue when product is null;
 
-    -- What everyone gets: read from a photo, with a product everyone has, and hiding none of the allergens it names.
+    -- What everyone gets: read from a photo, food that everyone has, and hiding none of the allergens it names.
     -- The program compares them for a product_id, where the product's name counts too.
-    select is_read and p.household_id is null
+    select is_read and is_same_chain and item.is_food and p.household_id is null
       and case when item.product_id is not null then not item.hides_allergen else item.allergens <@ p.allergens end
     into is_common from public.product p where p.id = product;
-    if is_common then
+    if is_common and is_same_receipt and read_line.has_amounts and read_line.has_pack then
       shared_lines := shared_lines || item.n;
     end if;
     if chain_key <> '' and item.key <> '' then
-      insert into public.receipt_name as known (household_id, chain, raw_text, product_id, pack_amount, pack_unit, shared, updated_at)
-      values (p_household_id, chain_key, item.key, product, item.pack_amount, item.pack_unit,
-        is_common and the_shop.household_id is null, clock_timestamp())
+      insert into public.receipt_name as known
+        (household_id, chain, raw_text, product_id, pack_amount, pack_unit, shared, pack_is_read, updated_at)
+      values (p_household_id, chain_key, item.key, product, item.pack_amount, item.pack_unit, is_common,
+        is_common and read_line.has_pack and item.pack_amount is not null, clock_timestamp())
       on conflict (household_id, chain, raw_text) do update
       set product_id = excluded.product_id,
         pack_amount = case when known.product_id = excluded.product_id then coalesce(excluded.pack_amount, known.pack_amount) else excluded.pack_amount end,
         pack_unit = case when known.product_id = excluded.product_id then coalesce(excluded.pack_unit, known.pack_unit) else excluded.pack_unit end,
-        shared = excluded.shared, updated_at = excluded.updated_at;
+        -- Saying the same again without a photo doesn't take the vote back, unless it hides an allergen now.
+        shared = excluded.shared or known.shared and known.product_id = excluded.product_id and not item.hides_allergen,
+        pack_is_read = case when known.product_id = excluded.product_id and (excluded.pack_amount is null
+            or (excluded.pack_amount, excluded.pack_unit) = (known.pack_amount, known.pack_unit))
+          then excluded.pack_is_read or known.pack_is_read else excluded.pack_is_read end,
+        updated_at = excluded.updated_at;
       if is_common then
         shared_names := shared_names || item.key;
       end if;
     end if;
 
     if item.pantry and item.is_food then
-      perform private.stock_receipt_line(line, bought_at, the_date, coalesce(item.allergens, '{}'));
+      purchase := private.stock_receipt_line(
+        line, bought_at, the_date, item.ticked_id, coalesce(item.allergens, '{}'), coalesce(item.of_product, '{}'));
+      update public.receipt_line l set pantry_event_id = purchase where l.id = line.id;
     end if;
   end loop;
 
-  perform set_config('merinde.pantry_batch', '', true);
+  perform private.count_ticked_food(p_id);
   -- A household that changed its mind takes its vote back only by giving another: the last answer stays.
   foreach a_name in array shared_names loop
     perform private.agree_on_name(chain_key, a_name);
@@ -591,8 +752,72 @@ comment on function public.save_receipt(uuid, uuid, jsonb) is
 revoke all on function public.save_receipt(uuid, uuid, jsonb) from public, anon;
 grant execute on function public.save_receipt(uuid, uuid, jsonb) to authenticated;
 
--- Deletes a receipt. With p_undo also what it put in the pantry, as far as it is still there: what was ticked on the
--- list stays. The prices it gave stay too: nothing says any more which they were. False when there is no such receipt.
+-- Takes back what a receipt put in the pantry, as unstock_list_item() (20261228150000) does for a tick: food nobody touched
+-- goes without a trace, a refilled level goes back to what it was, and of anything else only what is left of this
+-- purchase goes, as a correction. `saved_at` is when the receipt was saved.
+create function private.take_back_purchase(bought public.pantry_event, saved_at timestamptz) returns void
+language plpgsql
+set search_path = ''
+as $$
+declare
+  item public.pantry_item;
+  other uuid;
+  brought numeric;
+begin
+  select * into item from public.pantry_item i where i.id = bought.pantry_item_id for update;
+  if not found then
+    return;
+  end if;
+
+  -- It was bought again since, so it stays. What was there before the two is now what was there before the other.
+  select e.id into other from public.pantry_event e
+  left join public.receipt_line l on l.id = e.receipt_line_id
+  left join public.receipt r on r.id = l.receipt_id
+  where e.pantry_item_id = item.id and e.id <> bought.id and e.reason = 'bought'
+    and coalesce(r.created_at, e.occurred_at) > saved_at
+  order by coalesce(r.created_at, e.occurred_at), e.id limit 1;
+  if found then
+    delete from public.pantry_event e where e.id = bought.id;
+    update public.pantry_event e set level_before = bought.level_before, stocked_at_before = bought.stocked_at_before
+    where e.id = other and e.level_before = 'have' and bought.level_before is distinct from 'have';
+    return;
+  end if;
+
+  if bought.level_before is not null then
+    delete from public.pantry_event e where e.id = bought.id;
+    if item.level = bought.level and bought.level_before <> bought.level and not exists (
+        select 1 from public.pantry_event e where e.pantry_item_id = item.id and e.reason <> 'bought' and e.occurred_at > saved_at) then
+      -- As old as it was, so an estimated date doesn't stay too late.
+      update public.pantry_item i
+      set level = bought.level_before, stocked_at = bought.stocked_at_before,
+          expires_on = case when i.expiry_estimated then null else i.expires_on end
+      where i.id = item.id;
+    end if;
+    return;
+  end if;
+
+  if not exists (select 1 from public.pantry_event e where e.pantry_item_id = item.id and e.id <> bought.id)
+     and (item.quantity, item.unit, item.level) is not distinct from (bought.change, bought.unit, bought.level) then
+    delete from public.pantry_event e where e.id = bought.id;
+    delete from public.pantry_item i where i.id = item.id;
+  elsif item.level <> 'out' then
+    update public.pantry_item i set level = 'out' where i.id = item.id;
+    insert into public.pantry_event (household_id, pantry_item_id, product_id, level, reason, level_before)
+    values (item.household_id, item.id, item.product_id, 'out', 'corrected', item.level);
+  elsif item.quantity > 0 then
+    brought := least(item.quantity, coalesce(private.convert_amount(bought.change, bought.unit, item.unit), item.quantity));
+    update public.pantry_item i set quantity = item.quantity - brought where i.id = item.id;
+    insert into public.pantry_event
+      (household_id, pantry_item_id, product_id, change, unit, reason, quantity_before, unit_before)
+    values (item.household_id, item.id, item.product_id, -brought, item.unit, 'corrected', item.quantity, item.unit);
+  end if;
+end;
+$$;
+revoke all on function private.take_back_purchase(public.pantry_event, timestamptz) from public, anon, authenticated;
+
+-- Deletes a receipt. With p_undo also what it put in the pantry, as far as it is still there. What was ticked on the
+-- list stays, before the receipt or after it. The prices it gave stay too: nothing says any more which they were. False
+-- when there is no such receipt.
 create function public.delete_receipt(p_id uuid, p_undo boolean) returns boolean
 language plpgsql
 security definer
@@ -600,7 +825,8 @@ set search_path = ''
 as $$
 declare
   home uuid;
-  refilled jsonb;
+  saved_at timestamptz;
+  bought public.pantry_event;
 begin
   select r.household_id into home from public.receipt r
   where r.id = p_id and r.household_id in (select private.user_household_ids());
@@ -608,28 +834,22 @@ begin
     return false;
   end if;
   perform pg_advisory_xact_lock(hashtextextended('shopping_list ' || home::text, 0));
-
-  if p_undo then
-    -- undo_pantry_changes() goes by the batch alone, and here no access rule holds it back.
-    if exists (select 1 from public.pantry_event e where e.batch_id = p_id and e.household_id <> home) then
-      raise exception 'not this household''s changes' using errcode = '42501';
-    end if;
-    select jsonb_agg(jsonb_build_object('item', e.pantry_item_id, 'level', e.level_before,
-      'before', e.stocked_at_before, 'bought', e.occurred_at)) into refilled
-    from public.pantry_event e
-    where e.batch_id = p_id and e.level_before <> 'have';
-    perform public.undo_pantry_changes(p_id);
-    -- As old as it was, so an estimated date doesn't stay too late.
-    update public.pantry_item i
-    set stocked_at = r.before, expires_on = case when i.expiry_estimated then null else i.expires_on end
-    from jsonb_to_recordset(refilled) as r(item uuid, level text, before timestamptz, bought timestamptz)
-    where i.id = r.item and i.level = r.level and i.stocked_at = r.bought;
-  end if;
-
-  delete from public.receipt r where r.id = p_id and r.household_id = home;
+  select r.created_at into saved_at from public.receipt r where r.id = p_id and r.household_id = home;
   if not found then
     return false; -- somebody else was first
   end if;
+
+  if p_undo then
+    -- The last line first, so that a level goes back step by step.
+    for bought in
+      select e.* from public.pantry_event e join public.receipt_line l on l.pantry_event_id = e.id
+      where l.receipt_id = p_id and e.shopping_list_item_id is null order by l.line_no desc
+    loop
+      perform private.take_back_purchase(bought, saved_at);
+    end loop;
+  end if;
+
+  delete from public.receipt r where r.id = p_id;
   insert into private.deleted_receipt (household_id, id) values (home, p_id) on conflict do nothing;
   return true;
 end;

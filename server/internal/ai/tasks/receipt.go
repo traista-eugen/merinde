@@ -83,6 +83,8 @@ type ReceiptLine struct {
 	NewProductName *string `json:"new_product_name"`
 	// Uncertain lines are shown under "Check these".
 	Uncertain bool `json:"uncertain"`
+	// Doubtful: what was checked here doesn't fit, such as its amounts, whatever the model says about the match.
+	Doubtful bool `json:"-"`
 }
 
 // PackSize is the size of a package.
@@ -204,7 +206,28 @@ func (in ReadReceipt) Run(ctx context.Context, g *ai.Gateway) (Receipt, error) {
 	for i, c := range in.Candidates {
 		ids[i] = c.ID
 	}
-	return cleanReceipt(result.Data, in.Today, ids), nil
+	out := cleanReceipt(result.Data, in.Today, ids)
+	if len(in.Photos) > 1 && (out.Total == nil || out.TotalUncertain) {
+		doubtRepeats(out.Lines)
+	}
+	return out, nil
+}
+
+// doubtRepeats marks lines that come twice in a row, alone or as a group: photos overlap, and what is at the end of one
+// is at the start of the next. Only somebody with the paper can tell that from two of the same.
+func doubtRepeats(lines []ReceiptLine) {
+	same := func(a, b ReceiptLine) bool {
+		return a.RawText == b.RawText && a.PaidPrice == b.PaidPrice && a.Kind == b.Kind
+	}
+	for long := 1; long <= len(lines)/2; long++ {
+		for at := 0; at+2*long <= len(lines); at++ {
+			if slices.EqualFunc(lines[at:at+long], lines[at+long:at+2*long], same) {
+				for i := range long {
+					lines[at+long+i].Uncertain, lines[at+long+i].Doubtful = true, true
+				}
+			}
+		}
+	}
 }
 
 // cleanReceipt makes the model's receipt safe and consistent before it leaves
@@ -215,7 +238,8 @@ func (in ReadReceipt) Run(ctx context.Context, g *ai.Gateway) (Receipt, error) {
 //   - personal data is removed from the shop, discount labels and names;
 //   - a product id the model made up is replaced by a proposed new product;
 //   - money is rounded to cents, a purchase date in the future is dropped;
-//   - a line whose prices don't add up or whose quantity is 0 is uncertain;
+//   - a discount that is missing is worked out from the two prices;
+//   - a line whose prices or amounts don't add up or whose quantity is 0 is uncertain;
 //   - TotalUncertain is set when the lines don't add up to the total.
 func cleanReceipt(r Receipt, today string, candidates []string) Receipt {
 	if !r.IsReceipt {
@@ -228,6 +252,7 @@ func cleanReceipt(r Receipt, today string, candidates []string) Receipt {
 	paid := 0.0
 	for _, line := range r.Lines {
 		if clean, ok := cleanLine(line, candidates); ok {
+			clean.Uncertain = clean.Uncertain || clean.Doubtful
 			out.Lines = append(out.Lines, clean)
 			if clean.Kind == Return {
 				paid -= clean.PaidPrice
@@ -259,7 +284,7 @@ func cleanLine(line ReceiptLine, candidates []string) (ReceiptLine, bool) {
 	// A name that scrubs to nothing doesn't lose a priced product: it is shown
 	// by its printed text, which is kept anyway, and flagged for review.
 	if line.Name = scrubFreeText(line.Name, nameField); line.Name == "" {
-		line.Name, line.Uncertain = line.RawText, true
+		line.Name, line.Doubtful = line.RawText, true
 	}
 
 	switch line.Kind {
@@ -269,8 +294,16 @@ func cleanLine(line ReceiptLine, candidates []string) (ReceiptLine, bool) {
 		line.Kind = Item
 	}
 	line.UnitPrice, line.RegularPrice, line.PaidPrice = rounded(line.UnitPrice), rounded(line.RegularPrice), roundTo(line.PaidPrice, 2)
+	if line.Discount == nil || *line.Discount <= 0 {
+		line.Discount = nil
+		if line.RegularPrice != nil && *line.RegularPrice-line.PaidPrice > priceTolerance {
+			// Both prices are there, so this is what was taken off. Without its label, one of them may be misread.
+			line.Discount = rounded(new(*line.RegularPrice - line.PaidPrice))
+			line.Doubtful = line.Doubtful || line.DiscountLabel == nil
+		}
+	}
 	off := 0.0
-	if line.Discount != nil && *line.Discount > 0 {
+	if line.Discount != nil {
 		line.Discount = rounded(line.Discount)
 		line.DiscountLabel = cleanText(line.DiscountLabel, labelField)
 		off = *line.Discount
@@ -278,7 +311,7 @@ func cleanLine(line ReceiptLine, candidates []string) (ReceiptLine, bool) {
 		line.Discount, line.DiscountLabel = nil, nil
 	}
 	if line.RegularPrice != nil && math.Abs(*line.RegularPrice-off-line.PaidPrice) > priceTolerance {
-		line.Uncertain = true
+		line.Doubtful = true
 	}
 
 	// The database wants a quantity above 0; "0 x" is a misread, not an amount.
@@ -291,11 +324,14 @@ func cleanLine(line ReceiptLine, candidates []string) (ReceiptLine, bool) {
 				line.Unit = &pc
 			}
 		} else {
-			line.Quantity, line.Uncertain = nil, true
+			line.Quantity, line.Doubtful = nil, true
 		}
 	}
 	if line.Quantity == nil {
 		line.Unit = nil
+	}
+	if !amountsFit(line, off) {
+		line.Doubtful = true
 	}
 	if line.PackSize != nil {
 		if amount := roundTo(line.PackSize.Amount, 3); amount > 0 {
@@ -318,6 +354,22 @@ func cleanLine(line ReceiptLine, candidates []string) (ReceiptLine, bool) {
 		line.NewProductName = &name
 	}
 	return line, true
+}
+
+// amountsFit says whether quantity times the price of one is the line's price, before its discount or after it. Weights
+// are misread by a digit easily ("0,734 kg"), and "2 x" is overlooked.
+func amountsFit(line ReceiptLine, off float64) bool {
+	if line.Quantity == nil || line.UnitPrice == nil {
+		return true
+	}
+	bought := *line.Quantity
+	if *line.Unit == "g" || *line.Unit == "ml" { // the price is for a kilo or a litre
+		bought /= 1000
+	}
+	// Scales weigh finer than they print.
+	tolerance := priceTolerance + 0.0005**line.UnitPrice
+	near := func(price float64) bool { return math.Abs(bought**line.UnitPrice-price) <= tolerance }
+	return near(line.PaidPrice) || near(line.PaidPrice+off) || line.RegularPrice != nil && near(*line.RegularPrice)
 }
 
 func rounded(value *float64) *float64 {

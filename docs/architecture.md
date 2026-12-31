@@ -247,7 +247,7 @@ Story [#14](https://github.com/traista-eugen/merinde/issues/14); migration `2026
   - a rough level the tick had refilled: the level from before comes back;
   - the same rough food is ticked in another row too: it stays until the last of them is unticked;
   - deleted from the pantry, or proven by a receipt: nothing happens.
-- **Link for the receipt scan** ([#16](https://github.com/traista-eugen/merinde/issues/16)): the `bought` event has `shopping_list_item_id`, which stays when the list is cleared. Food ticked and not yet on a receipt is `shopping_list_item_id is not null and receipt_line_id is null`, since the last receipt. A line that matches one (same product or name, ticked from the day before to two days after) sets `receipt_line_id` on that event, and corrects the amount if nobody touched the food, instead of adding a pantry item. A tick that comes after the receipt, for a row that was on the list before it, adds nothing either.
+- **Link for the receipt scan** ([#16](https://github.com/traista-eugen/merinde/issues/16)): the `bought` event has `shopping_list_item_id`, which stays when the list is cleared. Food ticked and not yet on a receipt is `shopping_list_item_id is not null and receipt_line_id is null`, since the last receipt. A line that matches one (what a person pointed at, or the same product or name, ticked from the day before to two days after) sets `receipt_line_id` on that event instead of adding a pantry item, and `receipt_line.pantry_event_id` names the event: several lines can be one purchase. Together they correct the amount if nobody touched the food, unless they only say "2 pieces" of what was ticked as 2 l. A tick that comes after the receipt, for a row of the same product or name that was on the list before it, adds nothing either.
 - **In the app:** ticks go to the backend first, then the pantry is read again. Done shopping sends the ticks, then clears the ticked rows; it needs internet, because clearing a row before its tick arrives would lose the food.
 
 ### Allergy codes
@@ -361,10 +361,11 @@ Migrations live in `server/migrations/`; the tests that prove the access rules a
 - **Money** is `numeric(12,2)` in the database and whole bani everywhere else. Only the AI's answer has fractions, which are rounded at once.
 - **Once:** the phone makes the id. Another receipt with the same chain, day, time and total is refused until somebody insists.
 - **Price per kg, litre or piece:** from what was paid, the quantity and the pack. Pieces of an unknown size have none, and nobody guesses. Deposits and returns never have one.
-- **What everyone gets** comes only from the photo: the line's text must be in the stored answer of that reading. What a member typed stays with the household.
+- **What everyone gets** comes only from the photo: each line of the stored answer counts for one line, and the answer for one receipt (`ai_request.receipt_id`). A name needs the chain and the text as read, a price the day and all amounts too. What a member typed, what isn't food and every shop that `private.known_chain()` doesn't list stay with the household.
 - **Text is data:** the AI is told so, its answer has a fixed shape, and a new shared product's name must be short and plain. Nothing it says is saved without a person.
-- **Allergies:** what the receipt's text names counts for the food (`pantry_item.allergens`), whatever product it was matched to. An alias that would hide an allergen is never used or shared.
-- **Pantry:** dated by the purchase. Food tracked by level is refilled.
+- **Allergies:** what the receipt names, in its text, written out by the AI or of the product the AI picked, counts for the food (`pantry_item.allergens`), whatever product is chosen, and so do the chosen product's when the food is there under another. The phone sends them back, as the answer is gone after a day. An alias that would hide an allergen is never used or shared.
+- **In doubt:** quantity × unit price that isn't the line's price, two prices without a discount, lines that repeat where photos meet, or a text that others know as something else than the AI does.
+- **Pantry:** dated by the purchase. Food tracked by level is refilled. Deleting with undo takes back what is left of this purchase, as unticking does.
 - **Personal data** is taken out again when saving, as that text comes from a phone.
 
 ## Ingredient matching
@@ -372,7 +373,7 @@ Migrations live in `server/migrations/`; the tests that prove the access rules a
 The same food shows up as "2 cloves garlic" (recipe), "GARL 250G" (receipt) and "garlic" (pantry).
 
 1. Every recipe ingredient, pantry item, list item and receipt line points to a `product`.
-2. A receipt line's text is looked up for that chain, first in what the household said (`receipt_name`), then in what most households say (`product_alias`). That beats what the AI made of it.
+2. A receipt line's text is looked up for that chain, first in what the household said (`receipt_name`), then in what most households say (`product_alias`). That beats what the AI made of it, but when it picked another product than the others say, somebody has to look.
 3. The AI reads the whole receipt in one request, as it is a photo. It gets up to 300 products, the household's latest first, and must pick one or propose a new one.
 4. Units convert through a small table (g/kg, ml/l, pieces), plus per-product rules where needed (1 clove of garlic ≈ 5 g).
    - In the app: `KitchenMeasure` (spoons and cups, and grams per piece, clove, slice or ml of common foods, by their English and Romanian names). Prepared foods (tomato paste, garlic powder) get no rule, and the weight of a piece only counts when the name is the food itself ("red onion", not "cherry tomatoes" or "red cabbage").

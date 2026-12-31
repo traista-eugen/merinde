@@ -76,6 +76,7 @@ The app decides and translates by `code`, which never changes its meaning. `mess
 | 403 | `sign_up_closed` | New accounts are closed. Also Sign in with Apple without an account to link to |
 | 404 | `not_found` | No such address |
 | 404 | `gone` | The thing isn't there (any more), or belongs to others; never which |
+| 404 | `unknown_product` (with an `id`) | See [api.md](api.md) |
 | 404 | `invalid_invite` | |
 | 405 | `method_not_allowed` | |
 | 409 | `changed`, `already_in_household`, `owner_only`, `last_variant`, `receipt_exists` (with an `id`) | See [api.md](api.md) |
@@ -222,7 +223,7 @@ Addresses: [api.md](api.md#photos). Why, and how recipes plug in: [recipe-photos
 
 ## The rest
 
-- **Photos of receipts** aren't kept ([0014](decisions/0014-what-receipts-share.md)).
+- **Photos of receipts:** 6 arrive at once and one per person, each within a minute, refused ones too; only members. They aren't kept ([0014](decisions/0014-what-receipts-share.md)).
 - **Allergies:** one list of rules, in the backend (`internal/allergy`). The app gets the result with every recipe, instead of keeping a second copy.
 
 ## On a real server

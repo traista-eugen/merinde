@@ -33,8 +33,8 @@ type api struct {
 	// These are shorter in tests.
 	times     liveTimes
 	photoTime time.Duration
-	// scans has a place for each receipt on its way here.
-	scans chan struct{}
+	scanTime  time.Duration
+	scans     arrivals
 }
 
 // API answers the requests.
@@ -45,8 +45,7 @@ type API struct {
 
 // New makes the whole API. Without a store for them (nil), it has no photos.
 func New(d *db.DB, a *auth.Service, l *live.Hub, g *ai.Gateway, p *photos.Store, log *slog.Logger) *API {
-	inside := &api{db: d, auth: a, live: l, gateway: g, jobs: newJobs(log), photos: p, log: log, times: defaultLiveTimes, photoTime: photoTime,
-		scans: make(chan struct{}, scansArriving)}
+	inside := &api{db: d, auth: a, live: l, gateway: g, jobs: newJobs(log), photos: p, log: log, times: defaultLiveTimes, photoTime: photoTime, scanTime: scanTime}
 	return &API{handlerFor(inside), inside}
 }
 

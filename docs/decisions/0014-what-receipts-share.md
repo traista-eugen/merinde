@@ -19,21 +19,25 @@ Option 2.
 
 | | Everyone gets | Stays with the household |
 |-|---------------|--------------------------|
-| Shop | Chain and country, once read on a receipt | Branch; a chain somebody typed |
+| Shop | A chain from our own list (`private.known_chain`), as we spell it, and its country | Branch; every other shop: its name can be a person's |
 | Price | Product, chain, price, pack, loyalty card, the **Monday of its week** | Day, time, total, which receipt |
-| Name | What a text means at a chain, as **most households** say; the newest when they are even | What each household said |
-| Product | A new one, if the name is as the AI read it and is short and plain | One somebody typed |
+| Name | What a text means at such a chain, as **most households** say; the newest when they are even. Its pack size as read | What each household said; a pack size somebody typed |
+| Product | A new food, if the name is as the AI read it and is short and plain | One somebody typed, and what isn't food: a pregnancy test is nobody's business |
 | Photo | | **Nobody keeps it.** It goes to the AI, without its metadata, and isn't stored |
 
+- **Only what was read:** a price needs the chain, day, quantity, pack and amounts of the reading. Each line of it counts once, and a reading for one receipt.
 - **One price a week** per household, product and chain. So a receipt saved twice, or deleted and saved again, counts once.
-- **Absurd prices** under 0.05 or over 5,000 per kg, litre or piece aren't shared. Those far from what others paid are left out when prices are read.
-- **Allergies are strict.** A text that names an allergen the product doesn't have is never matched for everyone. In the household the line is marked to check, and the food keeps the allergen.
+- **Absurd prices** under 0.05 or over 5,000 per kg, litre or piece aren't shared. Those far from what others paid are to be left out when prices are read ([#19](https://github.com/traista-eugen/merinde/issues/19)); nothing reads them yet.
+- **Allergies are strict.** When the receipt names an allergen the product doesn't have, in its text or as the AI wrote it out, the match is no vote for everyone. In the household the line is marked to check, and the food keeps the allergen.
 - **The photo:** the docs only said it stays private. It can show card digits and names, and nothing needs it after the reading.
 - **Demo households** share nothing.
 
 ## Consequences
 
 - **A price can still give something away while few use the app:** with two households, a price that isn't yours is the other's. It says a product, a chain and a week. Before the app opens to strangers, look again at option 3.
+- **New products can be seen as they appear:** who keeps looking at the catalogue sees that somebody just bought a food nobody had before, though not who or where.
+- **One household decides what a text means while no other has said,** and with two the newest answer counts. From three on, one can't change what the others agree on.
+- **A chain we don't list** has no shared prices or names until we add it.
 - **A food a household typed itself** ("Lapte") has shared prices only once everyone has a product of that name.
 - No comparison of branches of one chain, and no price of a certain day.
 - A deleted receipt leaves its prices in the pool. The privacy notice must say so.

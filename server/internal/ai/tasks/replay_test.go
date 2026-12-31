@@ -31,7 +31,8 @@ import (
 // (withRefs, noRefs, noRefFields). The steps of a recipe were texts, next to a
 // total the model guessed; now each has its time (withTimes, noTimeFields). A
 // receipt now says what kind each line is, and the shop's country (withKinds,
-// noKinds, noKindFields).
+// noKinds, noKindFields), and that photos can overlap; its lines are checked by
+// quantity and unit price too (withDoubts).
 
 type recorded struct {
 	Test     string
@@ -304,6 +305,29 @@ func noKinds(t *testing.T, r Receipt) any {
 	return out
 }
 
+// withDoubts is an old result where the lines are uncertain whose quantity and unit price don't give their price. The old
+// samples have the same unit price on every line.
+func withDoubts(r Receipt, want any) any {
+	list, _ := want.(map[string]any)["lines"].([]any)
+	for i, line := range r.Lines {
+		off := 0.0
+		if line.Discount != nil {
+			off = *line.Discount
+		}
+		if i >= len(list) {
+			break
+		}
+		was := list[i].(map[string]any)
+		if !amountsFit(line, off) {
+			was["uncertain"] = true
+		}
+		if was["discount"] == nil && line.Discount != nil { // now worked out from the prices
+			was["discount"] = *line.Discount
+		}
+	}
+	return want
+}
+
 // noKindFields is the schema of a receipt without that.
 func noKindFields(schema any) any {
 	properties := func(s any) map[string]any { return s.(map[string]any)["properties"].(map[string]any) }
@@ -508,6 +532,9 @@ func TestOldRuns(t *testing.T) {
 				for _, key := range []string{"provider", "model", "attempts", "usage"} {
 					delete(want, key) // checked with the usage record
 				}
+				if name == "receipt-parse" {
+					want["data"] = withDoubts(decode[Receipt](t, []byte(compact(got.(map[string]any)["data"]))), want["data"])
+				}
 				same(t, "result", got, want)
 			}
 
@@ -611,7 +638,8 @@ func TestOldCalls(t *testing.T) {
 					Today        string
 					CandidateIDs []string
 				}](t, r.Args[1])
-				same(t, "receipt", noKinds(t, cleanReceipt(decode[Receipt](t, r.Args[0]), with.Today, with.CandidateIDs)), r.Want)
+				got := cleanReceipt(decode[Receipt](t, r.Args[0]), with.Today, with.CandidateIDs)
+				same(t, "receipt", noKinds(t, got), withDoubts(got, r.Want))
 			default:
 				if !strings.HasPrefix(r.Call, "run") {
 					t.Fatalf("nothing checks %s", r.Call)
@@ -667,7 +695,7 @@ func TestOldTasks(t *testing.T) {
 	}
 	for i, want := range old {
 		got := allTasks[i]
-		system := strings.NewReplacer(weighed, "", oven, "", dishFirst, "", fullMeals, "", varied, "", packaged, "", fullNames, "", sameFood, "", sameTimes, "", shopCountry, "", lineKinds, "", timeRules, "- total_minutes: preparation plus cooking time.").Replace(got.System)
+		system := strings.NewReplacer(weighed, "", oven, "", dishFirst, "", fullMeals, "", varied, "", packaged, "", fullNames, "", sameFood, "", sameTimes, "", shopCountry, "", lineKinds, "", overlap, "", timeRules, "- total_minutes: preparation plus cooking time.").Replace(got.System)
 		if got.Name != want.Name || system != want.System || string(got.Effort) != cmp.Or(lowered[want.Name], want.ReasoningEffort) || got.MaxTokens != cmp.Or(raised[want.Name], want.MaxTokens) {
 			t.Errorf("%s: the name, instructions, effort or limit differ", want.Name)
 		}
