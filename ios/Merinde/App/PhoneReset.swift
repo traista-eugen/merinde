@@ -12,6 +12,7 @@ struct PhoneReset {
     let shoppingList: ShoppingListModel
     let calories: CalorieGoalModel
     let kitchen: CookingModel
+    let receipts: ReceiptsModel
     let toasts: ToastCenter
 
     func signedOut() {
@@ -21,8 +22,14 @@ struct PhoneReset {
         plan.reset()
         calories.reset()
         kitchen.reset()
-        // Ticks that weren't sent wait on the phone, unless the person chose to go.
-        if auth.choseSignOut { shoppingList.reset() } else { shoppingList.pause() }
+        // Ticks and receipts that weren't sent wait on the phone, unless the person chose to go.
+        if auth.choseSignOut {
+            shoppingList.reset()
+            receipts.reset()
+        } else {
+            shoppingList.pause()
+            receipts.pause()
+        }
         toasts.dismiss()
     }
 
@@ -34,6 +41,7 @@ struct PhoneReset {
         plan.reset()
         shoppingList.reset()
         kitchen.reset()
+        receipts.reset()
         // Its Undo is for the old household.
         toasts.dismiss()
     }

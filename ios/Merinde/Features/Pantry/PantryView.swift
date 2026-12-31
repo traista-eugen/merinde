@@ -7,9 +7,12 @@ struct PantryView: View {
     @Environment(ToastCenter.self) private var toasts
     @Environment(ShoppingListModel.self) private var shoppingList
     @Environment(RemindersModel.self) private var reminders
+    @Environment(ReceiptsModel.self) private var receipts
 
     @State private var search = ""
     @State private var showingAdd = false
+    /// Update pantry goes first, then the sheet for the receipt can come.
+    @State private var scansReceipt = false
     @State private var editingAmount: PantryItem?
     @State private var showsOut = false
 
@@ -31,7 +34,10 @@ struct PantryView: View {
         }
         .task { await pantry.load() }
         .task { await shoppingList.load() }
-        .sheet(isPresented: $showingAdd) { UpdatePantrySheet(onSaved: offerUndo) }
+        .sheet(isPresented: $showingAdd, onDismiss: {
+            if scansReceipt { receipts.startScan() }
+            scansReceipt = false
+        }) { UpdatePantrySheet(onSaved: offerUndo) { scansReceipt = true } }
         .sheet(item: $editingAmount) { item in
             AmountSheet(item: item) { pantry.edit(item.id, PantryEdit(amount: $0)) }
         }

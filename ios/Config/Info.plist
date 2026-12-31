@@ -17,6 +17,8 @@
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSCameraUsageDescription</key>
+	<string>Merinde uses the camera to photograph your receipts, so it can read what you bought and what it cost.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Merinde listens when you tap the microphone, to write down what you say. The sound stays on your iPhone.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

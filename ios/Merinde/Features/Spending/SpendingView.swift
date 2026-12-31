@@ -1,15 +1,171 @@
 import SwiftUI
 
-/// Placeholder root for the Spending tab; the feature replaces the empty state.
+/// Root of the Spending tab ([Spending](../../../../docs/design/scanning-spending.md#spending-tab-root)): so far the receipts.
 struct SpendingView: View {
+    @Environment(ReceiptsModel.self) private var receipts
+    @Environment(HouseholdModel.self) private var household
+    @Environment(ToastCenter.self) private var toasts
+
+    @State private var throwingAway: ReceiptDraft?
+
     var body: some View {
-        TabRootScaffold(title: "Spending") {
-            ContentUnavailableView(
-                "No spending yet",
-                systemImage: "chart.bar",
-                description: Text("Receipts and prices will show up here.")
-            )
+        @Bindable var receipts = receipts
+        TabRootScaffold(title: "Spending", path: $receipts.path) {
+            list
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Scan receipt", systemImage: "plus") { receipts.startScan() }
+                    }
+                }
+                .navigationDestination(for: SpendingRoute.self) { route in
+                    switch route {
+                    case .receipt(let id): SavedReceiptView(id: id)
+                    }
+                }
         }
+        .confirmationDialog(
+            "Throw this receipt away?", isPresented: Binding(get: { throwingAway != nil }, set: { if !$0 { throwingAway = nil } }),
+            titleVisibility: .visible, presenting: throwingAway
+        ) { draft in
+            Button("Throw away", role: .destructive) { throwAway(draft.id) }
+        } message: { _ in
+            Text("Nothing of it is saved.")
+        }
+    }
+
+    private var list: some View {
+        List {
+            if let message = receipts.errorMessage {
+                Label(message, systemImage: "exclamationmark.circle").font(.callout).foregroundStyle(Color.beet).listRowBackground(Color.card)
+            }
+            if let scan = receipts.scan, scan.phase != .choosing { reading(scan) }
+            if !receipts.drafts.isEmpty {
+                Section("Not saved yet") { ForEach(receipts.drafts) { waiting($0) } }.listRowBackground(Color.card)
+            }
+            if !receipts.receipts.isEmpty {
+                Section("Receipts") {
+                    ForEach(receipts.receipts) { saved($0) }
+                    if receipts.hasMore {
+                        ProgressView().frame(maxWidth: .infinity).task(id: receipts.receipts.last?.id) { await receipts.loadMore() }
+                    }
+                }
+                .listRowBackground(Color.card)
+            }
+            placeholder
+        }
+        .scrollContentBackground(.hidden)
+        .refreshable { await receipts.load() }
+    }
+
+    private func reading(_ scan: ReceiptScan) -> some View {
+        Button { receipts.startScan() } label: {
+            HStack(spacing: 10) {
+                if scan.phase == .reading { ProgressView().accessibilityHidden(true) }
+                Text(scan.phase == .reading ? String(localized: "Reading the receipt…") : String(localized: "Couldn't read the receipt"))
+                    .foregroundStyle(scan.phase == .reading ? Color.ink : Color.beet)
+            }
+        }
+        .listRowBackground(Color.card)
+    }
+
+    private func waiting(_ draft: ReceiptDraft) -> some View {
+        Button { receipts.open(draft.id) } label: {
+            ReceiptRow(shop: draft.shop, details: draft.date.map(ReceiptText.day), total: draft.totalText) {
+                Label(
+                    draft.status == .checking ? String(localized: "To check") : String(localized: "Waiting to be sent"),
+                    systemImage: draft.status == .checking ? "exclamationmark.circle" : "icloud.and.arrow.up")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.saffron)
+            }
+        }
+        .buttonStyle(.plain)
+        .swipeActions { Button("Throw away", systemImage: "trash") { throwingAway = draft }.tint(Color.beet) }
+    }
+
+    private func saved(_ info: ReceiptInfo) -> some View {
+        NavigationLink(value: SpendingRoute.receipt(info.id)) {
+            ReceiptRow(
+                shop: info.shop, details: [ReceiptText.day(info.date), person(info.createdBy)].compactMap(\.self).joined(separator: " · "),
+                total: Money.text(info.total, info.currency)) {}
+        }
+    }
+
+    private func person(_ id: UUID?) -> String? {
+        guard let home = household.household, let member = home.members.first(where: { $0.userID == id }) else { return nil }
+        return home.shownName(of: member)
+    }
+
+    private func throwAway(_ id: ReceiptDraft.ID) {
+        Task {
+            guard await !receipts.discard(id) else { return }
+            toasts.show(String(localized: "It may be saved already. Throwing it away needs internet."), actionTitle: String(localized: "OK")) {}
+        }
+    }
+
+    @ViewBuilder
+    private var placeholder: some View {
+        if receipts.receipts.isEmpty, receipts.drafts.isEmpty {
+            Group {
+                switch receipts.state {
+                case .loading: ProgressView().frame(maxWidth: .infinity).padding(.top, 80)
+                case .failed(let message):
+                    ContentUnavailableView {
+                        Label("Couldn't load", systemImage: "exclamationmark.circle")
+                    } description: {
+                        Text(message)
+                    } actions: {
+                        Button("Try again") { Task { await receipts.load() } }.buttonStyle(.borderedProminent)
+                    }
+                case .loaded:
+                    ContentUnavailableView {
+                        Label("No receipts yet", systemImage: "chart.bar")
+                    } description: {
+                        Text("Scan one after shopping to see where the money goes.")
+                    } actions: {
+                        Button("Scan receipt") { receipts.startScan() }.buttonStyle(.borderedProminent).controlSize(.large)
+                    }
+                }
+            }
+            .listRowBackground(Color.clear)
+        }
+    }
+}
+
+/// A receipt in a list: the shop, when, and how much.
+private struct ReceiptRow<Status: View>: View {
+    let shop: String
+    let details: String?
+    let total: String?
+    @ViewBuilder var status: Status
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                texts
+                Spacer(minLength: 0)
+                amount
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                texts
+                amount
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    private var texts: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(shop).font(.headline).foregroundStyle(Color.ink)
+            if let details { Text(details).font(.subheadline).foregroundStyle(Color.inkSecondary) }
+            status
+        }
+    }
+
+    @ViewBuilder
+    private var amount: some View {
+        if let total { Text(total).font(.body).monospacedDigit().foregroundStyle(Color.ink) }
     }
 }
 
