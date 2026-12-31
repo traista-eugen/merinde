@@ -519,7 +519,8 @@ func TestTickedUnderAnotherName(t *testing.T) {
 	of := func(extra map[string]any) aitest.Reply {
 		return paper(7.49, printed("LAPTE ZUZU 1L 7,49 A", "Lapte", 7.49, extra))
 	}
-	c := newCooks(t, of(map[string]any{"product_id": milk, "new_product_name": nil}), of(nil), of(nil))
+	unseen := map[string]any{"name": "Lapte Zuzu", "new_product_name": "Lapte Zuzu"}
+	c := newCooks(t, of(map[string]any{"product_id": milk, "new_product_name": nil}), of(unseen))
 	c.exec(`insert into public.product (id, canonical_name) values ('` + zuzu + `', 'Lapte Zuzu');
 		insert into public.receipt_name (household_id, chain, raw_text, product_id) values ('` + anasHome + `', 'lidl', 'lapte zuzu 1l', '` + zuzu + `');
 		delete from public.pantry_item`)
@@ -558,6 +559,51 @@ func TestTickedUnderAnotherName(t *testing.T) {
 	delete(at(body, "lines", 0).(map[string]any), "product_id")
 	c.want("PUT", "/v1/receipts/"+c.id(), c.bogdan, c.json(body), 200)
 	c.is("Bogdan's own", c.sql(`select count(*) from public.pantry_item where household_id = '`+bogdansHome+`'`), `"1"`)
+}
+
+// The AI picks "Lapte Zuzu" itself, and calls it milk.
+func TestTickedUnderItsPlainName(t *testing.T) {
+	t.Parallel()
+	const zuzu = "00000000-0000-0000-0000-0000000000d9"
+	picked := func(text, name string, id any) map[string]any {
+		extra := map[string]any{"product_id": id}
+		if id != nil {
+			extra["new_product_name"] = nil
+		} else {
+			extra["new_product_name"] = "Lapte Pilos"
+		}
+		return printed(text, name, 7.49, extra)
+	}
+	for name, x := range map[string]struct {
+		lines  []map[string]any
+		linked string
+		pantry string
+	}{
+		"picked":                   {[]map[string]any{picked("LAPTE ZUZU 1L", "Lapte", zuzu)}, `[true]`, "Lapte 1l"},
+		"new":                      {[]map[string]any{picked("LAPTE PILOS 1L", "Lapte", nil)}, `[true]`, "Lapte 1l"},
+		"another food":             {[]map[string]any{picked("LAPTE ZUZU 1L", "Lapte de cocos", zuzu)}, `[false]`, "Lapte 1l, Lapte Zuzu 1pc"},
+		"two of them":              {[]map[string]any{picked("LAPTE ZUZU 1L", "Lapte", zuzu), picked("LAPTE ZUZU 1L", "Lapte", zuzu)}, `[true,true]`, "Lapte 1l"},
+		"another took it by name":  {[]map[string]any{picked("LAPTE ZUZU 1L", "Lapte", zuzu), picked("LAPTE PILOS 1L", "Lapte", nil)}, `[true,false]`, "Lapte 1l, Lapte Pilos 1pc"},
+		"what was ticked is there": {[]map[string]any{picked("LAPTE ZUZU 1L", "Lapte", zuzu), picked("LAPTE 1L", "Lapte", milk)}, `[false,true]`, "Lapte 1l, Lapte Zuzu 1pc"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := newCooks(t, paper(7.49*float64(len(x.lines)), x.lines...))
+			c.exec(`insert into public.product (id, canonical_name) values ('` + zuzu + `', 'Lapte Zuzu'); delete from public.pantry_item`)
+			c.tickSoon(c.listed("Lapte", 1, "l"))
+			c.exec(`update public.pantry_event set occurred_at = '2026-10-27 15:00Z'`)
+			read, id := c.scan(c.ana)
+			var linked []bool
+			for i := range x.lines {
+				linked = append(linked, at(read, "lines", i, "ticked_id") != nil)
+			}
+			if got := c.json(linked); got != x.linked {
+				t.Errorf("linked: got %s, want %s", got, x.linked)
+			}
+			c.want("PUT", "/v1/receipts/"+c.id(), c.ana, c.json(confirm(read, id)), 200)
+			c.is("pantry", c.anasPantry(), `"`+x.pantry+`"`)
+		})
+	}
 }
 
 // The household's own "Cafea" becomes everyone's with a receipt, and a tick after it still finds it.

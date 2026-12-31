@@ -437,8 +437,39 @@ func completeScan(ctx context.Context, tx db.Tx, m member, read tasks.Receipt, t
 		where private.is_near(e.occurred_at, $2) order by p.canonical_name, e.occurred_at, e.id limit 100`, m.household, bought.Date); err != nil {
 		return out, err
 	}
+	linkByName(&out, read.Lines)
 	out.AlreadySaved, err = alreadySaved(ctx, tx, m, out)
 	return out, err
+}
+
+// linkByName is for lines that no product links to what was ticked: "Lapte" is on the list, and the AI knows this line
+// as the product "Lapte Zuzu", whose plain name is "Lapte". What another product was linked to already stays with that.
+func linkByName(out *scan, read []tasks.ReceiptLine) {
+	what := func(l scannedLine) string {
+		if l.Product != nil {
+			return l.Product.ID.String()
+		}
+		return allergy.Normalize(l.Name)
+	}
+	taken := map[pgtype.UUID]string{}
+	for _, l := range out.Lines {
+		if l.TickedID.Valid {
+			taken[l.TickedID] = what(l)
+		}
+	}
+	for i := range out.Lines {
+		l := &out.Lines[i]
+		plain := allergy.Normalize(read[i].Name)
+		if l.TickedID.Valid || l.Kind != tasks.Item || !l.IsFood || plain == "" {
+			continue
+		}
+		for _, t := range out.Ticked {
+			if by, ok := taken[t.ID]; allergy.Normalize(t.Name) == plain && (!ok || by == what(*l)) {
+				l.TickedID, taken[t.ID] = t.ID, what(*l)
+				break
+			}
+		}
+	}
 }
 
 // choice is what a line seems to be.
