@@ -6,7 +6,7 @@ UI and UX for the Merinde iOS app. Tracked in [#27](https://github.com/traista-e
 
 ## Direction
 
-- **Logo:** a paprika pot of soup with its lid lifted ([brand.md](brand.md)).
+- **Logo:** a woven basket full of food ([brand.md](brand.md)).
 - **Warm cookbook:** cream paper, deep paprika accent, New York serif titles over SF Pro.
 - **Recipe covers:** every recipe has a cover colour, shown as a tile in lists and a full-colour header on the recipe page.
 - **Standard iOS components** everywhere else; Liquid Glass comes free on iOS 26.
@@ -22,7 +22,7 @@ UI and UX for the Merinde iOS app. Tracked in [#27](https://github.com/traista-e
 | [pantry-plan-list.md](pantry-plan-list.md) | Pantry, update pantry, review changes, item, cooked it, reminders, plan for 1–7 days, list, compare shops, done shopping | Approved 28 Oct, including the expanded MVP |
 | [cooking.md](cooking.md) | Cooking mode, timers, the reminder, Lock Screen, Dynamic Island | Approved 29 Dec |
 | [scanning-spending.md](scanning-spending.md) | Receipt review, fix match, barcode, expiry label, spending, product price history | Approved 28 Oct, including the expanded MVP |
-| [brand.md](brand.md) | Logo (the pot), app icon layers, lockups; pictures in [brand/](brand/) | Approved 31 Dec |
+| [brand.md](brand.md) | Logo (the basket), app icon, lockups; pictures in [brand/](brand/) | Approved 31 Dec |
 | [design-system.md](design-system.md) | Colour, type, spacing, components, AI states, language, accessibility | Approved 28 Oct |
 
 ## Build order
