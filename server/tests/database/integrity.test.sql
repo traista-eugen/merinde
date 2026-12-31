@@ -1,8 +1,8 @@
 -- What a member can't fake inside their own household: who ticked a list item and when,
--- who created a row, and where a receipt's photo lives.
+-- who created a row. Receipts have their own rules in receipts.test.sql.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(28);
+select plan(13);
 
 -- Ana and Bogdan share household A. Carmen is in household B.
 insert into auth.users (id, email) values
@@ -87,81 +87,6 @@ select results_eq(
   $$values ('11111111-1111-1111-1111-111111111111'::uuid)$$,
   'A pantry event belongs to the caller, not to the user the app named'
 );
-insert into public.receipt (id, household_id, created_by) values
-  ('aaaaaaaa-0000-0000-0000-000000000008', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '22222222-2222-2222-2222-222222222222');
-select results_eq(
-  $$select created_by from public.receipt$$,
-  $$values ('11111111-1111-1111-1111-111111111111'::uuid)$$,
-  'A receipt is created by the caller'
-);
-
----------------------------------------------------------------------------------------------------
--- A receipt's photo stays in its household's folder: the backend reads it with the service role.
-select throws_ok(
-  $$insert into public.receipt (household_id, photo_path)
-    values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/receipt.jpg')$$,
-  '23514', null, 'A receipt can''t be added pointing at B''s photo'
-);
-select throws_ok(
-  $$update public.receipt set photo_path = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/receipt.jpg'
-    where id = 'aaaaaaaa-0000-0000-0000-000000000008'$$,
-  '23514', null, 'A receipt can''t be repointed at B''s photo'
-);
-select throws_ok(
-  $$update public.receipt set photo_path = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/../bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/receipt.jpg'
-    where id = 'aaaaaaaa-0000-0000-0000-000000000008'$$,
-  '23514', null, 'A photo path can''t climb out of the household''s folder'
-);
--- A URL parser reads %2e%2e as '..' and a backslash as '/', so the backend's fetch would leave the folder.
-select throws_ok(
-  $$update public.receipt set photo_path = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/%2e%2e/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/receipt.jpg'
-    where id = 'aaaaaaaa-0000-0000-0000-000000000008'$$,
-  '23514', null, 'A photo path can''t climb out with %2e%2e'
-);
-select throws_ok(
-  $$update public.receipt set photo_path = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/%2E%2E/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/receipt.jpg'
-    where id = 'aaaaaaaa-0000-0000-0000-000000000008'$$,
-  '23514', null, 'A photo path can''t climb out with %2E%2E'
-);
-select throws_ok(
-  $$update public.receipt set photo_path = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/.%2e/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/receipt.jpg'
-    where id = 'aaaaaaaa-0000-0000-0000-000000000008'$$,
-  '23514', null, 'A photo path can''t climb out with .%2e'
-);
-select throws_ok(
-  $$update public.receipt set photo_path = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/x\..\..\bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb\receipt.jpg'
-    where id = 'aaaaaaaa-0000-0000-0000-000000000008'$$,
-  '23514', null, 'A photo path can''t climb out with backslashes'
-);
-select throws_ok(
-  $$update public.receipt set photo_path = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/receipt.jpg?download=x#y z'
-    where id = 'aaaaaaaa-0000-0000-0000-000000000008'$$,
-  '23514', null, 'A photo path takes only plain file names: no ?, #, spaces or other URL syntax'
-);
-select throws_ok(
-  $$update public.receipt set photo_path = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/'
-    where id = 'aaaaaaaa-0000-0000-0000-000000000008'$$,
-  '23514', null, 'A photo path needs a file name'
-);
-select throws_ok(
-  $$update public.receipt set photo_path = 'receipt.jpg' where id = 'aaaaaaaa-0000-0000-0000-000000000008'$$,
-  '23514', null, 'A photo path needs the household''s folder'
-);
-select throws_ok(
-  $$update public.receipt set photo_path = 'AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA/receipt.jpg'
-    where id = 'aaaaaaaa-0000-0000-0000-000000000008'$$,
-  '23514', null, 'The folder is the household id exactly as Storage writes it, in lower case'
-);
-select lives_ok(
-  $$update public.receipt set photo_path = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/2026/receipt.v2.jpg'
-    where id = 'aaaaaaaa-0000-0000-0000-000000000008'$$,
-  'A receipt can point at a photo in its own household''s folder'
-);
-select lives_ok(
-  $$update public.receipt set photo_path = null where id = 'aaaaaaaa-0000-0000-0000-000000000008'$$,
-  'A receipt can have no photo'
-);
-
 ---------------------------------------------------------------------------------------------------
 -- The backend has no signed-in user, so it may set the stamps itself (imports, the demo household).
 set local role service_role;
@@ -181,11 +106,6 @@ select is(
   (select checked_by from public.shopping_list_item where id = 'aaaaaaaa-0000-0000-0000-000000000017'),
   '11111111-1111-1111-1111-111111111111',
   'The backend can correct who ticked an item'
-);
-select throws_ok(
-  $$insert into public.receipt (household_id, photo_path)
-    values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/receipt.jpg')$$,
-  '23514', null, 'Even the backend can''t point a receipt at another household''s photo'
 );
 insert into public.pantry_event (household_id, product_id, change, unit, reason, user_id) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'cccccccc-cccc-cccc-cccc-cccccccccccc', 250, 'g', 'bought', '22222222-2222-2222-2222-222222222222');

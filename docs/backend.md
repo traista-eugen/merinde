@@ -78,7 +78,7 @@ The app decides and translates by `code`, which never changes its meaning. `mess
 | 404 | `gone` | The thing isn't there (any more), or belongs to others; never which |
 | 404 | `invalid_invite` | |
 | 405 | `method_not_allowed` | |
-| 409 | `changed`, `already_in_household`, `owner_only`, `last_variant` | See [api.md](api.md) |
+| 409 | `changed`, `already_in_household`, `owner_only`, `last_variant`, `receipt_exists` (with an `id`) | See [api.md](api.md) |
 | 409 | `update_app` | Someone has their own dish at a meal, which this older app can't show. See [api.md](api.md#meal-plan) |
 | 409 | `stopped` | The phone stopped this AI request |
 | 413 | `too_large` | Too much in one request, or a photo over its limits |
@@ -222,6 +222,7 @@ Addresses: [api.md](api.md#photos). Why, and how recipes plug in: [recipe-photos
 
 ## The rest
 
+- **Photos of receipts** aren't kept ([0014](decisions/0014-what-receipts-share.md)).
 - **Allergies:** one list of rules, in the backend (`internal/allergy`). The app gets the result with every recipe, instead of keeping a second copy.
 
 ## On a real server

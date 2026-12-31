@@ -52,7 +52,7 @@ func newServerWith(t *testing.T, change func(*api, *http.Server)) *server {
 	log := &lockedBuffer{}
 	logger := slog.New(slog.NewJSONHandler(log, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	hub := live.New(logger)
-	inside := &api{db: d.DB, auth: a, live: hub, gateway: aitest.New().Gateway(aitest.Spark), jobs: newJobs(logger), photos: photos.New(t.TempDir()), log: logger, times: defaultLiveTimes, photoTime: photoTime}
+	inside := &api{db: d.DB, auth: a, live: hub, gateway: aitest.New().Gateway(aitest.Spark), jobs: newJobs(logger), photos: photos.New(t.TempDir()), log: logger, times: defaultLiveTimes, photoTime: photoTime, scans: make(chan struct{}, scansArriving)}
 	s := httptest.NewUnstartedServer(nil)
 	if change != nil {
 		change(inside, s.Config)

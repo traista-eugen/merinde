@@ -47,8 +47,17 @@ type ReadReceipt struct {
 	Today string
 }
 
-// ReceiptLine is one product bought.
+// What a line of a receipt can be.
+const (
+	Item    = "item"
+	Deposit = "deposit" // for a bottle or can (SGR)
+	Return  = "return"  // money given back, also written as a positive amount
+)
+
+// ReceiptLine is one product bought, a deposit, or money given back.
 type ReceiptLine struct {
+	// Kind is Item, Deposit or Return.
+	Kind string `json:"kind"`
 	// RawText is as printed, never translated.
 	RawText  string   `json:"raw_text"`
 	Name     string   `json:"name"`
@@ -86,6 +95,8 @@ type PackSize struct {
 type Shop struct {
 	Chain  *string `json:"chain"`
 	Branch *string `json:"branch"`
+	// Country is its ISO code, such as RO.
+	Country *string `json:"country"`
 }
 
 // Receipt is what a receipt says.
@@ -120,12 +131,14 @@ func receiptSchema() *ai.Schema {
 		ai.Prop("shop", ai.Object(
 			ai.Prop("chain", ai.String(0, 60).OrNull()),
 			ai.Prop("branch", ai.String(0, 60).OrNull()),
+			ai.Prop("country", ai.Pattern(`^[A-Z]{2}$`).OrNull().Describe("ISO 3166 code, e.g. RO.")),
 		)),
 		ai.Prop("date", ai.Date().OrNull()),
 		ai.Prop("time", ai.Pattern(`^([01]\d|2[0-3]):[0-5]\d$`).OrNull().Describe("HH:MM, 24-hour.")),
 		ai.Prop("currency", ai.Pattern(`^[A-Z]{3}$`).OrNull().Describe("ISO 4217 code, e.g. RON.")),
 		ai.Prop("total", money("The amount actually paid, after discounts.")),
 		ai.Prop("lines", ai.Array(ai.Object(
+			ai.Prop("kind", ai.Enum(Item, Deposit, Return)),
 			ai.Prop("raw_text", ai.String(1, 200).Describe("The line exactly as printed. Never translated, expanded or corrected.")),
 			ai.Prop("name", ai.String(1, 100).Describe("Plain product name, abbreviation expanded, no quantity.")),
 			ai.Prop("quantity", money("How many were bought, or the weight.")),
@@ -210,13 +223,17 @@ func cleanReceipt(r Receipt, today string, candidates []string) Receipt {
 	}
 	out := Receipt{
 		IsReceipt: true, Time: r.Time, Currency: r.Currency, Total: rounded(r.Total), Lines: []ReceiptLine{},
-		Shop: Shop{Chain: cleanText(r.Shop.Chain, chainField), Branch: cleanText(r.Shop.Branch, branchField)},
+		Shop: Shop{Chain: cleanText(r.Shop.Chain, chainField), Branch: cleanText(r.Shop.Branch, branchField), Country: r.Shop.Country},
 	}
 	paid := 0.0
 	for _, line := range r.Lines {
 		if clean, ok := cleanLine(line, candidates); ok {
 			out.Lines = append(out.Lines, clean)
-			paid += clean.PaidPrice
+			if clean.Kind == Return {
+				paid -= clean.PaidPrice
+			} else {
+				paid += clean.PaidPrice
+			}
 		}
 	}
 	if r.Date != nil && ai.IsDate(*r.Date) && *r.Date <= today {
@@ -245,6 +262,12 @@ func cleanLine(line ReceiptLine, candidates []string) (ReceiptLine, bool) {
 		line.Name, line.Uncertain = line.RawText, true
 	}
 
+	switch line.Kind {
+	case Deposit, Return:
+		line.IsFood = false // nothing for the pantry
+	default:
+		line.Kind = Item
+	}
 	line.UnitPrice, line.RegularPrice, line.PaidPrice = rounded(line.UnitPrice), rounded(line.RegularPrice), roundTo(line.PaidPrice, 2)
 	off := 0.0
 	if line.Discount != nil && *line.Discount > 0 {
@@ -315,3 +338,18 @@ func cleanText(text *string, f field) *string {
 	}
 	return nil
 }
+
+// CleanLineText is a line's text as printed, or "" when it isn't about something bought. For text that comes back from
+// a phone: what is stored must be as clean as what was read.
+func CleanLineText(text string) string {
+	if nonItemReason(text) != "" {
+		return ""
+	}
+	return tidy(text)
+}
+
+// CleanChain, CleanBranch, CleanLabel and CleanName remove personal data from what a person may have typed.
+func CleanChain(text string) string  { return scrubFreeText(text, chainField) }
+func CleanBranch(text string) string { return scrubFreeText(text, branchField) }
+func CleanLabel(text string) string  { return scrubFreeText(text, labelField) }
+func CleanName(text string) string   { return scrubFreeText(text, nameField) }

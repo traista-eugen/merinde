@@ -265,7 +265,7 @@ func pantryFor(ctx context.Context, tx db.Tx, m member, today day) ([]tasks.Pant
 		Allergens []string
 	}
 	found, err := rows[item](ctx, tx, `
-		select i.product_id, p.canonical_name as name, i.quantity, i.unit, i.level, i.expires_on, p.allergens
+		select i.product_id, p.canonical_name as name, i.quantity, i.unit, i.level, i.expires_on, p.allergens || i.allergens as allergens
 		from public.pantry_item i join public.product p on p.id = i.product_id
 		where i.household_id = $1 and not private.is_out(i.quantity, i.level) and (i.expires_on is null or i.expires_on >= $2)
 		order by i.expires_on nulls last, p.canonical_name, i.id

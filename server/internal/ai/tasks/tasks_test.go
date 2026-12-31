@@ -335,6 +335,30 @@ func TestReceiptSchemaHasNoPersonalFields(t *testing.T) {
 	}
 }
 
+// Money given back is taken off the sum, and neither it nor a deposit is food.
+func TestReturnsAndDeposits(t *testing.T) {
+	number := func(n float64) *float64 { return &n }
+	line := func(kind, text string, paid float64) ReceiptLine {
+		return ReceiptLine{Kind: kind, RawText: text, Name: text, PaidPrice: paid, IsFood: true}
+	}
+	in := Receipt{IsReceipt: true, Total: number(7.00), Lines: []ReceiptLine{
+		line("", "LAPTE 1L", 7.50), line(Deposit, "GARANTIE SGR", 0.50), line(Return, "RETUR SGR", 1.00),
+	}}
+	got := cleanReceipt(in, "2026-12-31", nil)
+	if got.TotalUncertain || len(got.Lines) != 3 {
+		t.Fatalf("got %+v", got)
+	}
+	for i, want := range []string{Item, Deposit, Return} {
+		if got.Lines[i].Kind != want || got.Lines[i].IsFood != (want == Item) {
+			t.Errorf("line %d: %s, food %v", i, got.Lines[i].Kind, got.Lines[i].IsFood)
+		}
+	}
+	in.Total = number(9.00) // as if the return were paid too
+	if !cleanReceipt(in, "2026-12-31", nil).TotalUncertain {
+		t.Error("a return counts as something paid")
+	}
+}
+
 // An expression that takes too long counts as personal data.
 func TestASlowPatternFailsClosed(t *testing.T) {
 	slow := look(`^(\w+\s?)*$`)

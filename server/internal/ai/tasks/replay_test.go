@@ -29,7 +29,9 @@ import (
 // What Go added after that is taken off before comparing: the instructions
 // fullNames, sameFood and sameTimes, and the references to the version before
 // (withRefs, noRefs, noRefFields). The steps of a recipe were texts, next to a
-// total the model guessed; now each has its time (withTimes, noTimeFields).
+// total the model guessed; now each has its time (withTimes, noTimeFields). A
+// receipt now says what kind each line is, and the shop's country (withKinds,
+// noKinds, noKindFields).
 
 type recorded struct {
 	Test     string
@@ -276,6 +278,46 @@ func noTimeFields(schema any) any {
 	return schema
 }
 
+// withKinds is an old reply to a receipt with what is asked for now.
+func withKinds(reply string) string {
+	var r map[string]any
+	if json.Unmarshal([]byte(reply), &r) != nil {
+		return reply // broken on purpose
+	}
+	if shop, ok := r["shop"].(map[string]any); ok {
+		shop["country"] = "RO"
+	}
+	list, _ := r["lines"].([]any)
+	for _, line := range list {
+		if line, ok := line.(map[string]any); ok {
+			line["kind"] = Item
+		}
+	}
+	return compact(r)
+}
+
+// noKinds is a receipt without that.
+func noKinds(t *testing.T, r Receipt) any {
+	out := plain(t, r).(map[string]any)
+	drop(out["shop"], "country")
+	drop(out["lines"], "kind")
+	return out
+}
+
+// noKindFields is the schema of a receipt without that.
+func noKindFields(schema any) any {
+	properties := func(s any) map[string]any { return s.(map[string]any)["properties"].(map[string]any) }
+	for part, name := range map[string]string{"shop": "country", "lines": "kind"} {
+		s := properties(schema)[part].(map[string]any)
+		if items, ok := s["items"].(map[string]any); ok {
+			s = items
+		}
+		delete(properties(s), name)
+		s["required"] = slices.DeleteFunc(s["required"].([]any), func(required any) bool { return required == name })
+	}
+	return schema
+}
+
 // raised are the limits that went up, as an answer with step times is longer.
 var raised = map[string]int{"recipe-generate": 14_000, "recipe-edit": 8_000, "recipe-variant": 8_000, "meal-plan": 32_000}
 
@@ -410,7 +452,7 @@ func (r recorded) run(t *testing.T, g *ai.Gateway) (any, error) {
 		return map[string]any{"data": out}, err
 	case "runReceiptParse":
 		out, err := in.receipt(t).Run(ctx, g)
-		return map[string]any{"data": out}, err
+		return map[string]any{"data": noKinds(t, out)}, err
 	}
 	t.Fatalf("no task for %s", r.Call)
 	return nil, nil
@@ -443,6 +485,9 @@ func TestOldRuns(t *testing.T) {
 			for _, reply := range r.Replies {
 				if name == "recipe-edit" || name == "recipe-variant" {
 					reply = withRefs(reply)
+				}
+				if name == "receipt-parse" {
+					reply = withKinds(reply)
 				}
 				fake.Add(aitest.Chat(withTimes(reply)))
 			}
@@ -566,7 +611,7 @@ func TestOldCalls(t *testing.T) {
 					Today        string
 					CandidateIDs []string
 				}](t, r.Args[1])
-				same(t, "receipt", cleanReceipt(decode[Receipt](t, r.Args[0]), with.Today, with.CandidateIDs), r.Want)
+				same(t, "receipt", noKinds(t, cleanReceipt(decode[Receipt](t, r.Args[0]), with.Today, with.CandidateIDs)), r.Want)
 			default:
 				if !strings.HasPrefix(r.Call, "run") {
 					t.Fatalf("nothing checks %s", r.Call)
@@ -622,7 +667,7 @@ func TestOldTasks(t *testing.T) {
 	}
 	for i, want := range old {
 		got := allTasks[i]
-		system := strings.NewReplacer(weighed, "", oven, "", dishFirst, "", fullMeals, "", varied, "", packaged, "", fullNames, "", sameFood, "", sameTimes, "", timeRules, "- total_minutes: preparation plus cooking time.").Replace(got.System)
+		system := strings.NewReplacer(weighed, "", oven, "", dishFirst, "", fullMeals, "", varied, "", packaged, "", fullNames, "", sameFood, "", sameTimes, "", shopCountry, "", lineKinds, "", timeRules, "- total_minutes: preparation plus cooking time.").Replace(got.System)
 		if got.Name != want.Name || system != want.System || string(got.Effort) != cmp.Or(lowered[want.Name], want.ReasoningEffort) || got.MaxTokens != cmp.Or(raised[want.Name], want.MaxTokens) {
 			t.Errorf("%s: the name, instructions, effort or limit differ", want.Name)
 		}
@@ -632,8 +677,12 @@ func TestOldTasks(t *testing.T) {
 			days["maxItems"] = maxPlanDays
 			days["items"].(map[string]any)["properties"].(map[string]any)["meals"].(map[string]any)["minItems"] = 1
 		}
-		same(t, want.Name+" schema", schema, want.Schema)
 		order := slices.DeleteFunc(fieldOrder(t, compact(got.Schema)), func(name string) bool { return name == "from_ref" || name == "removed" })
+		if want.Name == "receipt-parse" {
+			schema = noKindFields(schema)
+			order = slices.DeleteFunc(order, func(name string) bool { return name == "country" || name == "kind" })
+		}
+		same(t, want.Name+" schema", schema, want.Schema)
 		if at := slices.Index(order, "text"); at > 0 { // the fields of a step
 			order = slices.Delete(order, at, at+1+len(timeFields()))
 			order = slices.Insert(order, slices.Index(order, "servings")+1, "total_minutes")

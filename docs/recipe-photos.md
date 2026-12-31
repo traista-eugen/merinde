@@ -8,7 +8,7 @@ Your own photos: one on the recipe, and as many as you need on its steps, to see
 |------|------|-------|
 | 1 ([#117](https://github.com/traista-eugen/merinde/issues/117)) | Your photo on a recipe | Storage ([#116](https://github.com/traista-eugen/merinde/issues/116)) |
 | 2 ([#118](https://github.com/traista-eugen/merinde/issues/118)) | Photos on the steps | Storage; in cooking mode once that is built ([#112](https://github.com/traista-eugen/merinde/issues/112)) |
-| 3 ([#116](https://github.com/traista-eugen/merinde/issues/116)) | Storage on our server; built first, and used by receipts too ([#16](https://github.com/traista-eugen/merinde/issues/16)) | Our own server ([#92](https://github.com/traista-eugen/merinde/issues/92)) |
+| 3 ([#116](https://github.com/traista-eugen/merinde/issues/116)) | Storage on our server; built first | Our own server ([#92](https://github.com/traista-eugen/merinde/issues/92)) |
 
 ## 1. Your photo on a recipe
 
@@ -68,19 +68,19 @@ An AI change can reword, add, remove or reorder steps, so a step's number isn't 
 
 - All have `household_id`, with the same access rules and composite foreign keys as the other household tables. `recipe_version` first needs `unique (id, household_id)`.
 - The key of `photo` is `(household_id, id)`: with the id alone, a taken one would show that another household has it.
-- `photo` replaces `receipt.photo_path`, which nothing uses yet; it goes with [#16](https://github.com/traista-eugen/merinde/issues/16).
+- Receipts keep no photo ([0014](decisions/0014-what-receipts-share.md)).
 - **Deleting** a photo, recipe or household removes the rows, and from then on nobody can open the photo. The files go later (below).
 - **Unused** is a photo that no version and no cover names, such as one of a deleted variant. The program looks every hour and deletes its row once the photo was sent more than a day ago. Until [#117](https://github.com/traista-eugen/merinde/issues/117) it deletes nothing ([below](#how-something-new-shows-photos)).
 - **Live updates:** a photo is a change of the recipe, so other phones load it. The new tables need the triggers.
 
 ### How something new shows photos
 
-For [#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://github.com/traista-eugen/merinde/issues/118) and [#16](https://github.com/traista-eugen/merinde/issues/16). All in the migration that adds the table or column:
+For [#117](https://github.com/traista-eugen/merinde/issues/117) and [#118](https://github.com/traista-eugen/merinde/issues/118). All in the migration that adds the table or column:
 
 1. **Point to the photo** with `foreign key (photo_id, household_id) references public.photo (id, household_id) on delete cascade`, or for a cover `on delete set null (cover_photo_id)`.
 2. **Replace `private.photo_is_used(one public.photo)`** so that it says true or false for your `kind`, and null for all others. Null means "nobody can say", and the photo stays. An example is in `server/tests/database/photos.test.sql`.
    - #117 must count the covers, and #118 has to add `recipe_photo_place` to the same answer. **A place it forgets loses its photos after a day.**
-3. **A new kind** (receipt) also goes into the check on `photo.kind` and into `addPhoto`.
+3. **A new kind** also goes into the check on `photo.kind` and into `addPhoto`.
 
 - **Moving a photo is one transaction.** Its age counts from when it was sent, so an old photo that has no place for a moment may be deleted in it.
 - **Putting a deleted photo in its place** fails on the foreign key: answer `gone`, and the phone sends the photo again.

@@ -268,7 +268,7 @@ reset role;
 set local role authenticated;
 set local merinde.user_id to '22222222-2222-2222-2222-222222222222';
 select is_empty(
-  $$select * from public.product where canonical_name in ('Spanac', 'sare')$$,
+  $$select id from public.product where canonical_name in ('Spanac', 'sare')$$,
   'private: another household can''t read them'
 );
 select is_empty(
