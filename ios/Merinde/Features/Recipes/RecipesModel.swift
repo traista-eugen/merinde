@@ -812,6 +812,51 @@ final class RecipesModel {
         return .done
     }
 
+    // MARK: Photos
+
+    /// Every photo of the recipes, for the phone to keep no others.
+    var photos: Set<UUID> {
+        Set(recipes.compactMap(\.coverPhoto) + recipes.flatMap(\.variants).flatMap { [$0.coverPhoto].compactMap(\.self) + $0.current.photos.map(\.id) })
+    }
+
+    /// Everything that shows this photo. Each version takes over the photos of the one before, so the current ones are enough.
+    func uses(of photo: UUID) -> Set<PhotoUse> {
+        var uses: Set<PhotoUse> = []
+        for recipe in recipes {
+            if recipe.coverPhoto == photo { uses.insert(.cover(.recipe(recipe.id))) }
+            for variant in recipe.variants {
+                if variant.coverPhoto == photo { uses.insert(.cover(.variant(variant.id, of: recipe.id))) }
+                if variant.current.photos.contains(where: { $0.id == photo }) { uses.insert(.steps(variant.id)) }
+            }
+        }
+        return uses
+    }
+
+    /// How many photos nothing but this variant shows: they go with it.
+    func photosOnly(in variant: RecipeVariant, of recipe: Recipe.ID) -> Int {
+        let own: Set<PhotoUse> = [.cover(.variant(variant.id, of: recipe)), .steps(variant.id)]
+        return Set([variant.coverPhoto].compactMap(\.self) + variant.current.photos.map(\.id)).filter { uses(of: $0).isSubset(of: own) }.count
+    }
+
+    func coverPhoto(at place: CoverPlace) -> UUID? {
+        switch place {
+        case .recipe(let id): recipe(id)?.coverPhoto
+        case .variant(let id, let recipe): self.recipe(recipe)?.variants.first { $0.id == id }?.coverPhoto
+        }
+    }
+
+    /// As the server has it now.
+    func show(coverPhoto photo: UUID?, at place: CoverPlace) {
+        edit(place.recipe) { recipe in
+            switch place {
+            case .recipe: recipe.coverPhoto = photo
+            case .variant(let id, _):
+                guard let index = recipe.variants.firstIndex(where: { $0.id == id }) else { return }
+                recipe.variants[index].coverPhoto = photo
+            }
+        }
+    }
+
     func recipeAppeared(_ id: Recipe.ID) {
         visibleRecipe = id
         shownVariants[id] = recipe(id).flatMap(selectedVariant)?.id

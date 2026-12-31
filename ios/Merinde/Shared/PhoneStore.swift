@@ -14,23 +14,27 @@ struct PhoneStore: Sendable {
 
     /// Nil when there is nothing, or when a newer version of the app wrote it.
     func read<Value: Decodable>(_ type: Value.Type, from file: String) -> Value? {
-        guard let data = try? Data(contentsOf: folder.appending(path: file)) else { return nil }
-        return try? JSONDecoder().decode(type, from: data)
+        data(in: file).flatMap { try? JSONDecoder().decode(type, from: $0) }
     }
 
     func write(_ value: some Encodable, to file: String) {
         do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            var url = folder
-            var values = URLResourceValues()
-            values.isExcludedFromBackup = true
-            try? url.setResourceValues(values)
-            try JSONEncoder().encode(value).write(
-                to: folder.appending(path: file), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            try save(JSONEncoder().encode(value), as: file)
         } catch {
             // The app works on without it, only not offline.
             assertionFailure("Couldn't write \(file): \(error)")
         }
+    }
+
+    func data(in file: String) -> Data? { try? Data(contentsOf: folder.appending(path: file)) }
+
+    func save(_ data: Data, as file: String) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var url = folder
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? url.setResourceValues(values)
+        try data.write(to: folder.appending(path: file), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
     func erase(_ file: String) { try? FileManager.default.removeItem(at: folder.appending(path: file)) }

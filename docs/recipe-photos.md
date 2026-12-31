@@ -1,6 +1,6 @@
 # Recipe photos
 
-_2026-12-29. In the MVP ([#116](https://github.com/traista-eugen/merinde/issues/116), [#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://github.com/traista-eugen/merinde/issues/118)). Built on the server: storage (2026-12-30), and covers and step photos (2026-12-31). The app shows none of it yet: a recipe has a cover colour and the dish's initial._
+_2026-12-29. In the MVP ([#116](https://github.com/traista-eugen/merinde/issues/116), [#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://github.com/traista-eugen/merinde/issues/118)). Built on the server: storage (2026-12-30), and covers and step photos (2026-12-31). In the app: covers (2026-12-31); step photos not yet._
 
 Your own photos: one on the recipe, and as many as you need on its steps, to see next time how it should look at each stage.
 
@@ -13,9 +13,10 @@ Your own photos: one on the recipe, and as many as you need on its steps, to see
 ## 1. Your photo on a recipe
 
 - **Where it shows:** the recipe's header, the recipe list, the plan. Without a photo everything stays as today, with the cover colour. A dark gradient keeps the title readable on any photo.
-- **Adding:** tap the header → Take photo or Choose from library → crop → done. "Cooked it" also offers "Take a photo of the dish".
+- **Adding:** the button in the header → Take a photo or Choose from library → place it in the 4:3 frame → done. "Cooked it" also offers "Take a photo of the dish". Only the part in the frame is kept.
 - **From a step:** any step photo can be made the cover, from the full-screen view.
-- **Variants:** a variant shows its own photo, else the recipe's.
+- **Variants:** a variant shows its own photo, else the recipe's. With more than one variant the app asks where a new photo goes: all variants, or only this one. A variant that has its own changes only that.
+- **Replaced or removed:** a photo that nothing else shows is deleted within a day. The sheet says so before.
 - **Not touched by the AI:** a change makes a new version, and the photo stays.
 
 ## 2. Photos on the steps
@@ -46,9 +47,9 @@ An AI change can reword, add, remove or reorder steps, so a step's number isn't 
 ### On the phone
 
 - **Before sending:** turned upright, at most 2048 px on the long side, JPEG in sRGB, without metadata (place, time, phone). About 0.6 MB each (estimate).
-- **Without internet:** the photo is shown at once with "Waiting to be sent" and goes when there is a connection, also after a restart. The phone keeps its copy until the photo is in its place on the server, and sends it again if it's gone by then.
+- **Without internet:** the photo is shown at once with "Waiting to be sent" and goes when there is a connection, also after a restart. The phone keeps its copy until the photo is in its place on the server, and sends it again if it's gone by then. It tries again after 20 seconds, when the connection comes back and when the app opens; after `no_space` in an hour, or at "Try again".
 - **Waiting photos** belong to one person and household, like unsent ticks. They lie in the app's own folder, not in the cache, and stay when the session ends by itself. Signing out by choice first says how many aren't sent.
-- **Photos already seen** are kept on the phone (up to 200 MB) and erased at sign-out and when leaving the household. Answers are `no-store`, so iOS keeps no second copy.
+- **Photos already seen** are kept on the phone (up to 200 MB, those seen longest ago go first), as long as a recipe shows them, and erased at sign-out and when leaving the household. Answers are `no-store`, so iOS keeps no second copy.
 
 ### On the server
 

@@ -38,6 +38,7 @@ enum APIError: Error, Equatable {
         static let invalidOutput = Code(rawValue: "invalid_output")
         static let stopped = Code(rawValue: "stopped")
         static let timeout = Code(rawValue: "timeout")
+        static let noSpace = Code(rawValue: "no_space")
         static let goalTooLow = Code(rawValue: "goal_too_low")
     }
 

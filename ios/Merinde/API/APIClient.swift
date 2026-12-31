@@ -9,6 +9,8 @@ struct APIClient: Sendable {
     static let wait: TimeInterval = 30
     /// Requests that wait for the AI get an answer within 165 seconds.
     static let aiWait: TimeInterval = 180
+    /// A photo has 2 minutes to arrive.
+    static let photoWait: TimeInterval = 150
 
     let server: URL
     let session: Session
@@ -28,9 +30,30 @@ struct APIClient: Sendable {
         _ method: Method, _ path: String, query: [URLQueryItem] = [], body: (any Encodable)? = nil, wait: TimeInterval = Self.wait,
         as type: Answer.Type = Answer.self
     ) async throws -> Answer {
-        let (data, _) = try await answer(to: request(method, path, query: query, body: body, wait: wait))
+        try Self.read(type, from: try await answer(to: request(method, path, query: query, body: body, wait: wait)).0)
+    }
+
+    /// Sends a JPEG as it is.
+    func send<Answer: Decodable>(_ jpeg: Data, to path: String, query: [URLQueryItem], as type: Answer.Type = Answer.self) async throws -> Answer {
+        var request = try request(.post, path, query: query, wait: Self.photoWait)
+        request.httpBody = jpeg
+        request.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
+        return try Self.read(type, from: try await answer(to: request).0)
+    }
+
+    /// Reads an answer that isn't JSON, of this type.
+    func data(_ path: String, query: [URLQueryItem] = [], type: String) async throws -> Data {
+        var request = try request(.get, path, query: query, wait: Self.wait)
+        request.setValue(type, forHTTPHeaderField: "Accept")
+        let (data, response) = try await answer(to: request)
+        // A hotel's sign-in page looks like a success too.
+        guard response.mimeType == type else { throw APIError.unreadable }
+        return data
+    }
+
+    private static func read<Answer: Decodable>(_ type: Answer.Type, from data: Data) throws -> Answer {
         do {
-            return try Self.decoder.decode(type, from: data)
+            return try decoder.decode(type, from: data)
         } catch {
             throw APIError.unreadable
         }

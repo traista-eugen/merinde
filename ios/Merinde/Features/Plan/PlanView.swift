@@ -667,7 +667,7 @@ private struct MealRow: View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
-            if let recipe = dish.recipe { CoverTile(title: recipe.title, cover: recipe.cover) }
+            if let recipe = dish.recipe { RecipeTile(recipe: recipe, variant: dish.variant) }
             VStack(alignment: .leading, spacing: 2) {
                 if dish.meal.isShared || eaters == nil {
                     MealLabel(meal: dish.meal.place.meal, cook: cook, eaters: eaters)
