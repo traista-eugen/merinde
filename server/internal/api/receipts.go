@@ -679,7 +679,8 @@ type savedLine struct {
 	IsFood        bool        `json:"is_food"`
 	UnitPrice     *int64      `json:"unit_price"` // per PriceUnit; null: the pack size isn't known
 	PriceUnit     *string     `json:"price_unit"` // kg, l or pc
-	Pantry        *string     `json:"pantry"`     // added, from_list (it was there already) or null
+	NotTicked     bool        `json:"not_ticked"`
+	Pantry        *string     `json:"pantry"` // added, from_list (it was there already) or null
 }
 
 type savedReceipt struct {
@@ -748,7 +749,7 @@ func findReceipt(ctx context.Context, tx db.Tx, m member, id pgtype.UUID) (*save
 	out.Lines, err = rows[savedLine](ctx, tx, `
 		select l.kind, l.raw_text, coalesce(p.canonical_name, l.name, l.raw_text) as name, l.product_id, l.quantity, l.unit,
 			l.pack_amount, l.pack_unit, (l.paid * 100)::bigint as paid, (l.discount * 100)::bigint as discount, l.discount_label,
-			l.loyalty_card, l.is_food, round(l.paid * 100 / a.amount)::bigint as unit_price, a.price_unit,
+			l.loyalty_card, l.is_food, l.not_ticked, round(l.paid * 100 / a.amount)::bigint as unit_price, a.price_unit,
 			(select case when e.shopping_list_item_id is null then 'added' else 'from_list' end
 			 from public.pantry_event e where e.id = l.pantry_event_id) as pantry
 		from public.receipt_line l
@@ -799,6 +800,7 @@ type checkedLine struct {
 	IsFood        *bool       `json:"is_food"` // true when it isn't sent
 	Pantry        *bool       `json:"pantry"`  // the same
 	TickedID      pgtype.UUID `json:"ticked_id"`
+	NotTicked     bool        `json:"not_ticked"` // "It isn't that one": more food than what was ticked
 	// As the reading gave them.
 	Allergens       []allergy.Allergen `json:"allergens"`
 	HiddenAllergens []allergy.Allergen `json:"hidden_allergens"`
@@ -835,6 +837,7 @@ type lineToSave struct {
 	IsFood        bool               `json:"is_food"`
 	Pantry        bool               `json:"pantry"`
 	TickedID      *string            `json:"ticked_id"`
+	NotTicked     bool               `json:"not_ticked"`
 	Allergens     []allergy.Allergen `json:"allergens"`
 	OfProduct     []allergy.Allergen `json:"of_product"`
 	HidesAllergen bool               `json:"hides_allergen"`
@@ -937,6 +940,9 @@ func (l checkedLine) clean() (lineToSave, error) {
 		return out, invalid("paid and discount must be whole numbers from 0 to %d, in bani or cents.", mostMoney)
 	}
 	out.Paid = *l.Paid
+	if l.NotTicked && l.TickedID.Valid {
+		return out, invalid("not_ticked and ticked_id can't go together.")
+	}
 	if out.Kind == tasks.Item {
 		out.IsFood = l.IsFood == nil || *l.IsFood
 		out.Pantry = out.IsFood && (l.Pantry == nil || *l.Pantry)
@@ -950,6 +956,7 @@ func (l checkedLine) clean() (lineToSave, error) {
 		if l.TickedID.Valid {
 			out.TickedID = new(l.TickedID.String())
 		}
+		out.NotTicked = l.NotTicked
 		out.Key = aliasKey(out.RawText)
 	}
 	return out, nil
