@@ -26,7 +26,7 @@ extension PlanModel {
                 let version = recipe.variants.first(where: { $0.id == variantID })?.current, let start = start(of: meal, version, in: household)
             else { return nil }
             if meal.id == stove?.id { return nil }
-            if let since, cooking?.aside != true, meal.place == stove?.place, start.start >= since { return nil }
+            if let since, cooking?.asideSince == nil, meal.place == stove?.place, start.start >= since { return nil }
             let first = version.times?.steps.first?.name?.trimmingCharacters(in: .whitespaces)
             return MealToStart(meal: meal.id, place: meal.place, title: recipe.title, first: first?.isEmpty == false ? first : nil, start: start)
         }

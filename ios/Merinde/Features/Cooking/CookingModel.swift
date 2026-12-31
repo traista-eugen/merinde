@@ -48,7 +48,7 @@ final class CookingModel {
     var now: Date { clock() }
     var isCooking: Bool { cooking != nil }
     /// Closed, while it goes on: a bar over the tabs leads back.
-    var isAside: Bool { cooking?.aside == true }
+    var isAside: Bool { cooking?.asideSince != nil }
     /// Full screen.
     var isShown: Bool { isCooking && !isAside }
 
@@ -77,12 +77,23 @@ final class CookingModel {
         return asked.flatMap { abs(now.timeIntervalSince($0.at)) < Self.patience ? $0.meal : nil }
     }
 
-    /// With another one on the stove it waits for an answer.
+    /// What is on the stove goes on. With another one there, or this one from an earlier day, it waits for an answer.
     func begin(_ new: Cooking) {
-        guard let cooking else { return start(new) }
-        // The same again, as with a second tap on a reminder: it goes on.
-        if cooking.variant == new.variant, cooking.meal?.id == new.meal?.id, !cooking.isFinished { return comeBack() }
+        guard cooking != nil else { return start(new) }
+        if goesOn(new.variant, for: new.target) { return comeBack() }
         wanted = new
+    }
+
+    /// Whether "Start cooking" there goes back to what is on the stove.
+    func goesOn(_ variant: RecipeVariant.ID, for page: CookedTarget) -> Bool { isOnStove(variant, for: page) && leftSince == nil }
+
+    /// Set when what is wanted is on the stove already, but was put aside on an earlier day. It may be another pot by now.
+    var wantedAgain: Date? { wanted.flatMap { isOnStove($0.variant, for: $0.target) ? leftSince : nil } }
+
+    /// It is the one from then.
+    func goOn() {
+        wanted = nil
+        comeBack()
     }
 
     /// "Cooked it" is on its way. Until it is known how that went, nothing stops this cooking.
@@ -128,12 +139,12 @@ final class CookingModel {
     // MARK: Put aside
 
     /// Closes the cooking screen. The place and the timers stay.
-    func putAside() { edit { $0.aside = true } }
+    func putAside() { edit { $0.asideSince = $0.asideSince ?? now } }
 
     func comeBack() {
         guard isAside else { return }
         lastTap = now
-        edit { $0.aside = nil }
+        edit { $0.asideSince = nil }
     }
 
     /// The timer that ended first and that nobody has answered, while cooking is put aside. On its own screen it shows there.
@@ -144,16 +155,27 @@ final class CookingModel {
 
     func answerLater(_ timer: Cooking.Timer) { later.insert(timer) }
 
-    /// Whether "Cooked it" on a recipe's page is about what is on the stove. Then it is saved as at the end of cooking, once. When no
-    /// meal tells two pots of the same recipe apart, it is.
-    func isOnStove(_ variant: RecipeVariant.ID, for page: CookedTarget, in plan: PlanModel) -> Bool {
+    /// When it was put aside, if that was on an earlier day and no timer runs. Then only the cook knows whether it is still this pot.
+    var leftSince: Date? {
+        guard let cooking, let since = cooking.asideSince, Day(since) < Day(now), cooking.running(at: now).isEmpty else { return nil }
+        return since
+    }
+
+    /// Whether a recipe's page is about what is on the stove. Then "Cooked it" there is saved as at the end of cooking, once. Only two
+    /// meals tell two pots of the same recipe apart. The same dish saved again has a new id.
+    func isOnStove(_ variant: RecipeVariant.ID, for page: CookedTarget) -> Bool {
         guard let cooking, cooking.variant == variant else { return false }
-        guard case .dish(let theirs) = page else { return true }
-        return switch cooking.target {
-        case .dish(let mine): mine.id == theirs.id || (mine.place == theirs.place && mine.people == theirs.people)
-        case .recipe: plan.dish(for: cooking.target, variant, now: now)?.id == theirs.id
-        case .nothing: false
-        }
+        guard case .dish(let mine) = cooking.target, case .dish(let theirs) = page else { return true }
+        return mine.id == theirs.id || (mine.place == theirs.place && mine.people == theirs.people)
+    }
+
+    /// "Cooked it" didn't get through, and they have closed it since.
+    var saveFailed: Bool { cooking?.isFinished == true && cooked?.model.didFail == true }
+
+    /// Whether the phone mustn't lock: while cooking is on the screen, and put aside when only the open app can ring a timer.
+    func needsScreen(at now: Date, ringsItself: Bool) -> Bool {
+        guard let cooking, !cooking.isFinished else { return false }
+        return isShown || (ringsItself && !cooking.running(at: now).isEmpty)
     }
 
     // MARK: Steps and timers

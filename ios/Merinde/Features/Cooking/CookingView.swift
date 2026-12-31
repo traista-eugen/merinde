@@ -45,8 +45,7 @@ struct CookingView: View {
         .alert("Stop cooking?", isPresented: $asksToStop) {
             Button("Keep cooking", role: .cancel) {}
             Button("Stop cooking", role: .destructive) {
-                kitchen.takeBack(pantry, plan, toasts)
-                kitchen.stop()
+                kitchen.giveUp(pantry, plan, toasts)
             }
         } message: {
             Text(cooking.isFinished ? "Nothing is taken from the pantry." : "The timers stop too. Nothing is taken from the pantry.")
@@ -140,7 +139,7 @@ private struct CookingSteps: View {
                 CloseCooking()
                 if !typeSize.isAccessibilitySize { place(alignment: .center).frame(maxWidth: .infinity) }
                 if typeSize.isAccessibilitySize { Spacer(minLength: 0) }
-                MoreCooking(onStop: onStop)
+                MoreCooking(onStop: onStop).disabled(kitchen.isSaving)
             }
             StepBars(count: cooking.count) { $0 <= cooking.step || cooking.done.contains($0) }
             // Not in what scrolls: down at the amounts, nobody would see it. One at a time, the others wait as pills.

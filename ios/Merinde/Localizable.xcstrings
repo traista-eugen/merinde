@@ -10505,6 +10505,92 @@
           }
         }
       }
+    },
+    "Back to cooking": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Înapoi la gătit"
+          }
+        }
+      }
+    },
+    "Start again": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Încep din nou"
+          }
+        }
+      }
+    },
+    "Go on with it": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continui"
+          }
+        }
+      }
+    },
+    "Couldn't save it": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s‑a putut salva"
+          }
+        }
+      }
+    },
+    "I cooked that one": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pe acela l‑am gătit"
+          }
+        }
+      }
+    },
+    "I cooked another one": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Am gătit altul"
+          }
+        }
+      }
+    },
+    "Starting again doesn't take the old one from the pantry.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dacă începi din nou, ce ai gătit atunci nu se scade din cămară."
+          }
+        }
+      }
+    },
+    "You put %@ aside on %@.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ai pus deoparte %1$@ %2$@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "You put %1$@ aside on %2$@."
+          }
+        }
+      }
     }
   }
 }

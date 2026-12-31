@@ -672,7 +672,7 @@ final class SeparateFoodTests: XCTestCase {
         // The chickpeas start at 17:10, the roast at 18:20.
         func left(_ dish: PlannedMeal, _ recipe: Recipe, isAside: Bool = false) -> [String] {
             var cooking = Cooking(recipe, recipe.variants[0], for: plan.opened(dish, recipe.variants[0]), recipes, plan, in: home, now: noon)
-            cooking.aside = isAside ? true : nil
+            cooking.asideSince = isAside ? noon : nil
             return plan.toStart(recipes, in: home, cooking: cooking).map(\.title)
         }
         XCTAssertEqual(left(own, fakeRecipes.saved[1]), [], "Whoever cooks the chickpeas is in the kitchen when the roast starts")

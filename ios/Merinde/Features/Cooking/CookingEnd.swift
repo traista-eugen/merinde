@@ -95,7 +95,7 @@ struct CookingEnd: View {
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.capsule)
             .controlSize(.large)
-            .disabled(model.isSaving || !connectivity.isOnline || pantry.state != .loaded)
+            .disabled(model.isSaving || model.isSaved || !connectivity.isOnline || pantry.state != .loaded)
             // Nothing was found that could change, and nothing was changed.
             if !model.taken(in: pantry.items).isEmpty || !model.skipped.isEmpty || model.servings != cooking.servings {
                 Button { changes = true } label: { Text("Change amounts").frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }

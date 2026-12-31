@@ -16,6 +16,8 @@ struct RecipeScreen: View {
     @State private var editing: RecipeJob?
     @State private var history: HistoryTarget?
     @State private var cooked: CookedPage?
+    /// "Cooked it", with this recipe put aside on an earlier day: which pot is it?
+    @State private var asksWhich: WhichPot?
     @State private var planning: VariantTarget?
     @State private var timing: VariantTarget?
     @State private var renaming: VariantTarget?
@@ -56,6 +58,18 @@ struct RecipeScreen: View {
             } else {
                 CookedSheet(variant: page.variant, servings: recipes.servings(of: page.variant, meal: meal), for: page.target)
             }
+        }
+        // It was saved at the end of cooking meanwhile, or stopped: there is nothing left to save here.
+        .onChange(of: kitchen.cooking?.id) { _, now in
+            if let stove = cooked?.stove, stove.cooking != now { cooked = nil }
+        }
+        .alert(
+            asksWhich.map { CookingText.leftSince($0.title, $0.since) } ?? "", isPresented: Binding { asksWhich != nil } set: { if !$0 { asksWhich = nil } },
+            presenting: asksWhich
+        ) { which in
+            Button("I cooked that one") { open(which.variant, onStove: true) }
+            Button("I cooked another one") { open(which.variant, onStove: false) }
+            Button("Cancel", role: .cancel) {}
         }
         .sheet(item: $planning) { target in
             if let recipe = recipes.recipe(target.recipe) {
@@ -126,11 +140,28 @@ struct RecipeScreen: View {
         var id: RecipeVariant.ID { variant.id }
     }
 
+    private struct WhichPot {
+        let variant: RecipeVariant
+        let title: String
+        let since: Date
+    }
+
+    private func target(_ variant: RecipeVariant.ID) -> CookedTarget {
+        meal.map { plan.target(of: $0, showing: variant) } ?? .recipe(on: Day())
+    }
+
     private func cookedIt(_ variant: RecipeVariant) {
-        let target = meal.map { plan.target(of: $0, showing: variant.id) } ?? .recipe(on: Day())
-        let isOnStove = kitchen.isOnStove(variant.id, for: target, in: plan)
+        let isOnStove = kitchen.isOnStove(variant.id, for: target(variant.id))
+        if isOnStove, let since = kitchen.leftSince, let title = kitchen.cooking?.title {
+            asksWhich = WhichPot(variant: variant, title: title, since: since)
+        } else {
+            open(variant, onStove: isOnStove)
+        }
+    }
+
+    private func open(_ variant: RecipeVariant, onStove isOnStove: Bool) {
         cooked = CookedPage(
-            variant: variant, target: target,
+            variant: variant, target: target(variant.id),
             stove: isOnStove ? kitchen.cooking.flatMap { cooking in kitchen.cookedModel().map { (cooking.id, $0) } } : nil)
     }
 
@@ -142,6 +173,7 @@ struct RecipeScreen: View {
         let actions = RecipePageActions(
             history: { history = HistoryTarget(recipe: recipe.id, variant: $0.id) },
             newVariant: { variantRequests += 1 },
+            goesOn: { kitchen.goesOn($0.id, for: target($0.id)) },
             cook: { cook(recipe, $0) },
             cooked: { cookedIt($0) },
             plan: { planning = VariantTarget(recipe: recipe.id, variant: $0) },
@@ -267,6 +299,8 @@ struct RecipeScreen: View {
 struct RecipePageActions {
     let history: (RecipeVariant) -> Void
     let newVariant: () -> Void
+    /// Whether "Start cooking" goes back to what is on the stove.
+    let goesOn: (RecipeVariant) -> Bool
     let cook: (RecipeVariant) -> Void
     let cooked: (RecipeVariant) -> Void
     let plan: (RecipeVariant) -> Void
@@ -381,7 +415,7 @@ struct RecipePage<Cards: View, Bar: View>: View {
                             written: content.servings, highlights: variant.map(highlights) ?? RecipeHighlights(),
                             nutrition: variant?.current.nutrition, onShowNutrition: onShowNutrition,
                             onReadyBy: variant.flatMap { variant in actions.map { actions in { actions.readyBy(variant) } } },
-                            onCook: variant.flatMap { variant in actions.map { actions in { actions.cook(variant) } } })
+                            goesOn: variant.flatMap { actions?.goesOn($0) } ?? false, onCook: variant.flatMap { variant in actions.map { actions in { actions.cook(variant) } } })
                         if let variant, let actions {
                             Button { actions.cooked(variant) } label: { Text("Cooked it").frame(maxWidth: .infinity) }
                                 .buttonStyle(.bordered)
@@ -530,6 +564,7 @@ struct RecipeBody: View {
     /// Only for a recipe that can be planned.
     var onReadyBy: (() -> Void)?
     /// Only for a saved recipe, as it is now.
+    var goesOn = false
     var onCook: (() -> Void)?
 
     /// VoiceOver goes along when the strip's tap scrolls to the section.
@@ -585,7 +620,7 @@ struct RecipeBody: View {
                 }
             }
             if let onCook, !content.steps.isEmpty {
-                Button(action: onCook) { Text("Start cooking").frame(maxWidth: .infinity) }
+                Button(action: onCook) { Text(goesOn ? "Back to cooking" : "Start cooking").frame(maxWidth: .infinity) }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
             }

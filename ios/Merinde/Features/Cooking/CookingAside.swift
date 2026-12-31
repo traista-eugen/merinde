@@ -45,10 +45,8 @@ struct CookingOverTabs: ViewModifier {
         let checkedFor: [UUID: [String]]?
     }
 
-    /// While cooking is on the screen. Put aside, only for a timer that nothing would ring with the phone locked.
     private var staysOn: Bool {
-        guard scenePhase == .active, let cooking = kitchen.cooking, !cooking.isFinished else { return false }
-        return kitchen.isShown || (reminders.permission != .allowed && !cooking.timers.isEmpty)
+        scenePhase == .active && kitchen.needsScreen(at: looked, ringsItself: reminders.permission != .allowed)
     }
 
     private struct Ringing: Equatable {
@@ -76,7 +74,7 @@ struct CookingOverTabs: ViewModifier {
     }
 }
 
-/// "Start cooking" with something else on the stove. Asked by the cooking screen when that is open, else by the tabs.
+/// "Start cooking" with something else on the stove, or the same since an earlier day. Asked by the cooking screen when that is open, else by the tabs.
 struct AsksForAnother: ViewModifier {
     @Environment(CookingModel.self) private var kitchen
     @Environment(PlanModel.self) private var plan
@@ -86,20 +84,38 @@ struct AsksForAnother: ViewModifier {
     let isHere: Bool
 
     func body(content: Content) -> some View {
+        let title = kitchen.cooking?.title ?? "", since = kitchen.wantedAgain
         content.alert(
-            Text("You're cooking \(kitchen.cooking?.title ?? ""). Stop that?"),
+            since.map { CookingText.leftSince(title, $0) } ?? String(localized: "You're cooking \(title). Stop that?"),
             isPresented: Binding { isHere && kitchen.wanted != nil && !kitchen.isSaving } set: { if !$0 { kitchen.keepCooking() } }
         ) {
-            Button("Keep cooking", role: .cancel) { kitchen.keepCooking() }
-            Button("Stop it", role: .destructive) {
-                kitchen.takeBack(pantry, plan, toasts)
-                kitchen.stopForWanted()
+            if since != nil {
+                Button("Go on with it") { kitchen.goOn() }
+                Button("Start again", role: .destructive, action: startWanted)
+                Button("Cancel", role: .cancel) { kitchen.keepCooking() }
+            } else {
+                Button("Keep cooking", role: .cancel) { kitchen.keepCooking() }
+                Button("Stop it", role: .destructive, action: startWanted)
             }
+        } message: {
+            if since != nil { Text("Starting again doesn't take the old one from the pantry.") }
         }
+    }
+
+    private func startWanted() {
+        kitchen.takeBack(pantry, plan, toasts)
+        kitchen.stopForWanted()
     }
 }
 
 extension CookingModel {
+    /// "Stop cooking". Nothing is taken from the pantry, so not while that is on its way.
+    func giveUp(_ pantry: PantryModel, _ plan: PlanModel, _ toasts: ToastCenter) {
+        guard !isSaving else { return }
+        takeBack(pantry, plan, toasts)
+        stop()
+    }
+
     /// Cooking opens over the tabs, so under a sheet nobody would see it.
     func comeBackOverSheets() async {
         guard isAside else { return }
@@ -135,7 +151,10 @@ private struct AboveTabs: ViewModifier {
             }
         }
         .background(Color.paper)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in isTyping = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            isTyping = true
+            toasts.bar = 0
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in isTyping = false }
     }
 }
@@ -147,13 +166,14 @@ private struct CookingBar: View {
 
     var body: some View {
         TimelineView(.periodic(from: Date(timeIntervalSinceReferenceDate: 0), by: 1)) { _ in
-            let now = kitchen.now, hasEnded = !cooking.isFinished && !cooking.ended(at: now).isEmpty
+            let now = kitchen.now, hasEnded = !cooking.isFinished && !cooking.ended(at: now).isEmpty, failed = kitchen.saveFailed
+            let color = hasEnded ? Color.white : failed ? .beet : .accentColor
             Button { kitchen.comeBack() } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: hasEnded ? "bell.fill" : cooking.isFinished ? "checkmark.circle.fill" : "flame.fill").font(.title3)
+                    Image(systemName: hasEnded ? "bell.fill" : failed ? "exclamationmark.circle.fill" : cooking.isFinished ? "checkmark.circle.fill" : "flame.fill").font(.title3)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(verbatim: cooking.title).font(.footnote).foregroundStyle(hasEnded ? .white : Color.inkSecondary).lineLimit(1)
-                        Text(verbatim: CookingText.aside(cooking, at: now))
+                        Text(verbatim: CookingText.aside(cooking, at: now, saveFailed: failed))
                             .font(.headline)
                             .monospacedDigit()
                             .foregroundStyle(hasEnded ? .white : Color.ink)
@@ -162,7 +182,7 @@ private struct CookingBar: View {
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.up").font(.footnote.weight(.semibold))
                 }
-                .foregroundStyle(hasEnded ? .white : Color.accentColor)
+                .foregroundStyle(color)
                 .multilineTextAlignment(.leading)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
@@ -173,7 +193,7 @@ private struct CookingBar: View {
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(Text(verbatim: "\(cooking.title). \(CookingText.aside(cooking, at: now, CookingText.spokenLeft))"))
+            .accessibilityLabel(Text(verbatim: "\(cooking.title). \(CookingText.aside(cooking, at: now, saveFailed: failed, CookingText.spokenLeft))"))
             .accessibilityHint("Opens cooking")
             .accessibilityAction { kitchen.comeBack() }
         }

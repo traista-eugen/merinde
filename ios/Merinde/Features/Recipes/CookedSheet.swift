@@ -12,6 +12,8 @@ final class CookedModel {
     var skipped: Set<Int> = [] { didSet { if skipped != oldValue { keep() } } }
     private(set) var isSaving = false
     private(set) var didFail = false
+    /// Done, for good: whoever still shows it can't subtract a second time.
+    private(set) var isSaved = false
 
     /// Sent, and nobody knows whether it was saved: the answer got lost.
     fileprivate struct Sent: Codable, Equatable {
@@ -138,9 +140,9 @@ final class CookedModel {
         }
     }
 
-    /// Nil when nothing could be saved. Without anything to subtract, it only marks the planned meal.
+    /// Nil when nothing could be saved, or it was before. Without anything to subtract, it only marks the planned meal.
     func save(_ variant: RecipeVariant.ID, in pantry: PantryModel, plan: PlanModel) async -> Outcome? {
-        guard !isSaving else { return nil }
+        guard !isSaving, !isSaved else { return nil }
         (isSaving, didFail) = (true, false)
         defer { isSaving = false }
         do {
@@ -159,6 +161,7 @@ final class CookedModel {
             }
             // Only now, when both are done: closed in between, the app has to send the same again.
             (sent, marking) = (nil, nil)
+            isSaved = true
             return outcome
         } catch {
             didFail = true
@@ -342,7 +345,7 @@ struct CookedSheet: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            .disabled((changes.isEmpty && !isPlanned) || model.isSaving || !connectivity.isOnline)
+            .disabled((changes.isEmpty && !isPlanned) || model.isSaving || model.isSaved || !connectivity.isOnline)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)

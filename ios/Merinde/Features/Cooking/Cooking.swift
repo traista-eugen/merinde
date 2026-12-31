@@ -70,8 +70,8 @@ struct Cooking: Codable, Equatable, Identifiable, Sendable {
     private var begun: [Int: Date] = [:]
     private(set) var finishedAt: Date?
     var saidItIsSilent = false
-    /// Closed by the cook to use the rest of the app, while it goes on. Nil in files from before it could be.
-    var aside: Bool?
+    /// Since when it is closed, to use the rest of the app while it goes on. Nil in files from before it could be.
+    var asideSince: Date?
     /// What was picked and sent at the end, until it is known that it was saved.
     var kept: CookedModel.Kept?
 

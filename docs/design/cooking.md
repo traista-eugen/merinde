@@ -54,11 +54,14 @@ Opens from Start cooking on the recipe, the plan's meal menu or the reminder. Th
 
 | Part | |
 |------|-|
-| Bar | Above the tab bar, also on what a tab opens; not over sheets, and not while typing. Recipe name, then the timer that ends next ("Roast 58:20"), else "Step 3 of 5 · Salad", or "All steps are done". A tap goes back to the step |
+| Bar | Above the tab bar, also on what a tab opens; not over sheets, and not while typing. Recipe name, then the timer that ends next ("Roast 58:20"), else "Step 3 of 5 · Salad", or "All steps are done", or "Couldn't save it" when "Cooked it" failed meanwhile. A tap goes back to the step |
 | A timer ends | The bar turns `AccentColor`: "Time's up: Roast". A card with +1 min and It's done comes at the top, over sheets too, and stays until answered; × or a swipe up leaves it to the bar. A tap on its text opens cooking and closes any sheet that is open |
-| Sound | The notification's, also with Merinde open. Without notifications the app rings itself, and the screen stays on as long as a timer runs |
+| Sound | The notification's, also with Merinde open. Without notifications the app rings itself, and the screen stays on until the last timer has rung |
 | Another reminder is tapped | Cooking is put aside, so that what was tapped shows |
-| Cooked it on the recipe | For the dish on the stove, the sheet is the one from the end: "You're cooking this now. Saving ends cooking and its timers." |
+| Cooked it on the recipe | For the dish on the stove, the sheet is the one from the end: "You're cooking this now. Saving ends cooking and its timers." It closes by itself when it was saved at the end meanwhile |
+| Start cooking for the dish on the stove | On the recipe and in the plan the button says "Back to cooking" and goes back to it |
+| Aside since an earlier day, no timer running | "You put Ciorbă de pui aside on Wednesday, December 30." Start cooking: Go on with it / Start again / Cancel. "Cooked it" on the recipe: I cooked that one / I cooked another one / Cancel. With another one, the old one stays aside |
+| While "Cooked it" is being saved | Stop cooking is off |
 | Largest text | The bar and the card stop growing at the second accessibility size |
 | VoiceOver | The bar is one button: "Chicken ciorbă. Oven, 10 minutes left". The card can be left with the escape gesture |
 
