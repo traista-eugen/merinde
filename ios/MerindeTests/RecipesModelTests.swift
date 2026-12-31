@@ -189,6 +189,22 @@ final class RecipesModelTests: XCTestCase {
         XCTAssertTrue(model.mayBeOutdated)
     }
 
+    /// The server gives an old answer again, with the checks from back then.
+    func testARecipeThatCouldntBeReadAgainCountsAsCheckedForNothing() async {
+        let someone = UUID()
+        model.allergies = { [someone: ["nuts"]] }
+        await model.load()
+        XCTAssertEqual(model.checkedFor, [someone: ["nuts"]])
+        fake.answers = [.success(FakeRecipeService.generated(FakeRecipeService.recipe("Pie")))]
+        fake.loadError = URLError(.timedOut)
+        model.write(RecipeRequest(text: "pie"))
+        await model.waitForJobs()
+        XCTAssertEqual(model.recipes.map(\.title), ["Pie"])
+        XCTAssertEqual(model.checkedFor, [:])
+        model.reset()
+        XCTAssertNil(model.checkedFor)
+    }
+
     func testNotEatingEndsWithTheDayAndLeavesNobodyElseOut() {
         let ana = UUID(), mihai = UUID(), ioana = UUID(), pie = UUID()
         let today = Day("2026-10-30")!, tomorrow = Day("2026-10-31")!

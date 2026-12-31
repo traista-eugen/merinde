@@ -55,6 +55,9 @@ final class RecipesModel {
     var path: [RecipeRoute] = []
     /// The last look at the server failed, or someone's allergies changed since, so a warning may be missing.
     private(set) var mayBeOutdated = false
+    /// Everyone's allergies as they were known when the load began that brought these recipes: the server checked them for
+    /// at least those. Nil while that isn't known.
+    private(set) var checkedFor: [UUID: [String]]?
 
     /// Who doesn't eat a recipe: left out in New recipe, or with "isn't eating" on the recipe. Only they
     /// are kept, so that someone who joins at any moment counts: nobody left them out. For that day only, so the
@@ -163,7 +166,7 @@ final class RecipesModel {
     @discardableResult
     func load() async -> Bool {
         let (generation, changes, number) = (resetCount, changeCount, order.next())
-        let writtenBefore = Set(savedByJobs.map(\.id))
+        let writtenBefore = Set(savedByJobs.map(\.id)), asked = allergies()
         do {
             let latest = try await service.recipes()
             guard generation == resetCount else { return false }
@@ -174,6 +177,7 @@ final class RecipesModel {
             let known = Set(latest.map(\.id)).union(writtenBefore)
             let justWritten = savedByJobs.filter { !known.contains($0.id) }
             recipes = Self.sorted(latest + justWritten)
+            checkedFor = asked
             state = .loaded
             errorMessage = nil
             if number > failedLoad { mayBeOutdated = false }
@@ -551,7 +555,7 @@ final class RecipesModel {
     private func loadBeforeShowing(_ generation: Int) async throws -> Bool {
         let isFresh = await load()
         guard generation == resetCount else { throw CancellationError() }
-        if !isFresh { mayBeOutdated = true }
+        if !isFresh { (mayBeOutdated, checkedFor) = (true, [:]) }
         return isFresh
     }
 
@@ -840,7 +844,7 @@ final class RecipesModel {
         jobs = []
         pantry = nil
         errorMessage = nil
-        mayBeOutdated = false
+        (mayBeOutdated, checkedFor) = (false, nil)
         path = []
         away = [:]
         gone = []

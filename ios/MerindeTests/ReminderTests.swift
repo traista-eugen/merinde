@@ -108,7 +108,8 @@ final class FakeScheduler: NotificationScheduler, @unchecked Sendable {
     }
     /// The ids that could stay on the Lock Screen.
     private(set) var kept: [Set<String>] = []
-    func clearStarts(except ids: Set<String>) async { kept.append(ids) }
+    func clear(_ kind: Reminder.Kind, except ids: Set<String>) async { if kind == .start { kept.append(ids) } else { keptTimers.append(ids) } }
+    private(set) var keptTimers: [Set<String>] = []
     func add(_ reminder: Reminder, for user: UUID) async {
         scheduled.append((scheduled.last ?? []).filter { $0.id != reminder.id } + [reminder])
         users.append(user)
@@ -255,5 +256,97 @@ final class RemindersModelTests: XCTestCase {
         XCTAssertNotEqual(model.summary, model.settings.summary)
         await model.change { $0.isOn = false }
         XCTAssertEqual(model.summary, model.settings.summary, "Off")
+    }
+
+    // MARK: Timers
+
+    private func timer(_ id: String, in seconds: TimeInterval) -> CookingTimer {
+        CookingTimer(id: id, endsAt: Date().addingTimeInterval(seconds), title: "Time's up: \(id)", body: "Soup")
+    }
+    private var timers: [String] { (fake.scheduled.last ?? []).filter { $0.kind == .timer }.map(\.title) }
+
+    func testRunningTimersStayWhenTheOthersAreWorkedOutAgain() async {
+        await model.start(for: user)
+        await model.pantryChanged([spinach])
+        await model.timersChanged([timer("rice", in: 600)])
+        XCTAssertEqual(fake.scheduled.last?.count, 2, "And the others stay when a timer starts")
+        await fake.replace([.start], with: [Reminder(kind: .start, day: Day(), minutes: 0, title: "Start", body: "")], for: user)
+        await model.timersChanged([timer("rice", in: 600), timer("soup", in: 60)])
+        XCTAssertEqual(fake.scheduled.last?.filter { $0.kind == .start }.count, 1)
+        await model.timersChanged([timer("rice", in: 600)])
+        await model.pantryChanged([])
+        await model.startsChanged([])
+        await model.change { $0 = ReminderSettings(isOn: false, nudges: false, starts: false) }
+        XCTAssertEqual(timers, ["Time's up: rice"], "Someone started it just now, whatever the other reminders are set to")
+        await model.timersChanged([])
+        XCTAssertEqual(timers, [])
+    }
+
+    func testTimersWaitUntilItIsKnownWhatIsBeingCooked() async {
+        await model.start(for: user)
+        await model.timersChanged([timer("rice", in: 600)])
+        let again = RemindersModel(scheduler: fake, store: store)
+        await again.start(for: user)
+        await again.refresh()
+        XCTAssertEqual(timers, ["Time's up: rice"], "The app has only just started")
+    }
+
+    func testOnlyRunningTimersAndNotTooMany() async {
+        await model.start(for: user)
+        await model.timersChanged([timer("late", in: -5), timer("b", in: 20), timer("a", in: 10)])
+        XCTAssertEqual(timers, ["Time's up: a", "Time's up: b"])
+        XCTAssertEqual(fake.keptTimers.last, [Reminder.timerID("late")], "The one that rang can stay on the Lock Screen")
+        await model.timersChanged((1...40).map { timer("\($0)", in: Double($0) * 60) })
+        XCTAssertEqual(timers.count, CookingTimer.limit)
+        XCTAssertEqual(timers.first, "Time's up: 1")
+        XCTAssertLessThanOrEqual(ReminderPlan.horizon * 2 + StartReminders.limit + CookingTimer.limit, 64)
+        await model.timersChanged([])
+        XCTAssertEqual(fake.keptTimers.last, [], "Done: it is gone from the Lock Screen too")
+    }
+
+    func testTimersComeOnceTheyAreAllowed() async {
+        fake.current = .notAsked
+        await model.start(for: user)
+        await model.timersChanged([timer("rice", in: 600)])
+        XCTAssertEqual(timers, [])
+        await model.askIfNeeded()
+        XCTAssertEqual(timers, ["Time's up: rice"])
+        await model.reset()
+        XCTAssertEqual(timers, [])
+        await model.refresh()
+        XCTAssertEqual(timers, [], "Signed out")
+    }
+
+    func testWhatATapOnATimerOrStartCookingDoes() async {
+        await model.start(for: user)
+        await model.respond(.open, to: Reminder(kind: .timer, day: Day(), minutes: 0, title: "", body: "", timer: "a"), for: user)
+        XCTAssertNil(model.opened, "Cooking mode is there already")
+        let meal = UUID()
+        await model.respond(.cook, to: Reminder(kind: .start, day: Day(), minutes: 0, title: "", body: "", meal: meal), for: user)
+        XCTAssertEqual(model.opened, .cook(meal))
+        await model.respond(.cook, to: Reminder(kind: .start, day: Day(), minutes: 0, title: "", body: "", meal: meal), for: UUID())
+        XCTAssertEqual(model.opened, .cook(meal))
+        await model.respond(.open, to: Reminder(kind: .start, day: Day(), minutes: 0, title: "", body: "", meal: meal), for: user)
+        XCTAssertEqual(model.opened, .meal(meal))
+    }
+
+    /// To the second, and not before the app says so: the trigger has no fractions.
+    func testATimerRingsAtItsMoment() throws {
+        let moment = Date(timeIntervalSinceReferenceDate: 800_000_000.4)
+        let ring = Reminder(kind: .timer, day: Day(moment), minutes: 0, title: "", body: "", timer: "a", at: moment)
+        let when = SystemNotifications.when(ring)
+        XCTAssertEqual(try XCTUnwrap(when.date), Date(timeIntervalSinceReferenceDate: 800_000_001))
+        XCTAssertEqual(when.timeZone, .gmt, "The night the clocks change too")
+        let food = SystemNotifications.when(reminder([("Spanac", 1)]))
+        XCTAssertEqual([food.hour, food.minute, food.second], [11, 40, nil])
+        XCTAssertNil(food.timeZone, "By the kitchen clock")
+    }
+
+    func testTheIdsOfEachKind() {
+        let ids = ["timer-a", "start-b", "expiry-2026-01-01", "nudge-2026-01-01"]
+        XCTAssertEqual(SystemNotifications.ids(ids, of: [.timer]), ["timer-a"])
+        XCTAssertEqual(SystemNotifications.ids(ids, of: Reminder.Kind.pantry), Array(ids.dropFirst(2)))
+        let running = Reminder(kind: .timer, day: Day(), minutes: 0, title: "", body: "", timer: "a", at: Date())
+        XCTAssertEqual(SystemNotifications.gone(ids + ["timer-old"], of: [.timer], now: [running]), ["timer-old"], "The one that runs on is never away")
     }
 }

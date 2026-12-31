@@ -1,7 +1,7 @@
 import Foundation
 
 /// What can change about a pantry item: how much there is and when it goes bad.
-struct PantryStock: Equatable, Sendable {
+struct PantryStock: Codable, Equatable, Sendable {
     var amount: PantryAmount
     var expiresOn: Day?
     var isEstimated = false

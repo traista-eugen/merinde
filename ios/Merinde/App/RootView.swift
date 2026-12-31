@@ -9,6 +9,7 @@ struct RootView: View {
     @Environment(ShoppingListModel.self) private var shoppingList
     @Environment(RemindersModel.self) private var reminders
     @Environment(CalorieGoalModel.self) private var calories
+    @Environment(CookingModel.self) private var kitchen
     @Environment(ToastCenter.self) private var toasts
 
     var body: some View {
@@ -35,7 +36,7 @@ struct RootView: View {
 
     private var phone: PhoneReset {
         PhoneReset(auth: auth, household: household, recipes: recipes, pantry: pantry, plan: plan, shoppingList: shoppingList,
-            calories: calories, toasts: toasts)
+            calories: calories, kitchen: kitchen, toasts: toasts)
     }
 
     @ViewBuilder

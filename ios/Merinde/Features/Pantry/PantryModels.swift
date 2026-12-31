@@ -9,7 +9,7 @@ enum PantryUnit: String, Codable, CaseIterable, Sendable {
     case pc, g, kg, ml, l
 }
 
-enum PantryAmount: Hashable, Sendable {
+enum PantryAmount: Codable, Hashable, Sendable {
     case quantity(Double, PantryUnit)
     case level(StockLevel)
 
@@ -57,7 +57,7 @@ enum PantryAmount: Hashable, Sendable {
     }
 }
 
-struct PantryItem: Identifiable, Equatable, Sendable {
+struct PantryItem: Codable, Identifiable, Equatable, Sendable {
     let id: UUID
     let productID: UUID?
     let name: String

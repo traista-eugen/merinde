@@ -13,8 +13,21 @@ import sys
 root = pathlib.Path(__file__).resolve().parent.parent
 catalogue = json.loads((root / "ios/Merinde/Localizable.xcstrings").read_text())["strings"]
 build = root / "build/ios/Build/Intermediates.noindex/Merinde.build"
-files = [f for f in build.glob("Debug-iphonesimulator/Merinde.build/Objects-normal/*/*.stringsdata")]
-if not files:
+
+
+def newest(files):
+    """What the compiler extracted from each source file the last time. A build for another architecture leaves its own
+    beside it, with the texts as they were then."""
+    kept = {}
+    for file in sorted(files, key=lambda file: file.stat().st_mtime_ns):
+        data = json.loads(file.read_text())
+        kept[data["source"]] = data
+    # Without those left over from a deleted file.
+    return [data for source, data in kept.items() if pathlib.Path(source).exists()]
+
+
+extracted = newest(build.glob("Debug-iphonesimulator/Merinde.build/Objects-normal/*/*.stringsdata"))
+if not extracted:
     sys.exit("no build found under build/ios: build the app first")
 
 
@@ -38,10 +51,7 @@ def texts(entry):
 
 
 used = {}
-for file in files:
-    data = json.loads(file.read_text())
-    if not pathlib.Path(data["source"]).exists():
-        continue  # left over from a deleted file
+for data in extracted:
     for entry in data.get("tables", {}).get("Localizable", []):
         used.setdefault(entry["key"], pathlib.Path(data["source"]).name)
 

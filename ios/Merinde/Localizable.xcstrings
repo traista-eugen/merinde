@@ -9933,6 +9933,538 @@
           }
         }
       }
+    },
+    "%@ · ready at %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · gata la %2$@"
+          }
+        }
+      }
+    },
+    "Change amounts": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schimbă cantitățile"
+          }
+        }
+      }
+    },
+    "Enjoy!": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poftă bună!"
+          }
+        }
+      }
+    },
+    "From the pantry": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scad din cămară"
+          }
+        }
+      }
+    },
+    "leaves %@ of %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rămân %1$@ din %2$@"
+          }
+        }
+      }
+    },
+    "%@ · %@ late": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@ întârziere"
+          }
+        }
+      }
+    },
+    "%@ · start by %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · începe cel târziu la %2$@"
+          }
+        }
+      }
+    },
+    "%@ · start now": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · începe acum"
+          }
+        }
+      }
+    },
+    "%@, %@ left": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, timp rămas: %2$@"
+          }
+        }
+      }
+    },
+    "Amounts and times in the text are for %lld.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "În text, cantitățile și timpii sunt pentru %lld."
+          }
+        }
+      }
+    },
+    "Check that it's cooked through.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifică dacă e pătruns."
+          }
+        }
+      }
+    },
+    "Ready at %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gata la %@"
+          }
+        }
+      }
+    },
+    "Ready at about %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gata pe la %@"
+          }
+        }
+      }
+    },
+    "Step %lld": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pasul %lld"
+          }
+        }
+      }
+    },
+    "Time's up: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A sunat: %@"
+          }
+        }
+      }
+    },
+    "of %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "din %@"
+          }
+        }
+      }
+    },
+    "%@, until %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, până la %2$@"
+          }
+        }
+      }
+    },
+    "+1 min": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+1 min"
+          }
+        }
+      }
+    },
+    "Allow": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permite"
+          }
+        }
+      }
+    },
+    "Allow notifications to hear the timers with the phone locked too. This one is running already.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permite notificările ca să auzi cronometrele și cu telefonul blocat. Cel de acum merge deja."
+          }
+        }
+      }
+    },
+    "Back to step %lld": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Înapoi la pasul %lld"
+          }
+        }
+      }
+    },
+    "Done, next step": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gata, mai departe"
+          }
+        }
+      }
+    },
+    "Go on": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mai departe"
+          }
+        }
+      }
+    },
+    "It's done": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E gata"
+          }
+        }
+      }
+    },
+    "Keep cooking": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gătesc mai departe"
+          }
+        }
+      }
+    },
+    "Look at step %lld": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uită‑te la pasul %lld"
+          }
+        }
+      }
+    },
+    "Meanwhile": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Între timp"
+          }
+        }
+      }
+    },
+    "Nothing is taken from the pantry.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu se scade nimic din cămară."
+          }
+        }
+      }
+    },
+    "One more minute": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Încă un minut"
+          }
+        }
+      }
+    },
+    "Opens its step": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deschide pasul lui"
+          }
+        }
+      }
+    },
+    "Start %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pornește %@"
+          }
+        }
+      }
+    },
+    "Start the timer: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pornește cronometrul: %@"
+          }
+        }
+      }
+    },
+    "Step %lld of %lld": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pasul %1$lld din %2$lld"
+          }
+        }
+      }
+    },
+    "Stop cooking": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oprește gătitul"
+          }
+        }
+      }
+    },
+    "Stop cooking?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oprești gătitul?"
+          }
+        }
+      }
+    },
+    "Stop it": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oprește"
+          }
+        }
+      }
+    },
+    "Stop the timer": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oprește cronometrul"
+          }
+        }
+      }
+    },
+    "The timers stop too. Nothing is taken from the pantry.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se opresc și cronometrele. Nu se scade nimic din cămară."
+          }
+        }
+      }
+    },
+    "This phone won't ring with Merinde closed": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telefonul nu sună cu Merinde închis"
+          }
+        }
+      }
+    },
+    "Times are estimates. Check that it's cooked through.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timpii sunt estimări. Verifică să fie pătruns."
+          }
+        }
+      }
+    },
+    "You're cooking %@. Stop that?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gătești %@. Oprești?"
+          }
+        }
+      }
+    },
+    "until %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "până la %@"
+          }
+        }
+      }
+    },
+    "Start now": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Încep acum"
+          }
+        }
+      }
+    },
+    "Start cooking": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Începe gătitul"
+          }
+        }
+      }
+    },
+    "Amounts for %lld servings. The screen stays on.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Amounts for %lld serving. The screen stays on."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Amounts for %lld servings. The screen stays on."
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cantități pentru %lld porție. Ecranul rămâne aprins."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cantități pentru %lld porții. Ecranul rămâne aprins."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cantități pentru %lld de porții. Ecranul rămâne aprins."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "These amounts are for %lld servings.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "These amounts are for %lld serving."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "These amounts are for %lld servings."
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cantitățile de aici sunt pentru %lld porție."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cantitățile de aici sunt pentru %lld porții."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cantitățile de aici sunt pentru %lld de porții."
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

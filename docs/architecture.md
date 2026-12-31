@@ -135,7 +135,7 @@ Each task calls the [AI gateway](ai-models.md#gateway), gets JSON checked agains
 - **In the app until part 4** (`ios/Merinde/`), against the old functions ([contract](ios-backend-contract.md)):
   - After any failure except "offline" it loads the recipes or the plan again, because the answer may have been lost after the save.
   - What a plan needs is worked out on the phone (`PlanStock`): meals in order, each counting on what the ones before it leave. Food that expires before the day of the meal doesn't count; when that date is only an estimate and still ahead, it does, and the meal says "May go off before Friday: chicken". Meals that are cooked or over need nothing.
-  - "Cooked it" sets `cooked_at` on the next planned meal with that variant. Undo clears it.
+  - "Cooked it" sets `cooked_at` on [the dish it was opened from, or today's](design/recipes.md#cooked-it-sheet-medium), never on one of a later day. Undo clears it.
 - **Shopping units:** a plan's missing items are in `g`, `kg`, `ml`, `l` or `pc` only, to fit the shopping list. Recipes may also use `tsp`, `tbsp`, `cup`, `pinch`, `bunch`, `clove` and `slice`.
 
 ### Allergy check

@@ -7,28 +7,51 @@ import SwiftUI
 final class CookedModel {
     /// The recipe as written.
     let content: RecipeContent
-    var servings: Int
+    var servings: Int { didSet { if servings != oldValue { keep() } } }
     /// Positions of the ingredients the cook didn't take from the pantry.
-    var skipped: Set<Int> = []
+    var skipped: Set<Int> = [] { didSet { if skipped != oldValue { keep() } } }
     private(set) var isSaving = false
     private(set) var didFail = false
 
     /// Sent, and nobody knows whether it was saved: the answer got lost.
-    private struct Sent {
-        let batch = UUID()
-        let changes: [PantryChange]
+    fileprivate struct Sent: Codable, Equatable {
+        struct Taken: Codable, Equatable {
+            let item: PantryItem.ID
+            let amount: PantryAmount
+        }
+
+        let batch: UUID
+        let taken: [Taken]
         let servings: Int
         let skipped: Set<Int>
         /// The pantry it was worked out from. A newer one may have it subtracted already.
         let items: [PantryItem]
+
+        var changes: [PantryChange] { taken.map { .cook($0.item, $0.amount) } }
     }
 
     private var sent: Sent?
+
+    /// What has to be there after the app was closed: what was picked in "Change amounts", and what was sent, so that the
+    /// same is sent again and nothing is taken twice.
+    struct Kept: Codable, Equatable, Sendable {
+        fileprivate let servings: Int
+        fileprivate let skipped: Set<Int>
+        fileprivate let sent: Sent?
+        fileprivate let marking: PlannedMeal.ID?
+    }
+
+    /// Told about every change, and before anything is sent.
+    @ObservationIgnored var onKeep: (Kept) -> Void = { _ in }
+
+    private func keep() { onKeep(Kept(servings: servings, skipped: skipped, sent: sent, marking: marking)) }
 
     struct Outcome: Equatable {
         /// For Undo. Nil when nothing was subtracted.
         var batch: UUID?
         var count = 0
+        /// Someone else had subtracted all of it before.
+        var isUsed = false
         /// The planned meal that is marked as cooked now, or may be.
         var planned: PlannedMeal.ID?
         /// The food is subtracted, but the planned meal couldn't be marked.
@@ -39,15 +62,42 @@ final class CookedModel {
     private var marking: PlannedMeal.ID?
 
     /// Whether saving marks a planned meal, also one that may be marked already, as the plan can show by now.
-    func marksMeal(_ variant: RecipeVariant.ID, in plan: PlanModel) -> Bool { marking != nil || plan.nextToCook(variant, opened: opened) != nil }
+    func marksMeal(_ variant: RecipeVariant.ID, in plan: PlanModel) -> Bool {
+        if marking != nil { return true }
+        if let dish = target.find(variant, in: plan.meals) { return !dish.isCooked }
+        // Only the server knows by now, so it is asked.
+        if case .dish(let meal) = target { return plan.state != .loaded || meal.place.day < Day() }
+        return false
+    }
 
-    /// The planned dish the recipe was opened from, if it was.
-    private let opened: PlannedMeal.ID?
+    private let target: CookedTarget
 
-    init(_ content: RecipeContent, servings: Int, opened: PlannedMeal.ID? = nil) {
+    init(_ content: RecipeContent, servings: Int, for target: CookedTarget, kept: Kept? = nil) {
         self.content = content
-        self.servings = servings
-        self.opened = opened
+        self.target = target
+        self.servings = kept?.servings ?? servings
+        skipped = kept?.skipped ?? []
+        (sent, marking) = (kept?.sent, kept?.marking)
+    }
+
+    /// The same one when it is tried again. Nil when there is none, or someone marked it already: then neither the servings
+    /// nor Undo are about what they cooked.
+    private func toMark(_ variant: RecipeVariant.ID, in plan: PlanModel) async throws -> PlannedMeal.ID? {
+        if let marking { return marking }
+        guard target != .nothing else { return nil }
+        if plan.state != .loaded {
+            await plan.load()
+            guard plan.state == .loaded else { throw AIFailure.unavailable }
+        }
+        if let dish = target.find(variant, in: plan.meals) { return dish.isCooked ? nil : dish.id }
+        // The plan is read from today on, so after midnight only the server knows last night's.
+        if case .recipe(let day) = target, day >= Day() { return nil }
+        return try await ask(variant, plan)
+    }
+
+    private func ask(_ variant: RecipeVariant.ID, _ plan: PlanModel) async throws -> PlannedMeal.ID? {
+        guard let day = target.day, let dish = target.find(variant, in: try await plan.read(from: day)) else { return nil }
+        return dish.isCooked ? nil : dish.id
     }
 
     var ingredients: [Ingredient] { content.scaled(to: servings).ingredients }
@@ -57,7 +107,9 @@ final class CookedModel {
     }
 
     /// One per food, also when two ingredients take from it.
-    static func changes(_ stock: RecipeStock) -> [PantryChange] {
+    static func changes(_ stock: RecipeStock) -> [PantryChange] { taken(stock).map { .cook($0.item, $0.amount) } }
+
+    fileprivate static func taken(_ stock: RecipeStock) -> [Sent.Taken] {
         var order: [PantryItem.ID] = []
         var amounts: [PantryItem.ID: (Double, PantryUnit)] = [:]
         for use in stock.ingredients.flatMap(\.uses) {
@@ -65,7 +117,25 @@ final class CookedModel {
             if amounts[use.item] == nil { order.append(use.item) }
             amounts[use.item] = ((amounts[use.item]?.0 ?? 0) + value, unit)
         }
-        return order.map { .cook($0, .quantity(amounts[$0]!.0, amounts[$0]!.1)) }
+        return order.map { Sent.Taken(item: $0, amount: .quantity(amounts[$0]!.0, amounts[$0]!.1)) }
+    }
+
+    /// A food in the pantry before and after, once also when two ingredients take from it.
+    struct Food: Equatable, Identifiable {
+        let id: PantryItem.ID
+        let name: String
+        let before: PantryAmount
+        var left: PantryAmount
+    }
+
+    func taken(in items: [PantryItem]) -> [Food] {
+        stock(in: items).ingredients.flatMap(\.uses).reduce(into: []) { foods, use in
+            if let index = foods.firstIndex(where: { $0.id == use.item }) {
+                foods[index].left = use.left
+            } else if let item = (sent?.items ?? items).first(where: { $0.id == use.item }) {
+                foods.append(Food(id: item.id, name: item.name, before: item.amount, left: use.left))
+            }
+        }
     }
 
     /// Nil when nothing could be saved. Without anything to subtract, it only marks the planned meal.
@@ -74,35 +144,45 @@ final class CookedModel {
         (isSaving, didFail) = (true, false)
         defer { isSaving = false }
         do {
+            // First, so that nothing is subtracted as long as nobody can say.
+            let meal = try await toMark(variant, in: plan)
             var outcome = try await subtract(from: pantry)
             // Also when someone used the food already: the meal was eaten.
             do {
-                outcome.planned = try await mark(variant, in: plan)
+                if let meal { outcome.planned = try await mark(meal, variant, in: plan) }
             } catch {
-                guard outcome.batch != nil else { throw error }
+                guard outcome.batch != nil else {
+                    sent = nil
+                    throw error
+                }
                 (outcome.isUnmarked, outcome.planned) = (true, marking)
-                marking = nil
             }
+            // Only now, when both are done: closed in between, the app has to send the same again.
+            (sent, marking) = (nil, nil)
             return outcome
         } catch {
             didFail = true
+            keep()
             return nil
         }
     }
 
-    /// Marks the planned dish it was opened from, or the next one with this recipe, and the same one when it is tried again.
-    private func mark(_ variant: RecipeVariant.ID, in plan: PlanModel) async throws -> PlannedMeal.ID? {
-        guard let meal = marking ?? plan.nextToCook(variant, opened: opened)?.id else { return nil }
+    private func mark(_ meal: PlannedMeal.ID, _ variant: RecipeVariant.ID, in plan: PlanModel) async throws -> PlannedMeal.ID? {
         marking = meal
+        keep()
         do {
             try await plan.setCooked(true, servings: servings, meal)
-            marking = nil
             return meal
         } catch {
             // Refused or never sent is certain.
             if error.isRefusal || AIFailure(error) == .offline { marking = nil }
             // Someone took it out of the plan.
             if error.isRefusal { await plan.load() }
+            if error.isRefusal(.gone) {
+                // Or saved it again just now. Else there is nothing to mark. This throws when nobody can say.
+                guard let now = try await ask(variant, plan), now != meal else { return nil }
+                return try await mark(now, variant, in: plan)
+            }
             throw error
         }
     }
@@ -113,16 +193,17 @@ final class CookedModel {
             try await pantry.service.undo(batch: sent.batch)
             guard await pantry.load() else { throw AIFailure.unavailable }
             self.sent = nil
+            keep()
         }
         let before = sent
         let now = before ?? Sent(
-            changes: Self.changes(stock(in: pantry.items)), servings: servings, skipped: skipped, items: pantry.items)
-        guard !now.changes.isEmpty else { return Outcome() }
+            batch: UUID(), taken: Self.taken(stock(in: pantry.items)), servings: servings, skipped: skipped, items: pantry.items)
+        guard !now.taken.isEmpty else { return Outcome() }
         sent = now
+        keep()
         do {
             let count = try await pantry.apply(now.changes, batch: now.batch)
-            sent = nil
-            return Outcome(batch: count > 0 ? now.batch : nil, count: count)
+            return Outcome(batch: count > 0 ? now.batch : nil, count: count, isUsed: count == 0)
         } catch {
             // Refused or never sent is certain.
             if error.isRefusal { sent = nil } else if AIFailure(error) == .offline { sent = before }
@@ -132,8 +213,8 @@ final class CookedModel {
 
     /// The person leaves. What may have been saved without them knowing has to be taken back.
     func abandon() -> Outcome? {
-        defer { (sent, marking) = (nil, nil) }
         guard !isSaving, sent != nil || marking != nil else { return nil }
+        defer { (sent, marking) = (nil, nil) }
         return Outcome(batch: sent?.batch, planned: marking)
     }
 }
@@ -169,10 +250,20 @@ struct CookedSheet: View {
     @State private var model: CookedModel
 
     private let variant: RecipeVariant.ID
+    /// Set when the model isn't the sheet's own: then what was sent waits there, and that is where it goes on.
+    private let onSaved: ((CookedModel.Outcome) -> Void)?
 
-    init(variant: RecipeVariant, servings: Int, opened: PlannedMeal.ID? = nil) {
+    init(variant: RecipeVariant, servings: Int, for target: CookedTarget) {
         self.variant = variant.id
-        _model = State(initialValue: CookedModel(variant.current.content, servings: servings, opened: opened))
+        _model = State(initialValue: CookedModel(variant.current.content, servings: servings, for: target))
+        onSaved = nil
+    }
+
+    /// From the end of cooking mode.
+    init(_ model: CookedModel, variant: RecipeVariant.ID, onSaved: @escaping (CookedModel.Outcome) -> Void) {
+        self.variant = variant
+        _model = State(initialValue: model)
+        self.onSaved = onSaved
     }
 
     var body: some View {
@@ -196,7 +287,7 @@ struct CookedSheet: View {
             .background(Color.paper.ignoresSafeArea())
             .navigationTitle("Cooked it")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(model.isSaving) } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(onSaved == nil ? "Cancel" : "Done") { dismiss() }.disabled(model.isSaving) } }
             .safeAreaInset(edge: .bottom) { if pantry.state == .loaded { action(changes) } }
         }
         .presentationDetents([.medium, .large])
@@ -204,7 +295,7 @@ struct CookedSheet: View {
         // Someone may have cooked since the recipe was opened.
         .task { await pantry.load() }
         .onDisappear {
-            if let sent = model.abandon() { undo(sent, isKnown: false) }
+            if onSaved == nil, let sent = model.abandon() { sent.undo(isKnown: false, pantry, plan, toasts) }
         }
     }
 
@@ -260,23 +351,35 @@ struct CookedSheet: View {
         Task {
             guard let saved = await model.save(variant, in: pantry, plan: plan) else { return }
             dismiss()
-            if saved.count > 0 {
-                let subtracted = String(localized: "Subtracted \(saved.count) items")
-                let text = saved.isUnmarked
-                    ? "\(subtracted). " + String(localized: "The planned meal couldn't be marked as cooked.") : subtracted
-                toasts.show(text, actionTitle: String(localized: "Undo")) { undo(saved) }
-            } else if saved.planned != nil {
-                toasts.show(String(localized: "Marked as cooked"), actionTitle: String(localized: "Undo")) { undo(saved) }
-            } else {
-                toasts.show(String(localized: "Someone used these already"), actionTitle: String(localized: "OK")) {}
-            }
+            if let onSaved { onSaved(saved) } else { saved.show(pantry, plan, toasts) }
+        }
+    }
+}
+
+extension CookedModel.Outcome {
+    /// Says what was done, with Undo.
+    @MainActor
+    func show(_ pantry: PantryModel, _ plan: PlanModel, _ toasts: ToastCenter) {
+        if count > 0 {
+            let subtracted = String(localized: "Subtracted \(count) items")
+            let text = isUnmarked
+                ? "\(subtracted). " + String(localized: "The planned meal couldn't be marked as cooked.") : subtracted
+            toasts.show(text, actionTitle: String(localized: "Undo")) { undo(pantry, plan, toasts) }
+        } else if planned != nil {
+            toasts.show(String(localized: "Marked as cooked"), actionTitle: String(localized: "Undo")) { undo(pantry, plan, toasts) }
+        } else if isUsed {
+            toasts.show(String(localized: "Someone used these already"), actionTitle: String(localized: "OK")) {}
         }
     }
 
-    private func undo(_ saved: CookedModel.Outcome, isKnown: Bool = true) {
+    /// Goes on when nothing of the screen is there any more.
+    @MainActor
+    func undo(isKnown: Bool = true, _ pantry: PantryModel, _ plan: PlanModel, _ toasts: ToastCenter) {
         Task {
-            guard let left = await saved.undone(in: pantry, plan, isKnown: isKnown) else { return }
-            toasts.show(String(localized: "Couldn't undo"), actionTitle: String(localized: "Try again")) { undo(left, isKnown: isKnown) }
+            guard let left = await undone(in: pantry, plan, isKnown: isKnown) else { return }
+            toasts.show(String(localized: "Couldn't undo"), actionTitle: String(localized: "Try again")) {
+                left.undo(isKnown: isKnown, pantry, plan, toasts)
+            }
         }
     }
 }

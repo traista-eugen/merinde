@@ -11,6 +11,7 @@ struct MerindeApp: App {
     @State private var plan: PlanModel?
     @State private var list: ShoppingListModel?
     @State private var calories: CalorieGoalModel?
+    @State private var kitchen: CookingModel?
     @State private var connectivity = Connectivity()
     @State private var toasts = ToastCenter()
     private var live: (any LiveUpdates)?
@@ -32,6 +33,7 @@ struct MerindeApp: App {
             _plan = State(initialValue: PlanModel(service: PreviewPlanService(recipes: samples, household: samplesHousehold, goal: samplesGoal)))
             _pantry = State(initialValue: PantryModel(service: samplesPantry))
             _list = State(initialValue: ShoppingListModel(service: samplesList, store: store))
+            _kitchen = State(initialValue: CookingModel(store: store))
             live = PreviewLiveUpdates(list: samplesList)
             return
         }
@@ -48,13 +50,14 @@ struct MerindeApp: App {
             _plan = State(initialValue: PlanModel(service: APIPlanService(client: api)))
             _list = State(initialValue: ShoppingListModel(service: APIShoppingListService(client: api), store: PhoneStore()))
             _calories = State(initialValue: CalorieGoalModel(service: APICalorieGoalService(client: api)))
+            _kitchen = State(initialValue: CookingModel(store: PhoneStore()))
             live = EventStream(client: api)
         }
     }
 
     var body: some Scene {
         WindowGroup {
-            if let auth, let household, let recipes, let pantry, let plan, let list, let calories {
+            if let auth, let household, let recipes, let pantry, let plan, let list, let calories, let kitchen {
                 RootView()
                     .environment(auth)
                     .environment(household)
@@ -63,6 +66,7 @@ struct MerindeApp: App {
                     .environment(plan)
                     .environment(list)
                     .environment(calories)
+                    .environment(kitchen)
                     .environment(appDelegate.reminders)
                     .environment(connectivity)
                     .environment(toasts)

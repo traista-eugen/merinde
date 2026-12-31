@@ -327,8 +327,9 @@ final class PlanModel {
         return AllergyCheck(variant.current.checks, eaters: eaters(of: dish.meal), in: household)
     }
     /// Its variant, opened as planned.
-    func route(to recipe: Recipe.ID, _ variant: RecipeVariant, for meal: PlannedMeal) -> RecipeRoute {
-        .planned(recipe, OpenMeal(planned: meal.cookedServings ?? meal.planned, of: variant, id: meal.id, place: meal.place))
+    func route(to recipe: Recipe.ID, _ variant: RecipeVariant, for meal: PlannedMeal) -> RecipeRoute { .planned(recipe, opened(meal, variant)) }
+    func opened(_ meal: PlannedMeal, _ variant: RecipeVariant) -> OpenMeal {
+        OpenMeal(planned: meal.cookedServings ?? meal.planned, of: variant, id: meal.id, place: meal.place, people: meal.forPeople)
     }
     /// Also those who have another dish of the same meal.
     func notEating(_ dish: PlannedMeal) -> Set<UUID> {
@@ -887,11 +888,8 @@ final class PlanModel {
         }
     }
 
-    /// The planned dish that cooking this now is about: the one it was opened from, else the next one with this recipe.
-    func nextToCook(_ variant: RecipeVariant.ID, opened: PlannedMeal.ID? = nil) -> PlannedMeal? {
-        let next = meals.filter { $0.variantID == variant && !$0.isCooked }
-        return next.first { $0.id == opened } ?? next.first
-    }
+    /// As the server has them now, also of a day that is over. What is on the screen stays.
+    func read(from day: Day) async throws -> [PlannedMeal] { try await service.meals(from: day) }
 
     /// The food of a cooked meal isn't needed again. `servings` is how many were really cooked. When this
     /// throws, the meal shows as it was.

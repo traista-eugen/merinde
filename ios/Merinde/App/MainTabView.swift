@@ -8,16 +8,17 @@ struct MainTabView: View {
     @Environment(HouseholdModel.self) private var household
     @Environment(RemindersModel.self) private var reminders
     @Environment(CalorieGoalModel.self) private var calories
+    @Environment(CookingModel.self) private var kitchen
     @Environment(ToastCenter.self) private var toasts
     @Environment(Connectivity.self) private var connectivity
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.liveUpdates) private var live
     @SceneStorage("selectedTab") private var selection = AppTab.launchDefault
 
-    /// Nil until the plan, its recipes and the usual times are known, so no reminder goes because of a slow connection.
+    /// Nil until the plan, its recipes, the usual times and what is on the stove are known, so no reminder goes because of a slow connection.
     private var toStart: [MealToStart]? {
-        guard plan.state == .loaded, recipes.state == .loaded, let home = household.household else { return nil }
-        return plan.toStart(recipes, in: home)
+        guard plan.state == .loaded, recipes.state == .loaded, kitchen.owner != nil, let home = household.household else { return nil }
+        return plan.toStart(recipes, in: home, cooking: kitchen.cooking)
     }
 
     var body: some View {
@@ -34,6 +35,14 @@ struct MainTabView: View {
             guard let user = household.household?.currentUserID else { return }
             await reminders.start(for: user)
         }
+        .onChange(of: household.household.map { CookingModel.Owner(user: $0.currentUserID, household: $0.id) }, initial: true) { _, owner in
+            if let owner { kitchen.resume(for: owner) }
+        }
+        .fullScreenCover(isPresented: Binding { kitchen.isCooking } set: { _ in }) { CookingView() }
+        .task(id: Timers(isKnown: kitchen.owner != nil, all: kitchen.cooking?.reminders ?? [])) {
+            if kitchen.owner != nil { await reminders.timersChanged(kitchen.cooking?.reminders ?? []) }
+        }
+        .onChange(of: household.household == nil ? nil : kitchen.asked, initial: true) { Task { await cookFromReminder() } }
         .onChange(of: household.household?.id, initial: true) {
             if let home = household.household { shoppingList.start(for: home) }
         }
@@ -97,6 +106,9 @@ struct MainTabView: View {
             case .meal(let id):
                 selection = .plan
                 plan.opensMeal = id
+            case .cook(let id):
+                selection = .plan
+                kitchen.ask(for: id)
             case nil: return
             }
             reminders.opened = nil
@@ -125,6 +137,27 @@ struct MainTabView: View {
                 }
             }
         }
+    }
+
+    /// The meal of a reminder's "Start cooking", once the plan and the recipes are here.
+    private func cookFromReminder() async {
+        guard kitchen.asked != nil, household.household != nil else { return }
+        async let meals: Void = { if plan.state != .loaded { await plan.load() } }()
+        async let all: Void = { if recipes.state != .loaded { await recipes.load() } }()
+        _ = await (meals, all)
+        guard let id = kitchen.takeAsked(), let home = household.household else { return }
+        // Now, and not when the internet is back and they are doing something else.
+        if case .failed(let message) = plan.state { return toasts.show(message, actionTitle: String(localized: "OK")) {} }
+        if case .failed(let message) = recipes.state { return toasts.show(message, actionTitle: String(localized: "OK")) {} }
+        // It isn't in the plan any more, which shows now.
+        guard let dish = plan.meals.first(where: { $0.id == id }) else { return }
+        // Cooked by someone since, or without its recipe: then the plan says so.
+        guard !dish.isCooked, let id = dish.variantID, let recipe = recipes.recipe(ofVariant: id),
+            let variant = recipe.variants.first(where: { $0.id == id })
+        else { return plan.opensMeal = dish.id }
+        // Under a sheet that is still open, nobody would see it.
+        if !kitchen.isCooking { await UIApplication.shared.closeSheets() }
+        kitchen.begin(Cooking(recipe, variant, for: plan.opened(dish, variant), recipes, plan, in: home, now: kitchen.now))
     }
 
     private func offerPlan(_ message: String) {
@@ -163,6 +196,11 @@ struct MainTabView: View {
         let household: UUID?
     }
 
+    private struct Timers: Equatable {
+        let isKnown: Bool
+        let all: [CookingTimer]
+    }
+
     private struct PlannedDays: Equatable {
         let isLoaded: Bool
         let days: Set<Day>
@@ -171,5 +209,15 @@ struct MainTabView: View {
     private struct PantrySnapshot: Equatable {
         let isLoaded: Bool
         let items: [PantryItem]
+    }
+}
+
+extension UIApplication {
+    /// Whatever is open over the tabs.
+    func closeSheets() async {
+        let windows = connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }
+        for root in windows.compactMap(\.rootViewController) where root.presentedViewController != nil {
+            await withCheckedContinuation { done in root.dismiss(animated: false) { done.resume() } }
+        }
     }
 }

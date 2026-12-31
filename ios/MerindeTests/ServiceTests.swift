@@ -592,9 +592,19 @@ final class ServiceTests: XCTestCase {
         XCTAssertEqual(last.line, "POST /v1/ai/step-times")
         XCTAssertEqual(last.json, body(["variant_id": id.uuidString, "version": 2]))
         XCTAssertEqual(version.times, RecipeTimes(totalMinutes: 100, handsOnMinutes: 25, steps: [
-            .init(name: "Roast", minutes: 85, handsOff: true, during: nil), .init(name: "Salad", minutes: 15, handsOff: false, during: 1),
+            .init(name: "Roast", minutes: 85, handsOff: true, during: nil, uses: [1], cookThrough: true),
+            .init(name: "Salad", minutes: 15, handsOff: false, during: 1),
         ]))
         XCTAssertEqual(version.totalMinutes, 100, "Not what the recipe said before")
+    }
+
+    /// From an older server, or one that says it in another way: the times still count.
+    func testTheTimesCountWithoutWhatAStepUses() async throws {
+        for (old, new) in [(#","uses":[1],"cook_through":true"#, ""), (#""uses":[1],"cook_through":true"#, #""uses":"1","cook_through":null"#)] {
+            answer(#"{"version":\#(timed(timesJSON.replacingOccurrences(of: old, with: new)))}"#)
+            let version = try await recipes.addStepTimes(to: id, version: 2, call)
+            XCTAssertEqual(version.times?.steps.first, .init(name: "Roast", minutes: 85, handsOff: true, during: nil), new)
+        }
     }
 
     func testTimesThatCantBeReadAreNoTimes() async throws {

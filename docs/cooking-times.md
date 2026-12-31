@@ -1,6 +1,6 @@
 # Cooking times: ready by, step times, cooking mode and Live Activity
 
-_2026-12-29. In the MVP ([#110](https://github.com/traista-eugen/merinde/issues/110), [#111](https://github.com/traista-eugen/merinde/issues/111), [#112](https://github.com/traista-eugen/merinde/issues/112), [#115](https://github.com/traista-eugen/merinde/issues/115)). Built: step times ([api.md](api.md#recipes), [screens](design/recipes.md#step-times)) and ready by ([api.md](api.md#meal-plan), [screens](design/pantry-plan-list.md#ready-by-sheet-large))._
+_2026-12-29. In the MVP ([#110](https://github.com/traista-eugen/merinde/issues/110), [#111](https://github.com/traista-eugen/merinde/issues/111), [#112](https://github.com/traista-eugen/merinde/issues/112), [#115](https://github.com/traista-eugen/merinde/issues/115)). Built: step times ([api.md](api.md#recipes), [screens](design/recipes.md#step-times)), ready by ([api.md](api.md#meal-plan), [screens](design/pantry-plan-list.md#ready-by-sheet-large)) and cooking mode ([screens](design/cooking.md))._
 
 You say when the food should be ready; Merinde says when to start, then leads you through the steps with timers.
 
@@ -70,7 +70,7 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
 | Plan, meal row | "Start 17:10 · ready 19:00"; tap the time to change it. In the menu: Ready by…, Who cooks |
 | Recipe, above the steps and in More | "Ready by…": pick day, meal and time; it goes into the plan |
 | Household sheet | Usual meal times |
-| Notification | "Time to start: Roast chicken with salad", "Ready by 19:00. First: Season." Actions: Start cooking (with part 3), In 10 minutes. Tap → recipe |
+| Notification | "Time to start: Roast chicken with salad", "Ready by 19:00. First: Season." Actions: Start cooking, In 10 minutes. Tap → recipe |
 
 ### Data and notifications
 
@@ -87,7 +87,7 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
 - **Limit:** a phone learns about a time set, moved or removed on another phone only when Merinde is opened on it; until then the old notification still comes. Sending from the server needs the Apple Developer Program ([#25](https://github.com/traista-eugen/merinde/issues/25)). The app says so when you pick another cook.
 - **Limit:** turn notifications off in iOS Settings before 20:00 and on again after, without opening Merinde, and there is no reminder for a start that night: iOS doesn't say that the evening one was never shown.
 - **Limit:** at a meal with [several dishes](portions.md#6-separate-food-for-some-of-you), a dish that is saved again after its reminder, such as for one more person, has a new id. The phone doesn't know it was told then, so a second reminder can come for the meal's next start.
-- **iOS keeps 64 pending notifications.** Expiry reminders use up to 28 and a 7-day plan up to 21, one per meal even with [several dishes](portions.md#6-separate-food-for-some-of-you); timers get the rest.
+- **iOS keeps 64 pending notifications.** Expiry reminders use up to 28 and a 7-day plan up to 21, one per meal even with [several dishes](portions.md#6-separate-food-for-some-of-you); timers get the other 15.
 
 ### Edge cases
 
@@ -110,8 +110,15 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
 - **Done** ends the timer and finishes its step. **Stop** puts the timer back to not started.
 - **After a step done alongside** comes the next one alongside the same step, else the step whose timer runs. The step after that opens only once that timer is done.
 - **If someone changes or deletes the recipe,** cooking goes on with the version and servings it started with, kept on the phone.
-- **Ready at:** worked out again at each finished step: "Ready at 19:10 · 10 minutes late".
-- **Coming back** continues where you were. The state stays on this phone, for one recipe at a time.
+- **The clock decides:** whether a timer has ended is worked out from the stored moment, never counted in memory. If the phone's clock is set by hand, the timer follows the new clock.
+- **Two timers at most** run together in practice, because of the rule for `during`.
+- **Ready at:** worked out again at each finished step, and as time passes: "Ready at 19:10 · 10 minutes late".
+- **Coming back** continues where you were. The state stays on this phone, for one recipe at a time, and goes when you sign out.
+- **Subtracted once:** what "Cooked it" sends is kept with the state, under one batch id, so a second tap or a lost answer changes nothing more ([api.md](api.md)).
+- **Cooked it marks this dish or none,** by the [same rule as the sheet](design/recipes.md#cooked-it-sheet-medium). Begun from Recipes, the day is the one cooking began. After midnight the server is asked about last night's dish, so it is still marked, but not when someone has marked it already.
+- **No "Time to start"** for the dish on the stove, nor for those of its meal that start later. One that starts earlier still has its reminder.
+- **Allergies:** the recipe's warnings come along and are checked again with the allergies known now. They are kept with the allergies they were checked for, those known when the recipes were last asked for; any newer one shows as "check". If it isn't known who eats, everyone counts.
+- **After an update of the app,** what was being cooked goes on: new fields in the kept state are optional, and a test reads a file of the first version.
 - **At the end:** "Cooked it", which subtracts from the pantry.
 - **Safety:** times are estimates. On steps with `cook_through`: "Check that it's cooked through".
 - **Without step times:** the steps one by one, no timers, and "Add step times".

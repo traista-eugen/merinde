@@ -11,11 +11,12 @@ final class PhoneResetTests: XCTestCase {
     private lazy var auth = AuthModel(service: fakeAuth)
     private let fakeGoal = FakeCalorieGoalService()
     private lazy var calories = CalorieGoalModel(service: fakeGoal)
+    private lazy var kitchen = CookingModel(store: store)
     private lazy var list = ShoppingListModel(service: fakeList, store: store, retryTime: .seconds(60))
     private lazy var phone = PhoneReset(
         auth: auth, household: HouseholdModel(service: FakeHouseholdService()), recipes: RecipesModel(service: FakeRecipeService()),
         pantry: PantryModel(service: FakePantryService()), plan: PlanModel(service: FakePlanService()), shoppingList: list,
-        calories: calories, toasts: toasts)
+        calories: calories, kitchen: kitchen, toasts: toasts)
 
     private var kept: SavedList? { store.read(SavedList.self, from: "shopping-list.json") }
 
@@ -69,5 +70,24 @@ final class PhoneResetTests: XCTestCase {
         phone.leftHousehold()
         XCTAssertNil(kept)
         XCTAssertNil(toasts.toast, "Its Undo is for the old household")
+    }
+
+    private func cook() {
+        kitchen.resume(for: CookingModel.Owner(user: ana.id, household: UUID()))
+        kitchen.begin(Cooking(
+            user: ana.id, household: kitchen.owner!.household, recipe: UUID(), variant: UUID(), version: UUID(), title: "Soup",
+            content: FakeRecipeService.content, times: nil, servings: 2, now: Date()))
+    }
+
+    func testWhatIsBeingCookedGoesWithThePersonAndWithTheHousehold() {
+        cook()
+        phone.signedOut()
+        XCTAssertNil(kitchen.cooking)
+        XCTAssertNil(store.read(Cooking.self, from: "cooking.json"))
+        cook()
+        XCTAssertNotNil(store.read(Cooking.self, from: "cooking.json"))
+        phone.leftHousehold()
+        XCTAssertNil(kitchen.cooking)
+        XCTAssertNil(store.read(Cooking.self, from: "cooking.json"))
     }
 }

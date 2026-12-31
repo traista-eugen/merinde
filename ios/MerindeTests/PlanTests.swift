@@ -98,11 +98,17 @@ final class FakePlanService: PlanService, @unchecked Sendable {
     }
 
     var cookedError: Error?
+    /// How many of the next marks are refused as gone.
+    var refusals = 0
 
     private(set) var cookings: [(isCooked: Bool, servings: Int?)] = []
 
     func setCooked(_ isCooked: Bool, servings: Int?, _ id: PlannedMeal.ID) async throws -> PlannedMeal {
         if let cookedError { throw cookedError }
+        if refusals > 0 {
+            refusals -= 1
+            throw APIError.refused(.gone)
+        }
         cookings.append((isCooked, servings))
         return try found(sample.setCooked(isCooked, servings: servings, id))
     }
@@ -684,16 +690,17 @@ final class PlanModelTests: XCTestCase {
         XCTAssertEqual(model.job?.mayHaveSaved, true, "Nobody knows")
     }
 
-    func testCookingMarksTheNextMealWithThatRecipe() async throws {
+    func testCookingFromRecipesIsAboutToday() async throws {
         let variant = UUID()
         fake.put(MealSlot(place(0, .dinner)), variant)
         fake.put(MealSlot(place(1, .dinner)), variant)
         await model.load()
-        XCTAssertNil(model.nextToCook(UUID()))
-        try await model.setCooked(true, XCTUnwrap(model.nextToCook(variant)).id)
+        func today(_ variant: UUID) -> PlannedMeal? { CookedTarget.recipe(on: place(0, .dinner).day).find(variant, in: model.meals) }
+        XCTAssertNil(today(UUID()))
+        try await model.setCooked(true, XCTUnwrap(today(variant)).id)
         XCTAssertEqual(model.meals.map(\.isCooked), [true, false])
         XCTAssertTrue(fake.saved[0].isCooked)
-        XCTAssertEqual(model.nextToCook(variant), model.meals[1])
+        XCTAssertNil(today(variant), "Tomorrow's is another meal")
     }
 
     func testAMarkThatIsntSavedDoesntShow() async {

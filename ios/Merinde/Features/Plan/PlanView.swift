@@ -10,6 +10,7 @@ struct PlanView: View {
     @Environment(HouseholdModel.self) private var household
     @Environment(RemindersModel.self) private var reminders
     @Environment(CalorieGoalModel.self) private var calories
+    @Environment(CookingModel.self) private var kitchen
     @Environment(Connectivity.self) private var connectivity
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.selectedTab) private var selectedTab
@@ -70,7 +71,9 @@ struct PlanView: View {
         .sheet(item: $asksWho) { WhoEatsWhatSheet(place: $0.place) }
         .sheet(item: $givesOther) { SomethingElseSheet(place: $0.place, person: $0.person!) { _ in } }
         .sheet(item: $changesWish) { EatsSeparatelySheet(away: $0.away) }
-        .sheet(item: $timing) { ReadyBySheet(recipe: $0.recipe, variant: $0.variant, meal: $0.meal) }
+        .sheet(item: $timing) { target in
+            ReadyBySheet(recipe: target.recipe, variant: target.variant, meal: target.meal, onCook: { cook(target.meal, readyBy: $0) })
+        }
         .sheet(isPresented: $plan.isChangingDays, onDismiss: { if !plan.isPlanning { plan.foods = [] } }) { PlanSetupSheet() }
         .confirmationDialog("Plan everything again?", isPresented: $asksPlanAgain, titleVisibility: .visible) {
             Button("Plan again") { plan.planAgain(open(plan.meals)) }
@@ -493,6 +496,7 @@ struct PlanView: View {
             }
         }
         .contextMenu {
+            if canTime, dish.content?.steps.isEmpty == false { Button("Start cooking", systemImage: "flame") { cook(dish.meal) } }
             if !dish.meal.isShared, people?.count == 1, let person = people?.first {
                 Button("Something else for \(PlanText.names([person], in: home))", systemImage: "person.crop.circle.badge.plus") {
                     givesOther = AtMeal(place: dish.meal.place, person: person)
@@ -526,6 +530,14 @@ struct PlanView: View {
         guard let recipe = dish.recipe, let variant = dish.variant else { return }
         recipes.select(variant.id, of: recipe.id)
         plan.path = [plan.route(to: recipe.id, variant, for: dish.meal)]
+    }
+
+    private func cook(_ meal: PlannedMeal, readyBy: Date? = nil) {
+        guard let home = household.household, let id = meal.variantID, let recipe = recipes.recipe(ofVariant: id),
+            let variant = recipe.variants.first(where: { $0.id == id })
+        else { return }
+        kitchen.begin(Cooking(
+            recipe, variant, for: plan.opened(meal, variant), readyBy: readyBy, recipes, plan, in: home, now: kitchen.now))
     }
 
     private func time(_ dish: PlannedDish) {

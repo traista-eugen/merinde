@@ -55,11 +55,11 @@ Top to bottom, in one `ScrollView` on `Paper`:
 
 ### Step times
 
-_Approved 2026-12-29 ([#110](https://github.com/traista-eugen/merinde/issues/110), [#111](https://github.com/traista-eugen/merinde/issues/111)). Built, without Start cooking._
+_Approved 2026-12-29 ([#110](https://github.com/traista-eugen/merinde/issues/110), [#111](https://github.com/traista-eugen/merinde/issues/111), [#112](https://github.com/traista-eugen/merinde/issues/112)). Built._
 
 | | |
 |-|-|
-| Above the steps | "1 h 40 min in total · 25 min of work". With [#112](https://github.com/traista-eugen/merinde/issues/112): **Start cooking** (`.borderedProminent`, full width, [cooking mode](cooking.md)). "Ready by…" as a text button, also in More ([sheet](pantry-plan-list.md#ready-by-sheet-large), with day and meal) |
+| Above the steps | "1 h 40 min in total · 25 min of work". **Start cooking** (`.borderedProminent`, full width, [cooking mode](cooking.md)). "Ready by…" as a text button, also in More ([sheet](pantry-plan-list.md#ready-by-sheet-large), with day and meal) |
 | Under each step | Hands-on: `clock` "10 min". Runs on its own: `flame` "1 h 20 min · runs on its own". Done alongside: "15 min · during step 2". VoiceOver says "1 hour, 20 minutes" |
 | Recipe saved earlier | Its total only, and a card: "This recipe only has a total time. It may leave out marinating or resting." Add step times; "Adding times…" while it works; when it fails, the reason and Try again. No new version. In the history, only the total |
 | Servings changed | "The times are for 4 servings. 8 may take longer."; for fewer, only the first sentence. The line above the steps then only says "Amounts in the steps are for 4 servings." |
@@ -168,3 +168,4 @@ Opens from the button under the steps or from More ([#10](https://github.com/tra
 | Servings | Stepper, starts at the servings on the recipe page; amounts rescale |
 | Rows | Each ingredient with the amount to subtract and what's left ("Spinach −500 g → out", "−3 → 3 left"), one line per pantry item it comes from; tap to skip ("Skipped"). Grey, without a toggle: "Not in the pantry", "Tracked roughly, so nothing is subtracted", "Can't tell how much of 400 g this is", "To taste, so nothing is subtracted" |
 | Action | "Subtract from pantry" → toast "Subtracted 7 items · Undo"; "Someone used these already" when nothing was left. A planned meal can be marked without subtracting: "Mark as cooked". Cancel after a lost answer takes back what may have been saved. A failure stays in the sheet: "Couldn't save it. Try again." When only the mark on the planned meal fails: "Subtracted 7 items. The planned meal couldn't be marked as cooked. · Undo" |
+| Which planned meal it marks | Here and at the end of [cooking mode](cooking.md#the-end). Opened from a planned dish: that dish or none. Already marked by someone, or gone: none, and never someone else's dish of that meal. Opened from Recipes: a dish of that day with this recipe that isn't cooked yet, else none. Never one of a later day |

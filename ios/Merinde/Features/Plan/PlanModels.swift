@@ -24,7 +24,7 @@ enum Meal: String, Codable, CodingKeyRepresentable, CaseIterable, Comparable, Se
 }
 
 /// One meal of a day.
-struct MealPlace: Hashable, Comparable, Sendable {
+struct MealPlace: Codable, Hashable, Comparable, Sendable {
     let day: Day
     let meal: Meal
 

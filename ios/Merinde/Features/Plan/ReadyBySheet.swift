@@ -21,6 +21,8 @@ struct ReadyBySheet: View {
     private let meal: PlannedMeal?
     /// Those who were left out of the recipe by hand count again.
     private let onUndo: (Set<UUID>) -> Void
+    /// "Start now", for the time that is picked.
+    private let onCook: (Date) -> Void
 
     @State private var place: MealPlace
     @State private var draft = TimingDraft()
@@ -30,9 +32,10 @@ struct ReadyBySheet: View {
 
     /// `place` is where to start for a recipe that isn't planned yet.
     init(
-        recipe: Recipe, variant: RecipeVariant, meal: PlannedMeal?, place: MealPlace? = nil, onUndo: @escaping (Set<UUID>) -> Void = { _ in }
+        recipe: Recipe, variant: RecipeVariant, meal: PlannedMeal?, place: MealPlace? = nil, onUndo: @escaping (Set<UUID>) -> Void = { _ in },
+        onCook: @escaping (Date) -> Void
     ) {
-        (self.recipe, self.variant, self.meal, self.onUndo) = (recipe, variant, meal, onUndo)
+        (self.recipe, self.variant, self.meal, self.onUndo, self.onCook) = (recipe, variant, meal, onUndo, onCook)
         _place = State(initialValue: meal?.place ?? place ?? MealPlace(day: Day(), meal: .dinner))
     }
 
@@ -143,7 +146,29 @@ struct ReadyBySheet: View {
     @ViewBuilder
     private func startCard(_ variant: RecipeVariant, now: Date) -> some View {
         let version = variant.current
-        VStack(alignment: .leading, spacing: 6) {
+        let late = ready.time(usual: usual).map { CookingStart($0, on: place.day, version) }.flatMap { $0.isTooLate(at: now) ? $0 : nil }
+        VStack(alignment: .leading, spacing: 12) {
+            startText(variant, now: now)
+            if let late, !version.content.steps.isEmpty {
+                Button("Start now") {
+                    dismiss()
+                    onCook(late.ready)
+                }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .fontWeight(.semibold)
+                .frame(minHeight: 44)
+            }
+        }
+        .font(.subheadline)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardBackground()
+    }
+
+    private func startText(_ variant: RecipeVariant, now: Date) -> some View {
+        let version = variant.current
+        return VStack(alignment: .leading, spacing: 6) {
             if let time = ready.time(usual: usual) {
                 let start = CookingStart(time, on: place.day, version)
                 if start.isTooLate(at: now) {
@@ -159,11 +184,8 @@ struct ReadyBySheet: View {
                 Text("Without a time there's no reminder.")
             }
         }
-        .font(.subheadline)
         .foregroundStyle(Color.inkSecondary)
-        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .cardBackground()
         .accessibilityElement(children: .combine)
     }
 

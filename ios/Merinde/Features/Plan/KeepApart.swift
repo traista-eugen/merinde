@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Food on the table that someone who eats something else has an allergy to
 /// ([rules](../../../../docs/portions.md#6-separate-food-for-some-of-you)).
-struct KeepApart: Hashable {
+struct KeepApart: Codable, Hashable {
     let meal: PlannedMeal.ID
     /// "The dish for Ioana", or "The shared dish".
     let dish: String
