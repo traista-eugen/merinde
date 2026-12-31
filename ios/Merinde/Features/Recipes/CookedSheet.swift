@@ -7,9 +7,9 @@ import SwiftUI
 final class CookedModel {
     /// The recipe as written.
     let content: RecipeContent
-    var servings: Int
+    var servings: Int { didSet { if servings != oldValue { keep() } } }
     /// Positions of the ingredients the cook didn't take from the pantry.
-    var skipped: Set<Int> = []
+    var skipped: Set<Int> = [] { didSet { if skipped != oldValue { keep() } } }
     private(set) var isSaving = false
     private(set) var didFail = false
 
@@ -32,21 +32,26 @@ final class CookedModel {
 
     private var sent: Sent?
 
-    /// What has to be there after the app was closed, so that the same is sent again and nothing is taken twice.
+    /// What has to be there after the app was closed: what was picked in "Change amounts", and what was sent, so that the
+    /// same is sent again and nothing is taken twice.
     struct Kept: Codable, Equatable, Sendable {
-        fileprivate var sent: Sent?
-        fileprivate var marking: PlannedMeal.ID?
+        fileprivate let servings: Int
+        fileprivate let skipped: Set<Int>
+        fileprivate let sent: Sent?
+        fileprivate let marking: PlannedMeal.ID?
     }
 
-    /// Told before anything is sent, and when nobody has to know about it any more.
-    @ObservationIgnored var onKeep: (Kept?) -> Void = { _ in }
+    /// Told about every change, and before anything is sent.
+    @ObservationIgnored var onKeep: (Kept) -> Void = { _ in }
 
-    private func keep() { onKeep(sent == nil && marking == nil ? nil : Kept(sent: sent, marking: marking)) }
+    private func keep() { onKeep(Kept(servings: servings, skipped: skipped, sent: sent, marking: marking)) }
 
     struct Outcome: Equatable {
         /// For Undo. Nil when nothing was subtracted.
         var batch: UUID?
         var count = 0
+        /// Someone else had subtracted all of it before.
+        var isUsed = false
         /// The planned meal that is marked as cooked now, or may be.
         var planned: PlannedMeal.ID?
         /// The food is subtracted, but the planned meal couldn't be marked.
@@ -57,17 +62,28 @@ final class CookedModel {
     private var marking: PlannedMeal.ID?
 
     /// Whether saving marks a planned meal, also one that may be marked already, as the plan can show by now.
-    func marksMeal(_ variant: RecipeVariant.ID, in plan: PlanModel) -> Bool { marking != nil || plan.nextToCook(variant, opened: opened) != nil }
+    func marksMeal(_ variant: RecipeVariant.ID, in plan: PlanModel) -> Bool { toMark(variant, in: plan) != nil }
 
     /// The planned dish the recipe was opened from, if it was. Saved again, it has a new id.
-    var opened: PlannedMeal.ID?
+    private let opened: PlannedMeal.ID?
+    /// The planned dish that was cooked in cooking mode: this one or none, never the next one with the same recipe.
+    private let cooked: Cooking.Meal?
 
-    init(_ content: RecipeContent, servings: Int, opened: PlannedMeal.ID? = nil, kept: Kept? = nil) {
+    init(_ content: RecipeContent, servings: Int, opened: PlannedMeal.ID? = nil, cooked: Cooking.Meal? = nil, kept: Kept? = nil) {
         self.content = content
-        self.servings = kept?.sent?.servings ?? servings
-        self.opened = opened
-        skipped = kept?.sent?.skipped ?? []
+        (self.opened, self.cooked) = (opened, cooked)
+        self.servings = kept?.servings ?? servings
+        skipped = kept?.skipped ?? []
         (sent, marking) = (kept?.sent, kept?.marking)
+    }
+
+    /// The same one when it is tried again.
+    private func toMark(_ variant: RecipeVariant.ID, in plan: PlanModel) -> PlannedMeal.ID? {
+        if let marking { return marking }
+        guard let cooked else { return plan.nextToCook(variant, opened: opened)?.id }
+        // The plan is read from today on, so after midnight only the server knows last night's.
+        guard let dish = plan.dish(of: cooked, showing: variant) else { return cooked.id }
+        return dish.isCooked ? nil : dish.id
     }
 
     var ingredients: [Ingredient] { content.scaled(to: servings).ingredients }
@@ -114,6 +130,11 @@ final class CookedModel {
         (isSaving, didFail) = (true, false)
         defer { isSaving = false }
         do {
+            // Saved again, the meal has another id, which only the plan knows.
+            if cooked != nil, plan.state != .loaded {
+                await plan.load()
+                guard plan.state == .loaded else { throw AIFailure.unavailable }
+            }
             var outcome = try await subtract(from: pantry)
             // Also when someone used the food already: the meal was eaten.
             do {
@@ -135,9 +156,8 @@ final class CookedModel {
         }
     }
 
-    /// Marks the planned dish it was opened from, or the next one with this recipe, and the same one when it is tried again.
     private func mark(_ variant: RecipeVariant.ID, in plan: PlanModel) async throws -> PlannedMeal.ID? {
-        guard let meal = marking ?? plan.nextToCook(variant, opened: opened)?.id else { return nil }
+        guard let meal = toMark(variant, in: plan) else { return nil }
         marking = meal
         keep()
         do {
@@ -148,6 +168,11 @@ final class CookedModel {
             if error.isRefusal || AIFailure(error) == .offline { marking = nil }
             // Someone took it out of the plan.
             if error.isRefusal { await plan.load() }
+            if let cooked, error.isRefusal(.gone) {
+                // Or saved it again just now. Else there is nothing to mark, today or on a second try.
+                guard let dish = plan.dish(of: cooked, showing: variant), dish.id != meal else { return nil }
+                return try await mark(variant, in: plan)
+            }
             throw error
         }
     }
@@ -168,7 +193,7 @@ final class CookedModel {
         keep()
         do {
             let count = try await pantry.apply(now.changes, batch: now.batch)
-            return Outcome(batch: count > 0 ? now.batch : nil, count: count)
+            return Outcome(batch: count > 0 ? now.batch : nil, count: count, isUsed: count == 0)
         } catch {
             // Refused or never sent is certain.
             if error.isRefusal { sent = nil } else if AIFailure(error) == .offline { sent = before }
@@ -332,7 +357,7 @@ extension CookedModel.Outcome {
             toasts.show(text, actionTitle: String(localized: "Undo")) { undo(pantry, plan, toasts) }
         } else if planned != nil {
             toasts.show(String(localized: "Marked as cooked"), actionTitle: String(localized: "Undo")) { undo(pantry, plan, toasts) }
-        } else {
+        } else if isUsed {
             toasts.show(String(localized: "Someone used these already"), actionTitle: String(localized: "OK")) {}
         }
     }

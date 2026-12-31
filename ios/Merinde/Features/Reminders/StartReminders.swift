@@ -12,10 +12,11 @@ struct MealToStart: Equatable, Sendable {
 }
 
 extension PlanModel {
-    /// The dishes this person cooks, or nobody in particular does, that have a time. Without those that are cooked.
-    func toStart(_ recipes: RecipesModel, in household: HouseholdInfo) -> [MealToStart] {
+    /// The dishes this person cooks, or nobody in particular does, that have a time. Without those that are cooked, and
+    /// without the meal that is on the stove: one reminder is enough to be in the kitchen.
+    func toStart(_ recipes: RecipesModel, in household: HouseholdInfo, cooking: MealPlace? = nil) -> [MealToStart] {
         meals.compactMap { meal in
-            guard !meal.isCooked, cook(of: meal) ?? household.currentUserID == household.currentUserID,
+            guard !meal.isCooked, meal.place != cooking, cook(of: meal) ?? household.currentUserID == household.currentUserID,
                 let variantID = meal.variantID, let recipe = recipes.recipe(ofVariant: variantID),
                 let version = recipe.variants.first(where: { $0.id == variantID })?.current, let start = start(of: meal, version, in: household)
             else { return nil }

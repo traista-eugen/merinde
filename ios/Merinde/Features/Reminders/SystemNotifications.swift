@@ -28,7 +28,8 @@ struct SystemNotifications: NotificationScheduler {
     func replace(_ kinds: Set<Reminder.Kind>, with reminders: [Reminder], for user: UUID) async {
         // The others stay: a start that was put off doesn't go because someone bought milk.
         let old = await center.pendingNotificationRequests().map(\.identifier)
-        center.removePendingNotificationRequests(withIdentifiers: Self.ids(old, of: kinds))
+        // One that is still there is replaced by its new self, so a timer that ends right now isn't lost in between.
+        center.removePendingNotificationRequests(withIdentifiers: Self.gone(old, of: kinds, now: reminders))
         for reminder in reminders { await add(reminder, for: user) }
     }
 
@@ -41,6 +42,11 @@ struct SystemNotifications: NotificationScheduler {
     /// Those that `Reminder.id` made for these kinds.
     static func ids(_ ids: [String], of kinds: Set<Reminder.Kind>) -> [String] {
         ids.filter { id in kinds.contains { id.hasPrefix("\($0.rawValue)-") } }
+    }
+
+    static func gone(_ old: [String], of kinds: Set<Reminder.Kind>, now reminders: [Reminder]) -> [String] {
+        let new = Set(reminders.map(\.id))
+        return ids(old, of: kinds).filter { !new.contains($0) }
     }
 
     func removeAll() async {

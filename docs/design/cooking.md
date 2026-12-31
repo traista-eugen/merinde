@@ -8,7 +8,7 @@ Texts are put together from what the app knows about a step: its short name, min
 
 ## Cooking mode (full screen)
 
-Opens from Start cooking on the recipe, the plan's meal menu or the reminder. The screen stays on.
+Opens from Start cooking on the recipe, the plan's meal menu or the reminder. The screen stays on until the last step is done.
 
 | Part | |
 |------|-|
@@ -29,7 +29,7 @@ Opens from Start cooking on the recipe, the plan's meal menu or the reminder. Th
 | Running | Ring with the time left ("58:20", Figures) and "until 18:50"; +1 min, Stop (back to "Not started"). With photos on the step, a card instead of the ring |
 | Meanwhile | Card: the step done alongside, "Salad", "15 min · start by 18:35", button "Step 3" |
 | Another step is open | The running timers stay as a row of pills under the progress, the one that ends next first; a tap goes to its step |
-| Ended | `AccentColor` card on top of whatever step is open: "Time's up: Roast", +1 min, It's done |
+| Ended | `AccentColor` card on top of whatever step is open, also when its text is scrolled: "Time's up: Roast", +1 min, It's done. When another one ends too, it waits as a filled pill under the card |
 | Cooks meat, fish or eggs | "Times are estimates. Check that it's cooked through." above the main button, and "Check that it's cooked through." on the ended card |
 
 ### Other states
@@ -43,13 +43,14 @@ Opens from Start cooking on the recipe, the plan's meal menu or the reminder. Th
 | Someone changes or deletes the recipe | Nothing: cooking goes on with the version and servings it started with |
 | Another recipe is being cooked | "You're cooking Ciorbă de pui. Stop that?" Keep cooking / Stop it |
 | Nothing may ring | Before the first timer: "This phone won't ring with Merinde closed", Allow (opens Settings if it was refused before) / Go on. It asks right after the tap that starts the timer, which already runs |
+| Start cooking from the reminder, but the plan can't be loaded | A message says why. After 2 minutes nothing opens any more |
 | A timer rings with Merinde closed | Notification: "Time's up: Roast", with the recipe under it. A tap opens cooking mode |
 | Largest text | Ring becomes a line of text; the amounts wrap; the main button stays pinned |
 | VoiceOver | Reads the step, then the amounts; a timer reads "Roast, 58 minutes left", and says so at 5 minutes, 1 minute and the end |
 
 ### The end
 
-"Enjoy!", "Roast chicken with salad · ready at 19:04". A tile "Take a photo of the dish" ([#117](https://github.com/traista-eugen/merinde/issues/117)), what goes from the pantry ("Chicken 1.6 kg → 0"), then **Cooked it** and "Change amounts", which opens the [Cooked it sheet](recipes.md#cooked-it-sheet-medium). When nothing in the pantry changes, it says so and "Change amounts" is left out.
+"Enjoy!", "Roast chicken with salad · ready at 19:04". A tile "Take a photo of the dish" ([#117](https://github.com/traista-eugen/merinde/issues/117)), what goes from the pantry ("Chicken 1.6 kg → 0"), then **Cooked it** and "Change amounts", which opens the [Cooked it sheet](recipes.md#cooked-it-sheet-medium). What was picked there is kept, also when the app is closed. When nothing in the pantry changes, it says so and "Change amounts" is left out.
 
 ## Reminder
 

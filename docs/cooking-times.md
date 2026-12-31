@@ -1,6 +1,6 @@
 # Cooking times: ready by, step times, cooking mode and Live Activity
 
-_2026-12-29. In the MVP ([#110](https://github.com/traista-eugen/merinde/issues/110), [#111](https://github.com/traista-eugen/merinde/issues/111), [#112](https://github.com/traista-eugen/merinde/issues/112), [#115](https://github.com/traista-eugen/merinde/issues/115)). Built: step times ([api.md](api.md#recipes), [screens](design/recipes.md#step-times)) ready by ([api.md](api.md#meal-plan), [screens](design/pantry-plan-list.md#ready-by-sheet-large)) and cooking mode ([screens](design/cooking.md))._
+_2026-12-29. In the MVP ([#110](https://github.com/traista-eugen/merinde/issues/110), [#111](https://github.com/traista-eugen/merinde/issues/111), [#112](https://github.com/traista-eugen/merinde/issues/112), [#115](https://github.com/traista-eugen/merinde/issues/115)). Built: step times ([api.md](api.md#recipes), [screens](design/recipes.md#step-times)), ready by ([api.md](api.md#meal-plan), [screens](design/pantry-plan-list.md#ready-by-sheet-large)) and cooking mode ([screens](design/cooking.md))._
 
 You say when the food should be ready; Merinde says when to start, then leads you through the steps with timers.
 
@@ -115,7 +115,10 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
 - **Ready at:** worked out again at each finished step, and as time passes: "Ready at 19:10 · 10 minutes late".
 - **Coming back** continues where you were. The state stays on this phone, for one recipe at a time, and goes when you sign out.
 - **Subtracted once:** what "Cooked it" sends is kept with the state, under one batch id, so a second tap or a lost answer changes nothing more ([api.md](api.md)).
-- **Allergies:** the recipe's warnings come along and are checked again with the allergies known now. If it isn't known who eats, everyone counts.
+- **Cooked it marks this meal or none:** already marked by someone, or taken out of the plan, it marks nothing, and never another day's meal with the same recipe. After midnight, last night's meal is still marked.
+- **No "Time to start"** for a meal that is on the stove, nor for its other dishes: one reminder is enough to be in the kitchen.
+- **Allergies:** the recipe's warnings come along and are checked again with the allergies known now. They are kept with the allergies they were checked for, those known when the recipes were last asked for; any newer one shows as "check". If it isn't known who eats, everyone counts.
+- **After an update of the app,** what was being cooked goes on: new fields in the kept state are optional, and a test reads a file of the first version.
 - **At the end:** "Cooked it", which subtracts from the pantry.
 - **Safety:** times are estimates. On steps with `cook_through`: "Check that it's cooked through".
 - **Without step times:** the steps one by one, no timers, and "Add step times".

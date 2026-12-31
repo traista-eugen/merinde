@@ -3,6 +3,9 @@ import Foundation
 /// A recipe that is being cooked on this phone, as it was when cooking began
 /// ([Cooking mode](../../../../docs/cooking-times.md#3-cooking-mode)). A timer is the moment it ends, and everything about
 /// time is worked out from the clock that is passed in: nothing here counts. Steps are places in the recipe, from 0.
+///
+/// An update of the app reads what the one before wrote, perhaps with a pot on the stove: whatever is added here or in the
+/// types inside has to be optional (`testAFileOfTheFirstVersionIsRead`).
 struct Cooking: Codable, Equatable, Identifiable, Sendable {
     struct Timer: Codable, Equatable, Sendable {
         let step: Int
@@ -63,8 +66,8 @@ struct Cooking: Codable, Equatable, Identifiable, Sendable {
     private var begun: [Int: Date] = [:]
     private(set) var finishedAt: Date?
     var saidItIsSilent = false
-    /// "Cooked it" that was sent, and nobody knows whether it was saved.
-    var sent: CookedModel.Kept?
+    /// What was picked and sent at the end, until it is known that it was saved.
+    var kept: CookedModel.Kept?
 
     init(
         id: UUID = UUID(), user: UUID, household: UUID, recipe: Recipe.ID, variant: RecipeVariant.ID, version: RecipeVersion.ID,

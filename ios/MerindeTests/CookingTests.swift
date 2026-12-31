@@ -235,6 +235,27 @@ final class CookingTests: XCTestCase {
 
     // MARK: Ready
 
+    func testAStepOpenedAgainHasBeenGoingOnSinceTheFirstTime() {
+        var baking = cook(threeAlongside)
+        baking.startTimer(0, at: start)
+        baking.open(1, at: at(0))
+        baking.open(0, at: at(2))
+        baking.open(1, at: at(4))
+        // 1 min left of it, then 5 and 5, all inside the 30; the last takes 5.
+        baking.finish(0, at: at(4))
+        XCTAssertEqual(minutes(baking.ready(at: at(4))), 4 + 1 + 5 + 5 + 5)
+    }
+
+    /// One that was opened before and left again waits: only the timer goes on.
+    func testOnlyTheOpenStepIsGoingOn() {
+        var baking = cook([step(10, free: true), step(20, during: 1)])
+        baking.startTimer(0, at: start)
+        baking.open(1, at: at(0))
+        XCTAssertEqual(minutes(baking.ready(at: at(5))), 20)
+        baking.open(0, at: at(3))
+        XCTAssertEqual(minutes(baking.ready(at: at(5))), 25)
+    }
+
     func testReadyMovesWithTheCook() {
         var chicken = cook(roastChicken, readyBy: 105)
         XCTAssertEqual(minutes(chicken.ready(at: at(4))), 100, "Under way since it was opened")
@@ -401,10 +422,10 @@ final class CookingModelTests: XCTestCase {
     func testSigningOutErasesIt() {
         model.resume(for: me)
         model.begin(cooking())
-        model.mealToCook = UUID()
+        model.ask(for: UUID())
         model.reset()
         XCTAssertNil(model.cooking)
-        XCTAssertNil(model.mealToCook)
+        XCTAssertNil(model.asked)
         XCTAssertNil(model.owner)
         XCTAssertNil(reopened().cooking)
     }
@@ -450,6 +471,39 @@ final class CookingModelTests: XCTestCase {
         XCTAssertEqual(model.cooking?.step, 1)
     }
 
+    func testTheSameRecipeForAnotherMealOrOnceDoneAsks() {
+        model.resume(for: me)
+        let soup = cooking([step(5)])
+        func again(for meal: UUID?) -> Cooking {
+            Cooking(
+                user: me.user, household: me.household, recipe: soup.recipe, variant: soup.variant, version: soup.version, title: "Chicken",
+                content: soup.content, times: soup.times, servings: 4,
+                meal: meal.map { Cooking.Meal(id: $0, place: MealPlace(day: Day(), meal: .dinner)) }, now: now)
+        }
+        model.begin(soup)
+        model.begin(again(for: UUID()))
+        XCTAssertNotNil(model.wanted, "Another meal")
+        model.keepCooking()
+        model.begin(again(for: nil))
+        XCTAssertNil(model.wanted)
+        wait()
+        model.finish(0)
+        model.begin(again(for: nil))
+        XCTAssertNotNil(model.wanted, "The first is ready, this is a new one")
+    }
+
+    func testStartCookingFromAReminderIsForNow() {
+        let meal = UUID()
+        model.ask(for: meal)
+        wait(60)
+        XCTAssertEqual(model.takeAsked(), meal)
+        XCTAssertNil(model.takeAsked(), "Once")
+        model.ask(for: meal)
+        wait(10 * 60)
+        XCTAssertNil(model.takeAsked(), "The internet is back, and they do something else")
+        XCTAssertNil(model.asked)
+    }
+
     // MARK: Taps
 
     func testTheSecondTapOfTwoDoesntFinishTheNextStep() {
@@ -483,6 +537,28 @@ final class CookingModelTests: XCTestCase {
         model.addMinute(0)
         model.addMinute(0)
         XCTAssertEqual(model.cooking?.timers[0].length, 7 * 60)
+    }
+
+    /// The main button of the step that shows now was something else a moment ago.
+    func testATapRightAfterAnotherStepShowsDoesntCount() {
+        model.resume(for: me)
+        model.begin(cooking([step(30, free: true), step(5, during: 1), step(5)]))
+        wait()
+        model.startTimer(0)
+        wait()
+        model.show(1)
+        now += 0.2
+        model.finish(1)
+        XCTAssertEqual(model.cooking?.done, [], "From a pill to the step")
+        model.show(0)
+        wait()
+        model.stopTimer(0)
+        now += 0.2
+        model.startTimer(0)
+        XCTAssertEqual(model.cooking?.timers, [], "Stop, then Start where It's done was")
+        wait()
+        model.startTimer(0)
+        XCTAssertEqual(model.cooking?.timers.count, 1)
     }
 
     func testTheEndNeedsATapOfItsOwn() {
@@ -530,6 +606,10 @@ final class CookingModelTests: XCTestCase {
             }, currentUserID: ana)
     }
 
+    private static func allergies(_ home: HouseholdInfo) -> [UUID: [String]] {
+        Dictionary(uniqueKeysWithValues: home.members.map { ($0.userID, $0.needs.allergies) })
+    }
+
     private var roast = FakeRecipeService.recipe("Roast")
 
     /// The roast for these members, begun from the recipe or a meal.
@@ -537,6 +617,7 @@ final class CookingModelTests: XCTestCase {
         roast.variants[0].current.checks = checks
         fakeRecipes.saved = [roast]
         recipes.members = { home.memberIDs }
+        recipes.allergies = { Self.allergies(home) }
         await recipes.load()
         model.resume(for: CookingModel.Owner(user: home.currentUserID, household: home.id))
         model.begin(Cooking(roast, roast.variants[0], for: meal, recipes, plan, in: home, now: now))
@@ -553,12 +634,12 @@ final class CookingModelTests: XCTestCase {
         fakeRecipes.saved = [newer]
         await recipes.load()
         let before = model.cooking
-        model.recipesChanged(recipes, in: home())
+        model.recipesChanged(recipes)
         XCTAssertEqual(model.cooking, before, "Someone changed the recipe")
         roast.variants[0].current.times = RecipeTimes(totalMinutes: 7, handsOnMinutes: 7, steps: [step(7)])
         fakeRecipes.saved = [roast]
         await recipes.load()
-        model.recipesChanged(recipes, in: home())
+        model.recipesChanged(recipes)
         XCTAssertEqual(model.cooking?.times?.steps, [step(7)])
         XCTAssertEqual(reopened(model.owner).cooking?.times?.steps, [step(7)])
     }
@@ -572,7 +653,7 @@ final class CookingModelTests: XCTestCase {
         XCTAssertEqual(before, ["Mihai: nuts"])
         fakeRecipes.saved = []
         await recipes.load()
-        model.recipesChanged(recipes, in: home)
+        model.recipesChanged(recipes)
         XCTAssertNil(recipes.current(of: model.cooking!))
         XCTAssertEqual(notices(in: home), before, "Deleted")
         let closed = reopened(model.owner)
@@ -591,6 +672,56 @@ final class CookingModelTests: XCTestCase {
         XCTAssertEqual(notices(in: home([mihai: ["nuts"]])), ["Mihai: nuts"])
     }
 
+    /// The cooking screen hears of the new allergy before anyone tells the recipes, and no load came after it.
+    func testANewAllergyIsNeverKeptAsChecked() async {
+        await begin([FakeRecipeService.nuts(mihai)], in: home([mihai: ["nuts"]]))
+        let newer = home([mihai: ["nuts", "kiwi"]])
+        recipes.allergies = { Self.allergies(newer) }
+        model.recipesChanged(recipes)
+        XCTAssertEqual(model.cooking?.safety.allergies[mihai], ["nuts"], "What the server checked it for")
+        XCTAssertEqual(notices(in: newer), ["Mihai: nuts", "check: kiwi (Mihai)"], "Although nobody has said yet that the recipes are outdated")
+        recipes.allergiesChanged()
+        model.recipesChanged(recipes)
+        XCTAssertEqual(model.cooking?.safety.allergies[mihai], ["nuts"])
+        fakeRecipes.saved = []
+        await recipes.load()
+        model.recipesChanged(recipes)
+        XCTAssertEqual(notices(in: newer), ["Mihai: nuts", "check: kiwi (Mihai)"], "Deleted before anyone checked it for kiwi")
+        fakeRecipes.saved = [roast]
+        await recipes.load()
+        model.recipesChanged(recipes)
+        XCTAssertEqual(notices(in: newer), ["Mihai: nuts"], "The server knows of the kiwi, and there is none in it")
+        XCTAssertEqual(reopened(model.owner).cooking?.safety.allergies[mihai], ["nuts", "kiwi"])
+    }
+
+    /// It becomes known while the answer is on its way.
+    func testALoadCountsForWhatWasKnownWhenItBegan() async {
+        await begin([FakeRecipeService.nuts(mihai)], in: home([mihai: ["nuts"]]))
+        let newer = home([mihai: ["nuts", "kiwi"]]), recipes = recipes
+        fakeRecipes.whileWaiting = { await MainActor.run { recipes.allergies = { Self.allergies(newer) } } }
+        await recipes.load()
+        model.recipesChanged(recipes)
+        XCTAssertEqual(notices(in: newer), ["Mihai: nuts", "check: kiwi (Mihai)"])
+        fakeRecipes.whileWaiting = nil
+        await recipes.load()
+        XCTAssertEqual(notices(in: newer), ["Mihai: nuts"])
+    }
+
+    func testBegunBeforeAnyoneKnowsTheAllergiesNothingCountsAsChecked() async {
+        let home = home([mihai: ["nuts", "kiwi"]])
+        roast.variants[0].current.checks = [FakeRecipeService.nuts(mihai)]
+        fakeRecipes.saved = [roast]
+        recipes.members = { home.memberIDs }
+        recipes.allergies = { nil }
+        await recipes.load()
+        XCTAssertNil(recipes.checkedFor)
+        model.resume(for: CookingModel.Owner(user: home.currentUserID, household: home.id))
+        model.begin(Cooking(roast, roast.variants[0], recipes, plan, in: home, now: now))
+        XCTAssertEqual(notices(in: home), ["Mihai: nuts", "check: kiwi (Mihai)"])
+        model.recipesChanged(recipes)
+        XCTAssertEqual(notices(in: home), ["Mihai: nuts", "check: kiwi (Mihai)"])
+    }
+
     func testANewCheckOfTheSameVersionReplacesTheOld() async {
         let home = home([mihai: ["nuts"]])
         await begin([], in: home)
@@ -598,7 +729,7 @@ final class CookingModelTests: XCTestCase {
         fakeRecipes.saved = [roast]
         await recipes.load()
         XCTAssertEqual(notices(in: home), ["Mihai: nuts"])
-        model.recipesChanged(recipes, in: home)
+        model.recipesChanged(recipes)
         XCTAssertEqual(reopened(model.owner).cooking?.safety.checks, [FakeRecipeService.nuts(mihai)])
     }
 
@@ -776,7 +907,7 @@ final class CookingModelTests: XCTestCase {
         let ended = await atTheEnd(), cooked = try XCTUnwrap(ended)
         let whileSending = Counter()
         fakePantry.whileWaiting = { [self] in
-            await MainActor.run { if reopened(model.owner).cooking?.sent != nil { _ = whileSending.next() } }
+            await MainActor.run { if reopened(model.owner).cooking?.kept != nil { _ = whileSending.next() } }
         }
         _ = await cooked.save(roast.variants[0].id, in: pantry, plan: plan)
         XCTAssertGreaterThan(whileSending.count, 0)
@@ -802,8 +933,192 @@ final class CookingModelTests: XCTestCase {
         model.stop()
         XCTAssertNil(model.cookedModel())
         XCTAssertNil(reopened(model.owner).cooking)
-        cooked.onKeep(nil)
+        cooked.servings = 5
         XCTAssertNil(model.cooking, "An answer that comes late brings nothing back")
+    }
+
+    /// Tonight's and tomorrow's dinner are the same recipe. Tonight's is ready.
+    private func atTheEndOfTwo() async throws -> (model: CookedModel, tomorrow: PlannedMeal.ID) {
+        let ended = await atTheEnd(), cooked = try XCTUnwrap(ended)
+        let next = PlannedMeal(
+            id: UUID(), place: MealPlace(day: dinner.day.adding(days: 1), meal: .dinner), variantID: roast.variants[0].id, servings: 2)
+        fakePlan.saved.append(next)
+        await plan.load()
+        return (cooked, next.id)
+    }
+    private func isCooked(_ id: PlannedMeal.ID) -> Bool? { fakePlan.saved.first { $0.id == id }?.isCooked }
+
+    func testCookedBySomeoneElseMeanwhileMarksNothing() async throws {
+        let (cooked, tomorrow) = try await atTheEndOfTwo()
+        fakePlan.saved[0].isCooked = true
+        await plan.load()
+        XCTAssertFalse(cooked.marksMeal(roast.variants[0].id, in: plan))
+        let saved = await cooked.save(roast.variants[0].id, in: pantry, plan: plan)
+        XCTAssertEqual(saved?.count, 1)
+        XCTAssertNil(saved?.planned)
+        XCTAssertEqual(isCooked(tomorrow), false)
+        XCTAssertTrue(fakePlan.cookings.isEmpty)
+    }
+
+    func testDoneAfterMidnightMarksLastNightsMeal() async throws {
+        let (cooked, tomorrow) = try await atTheEndOfTwo()
+        let tonight = try XCTUnwrap(model.cooking?.meal?.id)
+        await plan.load(today: dinner.day.adding(days: 1))
+        XCTAssertEqual(plan.meals.map(\.id), [tomorrow])
+        let saved = await cooked.save(roast.variants[0].id, in: pantry, plan: plan)
+        XCTAssertEqual(saved?.planned, tonight)
+        XCTAssertEqual(isCooked(tonight), true)
+        XCTAssertEqual(isCooked(tomorrow), false)
+    }
+
+    func testAMealThatWasRemovedIsNoFailure() async throws {
+        let (cooked, tomorrow) = try await atTheEndOfTwo()
+        fakePlan.saved.removeFirst()
+        await plan.load()
+        let saved = await cooked.save(roast.variants[0].id, in: pantry, plan: plan)
+        XCTAssertEqual(saved?.count, 1)
+        XCTAssertEqual(saved?.isUnmarked, false, "There is nothing to mark")
+        XCTAssertNil(saved?.planned)
+        XCTAssertEqual(isCooked(tomorrow), false)
+        fakePantry.saved = []
+        await pantry.load()
+        let nothing = await cooked.save(roast.variants[0].id, in: pantry, plan: plan)
+        XCTAssertEqual(nothing, CookedModel.Outcome(), "Nothing to subtract either: cooking still ends")
+    }
+
+    /// Someone picked it again just now, which this phone hasn't heard of.
+    func testAMealSavedAnewIsMarkedUnderItsNewId() async throws {
+        let (cooked, tomorrow) = try await atTheEndOfTwo()
+        let new = PlannedMeal(id: UUID(), place: dinner, variantID: roast.variants[0].id, servings: 2)
+        fakePlan.saved[0] = new
+        let saved = await cooked.save(roast.variants[0].id, in: pantry, plan: plan)
+        XCTAssertEqual(saved?.planned, new.id)
+        XCTAssertEqual(isCooked(new.id), true)
+        XCTAssertEqual(isCooked(tomorrow), false)
+    }
+
+    func testCookedItWaitsForThePlan() async throws {
+        _ = await atTheEnd()
+        let new = PlannedMeal(id: UUID(), place: dinner, variantID: roast.variants[0].id, servings: 2)
+        fakePlan.saved = [new]
+        fakePlan.loadError = URLError(.timedOut)
+        let again = try XCTUnwrap(reopened(model.owner).cookedModel()), plan = PlanModel(service: fakePlan, store: defaults)
+        let failed = await again.save(roast.variants[0].id, in: pantry, plan: plan)
+        XCTAssertNil(failed)
+        XCTAssertTrue(again.didFail)
+        XCTAssertEqual(spinachLeft, .quantity(900, .g))
+        fakePlan.loadError = nil
+        let saved = await again.save(roast.variants[0].id, in: pantry, plan: plan)
+        XCTAssertEqual(saved?.planned, new.id)
+    }
+
+    /// Asked for from a reminder while "Cooked it" is on its way.
+    func testNothingStopsACookingThatIsBeingSaved() async throws {
+        let ended = await atTheEnd(), cooked = try XCTUnwrap(ended), first = try XCTUnwrap(model.cooking?.id)
+        let pie = cooking(for: model.owner), model = model
+        let whileSaving = Counter()
+        fakePantry.whileWaiting = {
+            await MainActor.run {
+                guard whileSaving.next() == 1 else { return }
+                model.begin(pie)
+                XCTAssertTrue(model.isSaving)
+                model.stopForWanted()
+                XCTAssertEqual(model.cooking?.id, first)
+            }
+        }
+        let saved = await cooked.save(roast.variants[0].id, in: pantry, plan: plan)
+        XCTAssertNotNil(saved)
+        XCTAssertGreaterThan(whileSaving.count, 0)
+        XCTAssertTrue(model.end(first))
+        XCTAssertEqual(model.cooking?.id, pie.id, "Its turn")
+        XCTAssertNil(model.wanted)
+        XCTAssertFalse(model.end(first), "Over already")
+        XCTAssertEqual(model.cooking?.id, pie.id)
+        XCTAssertTrue(model.end(pie.id))
+        XCTAssertNil(model.cooking)
+        XCTAssertNil(reopened(model.owner).cooking)
+    }
+
+    func testWhatWasPickedOutlivesTheApp() async throws {
+        let ended = await atTheEnd(), cooked = try XCTUnwrap(ended)
+        cooked.servings = 6
+        var again = try XCTUnwrap(reopened(model.owner).cookedModel())
+        XCTAssertEqual(again.servings, 6)
+        cooked.skipped = [0]
+        again = try XCTUnwrap(reopened(model.owner).cookedModel())
+        XCTAssertEqual(again.servings, 6)
+        XCTAssertEqual(again.skipped, [0])
+        XCTAssertTrue(again.taken(in: pantry.items).isEmpty)
+        cooked.skipped = []
+        // Sent for 6, with no answer. The next try, after the app was closed, is the same one.
+        (fakePantry.changeError, fakePantry.losesAnswers) = (URLError(.networkConnectionLost), true)
+        _ = await cooked.save(roast.variants[0].id, in: pantry, plan: plan)
+        let left = spinachLeft
+        fakePantry.changeError = nil
+        again = try XCTUnwrap(reopened(model.owner).cookedModel())
+        XCTAssertEqual(again.servings, 6)
+        XCTAssertEqual(again.skipped, [])
+        _ = await again.save(roast.variants[0].id, in: pantry, plan: plan)
+        XCTAssertEqual(spinachLeft, left)
+        XCTAssertTrue(fakePantry.undone.isEmpty)
+        XCTAssertEqual(fakePlan.cookings.last?.servings, 6)
+    }
+
+    func testALateAnswerOfAnotherCookingIsntKept() async throws {
+        let ended = await atTheEnd(), old = try XCTUnwrap(ended)
+        model.stop()
+        model.begin(cooking(for: model.owner))
+        let before = model.cooking
+        old.servings = 7
+        XCTAssertEqual(model.cooking, before)
+        XCTAssertNil(model.cooking?.kept)
+    }
+
+    /// As the app wrote it on 2026-12-31, with every field it had, and one from a later version. Never change it: a new field
+    /// that isn't optional fails here, and would lose what people have on the stove during an update.
+    func testAFileOfTheFirstVersionIsRead() throws {
+        let file = #"""
+            {
+              "id": "94E0233C-FC92-4FD4-BEBF-EE83DD57E5EF",
+              "user": "31DDB0EA-2809-4268-B33D-4BEC137BA3DF",
+              "household": "4EB94A95-5115-4FA9-BD23-4D7AE9E5129B",
+              "recipe": "949F7EAA-D500-4504-8031-D16A17B39C31",
+              "variant": "476C9E28-5E5D-446C-90F9-6A0013AF7AF5",
+              "version": "C75893F0-254D-4807-874A-1D21DBB98B41",
+              "title": "Chicken",
+              "content": {"servings":4,"steps":["Text","Text","Text","Text"],"ingredients":[{"unit":"g","allergens":[],"product_id":"13DB4694-21ED-4669-83CE-8FEA324D4F76","quantity":500,"name":"Spanac"}],"total_minutes":30},
+              "times": {"hands_on_minutes":25,"steps":[
+                {"minutes":10,"hands_off":false,"name":"Season","cook_through":false,"uses":[]},{"minutes":80,"hands_off":true,"name":"Roast","cook_through":true,"uses":[]},{"minutes":15,"during":2,"name":"Salad","hands_off":false,"cook_through":false,"uses":[]},{"minutes":10,"hands_off":true,"name":"Rest","cook_through":false,"uses":[]}],"total_minutes":100},
+              "servings": 4,
+              "meal": {"id":"3F5EFCFF-72AD-474D-9A30-D7ABAA697857","place":{"meal":"dinner","day":"2026-12-31"}},
+              "readyBy": 799999980,
+              "safety": {"apart":[{"meal":"3F5EFCFF-72AD-474D-9A30-D7ABAA697857","dish":"The dish for Ana","person":"Mihai","isYou":false,"isConflict":true,"allergies":"nuts"}],
+                "checks":[{"conflicts":[{"allergen":"nuts","text":"almonds","allergy":"nuts","ingredient":0}],"unchecked":["kiwi"],"user_id":"C84AF342-7711-4242-8F85-13FC8002165D"}]
+                ,"away":["5D005096-847E-486C-A3B7-76AB7ACCBC27"],"awayInPlan":["5D005096-847E-486C-A3B7-76AB7ACCBC27"],"allergies":["C84AF342-7711-4242-8F85-13FC8002165D",["nuts","kiwi"]],"seen":["Mihai: nuts"]},
+              "step": 1,
+              "done": [0],
+              "timers": [{"step":1,"length":4800,"endsAt":800004780}],
+              "begun": {"0":799999980,"1":799999980},
+              "finishedAt": 800005000,
+              "saidItIsSilent": false,
+              "kept": {"marking":"55527E5C-F8F0-4531-B3F2-3C025A93C779","skipped":[],"servings":6
+                ,"sent":{"servings":6,"batch":"D9A9FE9D-F0B1-4238-B04D-2B4C09380841","skipped":[],
+                "items":[{"id":"BAF4AE91-E961-4264-BF12-738A417372F8","stock":{"amount":{"quantity":{"_1":"g","_0":900}},"isEstimated":false},"name":"Spanac"}],
+                "taken":[{"amount":{"quantity":{"_0":750,"_1":"g"}},"item":"BAF4AE91-E961-4264-BF12-738A417372F8"}]}},
+              "later": {"added":"by a newer version"}
+            }
+            """#
+        store.write("", to: "cooking.json")
+        try Data(file.utf8).write(to: store.folder.appending(path: "cooking.json"))
+        let owner = CookingModel.Owner(user: UUID(uuidString: "31DDB0EA-2809-4268-B33D-4BEC137BA3DF")!, household: UUID(uuidString: "4EB94A95-5115-4FA9-BD23-4D7AE9E5129B")!)
+        let read = reopened(owner), cooking = try XCTUnwrap(read.cooking), allergic = UUID(uuidString: "C84AF342-7711-4242-8F85-13FC8002165D")!
+        XCTAssertEqual(cooking.timers.map(\.step), [1])
+        XCTAssertEqual(cooking.name(of: 1), "Roast")
+        XCTAssertEqual(cooking.safety.allergies[allergic], ["nuts", "kiwi"])
+        XCTAssertEqual(cooking.safety.checks.first?.conflicts.count, 1)
+        XCTAssertEqual(cooking.safety.apart.count, 1)
+        XCTAssertEqual(read.cookedModel()?.servings, 6)
+        XCTAssertEqual(read.cookedModel()?.marksMeal(cooking.variant, in: plan), true)
     }
 
     func testThePlanSavedTheMealAnew() async throws {
@@ -811,10 +1126,10 @@ final class CookingModelTests: XCTestCase {
         let old = try XCTUnwrap(model.cooking?.meal?.id)
         fakePlan.saved = [PlannedMeal(id: UUID(), place: dinner, variantID: roast.variants[0].id, servings: 3)]
         await plan.load()
-        XCTAssertNotEqual(plan.dish(of: model.cooking!)?.id, old)
-        XCTAssertEqual(plan.dish(of: model.cooking!)?.id, fakePlan.saved[0].id)
+        XCTAssertNotEqual(plan.dish(of: model.cooking!.meal!, showing: model.cooking!.variant)?.id, old)
+        XCTAssertEqual(plan.dish(of: model.cooking!.meal!, showing: model.cooking!.variant)?.id, fakePlan.saved[0].id)
         fakePlan.saved = [PlannedMeal(id: UUID(), place: MealPlace(day: dinner.day.adding(days: 1), meal: .dinner), variantID: roast.variants[0].id, servings: 3)]
         await plan.load()
-        XCTAssertNil(plan.dish(of: model.cooking!), "Tomorrow's is another meal")
+        XCTAssertNil(plan.dish(of: model.cooking!.meal!, showing: model.cooking!.variant), "Tomorrow's is another meal")
     }
 }

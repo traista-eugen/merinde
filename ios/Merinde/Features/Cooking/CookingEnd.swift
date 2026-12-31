@@ -4,18 +4,15 @@ import SwiftUI
 /// ([The end](../../../../docs/design/cooking.md#the-end)).
 struct CookingEnd: View {
     @Environment(CookingModel.self) private var kitchen
-    @Environment(RecipesModel.self) private var recipes
     @Environment(PlanModel.self) private var plan
     @Environment(PantryModel.self) private var pantry
-    @Environment(HouseholdModel.self) private var household
     @Environment(Connectivity.self) private var connectivity
     @Environment(ToastCenter.self) private var toasts
 
     @State private var changes = false
-    @State private var isLoadingPlan = false
-    @State private var hasNoPlan = false
 
     let cooking: Cooking
+    let warnings: CookingWarnings
     let onStop: () -> Void
 
     var body: some View {
@@ -23,9 +20,7 @@ struct CookingEnd: View {
     }
 
     private func page(_ model: CookedModel) -> some View {
-        let warnings = CookingWarnings(cooking, recipes, plan, in: household.household)
-        let isBusy = model.isSaving || isLoadingPlan
-        return ScrollView {
+        ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Enjoy!").font(.largeTitle.bold()).fontDesign(.serif).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
@@ -42,16 +37,15 @@ struct CookingEnd: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            HStack { CloseCooking(action: onStop).disabled(isBusy) }
+            HStack { CloseCooking(action: onStop).disabled(model.isSaving) }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 8)
                 .background(Color.paper)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { buttons(model, isBusy: isBusy) }
+        .safeAreaInset(edge: .bottom, spacing: 0) { buttons(model) }
         // Someone may have cooked or shopped meanwhile.
         .task { await pantry.load() }
-        .onChange(of: plan.dish(of: cooking)?.id ?? cooking.meal?.id, initial: true) { _, meal in model.opened = meal }
         .sheet(isPresented: $changes) { CookedSheet(model, variant: cooking.variant, onSaved: finish) }
     }
 
@@ -85,56 +79,42 @@ struct CookingEnd: View {
         }
     }
 
-    private func buttons(_ model: CookedModel, isBusy: Bool) -> some View {
-        let didFail = (model.didFail || hasNoPlan) && !isBusy
-        return VStack(spacing: 8) {
-            if didFail {
+    private func buttons(_ model: CookedModel) -> some View {
+        VStack(spacing: 8) {
+            if model.didFail {
                 Label("Couldn't save it. Try again.", systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Color.beet)
             } else if !connectivity.isOnline {
                 Label("Needs internet", systemImage: "wifi.slash").font(.footnote).foregroundStyle(Color.inkSecondary)
             }
             Button { save(model) } label: {
-                Group { if isBusy { ProgressView() } else { Text("Cooked it") } }.font(.headline).frame(maxWidth: .infinity, minHeight: 32)
+                Group { if model.isSaving { ProgressView() } else { Text("Cooked it") } }.font(.headline).frame(maxWidth: .infinity, minHeight: 32)
             }
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.capsule)
             .controlSize(.large)
-            .disabled(isBusy || !connectivity.isOnline || pantry.state != .loaded)
+            .disabled(model.isSaving || !connectivity.isOnline || pantry.state != .loaded)
             // Nothing was found that could change, and nothing was changed.
             if !model.taken(in: pantry.items).isEmpty || !model.skipped.isEmpty || model.servings != cooking.servings {
                 Button { changes = true } label: { Text("Change amounts").frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }
                     .font(.headline)
-                    .disabled(isBusy)
+                    .disabled(model.isSaving)
             }
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
         .background(Color.paper)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-        .announces(didFail ? String(localized: "Couldn't save it. Try again.") : nil)
+        .announces(model.didFail ? String(localized: "Couldn't save it. Try again.") : nil)
     }
 
     private func save(_ model: CookedModel) {
         // The second tap on "Done" isn't one on this.
-        guard kitchen.isSettled, !isLoadingPlan else { return }
-        hasNoPlan = false
-        Task {
-            // Without the plan its meal wouldn't be marked, and nobody would hear of it.
-            if cooking.meal != nil, plan.state != .loaded {
-                isLoadingPlan = true
-                await plan.load()
-                isLoadingPlan = false
-                guard plan.state == .loaded else { return hasNoPlan = true }
-                model.opened = plan.dish(of: cooking)?.id ?? cooking.meal?.id
-            }
-            let isNothing = model.taken(in: pantry.items).isEmpty && !model.marksMeal(cooking.variant, in: plan)
-            if isNothing { return kitchen.stop() }
-            if let saved = await model.save(cooking.variant, in: pantry, plan: plan) { finish(saved) }
-        }
+        guard kitchen.isSettled else { return }
+        Task { if let saved = await model.save(cooking.variant, in: pantry, plan: plan) { finish(saved) } }
     }
 
     private func finish(_ saved: CookedModel.Outcome) {
-        kitchen.stop()
+        guard kitchen.end(cooking.id) else { return }
         saved.show(pantry, plan, toasts)
     }
 }

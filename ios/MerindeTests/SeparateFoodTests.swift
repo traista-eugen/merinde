@@ -669,6 +669,8 @@ final class SeparateFoodTests: XCTestCase {
         XCTAssertEqual(toStart(), ["Roast"], "That one is Mihai's to start")
         _ = await plan.setTiming(TimingChange(cook: ana), own.id)
         XCTAssertEqual(toStart(), ["Chickpeas"])
+        XCTAssertEqual(plan.toStart(recipes, in: home, cooking: dinner).count, 0, "On the stove: whoever cooks is in the kitchen")
+        XCTAssertEqual(plan.toStart(recipes, in: home, cooking: MealPlace(day: dinner.day, meal: .lunch)).count, 2)
         try await plan.setCooked(true, own.id)
         XCTAssertEqual(toStart(), ["Roast"], "The other is still to do")
     }

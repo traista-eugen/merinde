@@ -15,10 +15,10 @@ struct MainTabView: View {
     @Environment(\.liveUpdates) private var live
     @SceneStorage("selectedTab") private var selection = AppTab.launchDefault
 
-    /// Nil until the plan, its recipes and the usual times are known, so no reminder goes because of a slow connection.
+    /// Nil until the plan, its recipes, the usual times and what is on the stove are known, so no reminder goes because of a slow connection.
     private var toStart: [MealToStart]? {
-        guard plan.state == .loaded, recipes.state == .loaded, let home = household.household else { return nil }
-        return plan.toStart(recipes, in: home)
+        guard plan.state == .loaded, recipes.state == .loaded, kitchen.owner != nil, let home = household.household else { return nil }
+        return plan.toStart(recipes, in: home, cooking: kitchen.cooking?.meal?.place)
     }
 
     var body: some View {
@@ -42,7 +42,7 @@ struct MainTabView: View {
         .task(id: Timers(isKnown: kitchen.owner != nil, all: kitchen.cooking?.reminders ?? [])) {
             if kitchen.owner != nil { await reminders.timersChanged(kitchen.cooking?.reminders ?? []) }
         }
-        .onChange(of: mealToCook, initial: true) { Task { await cookFromReminder() } }
+        .onChange(of: household.household == nil ? nil : kitchen.asked, initial: true) { Task { await cookFromReminder() } }
         .onChange(of: household.household?.id, initial: true) {
             if let home = household.household { shoppingList.start(for: home) }
         }
@@ -108,7 +108,7 @@ struct MainTabView: View {
                 plan.opensMeal = id
             case .cook(let id):
                 selection = .plan
-                kitchen.mealToCook = id
+                kitchen.ask(for: id)
             case nil: return
             }
             reminders.opened = nil
@@ -140,11 +140,15 @@ struct MainTabView: View {
     }
 
     /// The meal of a reminder's "Start cooking", once the plan and the recipes are here.
-    private var mealToCook: PlannedMeal.ID? { plan.state == .loaded && recipes.state == .loaded ? kitchen.mealToCook : nil }
-
     private func cookFromReminder() async {
-        guard let id = mealToCook, let home = household.household else { return }
-        kitchen.mealToCook = nil
+        guard kitchen.asked != nil, household.household != nil else { return }
+        async let meals: Void = { if plan.state != .loaded { await plan.load() } }()
+        async let all: Void = { if recipes.state != .loaded { await recipes.load() } }()
+        _ = await (meals, all)
+        guard let id = kitchen.takeAsked(), let home = household.household else { return }
+        // Now, and not when the internet is back and they are doing something else.
+        if case .failed(let message) = plan.state { return toasts.show(message, actionTitle: String(localized: "OK")) {} }
+        if case .failed(let message) = recipes.state { return toasts.show(message, actionTitle: String(localized: "OK")) {} }
         // It isn't in the plan any more, which shows now.
         guard let dish = plan.meals.first(where: { $0.id == id }) else { return }
         // Cooked by someone since, or without its recipe: then the plan says so.

@@ -346,5 +346,7 @@ final class RemindersModelTests: XCTestCase {
         let ids = ["timer-a", "start-b", "expiry-2026-01-01", "nudge-2026-01-01"]
         XCTAssertEqual(SystemNotifications.ids(ids, of: [.timer]), ["timer-a"])
         XCTAssertEqual(SystemNotifications.ids(ids, of: Reminder.Kind.pantry), Array(ids.dropFirst(2)))
+        let running = Reminder(kind: .timer, day: Day(), minutes: 0, title: "", body: "", timer: "a", at: Date())
+        XCTAssertEqual(SystemNotifications.gone(ids + ["timer-old"], of: [.timer], now: [running]), ["timer-old"], "The one that runs on is never away")
     }
 }
