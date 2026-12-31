@@ -64,7 +64,7 @@ final class CookedModel {
     /// Whether saving marks a planned meal, also one that may be marked already, as the plan can show by now.
     func marksMeal(_ variant: RecipeVariant.ID, in plan: PlanModel) -> Bool {
         if marking != nil { return true }
-        if let dish = target.find(variant, in: plan.meals) { return !dish.isCooked }
+        if let dish = plan.dish(for: target, variant) { return !dish.isCooked }
         // Only the server knows by now, so it is asked.
         if case .dish(let meal) = target { return plan.state != .loaded || meal.place.day < Day() }
         return false
@@ -89,14 +89,14 @@ final class CookedModel {
             await plan.load()
             guard plan.state == .loaded else { throw AIFailure.unavailable }
         }
-        if let dish = target.find(variant, in: plan.meals) { return dish.isCooked ? nil : dish.id }
+        if let dish = plan.dish(for: target, variant) { return dish.isCooked ? nil : dish.id }
         // The plan is read from today on, so after midnight only the server knows last night's.
         if case .recipe(let day) = target, day >= Day() { return nil }
         return try await ask(variant, plan)
     }
 
     private func ask(_ variant: RecipeVariant.ID, _ plan: PlanModel) async throws -> PlannedMeal.ID? {
-        guard let day = target.day, let dish = target.find(variant, in: try await plan.read(from: day)) else { return nil }
+        guard let day = target.day, let dish = plan.dish(for: target, variant, in: try await plan.read(from: day)) else { return nil }
         return dish.isCooked ? nil : dish.id
     }
 
@@ -252,18 +252,20 @@ struct CookedSheet: View {
     private let variant: RecipeVariant.ID
     /// Set when the model isn't the sheet's own: then what was sent waits there, and that is where it goes on.
     private let onSaved: ((CookedModel.Outcome) -> Void)?
+    /// Opened from the recipe's page, about what is on the stove.
+    private let endsCooking: Bool
 
     init(variant: RecipeVariant, servings: Int, for target: CookedTarget) {
         self.variant = variant.id
         _model = State(initialValue: CookedModel(variant.current.content, servings: servings, for: target))
-        onSaved = nil
+        (onSaved, endsCooking) = (nil, false)
     }
 
-    /// From the end of cooking mode.
-    init(_ model: CookedModel, variant: RecipeVariant.ID, onSaved: @escaping (CookedModel.Outcome) -> Void) {
+    /// From the end of cooking mode, or for what is on the stove: the same is never subtracted twice.
+    init(_ model: CookedModel, variant: RecipeVariant.ID, endsCooking: Bool = false, onSaved: @escaping (CookedModel.Outcome) -> Void) {
         self.variant = variant
         _model = State(initialValue: model)
-        self.onSaved = onSaved
+        (self.onSaved, self.endsCooking) = (onSaved, endsCooking)
     }
 
     var body: some View {
@@ -287,7 +289,7 @@ struct CookedSheet: View {
             .background(Color.paper.ignoresSafeArea())
             .navigationTitle("Cooked it")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(onSaved == nil ? "Cancel" : "Done") { dismiss() }.disabled(model.isSaving) } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(onSaved == nil || endsCooking ? "Cancel" : "Done") { dismiss() }.disabled(model.isSaving) } }
             .safeAreaInset(edge: .bottom) { if pantry.state == .loaded { action(changes) } }
         }
         .presentationDetents([.medium, .large])
@@ -305,6 +307,8 @@ struct CookedSheet: View {
                 Stepper(value: $model.servings, in: 1...max(RecipeRequest.servingsRange.upperBound, model.content.servings)) {
                     Text("Serves \(model.servings)").monospacedDigit()
                 }
+            } footer: {
+                if endsCooking { Text("You're cooking this now. Saving ends cooking and its timers.") }
             }
             .listRowBackground(Color.card)
             Section {

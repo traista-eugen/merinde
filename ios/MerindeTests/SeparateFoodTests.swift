@@ -670,11 +670,13 @@ final class SeparateFoodTests: XCTestCase {
         _ = await plan.setTiming(TimingChange(cook: ana), own.id)
         XCTAssertEqual(toStart(), ["Chickpeas"])
         // The chickpeas start at 17:10, the roast at 18:20.
-        func left(_ dish: PlannedMeal, _ recipe: Recipe) -> [String] {
-            let cooking = Cooking(recipe, recipe.variants[0], for: plan.opened(dish, recipe.variants[0]), recipes, plan, in: home, now: noon)
+        func left(_ dish: PlannedMeal, _ recipe: Recipe, isAside: Bool = false) -> [String] {
+            var cooking = Cooking(recipe, recipe.variants[0], for: plan.opened(dish, recipe.variants[0]), recipes, plan, in: home, now: noon)
+            cooking.aside = isAside ? true : nil
             return plan.toStart(recipes, in: home, cooking: cooking).map(\.title)
         }
         XCTAssertEqual(left(own, fakeRecipes.saved[1]), [], "Whoever cooks the chickpeas is in the kitchen when the roast starts")
+        XCTAssertEqual(left(own, fakeRecipes.saved[1], isAside: true), ["Roast"], "They may be anywhere")
         XCTAssertEqual(left(shared, fakeRecipes.saved[0]), ["Chickpeas"], "The roast went on first, and nobody has thought of the chickpeas")
         fake.saved.append(PlannedMeal(id: UUID(), place: MealPlace(day: dinner.day.adding(days: 1), meal: .dinner), variantID: chickpeas.variants[0].id, servings: 1))
         await plan.load()

@@ -114,9 +114,10 @@ The steps add up to 115 minutes, but the dish takes 100, because step 3 happens 
 - **Two timers at most** run together in practice, because of the rule for `during`.
 - **Ready at:** worked out again at each finished step, and as time passes: "Ready at 19:10 · 10 minutes late".
 - **Coming back** continues where you were. The state stays on this phone, for one recipe at a time, and goes when you sign out.
-- **Subtracted once:** what "Cooked it" sends is kept with the state, under one batch id, so a second tap or a lost answer changes nothing more ([api.md](api.md)).
+- **Put aside:** × closes the screen, and the place, the timers and the allergy checks go on behind [a bar over the tabs](design/cooking.md#put-aside). Stopping is a choice of its own.
+- **Subtracted once:** what "Cooked it" sends is kept with the state, under one batch id, so a second tap or a lost answer changes nothing more ([api.md](api.md)). "Cooked it" on the recipe's page is the same one, when it is about the dish on the stove; from Recipes that is any page of the recipe, since no meal tells two pots apart.
 - **Cooked it marks this dish or none,** by the [same rule as the sheet](design/recipes.md#cooked-it-sheet-medium). Begun from Recipes, the day is the one cooking began. After midnight the server is asked about last night's dish, so it is still marked, but not when someone has marked it already.
-- **No "Time to start"** for the dish on the stove, nor for those of its meal that start later. One that starts earlier still has its reminder.
+- **No "Time to start"** for the dish on the stove, nor for those of its meal that start later. One that starts earlier still has its reminder. Put aside, only the dish on the stove is left out: the cook may be anywhere.
 - **Allergies:** the recipe's warnings come along and are checked again with the allergies known now. They are kept with the allergies they were checked for, those known when the recipes were last asked for; any newer one shows as "check". If it isn't known who eats, everyone counts.
 - **After an update of the app,** what was being cooked goes on: new fields in the kept state are optional, and a test reads a file of the first version.
 - **At the end:** "Cooked it", which subtracts from the pantry.

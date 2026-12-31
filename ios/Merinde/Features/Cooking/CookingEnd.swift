@@ -37,8 +37,11 @@ struct CookingEnd: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            HStack { CloseCooking(action: onStop).disabled(model.isSaving) }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack {
+                CloseCooking()
+                Spacer()
+                MoreCooking(onStop: onStop).disabled(model.isSaving)
+            }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 8)
                 .background(Color.paper)

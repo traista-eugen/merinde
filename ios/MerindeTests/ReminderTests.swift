@@ -320,7 +320,7 @@ final class RemindersModelTests: XCTestCase {
     func testWhatATapOnATimerOrStartCookingDoes() async {
         await model.start(for: user)
         await model.respond(.open, to: Reminder(kind: .timer, day: Day(), minutes: 0, title: "", body: "", timer: "a"), for: user)
-        XCTAssertNil(model.opened, "Cooking mode is there already")
+        XCTAssertEqual(model.opened, .cooking)
         let meal = UUID()
         await model.respond(.cook, to: Reminder(kind: .start, day: Day(), minutes: 0, title: "", body: "", meal: meal), for: user)
         XCTAssertEqual(model.opened, .cook(meal))

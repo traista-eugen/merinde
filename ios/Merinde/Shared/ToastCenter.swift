@@ -17,6 +17,8 @@ final class ToastCenter {
     private(set) var toast: Toast?
     /// The height of a button that a tab pins above the tab bar, for the toast to go over.
     var lift: CGFloat = 0
+    /// The height of the bar of what is cooking.
+    var bar: CGFloat = 0
 
     func show(_ message: String, actionTitle: String, action: @escaping @MainActor () -> Void) {
         toast = Toast(message: message, actionTitle: actionTitle, action: action)
@@ -55,7 +57,7 @@ private struct ToastOverlay: ViewModifier {
                     .background(Color.card, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
                     .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
                     .padding(.horizontal, 16)
-                    .padding(.bottom, 76 + center.lift)
+                    .padding(.bottom, 76 + center.lift + center.bar)
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                     .task(id: toast.id) {
                         // VoiceOver needs time to reach the button.

@@ -35,6 +35,15 @@ enum CookingText {
         String(localized: "\(name), \(Amount.spokenMinutes((seconds + 59) / 60)) left")
     }
 
+    /// In the bar: what ended first, else the timer that ends next, else the step.
+    static func aside(_ cooking: Cooking, at now: Date, _ left: (String, Int) -> String = { "\($0) \(CookingText.left($1))" }) -> String {
+        if cooking.isFinished { return String(localized: "All steps are done") }
+        if let ended = cooking.ended(at: now).first { return self.ended(name(ended.step, of: cooking)) }
+        if let next = cooking.running(at: now).first { return left(name(next.step, of: cooking), next.secondsLeft(at: now)) }
+        let place = String(localized: "Step \(cooking.step + 1) of \(cooking.count)")
+        return cooking.name(of: cooking.step).map { "\(place) · \($0)" } ?? place
+    }
+
     static func milestone(_ milestone: Cooking.Milestone, of cooking: Cooking) -> String {
         let name = name(milestone.step, of: cooking)
         return milestone.minutesLeft == 0 ? ended(name) : spokenLeft(name, milestone.minutesLeft * 60)

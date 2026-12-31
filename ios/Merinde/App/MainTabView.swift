@@ -23,11 +23,11 @@ struct MainTabView: View {
 
     var body: some View {
         TabView(selection: $selection) {
-            PlanView().tabItem { label(.plan) }.tag(AppTab.plan)
-            RecipesView().tabItem { label(.recipes) }.tag(AppTab.recipes)
-            ShoppingListView().tabItem { label(.list) }.tag(AppTab.list)
-            PantryView().tabItem { label(.pantry) }.tag(AppTab.pantry)
-            SpendingView().tabItem { label(.spending) }.tag(AppTab.spending)
+            PlanView().cookingBar().tabItem { label(.plan) }.tag(AppTab.plan)
+            RecipesView().cookingBar().tabItem { label(.recipes) }.tag(AppTab.recipes)
+            ShoppingListView().cookingBar().tabItem { label(.list) }.tag(AppTab.list)
+            PantryView().cookingBar().tabItem { label(.pantry) }.tag(AppTab.pantry)
+            SpendingView().cookingBar().tabItem { label(.spending) }.tag(AppTab.spending)
         }
         .toastOverlay()
         .environment(\.selectedTab, $selection)
@@ -38,7 +38,7 @@ struct MainTabView: View {
         .onChange(of: household.household.map { CookingModel.Owner(user: $0.currentUserID, household: $0.id) }, initial: true) { _, owner in
             if let owner { kitchen.resume(for: owner) }
         }
-        .fullScreenCover(isPresented: Binding { kitchen.isCooking } set: { _ in }) { CookingView() }
+        .modifier(CookingOverTabs())
         .task(id: Timers(isKnown: kitchen.owner != nil, all: kitchen.cooking?.reminders ?? [])) {
             if kitchen.owner != nil { await reminders.timersChanged(kitchen.cooking?.reminders ?? []) }
         }
@@ -95,6 +95,8 @@ struct MainTabView: View {
         }
         // Once the app shows: a stack doesn't push what is set while it still comes back from the background.
         .onChange(of: scenePhase == .active ? reminders.opened : nil, initial: true) { _, destination in
+            // Where it leads is under the cooking screen.
+            if destination != nil, destination != .cooking, kitchen.isShown { kitchen.putAside() }
             switch destination {
             case .useSoon:
                 selection = .pantry
@@ -109,6 +111,7 @@ struct MainTabView: View {
             case .cook(let id):
                 selection = .plan
                 kitchen.ask(for: id)
+            case .cooking: Task { await kitchen.comeBackOverSheets() }
             case nil: return
             }
             reminders.opened = nil
@@ -156,7 +159,7 @@ struct MainTabView: View {
             let variant = recipe.variants.first(where: { $0.id == id })
         else { return plan.opensMeal = dish.id }
         // Under a sheet that is still open, nobody would see it.
-        if !kitchen.isCooking { await UIApplication.shared.closeSheets() }
+        if !kitchen.isShown { await UIApplication.shared.closeSheets() }
         kitchen.begin(Cooking(recipe, variant, for: plan.opened(dish, variant), recipes, plan, in: home, now: kitchen.now))
     }
 

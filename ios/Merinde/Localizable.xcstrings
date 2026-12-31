@@ -10465,6 +10465,46 @@
           }
         }
       }
+    },
+    "All steps are done": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toți pașii sunt gata"
+          }
+        }
+      }
+    },
+    "Opens cooking": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deschide gătitul"
+          }
+        }
+      }
+    },
+    "Cooking and the timers go on": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gătitul și cronometrele merg mai departe"
+          }
+        }
+      }
+    },
+    "You're cooking this now. Saving ends cooking and its timers.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gătești asta acum. Când salvezi, se încheie gătitul și cronometrele."
+          }
+        }
+      }
     }
   }
 }
