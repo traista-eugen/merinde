@@ -81,10 +81,15 @@ var staff = []pattern{
 	// "Bon emis de Ioana Popescu", "Ati fost servit de Dan", "Servit: Dan",
 	// "V-a servit: Ana", "Served by Ana". A bare "servit de" counts only at the
 	// start of the line: "TORT SERVIT DE CASA 500G" is a product.
-	lines(`\b(?:emis|eliberat|[iî]ntocmit|operat)\s+de(?![a-z]).*$|\ba[tț]i\s+fost\s+(?:de)?servi[tț][aăie]?(?![a-z]).*$|^\s*(?:de)?servi[tț][aăie]?\s*(?:de(?![a-z])|:).*$|\bv-?\s?a\s+servit(?![a-z]).*$|\b(?:served|issued)\s+by(?![a-z]).*$`),
+	lines(`\b(?:emis|eliberat|[iî]ntocmit|operat)\s+de(?![a-z]).*$|\ba[tț]i\s+fost\s+(?:de)?servi[tț][aăie]?(?![a-z]).*$|^\s*(?:de)?servi[tț][aăie]?\s*(?:de(?![a-z])|:).*$|\bv-?\s?a(?:[tțţ]i)?\s+servit(?![a-z]).*$|\b(?:served|issued)\s+by(?![a-z]).*$`),
 	// "Posesor card: POPESCU ION", "Detinator card POPESCU ION".
 	lines(`(?<![a-z])(?:posesor|de[tțţ]in[aă]tor)(?:ul)?(?:\s+(?:de\s+)?card(?:ul|ului)?)?(?![a-z]).*$`),
 	lines(`\b(?:client|customer|nume|name|titular|cump[aă]r[aă]tor)\s*:.*$`),
+	// "CIF CLIENT RO12345678", "C.U.I. CUMPARATOR: 123": who the bill is for.
+	lines(`(?<![` + letter + `])(?:c\.?i\.?f|c\.?u\.?i|cod\s+fiscal)[\s.:]*(?:client|cump[aă]r[aă]tor)(?:ul|ului)?(?![` + letter + `]).*$`),
+	// "FACTURA PENTRU ANA POP", "REZERVAT PENTRU ANA". "SOS PENTRU PASTE" is a product, and "LAPTE PENTRU ANA POP" can't
+	// be told from one.
+	lines(`^\s*(?:bon|factur[aă]|comand[aă]|rezerva(?:t|re)|livrare|pl[aă]tit)(?:\s+(?:fiscal[aă]?|emis[aă]?))*\s+pentru\s+[` + letter + `]{2,}.*$`),
 	// "Client Popescu Ion", "Client fidel Popescu Ion": a line that opens with
 	// the customer, no colon. "Client fidel -2,00" has no name.
 	lines(`^\s*(?:client|customer|cump[aă]r[aă]tor)(?:ul)?\s+(?:fidel\s+)?(?!(?:fidel|card|nr|cod|id)(?![` + letter + `]))[` + letter + `]{2,}.*$`),

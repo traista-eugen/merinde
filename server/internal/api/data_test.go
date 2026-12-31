@@ -21,24 +21,25 @@ import (
 
 // Made-up ids, so a test can say which row it means.
 const (
-	milk       = "00000000-0000-0000-0000-0000000000d1" // products
-	salt       = "00000000-0000-0000-0000-0000000000d2"
-	anasMilk   = "aaaaaaaa-0000-0000-0000-0000000000f1" // in the pantry
-	anasSalt   = "aaaaaaaa-0000-0000-0000-0000000000f2"
-	anasSoup   = "aaaaaaaa-0000-0000-0000-0000000000a1" // a recipe
-	original   = "aaaaaaaa-0000-0000-0000-0000000000a2" // its variants
-	noEggs     = "aaaaaaaa-0000-0000-0000-0000000000a3"
-	version1   = "aaaaaaaa-0000-0000-0000-0000000000a4" // of the original
-	version2   = "aaaaaaaa-0000-0000-0000-0000000000a5"
-	version1b  = "aaaaaaaa-0000-0000-0000-0000000000a6" // of the other
-	anasLunch  = "aaaaaaaa-0000-0000-0000-0000000000b1" // on 2026-10-30
-	anasBread  = "aaaaaaaa-0000-0000-0000-0000000000c1" // on the list, ticked
-	anasButter = "aaaaaaaa-0000-0000-0000-0000000000c2" // not ticked
-	anasBatch  = "aaaaaaaa-0000-0000-0000-0000000000e1"
-	anasInvite = "aaaaaaaa-0000-0000-0000-0000000000e2"
-	anasPhoto  = "aaaaaaaa-0000-0000-0000-0000000000e3"
-	anasOther  = "aaaaaaaa-0000-0000-0000-0000000000e4" // another photo
-	nowhere    = "ffffffff-ffff-ffff-ffff-ffffffffffff"
+	milk        = "00000000-0000-0000-0000-0000000000d1" // products
+	salt        = "00000000-0000-0000-0000-0000000000d2"
+	anasMilk    = "aaaaaaaa-0000-0000-0000-0000000000f1" // in the pantry
+	anasSalt    = "aaaaaaaa-0000-0000-0000-0000000000f2"
+	anasSoup    = "aaaaaaaa-0000-0000-0000-0000000000a1" // a recipe
+	original    = "aaaaaaaa-0000-0000-0000-0000000000a2" // its variants
+	noEggs      = "aaaaaaaa-0000-0000-0000-0000000000a3"
+	version1    = "aaaaaaaa-0000-0000-0000-0000000000a4" // of the original
+	version2    = "aaaaaaaa-0000-0000-0000-0000000000a5"
+	version1b   = "aaaaaaaa-0000-0000-0000-0000000000a6" // of the other
+	anasLunch   = "aaaaaaaa-0000-0000-0000-0000000000b1" // on 2026-10-30
+	anasBread   = "aaaaaaaa-0000-0000-0000-0000000000c1" // on the list, ticked
+	anasButter  = "aaaaaaaa-0000-0000-0000-0000000000c2" // not ticked
+	anasBatch   = "aaaaaaaa-0000-0000-0000-0000000000e1"
+	anasInvite  = "aaaaaaaa-0000-0000-0000-0000000000e2"
+	anasPhoto   = "aaaaaaaa-0000-0000-0000-0000000000e3"
+	anasOther   = "aaaaaaaa-0000-0000-0000-0000000000e4" // another photo
+	anasReceipt = "aaaaaaaa-0000-0000-0000-0000000000e5"
+	nowhere     = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 )
 
 // homes is a server with Ana (owner) and Ioana in one household with some of everything, Bogdan in another, and
@@ -87,6 +88,10 @@ func furnish(s *server) *homes {
 		insert into public.photo (id, household_id, kind, bytes, width, height) values
 			('`+anasPhoto+`', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'recipe', 1, 60, 40),
 			('`+anasOther+`', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'recipe', 1, 60, 40);
+		insert into public.shop (id, chain) values ('00000000-0000-0000-0000-0000000000d5', 'Kaufland');
+		insert into public.product (canonical_name, household_id) values ('Miere Ana', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+		insert into public.receipt (id, household_id, shop_id, purchased_on, total) values
+			('`+anasReceipt+`', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '00000000-0000-0000-0000-0000000000d5', '2026-10-01', 7.77);
 		insert into public.invite (id, household_id, code) values ('`+anasInvite+`', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'ANAS2345');
 	`, h.anaID, h.ioanaID, h.bogdanID), pgx.QueryExecModeSimpleProtocol)
 	if err != nil {
@@ -249,6 +254,12 @@ var endpoints = []struct{ route, path, body, bogdan string }{
 	{"POST /v1/ai/nutrition", "", `{"request_id": "` + nowhere + `", "today": "2026-10-28", "version_ids": ["` + version2 + `"]}`, "gone"},
 	{"POST /v1/ai/plan", "", `{"request_id": "` + nowhere + `", "today": "2026-10-28", "meals": [{"planned_on": "2026-10-30", "meal": "lunch", "replaces": "` + anasLunch + `"}]}`, ""},
 	{"POST /v1/ai/list", "", `{"request_id": "` + original + `", "today": "2026-10-28", "text": "x"}`, "ai_unavailable"},
+	{"GET /v1/receipts", "", "", ""},
+	{"GET /v1/receipts/{id}", anasReceipt, "", "gone"},
+	{"PUT /v1/receipts/{id}", nowhere, `{"date": "2026-10-27", "currency": "RON", "total": 100, "lines": [{"product_id": "` + milk + `", "paid": 100}]}`, ""},
+	{"DELETE /v1/receipts/{id}", anasReceipt, "", ""},
+	{"GET /v1/products", "?q=miere", "", ""},
+	{"POST /v1/ai/receipts", "", `{"request_id": "` + noEggs + `", "today": "2026-10-28", "photos": ["` + receiptPhoto + `"]}`, "ai_unavailable"},
 	{"DELETE /v1/ai/requests/{id}", anasSoup, "", ""},
 }
 
@@ -512,10 +523,10 @@ func TestPantry(t *testing.T) {
 	week := h.sql(`select (now() at time zone 'UTC')::date + 7`)
 	milkRow := func(quantity string) string {
 		return `{"id": "` + anasMilk + `", "product_id": "` + milk + `", "name": "Lapte", "category": "dairy_fresh",
-			"quantity": ` + quantity + `, "unit": "l", "level": null, "expires_on": "` + week + `", "expiry_estimated": true}`
+			"quantity": ` + quantity + `, "unit": "l", "level": null, "expires_on": "` + week + `", "expiry_estimated": true, "allergens": ["milk"]}`
 	}
 	saltRow := `{"id": "` + anasSalt + `", "product_id": "` + salt + `", "name": "Sare", "category": "spices",
-		"quantity": null, "unit": null, "level": "low", "expires_on": "` + h.sql(`select (now() at time zone 'UTC')::date + 730`) + `", "expiry_estimated": true}`
+		"quantity": null, "unit": null, "level": "low", "expires_on": "` + h.sql(`select (now() at time zone 'UTC')::date + 730`) + `", "expiry_estimated": true, "allergens": []}`
 	h.is("pantry", h.want("GET", "/v1/pantry", h.ioana, "", 200), `{"items": [`+milkRow("2")+`, `+saltRow+`]}`)
 
 	// Editing: null and missing differ.

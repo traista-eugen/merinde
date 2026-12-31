@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/traista-eugen/merinde/server/internal/allergy"
 	"github.com/traista-eugen/merinde/server/internal/auth"
 	"github.com/traista-eugen/merinde/server/internal/db"
 )
@@ -24,6 +25,8 @@ type pantryItem struct {
 	Level           *string     `json:"level"` // have, low or out
 	ExpiresOn       pgtype.Date `json:"expires_on"`
 	ExpiryEstimated bool        `json:"expiry_estimated"`
+	// Allergens of its product and those a receipt named, as codes.
+	Allergens []allergy.Allergen `json:"allergens"`
 }
 
 type pantryItems struct {
@@ -31,7 +34,20 @@ type pantryItems struct {
 }
 
 // Of a pantry_item i and its product p.
-const pantryColumns = `i.id, i.product_id, p.canonical_name as name, p.category, i.quantity, i.unit, i.level, i.expires_on, i.expiry_estimated`
+const pantryColumns = `i.id, i.product_id, p.canonical_name as name, p.category, i.quantity, i.unit, i.level, i.expires_on, i.expiry_estimated,
+	p.allergens || i.allergens as allergens`
+
+// withNames adds the allergens that the items' names say, and spells all of them as codes.
+func withNames(list []pantryItem) []pantryItem {
+	for i, item := range list {
+		tags := make([]string, len(item.Allergens))
+		for j, a := range item.Allergens {
+			tags[j] = string(a)
+		}
+		list[i].Allergens = allergy.Tags(item.Name, tags)
+	}
+	return list
+}
 
 // pantry leaves out what has no use: food that ran out shows once, and not at all when there is more of it.
 // Otherwise the list would only ever grow.
@@ -47,7 +63,7 @@ func (s *api) pantry(w http.ResponseWriter, r *http.Request, session auth.Sessio
 			join public.product p on p.id = i.product_id
 			where not private.is_out(i.quantity, i.level) or i.id = i.best
 			order by i.expires_on nulls last, p.canonical_name, i.id`, m.household)
-		return pantryItems{list}, err
+		return pantryItems{withNames(list)}, err
 	})
 }
 
@@ -121,9 +137,13 @@ func (s *api) editPantryItem(w http.ResponseWriter, r *http.Request, session aut
 		return err
 	}
 	return s.asMember(w, r, session, func(ctx context.Context, tx db.Tx, m member) (any, error) {
-		return row[pantryItem](ctx, tx, `
+		item, err := row[pantryItem](ctx, tx, `
 			select `+pantryColumns+`
 			from public.edit_pantry_item($1, $2) i join public.product p on p.id = i.product_id`, id, changes)
+		if err != nil {
+			return nil, err
+		}
+		return withNames([]pantryItem{*item})[0], nil
 	})
 }
 
@@ -190,7 +210,7 @@ func (s *api) changePantry(w http.ResponseWriter, r *http.Request, session auth.
 			select `+pantryColumns+`
 			from public.pantry_item i join public.product p on p.id = i.product_id
 			where i.id = any($1) order by array_position($1, i.id)`, ids)
-		return pantryItems{list}, err
+		return pantryItems{withNames(list)}, err
 	})
 }
 

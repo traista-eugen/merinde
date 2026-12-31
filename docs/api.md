@@ -23,8 +23,10 @@ What the apps call for a household's data ([#94](https://github.com/traista-euge
 | `last_variant` | 409 | A recipe keeps one variant: delete the recipe |
 | `goal_too_low` | 400 | A [calorie goal](#your-calorie-goal) under 1,200 kcal: "follow a doctor's plan" |
 | `invalid_invite` | 404 | Wrong, used up or expired |
-| `too_large` | 413 | More than 256 KB in one request, or more ticks than allowed: send less at once. A [photo](#photos) over 4 MB or 2048 px: make it smaller |
+| `too_large` | 413 | More than 256 KB in one request, or more ticks than allowed: send less at once. A [photo](#photos) over 4 MB or 2048 px, or the [photos of a receipt](#receipts) over 6 MB together or 2048 px: make them smaller |
 | `no_space` | 507 | The server's disk is nearly full, so it takes no new [photos](#photos). Keep the photo and try again after hours, not seconds; everything else works |
+| `unknown_product` | 404 | A line of a [receipt](#receipts) names a product that isn't there any more. `error.id` is that product: choose another. **Keep the receipt** |
+| `receipt_exists` | 409 | It looks like a [receipt](#receipts) that is saved already. `error.id` is that one |
 | `text_too_long` | 400 | A text for the AI is over its limit |
 | `ai_refused` | 400 | The AI won't answer this text: write it differently |
 | `stopped` | 409 | The phone stopped this AI request |
@@ -47,7 +49,7 @@ What the apps call for a household's data ([#94](https://github.com/traista-euge
 
 | Limit | |
 |-------|-|
-| A request | 256 KB; a [photo](#photos) 4 MB |
+| A request | 256 KB; a [photo](#photos) 4 MB; the [photos of a receipt](#receipts) 6 MB |
 | Names of a household, member, variant, pantry or list item | 1 to 80 characters |
 | `diets`, `allergies` | 50 each, of 1 to 200 characters |
 | `ids` (`plan/remove`, `list/clear`) | 1,000 |
@@ -55,6 +57,7 @@ What the apps call for a household's data ([#94](https://github.com/traista-euge
 | `meals` | 1 to 28 |
 | `own_dishes` of a meal | 2 |
 | `ticks` | 200 |
+| `lines` of a receipt | 200 |
 | Texts for the AI | 500 characters; a list 4,000. Over it: `text_too_long` |
 
 Characters are Unicode code points (`unicodeScalars` in Swift), counted without spaces at the ends.
@@ -97,7 +100,7 @@ Only the caller's own, and needs no household. The rules: [portions.md](portions
 
 ## Pantry
 
-`PantryItem` = `id`, `product_id`, `name`, `category`, `quantity` + `unit` (`g`, `kg`, `ml`, `l`, `pc`) or `level` (`have`, `low`, `out`), `expires_on`, `expiry_estimated`.
+`PantryItem` = `id`, `product_id`, `name`, `category`, `quantity` + `unit` (`g`, `kg`, `ml`, `l`, `pc`) or `level` (`have`, `low`, `out`), `expires_on`, `expiry_estimated`, `allergens`: codes, the product's and those a receipt named.
 
 | Address | Sends | Gets | Codes |
 |---------|-------|------|-------|
@@ -230,6 +233,78 @@ What the numbers mean and where they come from: [nutrition.md](nutrition.md). Wo
 
 The phone can forget a tick with any of these results. Read the list for how things are. One bad tick doesn't hold up the others.
 
+## Receipts
+
+Scan, check, save. **All money is whole bani or cents:** `1029` is 10,29. Never add up two currencies. What is shared with other households: [0014](decisions/0014-what-receipts-share.md).
+
+| Address | Sends | Gets | Codes |
+|---------|-------|------|-------|
+| `POST /v1/ai/receipts` | `request_id`, `today`, `locale?` as for [AI](#ai); `photos` | `Reading` | as [AI](#ai), `too_large` |
+| `PUT /v1/receipts/{id}` | The checked receipt, below | `Receipt` | `receipt_exists`, `unknown_product`, `gone` (deleted before: forget it) |
+| `GET /v1/receipts?limit=30&before={id}` | | `receipts`: [`ReceiptInList`], newest purchase first; `more` | `gone` (that `before`: start over) |
+| `GET /v1/receipts/{id}` | | `Receipt` | `gone` |
+| `DELETE /v1/receipts/{id}?pantry=undo` | | 204 | |
+| `GET /v1/products?q=lap&date=2026-10-27` | `date`: the receipt's | `products`: up to 20 of `id`, `name`, `allergens`, `packs`, `ticked_id` | |
+
+### Reading
+
+- **`photos`**: 1 to 4 JPEGs of one receipt as base64, from top to bottom, 6 MB together, at most 2048 px on a side, upright. They have 1 minute to arrive, and one person sends one receipt at a time. `unavailable`: they were too slow or cut off, or you or too many others are sending; send them again. **They can overlap**: tell people to let them, rather than miss a line. They aren't kept, so the phone keeps them until the receipt is saved.
+- **Nothing is saved** by reading. Show it for checking.
+
+`Reading` = `is_receipt` (false: "This doesn't look like a receipt", the rest is empty), `shop` (`chain`, `branch`, `country`), `date`, `is_old` (more than a year ago: ask whether the year is right), `time` (`18:42`), `currency`, `total`, `difference`, `saved` (all discounts together), `already_saved` (a `ReceiptInList`, or null), `ticked`, `lines`.
+
+- **`difference`** is `total` minus the lines. Not 0: a line is missing, or a discount for the whole receipt. Say how much. Null without a total.
+- **`already_saved`**: same chain, day, time and total. Say who saved it and when, before anyone checks 40 lines.
+- **`ticked`**: food ticked on the list around that day that no receipt stands for yet: `id`, `name`, `quantity` + `unit` or `level`. For "This is that one", when the names differ. With another date, ask again with `GET /v1/products`.
+- Everything in `shop` and `date`, `time`, `currency`, `total` can be null: ask.
+
+| Of a line | |
+|-----------|-|
+| `kind` | `item`; `deposit` (SGR); `return`: money given back, with `paid` positive. **Take a return off the sum** |
+| `raw_text` | As printed. Send it back unchanged: it is how the line is recognised |
+| `product` | `id`, `name`; null: saving makes a new one called `name` |
+| `name` | The product's, or for a new one |
+| `quantity`, `unit` | `pc` for pieces, else the weight or volume |
+| `pack` | What one piece holds, `amount` and `unit`. **Null with `pc`: not known.** Ask "Pack size?" with `packs`, sizes you or others had, and "other". `{"amount": 1, "unit": "pc"}` means sold by the piece. Left null, it is saved without a price per kg |
+| `shared_packs` | For the server only: which of these sizes the photo or others gave. Don't show or send it |
+| `paid`, `discount`, `discount_label`, `loyalty_card` | `paid` is for the whole line, after `discount` |
+| `uncertain` | Belongs under "Check these": the AI isn't sure, the amounts don't fit each other, or the line may be there twice where two photos meet |
+| `allergens` | Codes of all that the receipt names, in its text or written out. **Send them back**, whatever product is chosen: the food keeps them |
+| `hidden_allergens` | Those of them the product doesn't have: "The receipt says peanuts". After Fix match: the line's `allergens` without the new product's |
+| `ticked_id` | Which of `ticked` this is, so it is in the pantry: "Already added from the list". Null: none that we know. Two lines can have the same: ticked "2 l", bought 2 × 1 l |
+| `is_food` | False for bags and the like: not for the pantry |
+
+A text this household or others matched before is matched the same way again. When the AI sees something else than the others do, the line is `uncertain`.
+
+### Saving
+
+`id` is a new UUID the phone makes for each receipt. The same id again changes nothing and answers with what is saved, also when the body is different: a saved receipt can't be edited, only deleted. After it was deleted: `gone`.
+
+```json
+{"request_id": "…", "save_anyway": false,
+ "shop": {"chain": "Lidl", "branch": "Calea Moșilor", "country": "RO"},
+ "date": "2026-10-27", "time": "18:42", "currency": "RON", "total": 1028,
+ "lines": [
+   {"kind": "item", "raw_text": "SMANTANA 20% 400G 8,29 A", "product_id": "…", "quantity": 1, "unit": "pc",
+    "pack": {"amount": 400, "unit": "g"}, "paid": 529, "discount": 300, "discount_label": "Lidl Plus",
+    "loyalty_card": true, "is_food": true, "pantry": true, "ticked_id": null, "allergens": ["milk"]}]}
+```
+
+- **Needed:** `date`, `currency`, `total`, and for a line `paid` and, for an item, `product_id` or `name`. Without them: `kind` item, `quantity` 1, `unit` `pc`, `is_food` and `pantry` true. `country` can be left out with RON.
+- **`request_id`** is the reading's. Without it, after a day, or for a second receipt, this one is saved but teaches others nothing. Nor does what somebody changed: a price is shared only with the chain, day, quantity, pack and amounts as read.
+- **`allergens`** as the reading gave them, also for another product. `hidden_allergens` may come along.
+- **To correct a line,** send another `product_id` (from `GET /v1/products`), or no `product_id` and a new `name`. A name somebody typed is only this household's. Take `packs` and `ticked_id` from the product found. **The line's own `allergens` never change:** the product's are only for working out which of them are now `hidden_allergens`.
+- **`pantry: false`** keeps a line out of the pantry. Leave it true for what has a `ticked_id`: the server only adds the amount, never the food twice. Food of the same product or name is found without it; to link another, send its `id` from `ticked`. Returned food isn't taken out.
+- **`receipt_exists`:** ask "It looks like this one is saved already", with `error.id`. "Save anyway" sends the same body with `save_anyway: true`.
+- **No connection:** keep it and send it later with the same `id`.
+
+`Receipt` = `id`, `chain`, `branch`, `country`, `date`, `time`, `currency`, `total`, `saved`, `difference`, `items` (how many lines are items), `created_by`, `created_at`, `lines`. `ReceiptInList` is that without `country`, `difference` and `lines`.
+
+- **A saved line** has `kind`, `raw_text`, `name`, `product_id`, `quantity`, `unit`, `pack`, `paid`, `discount`, `discount_label`, `loyalty_card`, `is_food`, and
+- **`unit_price`** per `price_unit` (`kg`, `l`, `pc`), both null when the pack isn't known;
+- **`pantry`**: `added`, `from_list` (it was there already) or null.
+- **Deleting** leaves the pantry as it is. With `?pantry=undo` what is left of what the receipt added goes too, but not what was ticked on the list, before or after, nor what was bought since. Ask. The prices it gave everyone stay.
+
 ## AI
 
 Every address answers within 165 seconds, so let the phone wait a little longer. No answer says which provider or model it came from.
@@ -243,6 +318,7 @@ Every address answers within 165 seconds, so let the phone wait a little longer.
 | `POST /v1/ai/nutrition` | `version_ids`: 1 to 30 | `versions`: `id`, `nutrition`: `Nutrition` or null; `left`: how many foods can still be asked about, for an estimate or a weight | `gone` (all of them) |
 | `POST /v1/ai/plan` | `meals`: 1 to 28 of `planned_on`, `meal`, `replaces`, `own_dishes?`, on at most 7 days; `request?`, `prefer_favourites?`, `left_out?`, `use_pantry?`, `replaced_variants?` | `meals`, `eaters` | |
 | `POST /v1/ai/list` | `text`, `shopping?` | `items` | |
+| `POST /v1/ai/receipts` | `photos`: 1 to 4 | A [`Reading`](#receipts) | `too_large` |
 | `DELETE /v1/ai/requests/{request_id}` | | `stopped` | |
 
 All `POST`s also `text_too_long`, `ai_refused`, `stopped`, `ai_busy`, `invalid_output`, `ai_unavailable`, `timeout`. There is no other limit on use than `ai_busy`.
@@ -339,6 +415,7 @@ data: {"table":"shopping_list_item"}
 | `recipe` | The recipes: one of them, a variant, a version or a photo was added, changed or deleted, or there are new estimates for their `nutrition`. The plan too: `parts` follow the calories |
 | `member` | The household: someone joined, left, or changed their name, diets, allergies or portion. The plan too, for `parts` and `to_cook` |
 | `household` | The household: someone changed the usual meal times |
+| `receipt` | The receipts: one was saved or deleted. Spending too |
 
 - Ignore a `table` you don't know. A new name for the household sends nothing.
 - **When it ends, connect again** after a second, then less often. The answer to that says why: `not_signed_in`, `no_household`, or `unavailable` while the server can't hear of changes.

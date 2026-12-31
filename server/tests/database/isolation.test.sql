@@ -2,7 +2,7 @@
 -- and anon can't read household data or the catalogue.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(76);
+select plan(78);
 
 -- Ana is in household A, Bogdan in household B. Each household has one row in every table.
 insert into auth.users (id, email) values
@@ -21,12 +21,12 @@ insert into public.invite (household_id, code) values
 
 insert into public.product (id, canonical_name, default_unit) values
   ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'garlic', 'g');
-insert into public.shop (id, chain, branch) values
-  ('dddddddd-dddd-dddd-dddd-dddddddddddd', 'Lidl', 'Cluj Marasti');
+insert into public.shop (id, chain) values
+  ('dddddddd-dddd-dddd-dddd-dddddddddddd', 'Lidl');
 insert into public.product_alias (chain, raw_text, product_id) values
   ('Lidl', 'GARL 250G', 'cccccccc-cccc-cccc-cccc-cccccccccccc');
 insert into public.price_observation (product_id, shop_id, price_paid, unit_price, price_unit, currency, observed_on) values
-  ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'dddddddd-dddd-dddd-dddd-dddddddddddd', 4.99, 19.96, 'kg', 'RON', '2026-10-20');
+  ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'dddddddd-dddd-dddd-dddd-dddddddddddd', 4.99, 19.96, 'kg', 'RON', '2026-10-19');
 
 -- Row ids: <household letter>…<table number>
 insert into public.pantry_item (id, household_id, product_id, quantity, unit) values
@@ -53,9 +53,12 @@ insert into public.shopping_list_item (id, household_id, name) values
 insert into public.receipt (id, household_id, shop_id, purchased_on, total) values
   ('aaaaaaaa-0000-0000-0000-000000000008', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'dddddddd-dddd-dddd-dddd-dddddddddddd', '2026-10-20', 4.99),
   ('bbbbbbbb-0000-0000-0000-000000000008', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'dddddddd-dddd-dddd-dddd-dddddddddddd', '2026-10-21', 9.98);
-insert into public.receipt_line (id, household_id, receipt_id, raw_text, product_id, unit_price) values
+insert into public.receipt_line (id, household_id, receipt_id, raw_text, product_id, paid) values
   ('aaaaaaaa-0000-0000-0000-000000000009', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'aaaaaaaa-0000-0000-0000-000000000008', 'GARL 250G', 'cccccccc-cccc-cccc-cccc-cccccccccccc', 4.99),
   ('bbbbbbbb-0000-0000-0000-000000000009', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'bbbbbbbb-0000-0000-0000-000000000008', 'GARL 250G', 'cccccccc-cccc-cccc-cccc-cccccccccccc', 4.99);
+insert into public.receipt_name (household_id, chain, raw_text, product_id) values
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'lidl', 'garl 250g', 'cccccccc-cccc-cccc-cccc-cccccccccccc'),
+  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'lidl', 'garl 250g', 'cccccccc-cccc-cccc-cccc-cccccccccccc');
 insert into public.ai_usage (household_id, function, model, prompt_tokens, completion_tokens) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'recipe-generate', 'muse-spark-1.3', 3000, 2500),
   ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'recipe-generate', 'muse-spark-1.3', 3000, 2500);
@@ -118,6 +121,7 @@ select is(tests.visible_households('meal_plan_entry'), '{aaaaaaaa-aaaa-aaaa-aaaa
 select is(tests.visible_households('shopping_list_item'), '{aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa}', 'Ana sees only her shopping list');
 select is(tests.visible_households('receipt'), '{aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa}', 'Ana sees only her receipts');
 select is(tests.visible_households('receipt_line'), '{aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa}', 'Ana sees only her receipt lines');
+select is(tests.visible_households('receipt_name'), '{aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa}', 'Ana sees only what her household said receipts mean');
 select is(tests.visible_households('ai_usage'), '{aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa}', 'Ana sees only her household''s AI usage');
 
 -- Ana reads the shared catalogue.
@@ -190,8 +194,8 @@ select is(tests.updated_rows('recipe', 'title = ''Mine''', 'bbbbbbbb-bbbb-bbbb-b
 select is(tests.updated_rows('recipe_variant', 'name = ''Mine''', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'), 0, 'Ana can''t update B''s variants');
 select is(tests.updated_rows('meal_plan_entry', 'meal = ''lunch''', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'), 0, 'Ana can''t update B''s meal plan');
 select is(tests.updated_rows('shopping_list_item', 'name = ''Mine''', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'), 0, 'Ana can''t change B''s list');
-select is(tests.updated_rows('receipt', 'total = 0', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'), 0, 'Ana can''t update B''s receipts');
-select is(tests.updated_rows('receipt_line', 'discount = 1', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'), 0, 'Ana can''t update B''s receipt lines');
+select throws_ok($$select tests.updated_rows('receipt', 'total = 0', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')$$, '42501', null, 'Ana can''t update receipts, not even her own: save_receipt() writes them');
+select throws_ok($$select tests.updated_rows('receipt_line', 'discount = 1', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')$$, '42501', null, 'Ana can''t update receipt lines, not even her own: save_receipt() writes them');
 
 -- Ana can't delete B's rows.
 select is(tests.deleted_rows('invite', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'), 0, 'Ana can''t delete B''s invites');
@@ -202,8 +206,8 @@ select is(tests.deleted_rows('recipe_variant', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb
 select is(tests.deleted_rows('recipe_version', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'), 0, 'Ana can''t delete B''s recipe versions');
 select is(tests.deleted_rows('meal_plan_entry', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'), 0, 'Ana can''t delete B''s meal plan');
 select is(tests.deleted_rows('shopping_list_item', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'), 0, 'Ana can''t delete B''s list items');
-select is(tests.deleted_rows('receipt', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'), 0, 'Ana can''t delete B''s receipts');
-select is(tests.deleted_rows('receipt_line', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'), 0, 'Ana can''t delete B''s receipt lines');
+select throws_ok($$select tests.deleted_rows('receipt', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')$$, '42501', null, 'Nor delete them past delete_receipt() (receipt)');
+select throws_ok($$select tests.deleted_rows('receipt_line', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')$$, '42501', null, 'Nor delete them past delete_receipt() (receipt_line)');
 
 -- Ana can't move her own row into B.
 select throws_ok(
@@ -236,7 +240,7 @@ select throws_ok(
 select throws_ok(
   $$insert into public.receipt_line (household_id, receipt_id, raw_text)
     values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'bbbbbbbb-0000-0000-0000-000000000008', 'EGGS')$$,
-  '23503', null, 'A receipt line can''t hang off B''s receipt'
+  '42501', null, 'Ana can''t add a receipt line at all'
 );
 
 -- History is append-only, even for its own household.
@@ -284,6 +288,7 @@ select throws_ok('select tests.visible_households(''meal_plan_entry'')', '42501'
 select throws_ok('select tests.visible_households(''shopping_list_item'')', '42501', null, 'Anon can''t read shopping lists');
 select throws_ok('select tests.visible_households(''receipt'')', '42501', null, 'Anon can''t read receipts');
 select throws_ok('select tests.visible_households(''receipt_line'')', '42501', null, 'Anon can''t read receipt lines');
+select throws_ok('select tests.visible_households(''receipt_name'')', '42501', null, 'Anon can''t read what receipts mean');
 select throws_ok('select tests.visible_households(''ai_usage'')', '42501', null, 'Anon can''t read AI usage');
 select throws_ok('select 1 from public.product', '42501', null, 'Anon can''t read products');
 select throws_ok('select 1 from public.shop', '42501', null, 'Anon can''t read shops');

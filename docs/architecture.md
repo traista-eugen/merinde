@@ -119,7 +119,7 @@ Each task calls the [AI gateway](ai-models.md#gateway), gets JSON checked agains
 | `nutrition-estimate` | `POST /v1/ai/nutrition` | names of foods nobody has estimated yet, the units they are measured in | values per 100 g and weights of each, kept for the household ([rules](nutrition.md)) |
 | `meal-plan` | `POST /v1/ai/plan` | the meals to plan, pantry, saved recipes, eaters, who eats separately | those meals in the plan, with saved or new recipes |
 | `pantry-parse` | `POST /v1/ai/list` | typed or transcribed text | items with quantity, unit, estimated expiry |
-| `receipt-parse` | none yet | receipt photos | shop, date, lines, matched products |
+| `receipt-parse` | `POST /v1/ai/receipts` | receipt photos, up to 300 products to choose from | shop, date, total, lines with their products; nothing is saved ([Receipts](#receipts)) |
 | `label-read` | none yet | label photos | expiry date, nutrition |
 
 - **The backend loads the context, not the app:** household, diets, allergies and pantry, as the user, under Row Level Security. So the app can't leave an allergy out. Food that is used up or past its date isn't offered, in any task; an estimated date counts like a stated one, as it does in the pantry and the plan.
@@ -247,7 +247,7 @@ Story [#14](https://github.com/traista-eugen/merinde/issues/14); migration `2026
   - a rough level the tick had refilled: the level from before comes back;
   - the same rough food is ticked in another row too: it stays until the last of them is unticked;
   - deleted from the pantry, or proven by a receipt: nothing happens.
-- **Link for the receipt scan** ([#16](https://github.com/traista-eugen/merinde/issues/16)): the `bought` event has `shopping_list_item_id`, which stays when the list is cleared. Food ticked and not yet on a receipt is `shopping_list_item_id is not null and receipt_line_id is null`, since the last receipt. A line that matches one (same product or name) sets `receipt_line_id` on that event, and may correct the amount, instead of adding a pantry item.
+- **Link for the receipt scan** ([#16](https://github.com/traista-eugen/merinde/issues/16)): the `bought` event has `shopping_list_item_id`, which stays when the list is cleared. Food ticked and not yet on a receipt is `shopping_list_item_id is not null and receipt_line_id is null`, since the last receipt. A line that matches one (what a person pointed at, or the same product or name, ticked from the day before to two days after; the reading also tries the plain name: "Lapte" for the product "Lapte Zuzu") sets `receipt_line_id` on that event instead of adding a pantry item, and `receipt_line.pantry_event_id` names the event: several lines can be one purchase. Together they correct the amount if nobody touched the food, unless they only say "2 pieces" of what was ticked as 2 l. A tick that comes after the receipt, for a row of the same product or name that was on the list before it, adds nothing either.
 - **In the app:** ticks go to the backend first, then the pantry is read again. Done shopping sends the ticks, then clears the ticked rows; it needs internet, because clearing a row before its tick arrives would lose the food.
 
 ### Allergy codes
@@ -299,16 +299,16 @@ Migrations live in `server/migrations/`; the tests that prove the access rules a
 | Entity | Key fields |
 |--------|------------|
 | `product` | canonical name, category, default unit, barcode, nutrition, allergen tags |
-| `shop` | chain, branch, country, currency |
-| `product_alias` | shop chain + raw receipt text → product |
-| `price_observation` | product, shop, price paid and regular price, loyalty card needed, price per kg / litre / piece, currency, purchase date (no household link, and no timestamp that would group one receipt's rows) |
+| `shop` | chain, country, currency; `household_id` for one a member typed, which only they see. No branch |
+| `product_alias` | shop chain + receipt text without amounts → product, pack size |
+| `price_observation` | product, shop, price paid and regular price, loyalty card needed, price per kg / litre / piece, pack size, currency, the Monday of the week (no household link, and nothing that would group one receipt's rows) |
 
 **Private to a household:**
 
 | Entity | Key fields |
 |--------|------------|
 | `household`, `member`, `invite` | who belongs to which household (owner or member); 8-character invite code, valid 48 hours and for 5 people; each member's diets, allergies and `portion`; the usual meal times (`meal_times`); demo flag (demo households never feed pooled prices) |
-| `pantry_item` | product, quantity and unit (or rough level: have / low / out), expires_on, whether the expiry is estimated, when the food came in |
+| `pantry_item` | product, quantity and unit (or rough level: have / low / out), expires_on, whether the expiry is estimated, when the food came in, allergens its receipt named |
 | `food_estimate` | food (its name without case and accents), values per 100 g, how much of it is eaten, what 1 ml, a piece, a clove, a slice and a bunch weigh, and which of these a recipe needed when the AI was asked; no values: the answer couldn't be true ([nutrition.md](nutrition.md)) |
 | `category_shelf_life` | product category → typical shelf life in days, for expiry estimates; read-only for members |
 | `pantry_event` | item, product, change, amount before, reason (bought, cooked, used, thrown away, corrected), batch (for Undo), list item it was ticked as, receipt line, member, time; feeds waste stats |
@@ -317,7 +317,8 @@ Migrations live in `server/migrations/`; the tests that prove the access rules a
 | `meal_plan_entry` | date, meal, `dish` (0 the shared one, 1 and 2 someone's own), recipe variant, servings (null: worked out), `cooked_amount` with `cooked_unit`, `cooked_servings`, `to_cook` and `cooked_parts` (kept once cooked), `left_out` (members left out of the shared dish by name) or `for_people` (who an own dish is for), `named_at`, cooked_at, `ready_at` or `no_ready_time`, `cook_id` |
 | `meal_portion` | person, date, meal, recipe variant, `part`: how much someone takes at that meal, only when they changed it. Members read all of them and write their own |
 | `shopping_list_item` | name, product (once matched), category, whether it is food (when someone said), quantity, checked, checked_by, checked_at, when the tick last changed (by our clock, and by which phone's clock and session), the pantry item the tick made |
-| `receipt` → `receipt_line` | shop, date, total, currency, photo, when its prices were recorded; line: raw text, product, quantity, unit, unit price, discount, loyalty-card discount |
+| `receipt` → `receipt_line` | shop, branch, date, time, total, currency; line: kind (item, deposit, return), raw text, name, product, quantity, unit, pack size, paid, discount with its label, loyalty card, whether it is food |
+| `receipt_name` | what this household said a chain's text means; one vote for `product_alias` |
 | `ai_usage` | function, provider, model, whether the answer was usable, duration, prompt and completion tokens per AI call; household when known. Members can't read the provider, model, result or duration |
 
 **Private to a person:**
@@ -327,8 +328,8 @@ Migrations live in `server/migrations/`; the tests that prove the access rules a
 | `calorie_goal` | kcal a day, share of each meal, `consent_version`, `consented_at`; no household and no history ([portions.md](portions.md#5-your-calorie-goal)) |
 
 - **Units:** `g`, `kg`, `ml`, `l`, `pc`. Money columns sit next to a currency code.
-- **Photos:** a row in `photo` per picture, the files on the server's disk ([backend.md](backend.md#photos)). Of recipes so far; receipts get a kind of their own with [#16](https://github.com/traista-eugen/merinde/issues/16).
-- **Live updates:** changes to `pantry_item`, `shopping_list_item`, `meal_plan_entry`, `member` and `recipe` (with its variants, versions and photos), deletes included, and to a household's meal times send a `NOTIFY` with the table and the household. `meal_portion` and a member's calorie goal say `meal_plan_entry` ([backend.md](backend.md#live-updates)).
+- **Photos:** a row in `photo` per picture, the files on the server's disk ([backend.md](backend.md#photos)). Of recipes so far; receipts keep none ([0014](decisions/0014-what-receipts-share.md)).
+- **Live updates:** changes to `pantry_item`, `shopping_list_item`, `meal_plan_entry`, `receipt`, `member` and `recipe` (with its variants, versions and photos), deletes included, and to a household's meal times send a `NOTIFY` with the table and the household. `meal_portion` and a member's calorie goal say `meal_plan_entry` ([backend.md](backend.md#live-updates)).
 
 **Price comparison** is a query over `price_observation`: the latest unit price per product per shop, in the same currency, summed over the current shopping list. Money is always stored with its currency (RON first, EUR later).
 
@@ -344,23 +345,41 @@ Migrations live in `server/migrations/`; the tests that prove the access rules a
 
 - **Households:** created and joined only through RPCs. `create_household(name)` makes the caller the owner; `create_invite()` (owner only) returns a code; `join_household(code)` joins with it. A user belongs to one household (unique `member.user_id`). A code works for 48 hours and for 5 people; owners revoke one by deleting it. Errors: `23505` already in a household, `P0002` invalid, used-up or expired code, `42501` not allowed.
 - **No cross-household links:** every household table has `household_id`, and links between them are composite foreign keys on `(id, household_id)`.
-- **Pooled prices:** only the backend's `record_price_observations(receipt_id, prices)` adds them. It copies the receipt's shop, date and the shop's currency, keeps no link back, and adds nothing for a demo household. A receipt feeds the pool once (`receipt.prices_recorded_at`, which only the backend writes), so a retried parse adds nothing. The app never writes prices, and reads them column by column: the grant leaves out system columns such as `xmin` and `ctid`, which would group one receipt's rows.
+- **Pooled prices:** only `private.share_prices()` adds them, from the lines of a receipt that `save_receipt()` just saved ([0014](decisions/0014-what-receipts-share.md)). It keeps no link back, and nobody else can insert, not even the service role. Prices are read column by column: the grant leaves out system columns such as `xmin` and `ctid`, which would group one receipt's rows. `product`, `shop` and `product_alias` have the same, also without `created_at`: **a new column there needs a grant.**
+- **Receipts** are written only by `save_receipt()` and `delete_receipt()`; members read theirs.
 - **Trusted stamps:** for a signed-in user, triggers set `created_by`, `pantry_event.user_id`, `checked_by` and `checked_at` from the session, whatever the app sends, and later edits can't change them. The backend may set them.
-- **Receipt photo paths:** `receipt.photo_path` must sit in the household's own folder and use plain names only (letters, digits, `_`, `-`, `.`; a check constraint), because the backend reads photos with the service role.
 - **Saving a recipe:** `create_recipe(household, title, cover, content, note, step_times)` (members only, runs with their rights) adds the recipe, an "Original" variant and version 1 together, so a failure leaves nothing half-saved.
-- **Catalogue writes** (new products, aliases from corrections) go through the backend. Members never insert products. What they type goes into a **household-private product** (`product.household_id` set, readable only by that household), made by `add_pantry_items()` ([Quick-add](#quick-add-pantry-by-text-or-voice)); the shared catalogue (`household_id` null) only grows through the backend.
+- **Catalogue writes** (new products, aliases from corrections) go through the backend. Members never insert products. What they type goes into a **household-private product** (`product.household_id` set, readable only by that household), made by `add_pantry_items()` ([Quick-add](#quick-add-pantry-by-text-or-voice)); the shared catalogue (`household_id` null) only grows through the backend, by what receipts [bring](#receipts).
+
+## Receipts
+
+[#16](https://github.com/traista-eugen/merinde/issues/16), [#40](https://github.com/traista-eugen/merinde/issues/40), [#41](https://github.com/traista-eugen/merinde/issues/41). Addresses: [api.md](api.md#receipts). Code: `server/internal/api/receipts.go`, migration `20270101000000`.
+
+1. **Read:** the photos lose their metadata, go to the AI and are forgotten. Personal data is taken out of the answer (`tasks/personal.go`). It is matched, and the total is compared with the lines.
+2. **Check:** on the phone.
+3. **Save:** `save_receipt()` does all of it in one transaction, one receipt per household at a time: receipt and lines, pantry, names, shared prices.
+
+- **Money** is `numeric(12,2)` in the database and whole bani everywhere else. Only the AI's answer has fractions, which are rounded at once.
+- **Once:** the phone makes the id. Another receipt with the same chain, day, time and total is refused until somebody insists.
+- **Price per kg, litre or piece:** from what was paid, the quantity and the pack. Pieces of an unknown size have none, and nobody guesses. Deposits and returns never have one.
+- **What everyone gets** comes only from the photo: each line of the stored answer counts for one line, and the answer for one receipt (`ai_request.receipt_id`). A name needs the chain and the text as read, a price the day and all amounts too. What a member typed, what isn't food and every shop that `private.known_chain()` doesn't list stay with the household.
+- **Text is data:** the AI is told so, its answer has a fixed shape, and a new shared product's name must be short and plain. Nothing it says is saved without a person.
+- **Allergies:** what the receipt names, in its text, written out by the AI or of the product the AI picked, counts for the food (`pantry_item.allergens`), whatever product is chosen, and so do the chosen product's when the food is there under another. The phone sends them back, as the answer is gone after a day. An alias that would hide an allergen is never used or shared.
+- **In doubt:** quantity × unit price that isn't the line's price, two prices without a discount, lines that repeat where photos meet, or a text that others know as something else than the AI does.
+- **Pantry:** dated by the purchase. Food tracked by level is refilled. Deleting with undo takes back what is left of this purchase, as unticking does.
+- **Personal data** is taken out again when saving, as that text comes from a phone.
 
 ## Ingredient matching
 
 The same food shows up as "2 cloves garlic" (recipe), "GARL 250G" (receipt) and "garlic" (pantry).
 
 1. Every recipe ingredient, pantry item, list item and receipt line points to a `product`.
-2. Receipt lines are looked up in `product_alias` for that shop chain first; only unknown lines go to the AI.
-3. The AI gets candidate products from the shared catalogue and must pick one or propose a new one.
+2. A receipt line's text is looked up for that chain, first in what the household said (`receipt_name`), then in what most households say (`product_alias`). That beats what the AI made of it, but when it picked another product than the others say, somebody has to look.
+3. The AI reads the whole receipt in one request, as it is a photo. It gets up to 300 products, the household's latest first, and must pick one or propose a new one.
 4. Units convert through a small table (g/kg, ml/l, pieces), plus per-product rules where needed (1 clove of garlic ≈ 5 g).
    - In the app: `KitchenMeasure` (spoons and cups, and grams per piece, clove, slice or ml of common foods, by their English and Romanian names). Prepared foods (tomato paste, garlic powder) get no rule, and the weight of a piece only counts when the name is the food itself ("red onion", not "cherry tomatoes" or "red cabbage").
    - Units nobody can compare ("1 can" against 400 g) count as have, with "You have 400 g", and cooking subtracts nothing.
-5. When a user corrects a wrong match, it's saved as an alias, so every household benefits.
+5. When a user corrects a wrong match, that is their household's answer from then on, and one vote for everyone's.
 
 **Have / not enough / missing** ([#7](https://github.com/traista-eugen/merinde/issues/7)) is worked out on the phone, from the pantry it already has (`RecipeStock`):
 

@@ -95,7 +95,7 @@ insert into public.product (canonical_name, household_id) values ('our garlic', 
 insert into public.shop (id, chain) values ('dddddddd-dddd-dddd-dddd-dddddddddddd', 'Lidl');
 insert into public.product_alias (chain, raw_text, product_id) values ('Lidl', 'GARL', 'cccccccc-cccc-cccc-cccc-cccccccccccc');
 insert into public.price_observation (product_id, shop_id, price_paid, unit_price, price_unit, currency, observed_on) values
-  ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'dddddddd-dddd-dddd-dddd-dddddddddddd', 4.99, 19.96, 'kg', 'RON', '2026-10-20');
+  ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'dddddddd-dddd-dddd-dddd-dddddddddddd', 4.99, 19.96, 'kg', 'RON', '2026-10-19');
 insert into public.pantry_item (household_id, product_id, level) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'cccccccc-cccc-cccc-cccc-cccccccccccc', 'have');
 insert into public.shopping_list_item (household_id, name) values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'milk');

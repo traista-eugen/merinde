@@ -69,7 +69,7 @@ An AI change can reword, add, remove or reorder steps, so a step's number isn't 
 
 - All have `household_id`, with the same access rules and composite foreign keys as the other household tables.
 - The key of `photo` is `(household_id, id)`: with the id alone, a taken one would show that another household has it.
-- Receipts ([#16](https://github.com/traista-eugen/merinde/issues/16)) keep no photo, so they don't use this.
+- Receipts keep no photo ([0014](decisions/0014-what-receipts-share.md)), so they don't use this.
 - **Deleting** a photo or household removes the rows, and from then on nobody can open the photo. Those of a deleted recipe or variant go with the hourly look below. The files go later.
 - **Unused** is a photo that no version and no cover names, such as one of a deleted variant. The program looks every hour and deletes its row once the photo was sent more than a day ago.
 - **Live updates:** a photo is a change of the recipe, so other phones load it.

@@ -42,9 +42,9 @@ Story [#16](https://github.com/traista-eugen/merinde/issues/16).
 | # | Where | User | App |
 |---|-------|------|-----|
 | 1 | List → Done shopping (or Spending `+`, Pantry → Update pantry) | Taps Scan receipt | System document camera; auto-captures; retake allowed; saved as JPEG (the API takes no HEIC) |
-| 2 | Review receipt | Waits | `receipt-parse`; lines appear as skeletons; known aliases match instantly |
+| 2 | Review receipt | Waits | `receipt-parse`; lines appear as skeletons, then all at once, known ones already matched |
 | 3 | Review receipt | Checks shop, date, total | Lines needing a look come first ("Check these · 3"), then matched lines |
-| 4 | Review receipt | Taps a line marked Check, picks the right product | Saved as an alias for that chain, for every household |
+| 4 | Review receipt | Taps a line marked Check, picks the right product | This household's name for that text from now on, and one vote for everyone's |
 | 5 | Review receipt | Turns off non-food lines (bags) | Excluded from the pantry, still counted in spending |
 | 6 | Review receipt | Sees "Already added from the list · 5" | Not added to the pantry twice |
 | 7 | Review receipt | Taps Save | Pantry updated, spending recorded, anonymous prices created; toast "Saved · 187,40 RON at Lidl" |

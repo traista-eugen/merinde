@@ -28,6 +28,8 @@ type Problem struct {
 	Status  int
 	Code    string
 	Message string
+	// About is the id of what is in the way, if there is one to show.
+	About string
 	// RetryAfter goes into the header of that name.
 	RetryAfter time.Duration
 }
@@ -140,8 +142,9 @@ func (p *Problem) write(w http.ResponseWriter) {
 	type body struct {
 		Code    string `json:"code"`
 		Message string `json:"message"`
+		About   string `json:"id,omitempty"`
 	}
-	writeJSON(w, p.Status, map[string]body{"error": {p.Code, p.Message}})
+	writeJSON(w, p.Status, map[string]body{"error": {p.Code, p.Message, p.About}})
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {

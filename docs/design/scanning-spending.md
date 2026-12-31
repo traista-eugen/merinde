@@ -14,12 +14,16 @@ Cameras are the system ones; we only design what comes after them. Photos are se
 
 | | |
 |-|-|
-| Working | Receipt thumbnail, skeleton header and lines, "Reading the receipt…", then "Matching 23 lines…". Lines with a known alias appear first, already matched. Stop |
+| Working | Receipt thumbnail, skeleton header and lines, "Reading the receipt…", then "Matching 23 lines…". The lines come all at once, known ones already matched. Stop |
 | Header | Shop chain and branch ("Lidl · Calea Moșilor"), date and time, total (Figures). Tap to correct any of them |
 | Check these | Saffron section with lines the AI wasn't sure of: raw text in monospace ("GARL 250G"), the guess ("Garlic?"), tap → Fix match |
-| Already added from the list | Herb section, collapsed: lines matched to items ticked on the list since the last receipt. Prices are recorded; the pantry isn't added to twice ([#14](https://github.com/traista-eugen/merinde/issues/14), [how](../architecture.md#ticked-food-in-the-pantry)) |
+| Already added from the list | Herb section, collapsed: lines matched to items ticked on the list around that day. A line that wasn't has "This is that one" with what was ticked and isn't matched. Prices are recorded; the pantry isn't added to twice ([#14](https://github.com/traista-eugen/merinde/issues/14), [how](../architecture.md#ticked-food-in-the-pantry)) |
 | Matched | Raw text small, product name, quantity, line price. Toggle per line "Add to pantry"; non-food (bags, detergent) defaults off and says "Spending only" |
 | Discounts ([#41](https://github.com/traista-eugen/merinde/issues/41)) | Discount lines ("REDUCERE", Lidl Plus, Kaufland Card) attach to their item: regular price struck through, price paid in semibold, a Herb tag "Lidl Plus −3,00". The header adds "saved 12,30". Spending uses the price paid; price observations keep both prices and whether a loyalty card was needed |
+| Doesn't add up | "4,29 RON more than the lines": a line is missing, or a discount for the whole receipt. It can be saved all the same |
+| Old date | "27 Oct 2024. Is the year right?" when it's more than a year ago |
+| Saved already | "This looks like the receipt Ioana saved on 27 Oct." See it / Save anyway |
+| Allergen | "The receipt says peanuts" on a line whose product doesn't, under Check these, and again after Fix match. The food keeps them |
 | Pack size ([#40](https://github.com/traista-eugen/merinde/issues/40)) | When the line and product data don't give a pack size, the line asks inline ("Pack size? 200 g · 400 g · other") so a unit price can be stored |
 | Footer | "Card numbers, loyalty numbers and names are never saved." |
 | Action | "Save receipt" → toast "Saved · 187,40 RON at Lidl" |
@@ -29,7 +33,7 @@ Cameras are the system ones; we only design what comes after them. Photos are se
 
 - Raw line on top ("GARL 250G · 4,99 RON"), search field prefilled with the guess.
 - Results from the shared catalogue; last row "New product: …".
-- Footnote: "Saved for everyone who shops at Lidl." (alias, [0005](../decisions/0005-pooled-price-data.md)).
+- Footnote: "You'll see this name from now on. Others at Lidl do once most say so." One vote for everyone's, and none when the product lacks an allergen the receipt names ([0014](../decisions/0014-what-receipts-share.md)).
 
 ## Barcode result (sheet, medium)
 

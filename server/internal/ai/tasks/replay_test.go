@@ -29,7 +29,10 @@ import (
 // What Go added after that is taken off before comparing: the instructions
 // fullNames, sameFood, sameSteps and sameTimes, and the references to the version
 // before (withRefs, withStepRefs, noRefs, noRefFields). The steps of a recipe were texts, next to a
-// total the model guessed; now each has its time (withTimes, noTimeFields).
+// total the model guessed; now each has its time (withTimes, noTimeFields). A
+// receipt now says what kind each line is, and the shop's country (withKinds,
+// noKinds, noKindFields), and that photos can overlap; its lines are checked by
+// quantity and unit price too (withDoubts).
 
 type recorded struct {
 	Test     string
@@ -284,6 +287,69 @@ func noTimeFields(schema any) any {
 	return schema
 }
 
+// withKinds is an old reply to a receipt with what is asked for now.
+func withKinds(reply string) string {
+	var r map[string]any
+	if json.Unmarshal([]byte(reply), &r) != nil {
+		return reply // broken on purpose
+	}
+	if shop, ok := r["shop"].(map[string]any); ok {
+		shop["country"] = "RO"
+	}
+	list, _ := r["lines"].([]any)
+	for _, line := range list {
+		if line, ok := line.(map[string]any); ok {
+			line["kind"] = Item
+		}
+	}
+	return compact(r)
+}
+
+// noKinds is a receipt without that.
+func noKinds(t *testing.T, r Receipt) any {
+	out := plain(t, r).(map[string]any)
+	drop(out["shop"], "country")
+	drop(out["lines"], "kind")
+	return out
+}
+
+// withDoubts is an old result where the lines are uncertain whose quantity and unit price don't give their price. The old
+// samples have the same unit price on every line.
+func withDoubts(r Receipt, want any) any {
+	list, _ := want.(map[string]any)["lines"].([]any)
+	for i, line := range r.Lines {
+		off := 0.0
+		if line.Discount != nil {
+			off = *line.Discount
+		}
+		if i >= len(list) {
+			break
+		}
+		was := list[i].(map[string]any)
+		if !amountsFit(line, off) {
+			was["uncertain"] = true
+		}
+		if was["discount"] == nil && line.Discount != nil { // now worked out from the prices
+			was["discount"] = *line.Discount
+		}
+	}
+	return want
+}
+
+// noKindFields is the schema of a receipt without that.
+func noKindFields(schema any) any {
+	properties := func(s any) map[string]any { return s.(map[string]any)["properties"].(map[string]any) }
+	for part, name := range map[string]string{"shop": "country", "lines": "kind"} {
+		s := properties(schema)[part].(map[string]any)
+		if items, ok := s["items"].(map[string]any); ok {
+			s = items
+		}
+		delete(properties(s), name)
+		s["required"] = slices.DeleteFunc(s["required"].([]any), func(required any) bool { return required == name })
+	}
+	return schema
+}
+
 // raised are the limits that went up, as an answer with step times is longer.
 var raised = map[string]int{"recipe-generate": 14_000, "recipe-edit": 8_000, "recipe-variant": 8_000, "meal-plan": 32_000}
 
@@ -418,7 +484,7 @@ func (r recorded) run(t *testing.T, g *ai.Gateway) (any, error) {
 		return map[string]any{"data": out}, err
 	case "runReceiptParse":
 		out, err := in.receipt(t).Run(ctx, g)
-		return map[string]any{"data": out}, err
+		return map[string]any{"data": noKinds(t, out)}, err
 	}
 	t.Fatalf("no task for %s", r.Call)
 	return nil, nil
@@ -452,6 +518,9 @@ func TestOldRuns(t *testing.T) {
 				if name == "recipe-edit" || name == "recipe-variant" {
 					reply = withRefs(reply)
 				}
+				if name == "receipt-parse" {
+					reply = withKinds(reply)
+				}
 				reply = withTimes(reply)
 				if name == "recipe-edit" {
 					reply = withStepRefs(reply)
@@ -474,6 +543,9 @@ func TestOldRuns(t *testing.T) {
 				want, _ := r.Want.(map[string]any)
 				for _, key := range []string{"provider", "model", "attempts", "usage"} {
 					delete(want, key) // checked with the usage record
+				}
+				if name == "receipt-parse" {
+					want["data"] = withDoubts(decode[Receipt](t, []byte(compact(got.(map[string]any)["data"]))), want["data"])
 				}
 				same(t, "result", got, want)
 			}
@@ -578,7 +650,8 @@ func TestOldCalls(t *testing.T) {
 					Today        string
 					CandidateIDs []string
 				}](t, r.Args[1])
-				same(t, "receipt", cleanReceipt(decode[Receipt](t, r.Args[0]), with.Today, with.CandidateIDs), r.Want)
+				got := cleanReceipt(decode[Receipt](t, r.Args[0]), with.Today, with.CandidateIDs)
+				same(t, "receipt", noKinds(t, got), withDoubts(got, r.Want))
 			default:
 				if !strings.HasPrefix(r.Call, "run") {
 					t.Fatalf("nothing checks %s", r.Call)
@@ -634,7 +707,7 @@ func TestOldTasks(t *testing.T) {
 	}
 	for i, want := range old {
 		got := allTasks[i]
-		system := strings.NewReplacer(weighed, "", oven, "", dishFirst, "", fullMeals, "", varied, "", packaged, "", fullNames, "", sameFood, "", sameSteps, "", sameTimes, "", timeRules, "- total_minutes: preparation plus cooking time.").Replace(got.System)
+		system := strings.NewReplacer(weighed, "", oven, "", dishFirst, "", fullMeals, "", varied, "", packaged, "", fullNames, "", sameFood, "", sameSteps, "", sameTimes, "", shopCountry, "", lineKinds, "", overlap, "", timeRules, "- total_minutes: preparation plus cooking time.").Replace(got.System)
 		if got.Name != want.Name || system != want.System || string(got.Effort) != cmp.Or(lowered[want.Name], want.ReasoningEffort) || got.MaxTokens != cmp.Or(raised[want.Name], want.MaxTokens) {
 			t.Errorf("%s: the name, instructions, effort or limit differ", want.Name)
 		}
@@ -644,8 +717,12 @@ func TestOldTasks(t *testing.T) {
 			days["maxItems"] = maxPlanDays
 			days["items"].(map[string]any)["properties"].(map[string]any)["meals"].(map[string]any)["minItems"] = 1
 		}
-		same(t, want.Name+" schema", schema, want.Schema)
 		order := slices.DeleteFunc(fieldOrder(t, compact(got.Schema)), func(name string) bool { return name == "from_ref" || name == "removed" || name == "from_step" })
+		if want.Name == "receipt-parse" {
+			schema = noKindFields(schema)
+			order = slices.DeleteFunc(order, func(name string) bool { return name == "country" || name == "kind" })
+		}
+		same(t, want.Name+" schema", schema, want.Schema)
 		if at := slices.Index(order, "text"); at > 0 { // the fields of a step
 			order = slices.Delete(order, at, at+1+len(timeFields()))
 			order = slices.Insert(order, slices.Index(order, "servings")+1, "total_minutes")

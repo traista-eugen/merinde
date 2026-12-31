@@ -362,6 +362,137 @@ func TestReceiptSchemaHasNoPersonalFields(t *testing.T) {
 	}
 }
 
+// Money given back is taken off the sum, and neither it nor a deposit is food.
+func TestReturnsAndDeposits(t *testing.T) {
+	number := func(n float64) *float64 { return &n }
+	line := func(kind, text string, paid float64) ReceiptLine {
+		return ReceiptLine{Kind: kind, RawText: text, Name: text, PaidPrice: paid, IsFood: true}
+	}
+	in := Receipt{IsReceipt: true, Total: number(7.00), Lines: []ReceiptLine{
+		line("", "LAPTE 1L", 7.50), line(Deposit, "GARANTIE SGR", 0.50), line(Return, "RETUR SGR", 1.00),
+	}}
+	got := cleanReceipt(in, "2026-12-31", nil)
+	if got.TotalUncertain || len(got.Lines) != 3 {
+		t.Fatalf("got %+v", got)
+	}
+	for i, want := range []string{Item, Deposit, Return} {
+		if got.Lines[i].Kind != want || got.Lines[i].IsFood != (want == Item) {
+			t.Errorf("line %d: %s, food %v", i, got.Lines[i].Kind, got.Lines[i].IsFood)
+		}
+	}
+	in.Total = number(9.00) // as if the return were paid too
+	if !cleanReceipt(in, "2026-12-31", nil).TotalUncertain {
+		t.Error("a return counts as something paid")
+	}
+}
+
+// What the amounts of a line say about how it was read.
+func TestAmountsOfALine(t *testing.T) {
+	label := "Lidl Plus"
+	n := func(v float64) *float64 { return &v }
+	line := func(quantity float64, unit string, one, regular *float64, paid float64, discount *float64, label *string) ReceiptLine {
+		return ReceiptLine{Kind: Item, RawText: "x", Name: "x", Quantity: &quantity, Unit: &unit, UnitPrice: one, RegularPrice: regular,
+			PaidPrice: paid, Discount: discount, DiscountLabel: label}
+	}
+	for name, c := range map[string]struct {
+		line     ReceiptLine
+		doubtful bool
+		discount float64
+	}{
+		"weighed":                         {line(0.734, "kg", n(12.99), n(9.53), 9.53, nil, nil), false, 0},
+		"in grams":                        {line(734, "g", n(12.99), n(9.53), 9.53, nil, nil), false, 0},
+		"a digit off":                     {line(7.34, "kg", n(12.99), n(9.53), 9.53, nil, nil), true, 0},
+		"dear and weighed finely":         {line(0.123, "kg", n(199), n(24.55), 24.55, nil, nil), false, 0},
+		"two":                             {line(2, "pc", n(5.49), n(10.98), 10.98, nil, nil), false, 0},
+		"two read as one":                 {line(1, "pc", n(5.49), n(10.98), 10.98, nil, nil), true, 0},
+		"the same without regular price":  {line(1, "pc", n(5.49), nil, 10.98, nil, nil), true, 0},
+		"no price of one":                 {line(2, "pc", nil, n(10.98), 10.98, nil, nil), false, 0},
+		"one costs less after a discount": {line(2, "pc", n(5.29), n(16.58), 10.58, n(6), &label), false, 6},
+		"the discount is missing":         {line(1, "pc", n(8.29), n(8.29), 5.29, nil, &label), false, 3},
+		"and its label too":               {line(1, "pc", n(8.29), n(8.29), 5.29, nil, nil), true, 3},
+		"or is written as nothing":        {line(1, "pc", nil, n(8.29), 5.29, n(0), &label), false, 3},
+		"paid more than it costs":         {line(1, "pc", nil, n(5.29), 8.29, nil, nil), true, 0},
+	} {
+		got := cleanReceipt(Receipt{IsReceipt: true, Lines: []ReceiptLine{c.line}}, "2026-12-31", nil).Lines[0]
+		discount := 0.0
+		if got.Discount != nil {
+			discount = *got.Discount
+		}
+		if got.Uncertain != c.doubtful || got.Doubtful != c.doubtful || discount != c.discount {
+			t.Errorf("%s: uncertain %v, discount %v", name, got.Uncertain, discount)
+		}
+		if (discount > 0 && c.line.DiscountLabel != nil) != (got.DiscountLabel != nil) || *got.Quantity != *c.line.Quantity {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	// One doubt isn't taken back by a discount that is clear.
+	noName := line(1, "pc", n(8.29), n(8.29), 5.29, nil, &label)
+	noName.Name = ""
+	if got := cleanReceipt(Receipt{IsReceipt: true, Lines: []ReceiptLine{noName}}, "2026-12-31", nil).Lines[0]; !got.Doubtful {
+		t.Error("a line without a name isn't doubtful")
+	}
+}
+
+// Photos of one receipt overlap.
+func TestRepeatedLines(t *testing.T) {
+	if !strings.Contains(receiptSystem, "photos can overlap") {
+		t.Error("the model isn't told that photos overlap")
+	}
+	read := func(total float64, photos int, texts ...string) string {
+		t.Helper()
+		lines := []any{}
+		for _, text := range texts {
+			lines = append(lines, map[string]any{"kind": Item, "raw_text": text, "name": text, "quantity": 1, "unit": "pc", "unit_price": nil,
+				"regular_price": nil, "paid_price": 5, "discount": nil, "discount_label": nil, "loyalty_card_needed": false, "pack_size": nil,
+				"is_food": true, "product_id": nil, "new_product_name": text, "uncertain": false})
+		}
+		fake := aitest.New(aitest.Chat(compact(map[string]any{"is_receipt": true, "shop": map[string]any{"chain": nil, "branch": nil, "country": nil},
+			"date": nil, "time": nil, "currency": "RON", "total": total, "lines": lines})))
+		in := ReadReceipt{Locale: "ro", Household: "h", Today: "2026-12-31"}
+		for range photos {
+			in.Photos = append(in.Photos, ai.Part{Image: []byte{0xFF, 0xD8, 0xFF}, Type: "image/jpeg"})
+		}
+		out, err := in.Run(t.Context(), fake.Gateway(aitest.Spark))
+		if err != nil {
+			t.Fatal(err)
+		}
+		marked := ""
+		for _, l := range out.Lines {
+			if l.Uncertain {
+				marked += l.RawText + "?"
+			} else {
+				marked += l.RawText
+			}
+		}
+		return marked
+	}
+	for _, c := range []struct{ got, want string }{
+		{read(20, 2, "A", "B", "C", "B", "C", "D"), "ABCB?C?D"},
+		{read(10, 2, "A", "B", "B"), "ABB?"},
+		{read(15, 2, "A", "B", "B"), "ABB"}, // bought twice: it adds up
+		{read(10, 1, "A", "B", "B"), "ABB"}, // one photo has no seam
+	} {
+		if c.got != c.want {
+			t.Errorf("got %s, want %s", c.got, c.want)
+		}
+	}
+}
+
+// Lines about a person that came through once, and products that look like them.
+func TestLinesAboutPeople(t *testing.T) {
+	for _, text := range []string{"CIF CLIENT RO12345678", "C.U.I. CUMPARATOR: 12345678", "CIF CLIENT: RO 123", "V-ati servit: MARIA", "V-ați servit MARIA",
+		"FACTURA PENTRU ANA POP", "BON FISCAL PENTRU ANA POP", "REZERVAT PENTRU ANA"} {
+		if got := CleanLineText(text); got != "" {
+			t.Errorf("%q is kept", text)
+		}
+	}
+	for _, text := range []string{"SOS PENTRU PASTE 400G", "PUNGI PENTRU GUNOI 35L", "CIF CREMA LAMAIE 500ML", "BONBOANE PENTRU COPII", "SERVETELE 100BUC", "5941234567890"} {
+		if got := CleanLineText(text); got != text {
+			t.Errorf("%q became %q", text, got)
+		}
+	}
+}
+
 // An expression that takes too long counts as personal data.
 func TestASlowPatternFailsClosed(t *testing.T) {
 	slow := look(`^(\w+\s?)*$`)

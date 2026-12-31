@@ -33,6 +33,8 @@ type api struct {
 	// These are shorter in tests.
 	times     liveTimes
 	photoTime time.Duration
+	scanTime  time.Duration
+	scans     arrivals
 }
 
 // API answers the requests.
@@ -43,7 +45,7 @@ type API struct {
 
 // New makes the whole API. Without a store for them (nil), it has no photos.
 func New(d *db.DB, a *auth.Service, l *live.Hub, g *ai.Gateway, p *photos.Store, log *slog.Logger) *API {
-	inside := &api{db: d, auth: a, live: l, gateway: g, jobs: newJobs(log), photos: p, log: log, times: defaultLiveTimes, photoTime: photoTime}
+	inside := &api{db: d, auth: a, live: l, gateway: g, jobs: newJobs(log), photos: p, log: log, times: defaultLiveTimes, photoTime: photoTime, scanTime: scanTime}
 	return &API{handlerFor(inside), inside}
 }
 
@@ -132,6 +134,12 @@ func handlerFor(s *api) http.Handler {
 	signedIn("PUT /v1/list/{id}", s.restoreListItem)
 	signedIn("DELETE /v1/list/{id}", s.deleteListItem)
 
+	signedIn("GET /v1/receipts", s.receipts)
+	signedIn("GET /v1/receipts/{id}", s.receipt)
+	signedIn("PUT /v1/receipts/{id}", s.saveReceipt)
+	signedIn("DELETE /v1/receipts/{id}", s.deleteReceipt)
+	signedIn("GET /v1/products", s.products)
+
 	// These wait for a provider, so they have their own limits (ai.go).
 	slow := func(pattern string, h userHandler) { mux.Handle(pattern, s.answer(s.needsUser(h), aiWait)) }
 	slow("POST /v1/ai/recipes", s.makeRecipe)
@@ -141,6 +149,7 @@ func handlerFor(s *api) http.Handler {
 	slow("POST /v1/ai/nutrition", s.estimateNutrition)
 	slow("POST /v1/ai/plan", s.planWithAI)
 	slow("POST /v1/ai/list", s.readList)
+	mux.Handle("POST /v1/ai/receipts", s.answer(s.needsUser(s.scanReceipt), scanTime+aiWait))
 	signedIn("DELETE /v1/ai/requests/{id}", s.stopAI)
 
 	// No time limit: it stays open.
