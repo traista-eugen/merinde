@@ -24,7 +24,7 @@ to=$(CDPATH='' cd -- "$to" && pwd -P) # find doesn't look behind a link
 
 # One at a time. The lock is a link that names the process and when it began, so it is made in one go, and after a crash
 # nobody is meant by it.
-process() { echo "$1 $(ps -o lstart= -p "$1" 2>/dev/null || true)"; }
+process() { echo "$1 $(TZ=UTC ps -o lstart= -p "$1" 2>/dev/null || true)"; }
 lock=$to/.fetching
 if ! ln -s "$(process $$)" "$lock" 2>/dev/null; then
   other=$(readlink "$lock" || true)
