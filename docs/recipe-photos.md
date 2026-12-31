@@ -1,6 +1,6 @@
 # Recipe photos
 
-_2026-12-29. In the MVP ([#116](https://github.com/traista-eugen/merinde/issues/116), [#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://github.com/traista-eugen/merinde/issues/118)). Built on the server: storage (2026-12-30), and covers and step photos (2026-12-31). In the app: covers (2026-12-31); step photos not yet._
+_2026-12-29. In the MVP ([#116](https://github.com/traista-eugen/merinde/issues/116), [#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://github.com/traista-eugen/merinde/issues/118)). Built on the server: storage (2026-12-30), and covers and step photos (2026-12-31). In the app: covers and step photos (2026-12-31); photos in cooking mode not yet._
 
 Your own photos: one on the recipe, and as many as you need on its steps, to see next time how it should look at each stage.
 
@@ -24,6 +24,7 @@ Your own photos: one on the recipe, and as many as you need on its steps, to see
 - **Adding:** a camera button on each step, on the recipe page and in cooking mode. Up to 5 per step and 60 per variant, each with an optional caption ("this brown, not darker").
 - **Looking:** small tiles under the step; a tap opens them full screen, with zoom and swiping.
 - **Moving and deleting:** from the full-screen view. Deleting removes the photo from every version and variant, for everyone; the question says so ("Also in Original"). "Only from this variant" takes it off here, also as this variant's own cover, and keeps it there.
+- **Needs internet:** moving, making it the cover, and deleting. A photo that still waits can get a caption or be deleted; the rest comes once it is sent.
 
 ### When the recipe changes
 

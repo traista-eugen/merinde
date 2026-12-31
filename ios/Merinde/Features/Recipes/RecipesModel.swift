@@ -857,6 +857,47 @@ final class RecipesModel {
         }
     }
 
+    /// False when they belong to a version that isn't here yet.
+    func show(_ photos: VariantPhotos, on variant: RecipeVariant.ID) -> Bool {
+        guard let recipe = recipe(ofVariant: variant), let index = recipe.variants.firstIndex(where: { $0.id == variant }),
+            recipe.variants[index].current.id == photos.version
+        else { return false }
+        edit(recipe.id) { recipe in
+            recipe.variants[index].current.photos = photos.photos
+            recipe.variants[index].coverPhoto = photos.cover
+        }
+        return true
+    }
+
+    func show(caption: String?, of photo: UUID) {
+        editPhotos { photos in
+            for index in photos.indices where photos[index].id == photo { photos[index].caption = caption }
+        }
+    }
+
+    /// Someone deleted it, everywhere.
+    func forget(photo: UUID) {
+        editPhotos { $0.removeAll { $0.id == photo } }
+        for index in recipes.indices {
+            if recipes[index].coverPhoto == photo { recipes[index].coverPhoto = nil }
+            for place in recipes[index].variants.indices where recipes[index].variants[place].coverPhoto == photo { recipes[index].variants[place].coverPhoto = nil }
+        }
+    }
+
+    private func editPhotos(_ change: (inout [StepPhoto]) -> Void) {
+        changeCount += 1
+        for index in recipes.indices {
+            for place in recipes[index].variants.indices { change(&recipes[index].variants[place].current.photos) }
+        }
+    }
+
+    /// How many photos have no step any more since the last change to this variant.
+    func photosWithoutStep(in variant: RecipeVariant, of recipe: Recipe.ID) -> Int {
+        guard let change = changes[recipe], change.variantID == variant.id, case .updated(_, let before, _) = change.status else { return 0 }
+        let placed = Set(before.photos.filter { $0.step != nil }.map(\.id))
+        return variant.current.photos.count { $0.step == nil && placed.contains($0.id) }
+    }
+
     func recipeAppeared(_ id: Recipe.ID) {
         visibleRecipe = id
         shownVariants[id] = recipe(id).flatMap(selectedVariant)?.id

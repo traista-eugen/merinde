@@ -67,7 +67,7 @@ struct HistorySheet: View {
                 .navigationDestination(for: RecipeVersion.ID.self) { id in
                     if case .loaded(let versions) = phase, let version = versions.first(where: { $0.id == id }) {
                         VersionView(
-                            version: version, isCurrent: version == versions.first, isRestoring: isRestoring,
+                            version: version, photos: photos(version), isCurrent: version == versions.first, isRestoring: isRestoring,
                             error: restoreError
                         ) { restore(version, over: versions[0]) }
                     } else if case .failed(let message) = phase {
@@ -145,6 +145,11 @@ struct HistorySheet: View {
     }
 
     /// `quietly` keeps showing what is there meanwhile.
+    private func photos(_ version: RecipeVersion) -> RecipePhotos? {
+        guard let recipe = recipes.recipe(recipeID), let variant = recipe.variants.first(where: { $0.id == variantID }) else { return nil }
+        return RecipePhotos(recipe, variant, inHistory: version)
+    }
+
     private func load(quietly: Bool = false) async {
         let variant = variantID
         if !quietly {
@@ -262,6 +267,7 @@ private struct VersionStamp: View {
 /// An older version as it was, to read or bring back.
 private struct VersionView: View {
     let version: RecipeVersion
+    let photos: RecipePhotos?
     let isCurrent: Bool
     let isRestoring: Bool
     let error: String?
@@ -300,7 +306,7 @@ private struct VersionView: View {
                 let check = version.check(in: household.household)
                 if !check.conflicts.isEmpty { AllergyCard(check: check, isSaved: true) }
                 if let unsure = check.unsure { UncheckedAllergyCard(text: unsure) }
-                RecipeBody(content: version.content, times: version.times, check: check, nutrition: version.nutrition, onShowNutrition: onShowNutrition)
+                RecipeBody(content: version.content, times: version.times, check: check, photos: photos, nutrition: version.nutrition, onShowNutrition: onShowNutrition)
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)

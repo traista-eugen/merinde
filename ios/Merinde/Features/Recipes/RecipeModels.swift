@@ -31,10 +31,32 @@ struct RecipeContent: Codable, Equatable, Sendable {
 }
 
 /// A photo on a step of a version ([Photos on the steps](../../../../docs/recipe-photos.md#2-photos-on-the-steps)).
-struct StepPhoto: Codable, Equatable, Sendable, Identifiable {
+struct StepPhoto: Decodable, Equatable, Sendable, Identifiable {
+    static let maxPerStep = 5
+    static let maxPerVariant = 60
+    static let maxCaptionLength = 120
+
     let id: UUID
     /// From 1; nil under Other photos.
     let step: Int?
+    var caption: String?
+    var createdBy: UUID?
+    var createdAt: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case id, step, caption
+        case createdBy = "created_by"
+        case createdAt = "created_at"
+    }
+}
+
+/// The photos of a variant as the server has them, after one was added, moved or taken off.
+struct VariantPhotos: Equatable, Sendable {
+    /// The newest one, which they belong to.
+    let version: RecipeVersion.ID
+    let photos: [StepPhoto]
+    /// The variant's own.
+    let cover: UUID?
 }
 
 struct RecipeVersion: Equatable, Sendable, Identifiable {

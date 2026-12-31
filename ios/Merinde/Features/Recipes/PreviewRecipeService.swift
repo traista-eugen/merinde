@@ -78,7 +78,8 @@ actor PreviewRecipeService: RecipeService {
                 let new = RecipeVersion(
                     id: UUID(), number: old.number + 1, content: content, createdBy: PreviewHouseholdService.me, createdAt: Date(),
                     changeNote: language == "ro" ? "Gătită în tigaie, nu la cuptor" : "Cooked in a pan instead of the oven", checks: Self.checks(content),
-                    times: times, nutrition: Self.nutrition(content, isAsked: old.nutrition?.canAsk == false))
+                    times: times, nutrition: Self.nutrition(content, isAsked: old.nutrition?.canAsk == false),
+                    photos: Self.carried(old.photos, from: old.content.steps, to: content.steps))
                 older[request.variantID, default: []].insert(old, at: 0)
                 saved[index].variants[place].current = new
                 return RecipeEditResult(
@@ -117,7 +118,7 @@ actor PreviewRecipeService: RecipeService {
             current: RecipeVersion(
                 id: UUID(), number: 1, content: content, createdBy: PreviewHouseholdService.me, createdAt: Date(),
                 changeNote: language == "ro" ? "Fără \(without)" : "Leaves out the \(without)", checks: Self.checks(content),
-                times: version.times, nutrition: Self.nutrition(content, isAsked: version.nutrition?.canAsk == false)))
+                times: version.times, nutrition: Self.nutrition(content, isAsked: version.nutrition?.canAsk == false), photos: version.photos))
         saved[index].variants.append(variant)
         return NewVariantResult(variant: variant, eaters: eaters, checks: [])
     }
@@ -191,6 +192,70 @@ actor PreviewRecipeService: RecipeService {
         if let variant { saved[index].variants[variant].coverPhoto = photo } else { saved[index].coverPhoto = photo }
     }
 
+    // MARK: Photos on the steps
+
+    func add(_ photo: UUID, to place: StepPlace, caption: String?) throws -> VariantPhotos {
+        try editPhotos(of: place.variant) { version, photos in
+            guard !photos.contains(where: { $0.id == photo }) else { return }
+            let step = place.step(in: version).flatMap { step in photos.count { $0.step == step } < StepPhoto.maxPerStep ? step : nil }
+            photos.append(StepPhoto(id: photo, step: step, caption: caption, createdBy: PreviewHouseholdService.me, createdAt: Date()))
+        }
+    }
+
+    func move(_ photo: UUID, in variant: UUID, version: UUID, to step: Int?) throws -> VariantPhotos {
+        try editPhotos(of: variant) { current, photos in
+            guard current.id == version, let index = photos.firstIndex(where: { $0.id == photo }) else { throw APIError.refused(.changed) }
+            let old = photos.remove(at: index)
+            photos.append(StepPhoto(id: old.id, step: step, caption: old.caption, createdBy: old.createdBy, createdAt: old.createdAt))
+        }
+    }
+
+    func takeOff(_ photo: UUID, from variant: UUID) throws -> VariantPhotos {
+        try editPhotos(of: variant) { _, photos in photos.removeAll { $0.id == photo } }
+    }
+
+    func setCaption(_ caption: String?, of photo: UUID) {
+        for index in saved.indices {
+            for place in saved[index].variants.indices {
+                for at in saved[index].variants[place].current.photos.indices where saved[index].variants[place].current.photos[at].id == photo {
+                    saved[index].variants[place].current.photos[at].caption = caption
+                }
+            }
+        }
+    }
+
+    func deletePhoto(_ photo: UUID) {
+        for index in saved.indices {
+            if saved[index].coverPhoto == photo { saved[index].coverPhoto = nil }
+            for place in saved[index].variants.indices {
+                if saved[index].variants[place].coverPhoto == photo { saved[index].variants[place].coverPhoto = nil }
+                saved[index].variants[place].current.photos.removeAll { $0.id == photo }
+            }
+        }
+    }
+
+    /// Those without a step go last.
+    private func editPhotos(of variant: UUID, _ change: (RecipeVersion, inout [StepPhoto]) throws -> Void) throws -> VariantPhotos {
+        for index in saved.indices {
+            guard let place = saved[index].variants.firstIndex(where: { $0.id == variant }) else { continue }
+            var version = saved[index].variants[place].current, photos = version.photos
+            try change(version, &photos)
+            version.photos = photos.filter { $0.step != nil } + photos.filter { $0.step == nil }
+            saved[index].variants[place].current = version
+            return VariantPhotos(version: version.id, photos: version.photos, cover: saved[index].variants[place].coverPhoto)
+        }
+        throw APIError.refused(.gone)
+    }
+
+    /// Onto the steps with the same text; the others lose their step.
+    private static func carried(_ photos: [StepPhoto], from old: [String], to new: [String]) -> [StepPhoto] {
+        let all = photos.map { photo in
+            let step = photo.step.flatMap { new.firstIndex(of: old[$0 - 1]) }.map { $0 + 1 }
+            return StepPhoto(id: photo.id, step: step, caption: photo.caption, createdBy: photo.createdBy, createdAt: photo.createdAt)
+        }
+        return all.filter { $0.step != nil } + all.filter { $0.step == nil }
+    }
+
     func setFavourite(_ isFavourite: Bool, variant id: RecipeVariant.ID) async throws {
         for index in saved.indices {
             for place in saved[index].variants.indices where saved[index].variants[place].id == id {
@@ -244,7 +309,8 @@ actor PreviewRecipeService: RecipeService {
                 let new = RecipeVersion(
                     id: UUID(), number: variant.current.number + 1, content: version.content,
                     createdBy: PreviewHouseholdService.me, createdAt: Date(), changeNote: ChangeNote.restored(version.number), checks: version.checks,
-                    times: version.times, nutrition: version.nutrition)
+                    times: version.times, nutrition: version.nutrition,
+                    photos: Self.carried(variant.current.photos, from: variant.current.content.steps, to: version.content.steps))
                 older[variant.id, default: []].insert(variant.current, at: 0)
                 saved[index].variants[place].current = new
                 return new
@@ -302,11 +368,20 @@ actor PreviewRecipeService: RecipeService {
         let language = AppLocale.language
         let ro = language == "ro"
         return [
-            recipe(ro ? "Ciorbă de pui" : "Chicken ciorbă", 1, pie(language, servings: 6), pieTimes, hoursAgo: 5, number: 3, note: ro ? "Mai multe porții, pentru duminică" : "More servings, for Sunday", photo: SampleDish.ids[0]),
+            recipe(ro ? "Ciorbă de pui" : "Chicken ciorbă", 1, pie(language, servings: 6), pieTimes, hoursAgo: 5, number: 3, note: ro ? "Mai multe porții, pentru duminică" : "More servings, for Sunday", photo: SampleDish.ids[0], photos: samplePhotos(ro)),
             recipe(ro ? "Iahnie de fasole" : "White bean stew", 3, pie(language, servings: 4), hoursAgo: 30),
             recipe(ro ? "Păstrăv la cuptor cu migdale" : "Baked trout with almonds", 4, trout(language), hoursAgo: 60),
         ]
     }()
+
+    private static func samplePhotos(_ ro: Bool) -> [StepPhoto] {
+        let day = Date().addingTimeInterval(-26 * 3600)
+        return [
+            StepPhoto(id: SampleDish.ids[1], step: 3, caption: ro ? "Atât de deasă, nu mai subțire" : "This thick, not thinner", createdBy: PreviewHouseholdService.me, createdAt: day),
+            StepPhoto(id: SampleDish.ids[2], step: 5, createdBy: PreviewHouseholdService.me, createdAt: day),
+            StepPhoto(id: SampleDish.ids[4], step: 5, caption: ro ? "Rumenită cât trebuie" : "This brown, not darker", createdBy: ioana, createdAt: day),
+        ]
+    }
 
     private static func olderVersions() -> [RecipeVersion] {
         let language = AppLocale.language
@@ -324,7 +399,8 @@ actor PreviewRecipeService: RecipeService {
     }
 
     private static func recipe(
-        _ title: String, _ cover: Int, _ content: RecipeContent, _ times: RecipeTimes? = nil, hoursAgo: Double = 0, number: Int = 1, note: String? = nil, photo: UUID? = nil
+        _ title: String, _ cover: Int, _ content: RecipeContent, _ times: RecipeTimes? = nil, hoursAgo: Double = 0, number: Int = 1, note: String? = nil, photo: UUID? = nil,
+        photos: [StepPhoto] = []
     ) -> Recipe {
         Recipe(
             id: UUID(), title: title, cover: cover,
@@ -334,7 +410,7 @@ actor PreviewRecipeService: RecipeService {
                     current: RecipeVersion(
                         id: UUID(), number: number, content: content, createdBy: PreviewHouseholdService.me,
                         createdAt: Date().addingTimeInterval(-hoursAgo * 3600), changeNote: note, checks: checks(content), times: times,
-                        nutrition: nutrition(content, isAsked: number > 1)))
+                        nutrition: nutrition(content, isAsked: number > 1), photos: photos))
             ], coverPhoto: photo)
     }
 

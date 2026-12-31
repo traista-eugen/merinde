@@ -78,7 +78,7 @@ _Rules: [portions.md](../portions.md#set-by-hand) ([#60](https://github.com/trai
 
 ### Photos
 
-_Approved 2026-12-29 ([#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://github.com/traista-eugen/merinde/issues/118)). Rules: [recipe-photos.md](../recipe-photos.md). Covers are in the app; photos on the steps, and "Use a photo from a step", not yet._
+_Approved 2026-12-29 ([#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://github.com/traista-eugen/merinde/issues/118)). Rules: [recipe-photos.md](../recipe-photos.md). In the app, except photos in [cooking mode](cooking.md)._
 
 | | |
 |-|-|
@@ -87,8 +87,8 @@ _Approved 2026-12-29 ([#117](https://github.com/traista-eugen/merinde/issues/117
 | Which variants | With more than one: "Show it on": All variants, or Only "No eggs". Not asked when the variant has its own photo |
 | Nothing else shows it | In the sheet: "The photo that is there now is deleted within a day after you change it, as nothing else shows it." Delete questions say when photos go too |
 | Placing | Black full screen, frame 4:3: drag, pinch to zoom, thirds grid; VoiceOver zooms with a swipe up or down and moves with actions; "Use photo", "Another photo". Cancel closes |
-| On a step | 64 pt tiles under the time, then a camera tile until there are 5, or 60 in the variant |
-| Full screen | "Step 2 · Roast", "1 of 2 · Ana, 30 Oct"; swipe, zoom, the caption under it; Caption, Move, Cover, Delete |
+| On a step | 64 pt tiles under the time, then a camera tile until there are 5, or 60 in the variant; without photos only a small camera button. The whole photo is kept, without placing |
+| Full screen | "Step 2 · Roast", "1 of 2 · Ana, 30 Oct"; swipe, zoom, the caption under it; Caption, Move, Cover, Delete. Always dark, also what opens from it |
 | Caption | One line in a sheet, up to 120 characters; empty removes it |
 | Move | The recipe's steps as a list, full ones greyed out, and Other photos |
 | Waiting | `icloud.and.arrow.up` on the tile, "1 photo is waiting for internet" under the step |
@@ -98,8 +98,9 @@ _Approved 2026-12-29 ([#117](https://github.com/traista-eugen/merinde/issues/117
 | Cooked it | Row "Take a photo of the dish", then "Photo added" with its tile |
 | No access to the camera | "No access to the camera": Open Settings, Choose from library |
 | Signing out | "1 photo isn't sent yet. Signing out deletes it." |
-| After a change | On top: "Changed: in a pan, no oven", "2 photos lost their step. They're below." Then **Other photos** under the steps: "They stay here until you move them to a step or delete them." |
-| Deleting | "Delete the photo?" "It's also in Original. Once deleted, it's gone for the whole household and can't be brought back." Only from this variant, Delete everywhere, Cancel. Used in one place: Delete, Cancel |
+| After a change | On top: "Changed: in a pan, no oven", "2 photos lost their step. They're below the steps." Then **Other photos** under the steps: "They stay here until you move them to a step or delete them." |
+| Deleting | "Delete the photo?" "It's also in Original. Once deleted, it's gone for the whole household and can't be brought back." Only from this variant, Delete everywhere, Cancel. Used in one place: Delete, Cancel. Also said: "It's this variant's cover too." |
+| Older versions | Their own photos, only to look at |
 | VoiceOver | "Photo 1 of 2, step 2, Roast" and the caption |
 
 ### Change bar

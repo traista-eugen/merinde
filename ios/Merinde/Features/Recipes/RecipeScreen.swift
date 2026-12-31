@@ -150,6 +150,7 @@ struct RecipeScreen: View {
                 focusRequests: variantRequests)
         } cards: { check, content, stock in
             if let photo = photos.unwanted(at: [.recipe(recipe.id)] + (shown.map { [.variant($0, of: recipe.id)] } ?? [])) { UnwantedPhotoCard(photo: photo) }
+            if let variant = recipes.selectedVariant(of: recipe) { LostStepsCard(recipe: recipe, variant: variant) }
             OutdatedAllergiesCard()
             if !check.conflicts.isEmpty {
                 AllergyCard(check: check, isSaved: true) { ingredients in
@@ -367,7 +368,7 @@ struct RecipePage<Cards: View, Bar: View>: View {
                         }
                         RecipeBody(
                             content: shown, times: variant?.current.times ?? unsavedTimes, variant: variant, stock: stock, check: check,
-                            written: content.servings, highlights: variant.map(highlights) ?? RecipeHighlights(),
+                            photos: recipe.flatMap { recipe in variant.map { RecipePhotos(recipe, $0) } }, written: content.servings, highlights: variant.map(highlights) ?? RecipeHighlights(),
                             nutrition: variant?.current.nutrition, onShowNutrition: onShowNutrition,
                             onReadyBy: variant.flatMap { variant in actions.map { actions in { actions.readyBy(variant) } } },
                             onCook: variant.flatMap { variant in actions.map { actions in { actions.cook(variant) } } })
@@ -532,6 +533,8 @@ struct RecipeBody: View {
     var variant: RecipeVariant?
     var stock: RecipeStock?
     var check = AllergyCheck()
+    /// Nil for a recipe that isn't saved.
+    var photos: RecipePhotos?
     /// The recipe's own servings: steps can mention amounts too, and those stay as written when the ingredients are
     /// scaled.
     var written: Int?
@@ -547,6 +550,8 @@ struct RecipeBody: View {
 
     /// VoiceOver goes along when the strip's tap scrolls to the section.
     @AccessibilityFocusState private var isNutritionFocused: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private let numberWidth: CGFloat = 20
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
@@ -558,6 +563,7 @@ struct RecipeBody: View {
             }
             ingredients
             steps
+            if let photos { OtherPhotos(all: photos) }
             if let nutrition, NutritionSection.shows(nutrition) { NutritionSection(nutrition: nutrition, content: content, isFocused: $isNutritionFocused) }
         }
     }
@@ -609,32 +615,42 @@ struct RecipeBody: View {
             }
             if times == nil, let variant, !content.steps.isEmpty { StepTimesCard(variant: variant) }
             ForEach(Array(content.steps.enumerated()), id: \.offset) { index, step in
-                HStack(alignment: .firstTextBaseline, spacing: 14) {
-                    Text(index + 1, format: .number)
-                        .font(.title2.bold())
-                        .fontDesign(.serif)
-                        .foregroundStyle(Color.accentColor)
-                        .frame(minWidth: 20, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(step)
-                            .foregroundStyle(Color.ink)
-                            .textSelection(.enabled)
-                        if let time = times?.steps[index] {
-                            Label(StepTimesText.step(time), systemImage: time.handsOff ? "flame" : "clock")
-                                .font(.footnote)
-                                .foregroundStyle(Color.inkSecondary)
-                                .accessibilityLabel(StepTimesText.step(time, Amount.spokenMinutes))
-                        }
-                        AllergyNotes(notes: check.notes(step: index))
+                VStack(alignment: .leading, spacing: 8) {
+                    stepText(index, step)
+                    if let photos {
+                        // Under the text, where there is room next to the number.
+                        StepPhotoTiles(all: photos, step: index + 1).padding(.leading, typeSize.isAccessibilitySize ? 0 : numberWidth + 14)
                     }
-                    Spacer(minLength: 0)
                 }
                 .padding(.vertical, 6)
                 .background { if highlights.steps.contains(index) { ChangedBackground() } }
-                .accessibilityElement(children: .combine)
-                .accessibilityValue(highlights.steps.contains(index) ? Text("Changed") : Text(verbatim: ""))
             }
         }
+    }
+
+    private func stepText(_ index: Int, _ step: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            Text(index + 1, format: .number)
+                .font(.title2.bold())
+                .fontDesign(.serif)
+                .foregroundStyle(Color.accentColor)
+                .frame(minWidth: numberWidth, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(step)
+                    .foregroundStyle(Color.ink)
+                    .textSelection(.enabled)
+                if let time = times?.steps[index] {
+                    Label(StepTimesText.step(time), systemImage: time.handsOff ? "flame" : "clock")
+                        .font(.footnote)
+                        .foregroundStyle(Color.inkSecondary)
+                        .accessibilityLabel(StepTimesText.step(time, Amount.spokenMinutes))
+                }
+                AllergyNotes(notes: check.notes(step: index))
+            }
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(highlights.steps.contains(index) ? Text("Changed") : Text(verbatim: ""))
     }
 
     private func heading(_ text: LocalizedStringKey) -> some View {

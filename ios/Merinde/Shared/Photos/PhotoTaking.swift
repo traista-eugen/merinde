@@ -6,13 +6,15 @@ enum PhotoSource: Identifiable {
     var id: Self { self }
 }
 
-/// Black full screen from the camera or the library to a photo that fits
+/// Black full screen from the camera or the library to a photo that fits, or to the whole photo
 /// ([Placing](../../../../docs/design/recipes.md#photos)).
 struct PhotoTaking: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
     let source: PhotoSource
+    /// Only what is in the frame is kept.
+    var isPlaced = true
     /// Gets the JPEG that is sent. Says why when it couldn't be kept; then the photo stays here.
     let onUse: (Data) async -> String?
 
@@ -21,6 +23,8 @@ struct PhotoTaking: View {
         case placing(CGImage)
         case noCamera
         case unreadable
+        /// Why a whole photo couldn't be used.
+        case unused(String)
     }
 
     /// Zoomed in, there is still enough for 2048 px.
@@ -52,9 +56,12 @@ struct PhotoTaking: View {
             case .unreadable:
                 message("Couldn't open this photo", "Choose another one.") {}
                 closeBar
+            case .unused(let problem):
+                message("Couldn't add the photo", LocalizedStringKey(problem)) {}
+                closeBar
             }
         }
-        .environment(\.colorScheme, .dark)
+        .preferredColorScheme(.dark)
         .statusBarHidden()
         .photosPicker(isPresented: $isPicking, selection: $picked, matching: .images)
         .task { if stage == .starting { await start(source) } }
@@ -171,21 +178,28 @@ struct PhotoTaking: View {
         }
     }
 
-    private func show(_ picture: CGImage?) { stage = picture.map(Stage.placing) ?? .unreadable }
+    private func show(_ picture: CGImage?) {
+        guard let picture else { return stage = .unreadable }
+        guard !isPlaced else { return stage = .placing(picture) }
+        Task { if let problem = await keep(picture, CGRect(x: 0, y: 0, width: 1, height: 1)) { stage = .unused(problem) } else { dismiss() } }
+    }
 
     private func use(_ picture: CGImage) {
         let crop = frame.crop
         (isSaving, problem) = (true, nil)
         Task {
-            let jpeg = await Task.detached { PhotoJPEG.data(picture, crop: crop) }.value
-            guard let jpeg else {
-                (isSaving, problem) = (false, String(localized: "Couldn't use this photo. Try another one."))
-                return
-            }
-            problem = await onUse(jpeg)
+            problem = await keep(picture, crop)
             isSaving = false
             if problem == nil { dismiss() }
         }
+    }
+
+    /// Nil when it is kept, else why not.
+    private func keep(_ picture: CGImage, _ crop: CGRect) async -> String? {
+        guard let jpeg = await Task.detached(operation: { PhotoJPEG.data(picture, crop: crop) }).value else {
+            return String(localized: "Couldn't use this photo. Try another one.")
+        }
+        return await onUse(jpeg)
     }
 }
 
