@@ -5,6 +5,8 @@ struct SavedReceiptView: View {
     let id: ReceiptInfo.ID
     /// Not where it is only shown to compare.
     var canDelete = true
+    /// A line opens what its product costs. Only in the Spending tab, which knows the way.
+    var opensProducts = false
 
     @Environment(ReceiptsModel.self) private var receipts
     @Environment(HouseholdModel.self) private var household
@@ -82,7 +84,16 @@ struct SavedReceiptView: View {
         .disabled(isDeleting)
     }
 
+    @ViewBuilder
     private func row(_ line: SavedReceiptLine, _ currency: String) -> some View {
+        if opensProducts, line.kind == .item, let product = line.productID {
+            NavigationLink(value: SpendingRoute.product(ReceiptProduct(id: product, name: line.name))) { content(of: line, currency) }
+        } else {
+            content(of: line, currency)
+        }
+    }
+
+    private func content(of line: SavedReceiptLine, _ currency: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 if !line.rawText.isEmpty { Text(line.rawText).font(.caption.monospaced()).foregroundStyle(Color.inkSecondary) }

@@ -12085,6 +12085,582 @@
           }
         }
       }
+    },
+    "%@ ≈ %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ ≈ %2$@"
+          }
+        }
+      }
+    },
+    "%lld of %lld priced": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld din %2$lld cu preț"
+          }
+        }
+      }
+    },
+    "About %@ instead of %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cam %1$@ în loc de %2$@"
+          }
+        }
+      }
+    },
+    "About %@ instead of %@ at %@ alone": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cam %1$@ în loc de %2$@ doar la %3$@"
+          }
+        }
+      }
+    },
+    "Cheapest": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cel mai ieftin"
+          }
+        }
+      }
+    },
+    "Cheapest · %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cel mai ieftin · %@"
+          }
+        }
+      }
+    },
+    "Cheapest · %@ · %@ together save %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cel mai ieftin · %1$@ · cu %2$@ împreună economisești %3$@"
+          }
+        }
+      }
+    },
+    "Cheapest: %@, about %@. %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cel mai ieftin: %1$@, cam %2$@. %3$@"
+          }
+        }
+      }
+    },
+    "Compare shops": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compară magazinele"
+          }
+        }
+      }
+    },
+    "From receipts scanned by Merinde households in the last 60 days. The sums use prices with a loyalty card where people had one. What a shop has no price for counts as at the other shops.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Din bonurile scanate de gospodăriile Merinde în ultimele 60 de zile. Sumele folosesc prețurile cu card de fidelitate, acolo unde cumpărătorii au avut unul. Produsele fără preț la un magazin sunt socotite ca la celelalte."
+          }
+        }
+      }
+    },
+    "Not enough prices any more": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu mai sunt destule prețuri"
+          }
+        }
+      }
+    },
+    "One shop": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un singur magazin"
+          }
+        }
+      }
+    },
+    "Split and save %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Împarte lista și economisești %@"
+          }
+        }
+      }
+    },
+    "The list has changed. More prices come with every receipt that is scanned.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lista s‑a schimbat. Cu fiecare bon scanat apar mai multe prețuri."
+          }
+        }
+      }
+    },
+    "Your %lld items, compared per kilo, litre or piece, so pack sizes don't matter.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Your %lld item, compared per kilo, litre or piece, so pack sizes don't matter."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Your %lld items, compared per kilo, litre or piece, so pack sizes don't matter."
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld produs, comparat la kilogram, litru sau bucată, ca mărimea ambalajului să nu conteze."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld produse, comparate la kilogram, litru sau bucată, ca mărimea ambalajului să nu conteze."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de produse, comparate la kilogram, litru sau bucată, ca mărimea ambalajului să nu conteze."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Prices": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prețuri"
+          }
+        }
+      }
+    },
+    "%@ cheaper at %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cu %1$@ mai ieftin la %2$@"
+          }
+        }
+      }
+    },
+    "%@ more expensive at %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cu %1$@ mai scump la %2$@"
+          }
+        }
+      }
+    },
+    "%@ less than last month by now": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cu %@ mai puțin decât luna trecută până acum"
+          }
+        }
+      }
+    },
+    "%@ less than last week by now": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cu %@ mai puțin decât săptămâna trecută până acum"
+          }
+        }
+      }
+    },
+    "%@ more than last month by now": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cu %@ mai mult decât luna trecută până acum"
+          }
+        }
+      }
+    },
+    "%@ more than last week by now": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cu %@ mai mult decât săptămâna trecută până acum"
+          }
+        }
+      }
+    },
+    "As much as last month by now": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cât luna trecută până acum"
+          }
+        }
+      }
+    },
+    "As much as last week by now": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cât săptămâna trecută până acum"
+          }
+        }
+      }
+    },
+    "Compared per kilo, any pack size": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparat la kilogram, oricare ar fi ambalajul"
+          }
+        }
+      }
+    },
+    "Compared per litre, any pack size": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparat la litru, oricare ar fi ambalajul"
+          }
+        }
+      }
+    },
+    "Compared per piece, any pack size": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparat la bucată, oricare ar fi ambalajul"
+          }
+        }
+      }
+    },
+    "Without %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fără %@"
+          }
+        }
+      }
+    },
+    "Without %@: no price at %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fără %1$@: niciun preț la %2$@"
+          }
+        }
+      }
+    },
+    "week of %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "săptămâna din %@"
+          }
+        }
+      }
+    },
+    "%@ (%@)": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "%@, %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, %2$@"
+          }
+        }
+      }
+    },
+    "Cheapest now": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cel mai ieftin acum"
+          }
+        }
+      }
+    },
+    "From receipts scanned by Merinde households. A price with a loyalty card says so.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Din bonurile scanate de gospodăriile Merinde. La prețurile cu card de fidelitate scrie asta."
+          }
+        }
+      }
+    },
+    "Latest prices · per %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ultimele prețuri · per %@"
+          }
+        }
+      }
+    },
+    "No prices yet": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Încă niciun preț"
+          }
+        }
+      }
+    },
+    "Price": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preț"
+          }
+        }
+      }
+    },
+    "Price per %@, last 3 months": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preț per %@, ultimele 3 luni"
+          }
+        }
+      }
+    },
+    "Seen long ago, may have changed": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Văzut demult, poate s‑a schimbat"
+          }
+        }
+      }
+    },
+    "Since you last bought it": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De când l‑ai cumpărat ultima oară"
+          }
+        }
+      }
+    },
+    "They come from receipts. Scan one after shopping, and Merinde compares the shops here.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vin din bonuri. Scanează unul după cumpărături, iar Merinde compară magazinele aici."
+          }
+        }
+      }
+    },
+    "This product isn't there any more": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Produsul acesta nu mai există"
+          }
+        }
+      }
+    },
+    "Week": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Săptămână"
+          }
+        }
+      }
+    },
+    "%@, %@, %@, now %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, %2$@, %3$@, acum %4$@"
+          }
+        }
+      }
+    },
+    "By shop": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pe magazine"
+          }
+        }
+      }
+    },
+    "By shop · %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pe magazine · %@"
+          }
+        }
+      }
+    },
+    "From": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De la"
+          }
+        }
+      }
+    },
+    "Price changes": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prețuri schimbate"
+          }
+        }
+      }
+    },
+    "Since you last bought them, before discounts.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De când le‑ai cumpărat ultima oară, fără reduceri."
+          }
+        }
+      }
+    },
+    "This month": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luna asta"
+          }
+        }
+      }
+    },
+    "Couldn't load the spending": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cheltuielile nu s‑au încărcat"
+          }
+        }
+      }
+    },
+    "Couldn't refresh the spending. These are the last known sums.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cheltuielile nu s‑au actualizat. Acestea sunt ultimele sume știute."
+          }
+        }
+      }
+    },
+    "Month": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lună"
+          }
+        }
+      }
+    },
+    "Period": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Perioadă"
+          }
+        }
+      }
     }
   }
 }

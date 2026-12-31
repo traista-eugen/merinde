@@ -407,6 +407,25 @@ final class ReceiptsModelTests: XCTestCase {
         XCTAssertEqual(service.pages.count, 2, "It is read again")
     }
 
+    /// What was spent is asked for again when it goes up.
+    func testTheRevisionGoesUpWhenAReceiptComesOrGoes() async {
+        let first = FakeReceiptService.receipt(day: Day("2026-10-01")!)
+        service.saved = [first]
+        await model.load()
+        await model.load()
+        XCTAssertEqual(model.revision, 0, "Nothing happened")
+        service.saved = [FakeReceiptService.receipt(day: Day("2026-10-02")!), first]
+        await model.load()
+        XCTAssertEqual(model.revision, 1, "Someone else saved one")
+        service.saved = [first]
+        await model.load()
+        XCTAssertEqual(model.revision, 2, "And deleted it")
+        await model.save(await read())
+        XCTAssertEqual(model.revision, 3)
+        _ = await model.delete(first.info.id, undoPantry: false)
+        XCTAssertEqual(model.revision, 4)
+    }
+
     func testAFailedRefreshKeepsTheList() async {
         service.saved = [FakeReceiptService.receipt()]
         await model.load()

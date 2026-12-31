@@ -7,11 +7,15 @@ struct ShoppingListView: View {
     @Environment(HouseholdModel.self) private var household
     @Environment(PantryModel.self) private var pantry
     @Environment(ReceiptsModel.self) private var receipts
+    @Environment(PricesModel.self) private var prices
     @Environment(ToastCenter.self) private var toasts
     @Environment(Connectivity.self) private var connectivity
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var editing: ListItem?
+    @State private var isComparing = false
+    /// The product whose prices show.
+    @State private var priced: PricedProduct?
     @State private var asksClear = false
     /// What was bought, for the sheet after shopping.
     @State private var bought: Bought?
@@ -22,6 +26,20 @@ struct ShoppingListView: View {
     @AppStorage("list.explainedTicks") private var hasExplainedTicks = false
     /// Counts own ticks, for the haptic.
     @State private var ticks = 0
+
+    private struct PricedProduct: Identifiable {
+        let product: ReceiptProduct
+        var id: UUID { product.id }
+    }
+
+    /// What the prices of the list depend on.
+    private struct PriceKey: Equatable {
+        let open: [ListItem]
+        let isLoaded: Bool
+        let isSent: Bool
+        let isOffline: Bool
+        let receipts: Int
+    }
 
     private struct Bought: Identifiable {
         let id = UUID()
@@ -39,6 +57,20 @@ struct ShoppingListView: View {
             scansReceipt = false
         }) { DoneShoppingSheet(items: $0.items) { scansReceipt = true } }
         .task { await list.load() }
+        .task(id: PriceKey(
+            open: list.open, isLoaded: list.state == .loaded, isSent: list.unsent.isEmpty, isOffline: isOffline, receipts: receipts.revision)
+        ) {
+            // The backend only counts what it knows is still to buy.
+            guard list.state == .loaded, list.unsent.isEmpty || isOffline else { return }
+            await prices.loadList(for: list.open, canAsk: !isOffline)
+        }
+        .sheet(isPresented: $isComparing) { CompareShopsSheet() }
+        .sheet(item: $priced) { priced in
+            NavigationStack {
+                ProductPricesView(product: priced.product)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { self.priced = nil } } }
+            }
+        }
         .sheet(item: $editing) { item in
             ListAmountSheet(item: item) { quantity, unit in
                 Task { await list.setAmount(item.id, quantity: quantity, unit: unit) }
@@ -81,6 +113,12 @@ struct ShoppingListView: View {
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
             if isOffline { Section { banner } }
+            if let known = prices.list, let cheapest = known.cheapestShop {
+                Section {
+                    Button { isComparing = true } label: { CheapestShopCard(prices: known, cheapest: cheapest) }.buttonStyle(.plain)
+                }
+                .listRowBackground(Color.card.overlay(Color.herb.opacity(0.12)))
+            }
             ForEach(list.aisles, id: \.aisle) { aisle, items in
                 Section(aisle.title) { ForEach(items) { row($0) } }
             }
@@ -168,7 +206,12 @@ struct ShoppingListView: View {
             .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
             .listRowBackground(Color.card.overlay(adder == nil ? Color.clear : Color.herb.opacity(0.14)))
             .swipeActions(edge: .trailing) { if !item.isTicked { actions(for: item) } }
-            .contextMenu { if !item.isTicked { actions(for: item) } }
+            .contextMenu {
+                if let product = item.productID {
+                    Button("Prices", systemImage: "tag") { priced = PricedProduct(product: ReceiptProduct(id: product, name: item.name)) }
+                }
+                if !item.isTicked { actions(for: item) }
+            }
     }
 
     /// Nil for someone who left the household.

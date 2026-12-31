@@ -28,6 +28,7 @@ struct PantryView: View {
                 .navigationDestination(for: PantryRoute.self) { route in
                     switch route {
                     case .item(let id): PantryItemView(id: id)
+                    case .prices(let product): ProductPricesView(product: product)
                     case .useSoon: UseSoonView()
                     }
                 }
