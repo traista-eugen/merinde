@@ -204,7 +204,7 @@ func (s saved) checks(content json.RawMessage) []memberCheck {
 }
 
 // complete adds to versions that were just read or saved what isn't stored: the checks, what follows from the step
-// times, and the nutrition.
+// times, the photos of the steps, and the nutrition.
 func complete(ctx context.Context, tx db.Tx, m member, versions ...*recipeVersion) error {
 	s, err := newSaved(ctx, tx, m)
 	if err != nil {
@@ -213,6 +213,9 @@ func complete(ctx context.Context, tx db.Tx, m member, versions ...*recipeVersio
 	for _, v := range versions {
 		v.Checks = s.checks(v.Content)
 		v.Times = newTimes(v.StepTimes)
+	}
+	if err := addPhotos(ctx, tx, m, versions); err != nil {
+		return err
 	}
 	return addNutrition(ctx, tx, m, versions)
 }

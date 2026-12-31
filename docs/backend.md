@@ -110,13 +110,14 @@ Addresses: [api.md](api.md).
 - Row Level Security is the guard. Queries name the household as well, for clarity and speed.
 - Rules that more than one request needs, or that need a lock, are SQL functions; plain reads and writes are in Go.
 - **One lock per variant:** whoever adds a `recipe_version` first locks the `recipe_variant` row (`for update`), then takes the highest number plus one. Step times need no lock: they go into the version they were asked for, `where step_times is null`, so the first ones stay.
+- **Photos follow by themselves:** triggers on `recipe_version` give a new version the photos of the one before ([rules](recipe-photos.md#when-the-recipe-changes)). Locks are taken in this order: recipe, variant, photo.
 - `TestNobodyElseGetsIn` calls every address signed out, without a household and from another one, and fails for an address that isn't in its list.
 
 ## Live updates
 
 | Step | Where |
 |------|-------|
-| Triggers call `NOTIFY merinde_live` on commit with the table and the household; many rows of one change are one message | migrations `20261228160000_live_updates.sql` and, for the usual meal times, `20261229140000_ready_by.sql`, for estimates `20261230120000_nutrition.sql`, and for goals and parts `20261231120000_calorie_goal.sql` |
+| Triggers call `NOTIFY merinde_live` on commit with the table and the household; many rows of one change are one message | migrations `20261228160000_live_updates.sql` and, for the usual meal times, `20261229140000_ready_by.sql`, for estimates `20261230120000_nutrition.sql`, for goals and parts `20261231120000_calorie_goal.sql`, and for photos on recipes `20261231230000_recipe_photos.sql` |
 | One connection outside the pools listens, asks every 30 s of silence whether it is still there, and opens again after a second | `internal/db/listen.go` |
 | The hub passes it on. News for a phone adds up while it is sending, so a slow one costs no memory | `internal/live` |
 | The stream itself, which holds no database connection | `internal/api/live.go` |
@@ -198,7 +199,7 @@ Providers, order and prompts: [ai-models.md](ai-models.md#gateway). Addresses: [
 
 ## Photos
 
-Addresses: [api.md](api.md#photos). Why, and how recipes plug in: [recipe-photos.md](recipe-photos.md#3-storage). Code: `internal/photos` (files), `internal/api/photos.go`.
+Addresses: [api.md](api.md#photos). Why, and how recipes plug in: [recipe-photos.md](recipe-photos.md#3-storage). Code: `internal/photos` (files), `internal/api/photos.go`, and `recipe_photos.go` for those on recipes.
 
 | Topic | Design |
 |-------|--------|
@@ -208,7 +209,7 @@ Addresses: [api.md](api.md#photos). Why, and how recipes plug in: [recipe-photos
 | Checked before decoding | Size in pixels, kind of JPEG, number of passes, orientation. Only parts it knows are let through, and Go must read the same size. Then everything is written anew from the pixels |
 | Memory | At most 8 uploads at once and 2 per person, one at work at a time, from the look whether it is there to its row |
 | Little space | Under 3 GB free: `no_space`, on the admin website and in `merinde status` |
-| Clean-up | Every hour `delete_unused_photos()` deletes rows nothing shows, a day after they were sent. **Today it deletes none:** nothing can say yet whether a photo is shown |
+| Clean-up | Every hour `delete_unused_photos()` deletes rows nothing shows, a day after they were sent. `private.photo_is_used()` says which: for recipes the covers, and the steps of every version |
 | Deleting files | Never by the program, only by `merinde backup` ([below](#on-a-real-server)) |
 
 **Measured** (2026-12-30, in Docker on a Mac, with the program's limit of 256 MB):

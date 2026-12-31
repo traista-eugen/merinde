@@ -107,6 +107,15 @@ func dish(extra map[string]any, ingredients ...map[string]any) map[string]any {
 		d["ingredients"] = list
 	}
 	maps.Copy(d, extra)
+	if _, variant := extra["variant_name"]; d["removed"] != nil && !variant { // an edit says what each step was
+		steps := make([]map[string]any, 0)
+		for _, step := range d["steps"].([]map[string]any) {
+			with := map[string]any{"from_step": nil}
+			maps.Copy(with, step)
+			steps = append(steps, with)
+		}
+		d["steps"] = steps
+	}
 	return d
 }
 

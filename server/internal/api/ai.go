@@ -492,9 +492,9 @@ func (s *api) editRecipe(w http.ResponseWriter, r *http.Request, session auth.Se
 			}
 			var id pgtype.UUID
 			err = tx.QueryRow(ctx, `
-				insert into public.recipe_version (household_id, recipe_variant_id, version, content, change_note, step_times)
-				values ($1, $2, $3, $4, $5, $6) returning id`,
-				m.household, body.VariantID, body.Version+1, content, edited.ChangeNote, times).Scan(&id)
+				insert into public.recipe_version (household_id, recipe_variant_id, version, content, change_note, step_times, from_steps)
+				values ($1, $2, $3, $4, $5, $6, $7) returning id`,
+				m.household, body.VariantID, body.Version+1, content, edited.ChangeNote, times, edited.FromSteps).Scan(&id)
 			if err != nil {
 				return nil, err
 			}
@@ -588,8 +588,8 @@ func (s *api) makeVariant(w http.ResponseWriter, r *http.Request, session auth.S
 			var variant recipeVariant
 			var version pgtype.UUID
 			// It gets a number when the recipe has a variant with this name already.
-			err = tx.QueryRow(ctx, `select variant_id, variant_name, version_id from public.create_recipe_variant($1, $2, $3, $4, $5, $6)`,
-				m.household, from.recipe, made.Name, content, made.ChangeNote, times).Scan(&variant.ID, &variant.Name, &version)
+			err = tx.QueryRow(ctx, `select variant_id, variant_name, version_id from public.create_recipe_variant($1, $2, $3, $4, $5, $6, $7)`,
+				m.household, from.recipe, made.Name, content, made.ChangeNote, times, from.version).Scan(&variant.ID, &variant.Name, &version)
 			if err != nil {
 				return nil, err
 			}

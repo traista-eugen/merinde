@@ -50,7 +50,7 @@ func TestEditsAndVariantsKeepStoredAllergens(t *testing.T) {
 			t.Errorf("%s: the prompt doesn't say what the mix contains", name)
 		}
 	}
-	f := aitest.New(aitest.Chat(`{"change_note":"Mai puțini morcovi.",`+untagged), aitest.Chat(`{"variant_name":"Ușoară","change_note":"Mai puțini morcovi.",`+untagged))
+	f := aitest.New(aitest.Chat(withStepRefs(`{"change_note":"Mai puțini morcovi.",`+untagged)), aitest.Chat(`{"variant_name":"Ușoară","change_note":"Mai puțini morcovi.",`+untagged))
 	g := f.Gateway(aitest.Spark)
 	edited, err := Edit{Kitchen: kitchen, Recipe: soup, Change: "mai puțini morcovi"}.Run(t.Context(), g)
 	if err != nil {
@@ -62,6 +62,33 @@ func TestEditsAndVariantsKeepStoredAllergens(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("variant", variant.Content, variant.Allergy, f.Requests()[1])
+}
+
+// Photos stay with their step, so an edit says which old one each step is. Only the edit: a new variant goes by the text.
+func TestAnEditSaysWhereItsStepsComeFrom(t *testing.T) {
+	step := func(from string) string {
+		return `{"from_step":` + from + `,"text":"x","name":"x","minutes":1,"hands_off":false,"during":null,"uses":[],"cook_through":false}`
+	}
+	list := strings.Join([]string{step(`"s2"`), step(`null`), step(`"s99999999999999999999"`), step(`"s0"`)}, ",")
+	f := aitest.New(aitest.Chat(`{"change_note":"x","servings":4,"removed":["i1","i2"],"ingredients":[
+		{"from_ref":null,"name":"sare","quantity":null,"unit":null,"pantry_ref":null,"allergens":[]}],"steps":[` + list + `]}`))
+	for name, recipe := range map[string]Source{"with times": timedSoup, "without": soup} {
+		call, _, err := Edit{Kitchen: kitchen, Recipe: recipe, Change: "x"}.prompt()
+		if text := call.Input[0].Text; err != nil || !strings.Contains(text, `"steps":[{"ref":"s1","text":"`+recipe.Content.Steps[0]+`"`) {
+			t.Errorf("%s: %v, the steps have no refs: %s", name, err, text)
+		}
+		call, _, err = Vary{Kitchen: kitchen, Recipe: recipe, Request: "x"}.prompt()
+		if text := call.Input[0].Text; err != nil || strings.Contains(text, `"ref":"s`) {
+			t.Errorf("%s: %v, a variant's prompt has refs for the steps, which nothing explains: %s", name, err, text)
+		}
+	}
+	edited, err := Edit{Kitchen: kitchen, Recipe: timedSoup, Change: "x"}.Run(t.Context(), f.Gateway(aitest.Spark))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := compact(edited.FromSteps), `[2,null,null,0]`; got != want { // the 0 is dropped where it is saved
+		t.Errorf("got %s, want %s", got, want)
+	}
 }
 
 // The review of #107: an ingredient with another name lost what only its tag said.

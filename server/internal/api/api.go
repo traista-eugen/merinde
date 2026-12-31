@@ -102,11 +102,15 @@ func handlerFor(s *api) http.Handler {
 	signedIn("DELETE /v1/pantry/batches/{id}", s.undoPantryChanges)
 
 	signedIn("GET /v1/recipes", s.recipes)
+	signedIn("PATCH /v1/recipes/{id}", s.editRecipeCover)
 	signedIn("DELETE /v1/recipes/{id}", s.deleteRecipe)
 	signedIn("PATCH /v1/variants/{id}", s.editVariant)
 	signedIn("DELETE /v1/variants/{id}", s.deleteVariant)
 	signedIn("GET /v1/variants/{id}/versions", s.versions)
 	signedIn("POST /v1/variants/{id}/versions", s.restoreVersion)
+	signedIn("POST /v1/variants/{id}/photos", s.addStepPhoto)
+	signedIn("POST /v1/variants/{id}/photos/move", s.moveStepPhoto)
+	signedIn("POST /v1/variants/{id}/photos/remove", s.takeOffPhoto)
 
 	signedIn("GET /v1/plan", s.plan)
 	signedIn("POST /v1/plan", s.planMeals)
@@ -116,6 +120,7 @@ func handlerFor(s *api) http.Handler {
 
 	mux.Handle("POST /v1/photos", s.answer(s.needsUser(s.addPhoto), s.photoTime+uploadRest))
 	signedIn("GET /v1/photos/{id}", s.photo)
+	signedIn("PATCH /v1/photos/{id}", s.editPhoto)
 	signedIn("DELETE /v1/photos/{id}", s.deletePhoto)
 
 	signedIn("GET /v1/list", s.list)
