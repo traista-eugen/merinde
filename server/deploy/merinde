@@ -17,9 +17,12 @@ umask 077
 
 # The same three places on every server.
 SETTINGS=/etc/merinde/settings # the database's password and the master key: never in a backup
-DATA=/var/lib/merinde          # the database and the certificates
+DATA=/var/lib/merinde          # the database, the certificates and the photos
 BACKUPS=/var/backups/merinde   # encrypted, so anyone who signs in to this server may copy them
+PHOTOS=$DATA/photos
 KEEP_DAYS=14
+PHOTOS_NEED=3072 # MB that must be free, or the program takes no new photos; internal/photos knows the same number
+PHOTOS_LEAVE=1024 # MB that a backup leaves free when it copies photos: a full disk would stop the database
 CHANGE=$DATA/change # there while an update or a restore is under way: see "Changing over"
 DONE=$DATA/change.done
 UNUSED=$DATA/state/unused # there from the swap until the program answers someone: it removes this first
@@ -41,8 +44,9 @@ die() { printf '\nSTOPPED: %s\n' "$*" >&2 || true; exit 1; }
 setting() { [ ! -f "$SETTINGS" ] || sed -n "s/^$1=//p" "$SETTINGS"; }
 set_setting() { # <name> <value>
   mkdir -p "$(dirname "$SETTINGS")"
-  { [ ! -f "$SETTINGS" ] || grep -v "^$1=" "$SETTINGS" || true; printf '%s=%s\n' "$1" "$2"; } > "$SETTINGS.new"
-  mv "$SETTINGS.new" "$SETTINGS"
+  # On a full disk the old ones stay.
+  { [ ! -f "$SETTINGS" ] || sed "/^$1=/d" "$SETTINGS"; } > "$SETTINGS.new" && printf '%s=%s\n' "$1" "$2" >> "$SETTINGS.new" \
+    && mv "$SETTINGS.new" "$SETTINGS"
 }
 need_installed() { [ -n "$(setting MERINDE_HOST)" ] || die "Merinde isn't installed here yet: see docs/server.md"; }
 
@@ -52,7 +56,7 @@ take_turns() {
   flock --wait 1800 9 || die "another merinde command is still running"
   # Left behind by a power cut: copies of the data that aren't encrypted, and what was only half written.
   rm -rf "$DATA"/work.* "$CHANGE.new"
-  rm -f "$BACKUPS"/*.part
+  rm -f "$BACKUPS"/*.part "$BACKUPS"/photos/*.part
 }
 
 version() { git -C "$SOURCE" rev-parse --short=12 HEAD; }
@@ -89,13 +93,14 @@ free_some="free some space, for example with: sudo docker builder prune --all --
 
 # Two more copies of the database: the one that gets changed and the one that may have to be saved. As much again for
 # what Postgres writes on the side.
-need_room() {
-  local size free
+need_room() { # [MB for something else]
+  local size free needed
   size=$(question postgres "select coalesce(max(pg_database_size(datname)) / 1048576, 0) from pg_database where datname in ('merinde', 'merinde_new')") \
     || { say "The database doesn't answer."; return 1; }
   free=$(free_mb "$DATA")
-  if disk_full || ! [ "$free" -ge $((3 * size + 200)) ]; then
-    say "The disk is too full: $free MB are free, and this needs $((3 * size + 200)). First $free_some"
+  needed=$((3 * size + 200 + ${1:-0}))
+  if disk_full || ! [ "$free" -ge "$needed" ]; then
+    say "The disk is too full: $free MB are free, and this needs $needed. First $free_some"
     return 1
   fi
 }
@@ -218,6 +223,7 @@ CONF
   install -d -m 0700 -o 999 -g 999 "$DATA/postgres"         # as in the postgres image
   install -d -m 0700 -o 65532 -g 65532 "$DATA/certificates" # "nonroot" in ours
   install -d -m 0700 -o 65532 -g 65532 "$DATA/state"
+  install -d -m 0700 -o 65532 -g 65532 "$PHOTOS"
   install -d -m 0755 "$BACKUPS"
 
   command_is "$SOURCE/server/deploy/merinde"
@@ -415,8 +421,8 @@ TEXT
 cmd_new_key() {
   need_installed
   new_backup_key
-  cmd_backup
   say "Backups from before today still need the key from their time: keep its entry too."
+  cmd_backup
 }
 
 # --- Backup ---
@@ -461,13 +467,180 @@ save() {
     || { say "The saved database can't be read back."; return 1; }
   in_postgres pg_dumpall --roles-only --no-role-passwords < /dev/null > "$work/backup/roles.sql" \
     || { say "The database's roles couldn't be saved."; return 1; }
+  # Those the saved one names, not those there are now: someone may have deleted one meanwhile.
+  photos_in "$work/backup/database.dump" > "$work/photos" || { say "It can't be found out which photos the database names."; return 1; }
+  copy_photos || { say "The photos couldn't be saved. Is the disk full?"; return 1; }
+  # The nightly one is worth having without them. One that is made to delete the database afterwards isn't.
+  if [ "$uncopied" != 0 ]; then
+    say "$uncopied photos aren't in it: less than 1 GB of the disk is free. First $free_some"
+    [ "$from" = merinde ] || return 1
+  fi
+  setting MERINDE_PHOTO_KEY > "$work/backup/photos.key" || return 1
   git -C "$SOURCE" log -1 --format='%H %cs' > "$work/backup/version" || return 1
   if ! tar --create --directory "$work/backup" . | age --encrypt "${to[@]}" > "$file.part"; then
     rm -f "$file.part"
     say "The backup couldn't be written. Is the disk full?"
     return 1
   fi
-  chmod 644 "$file.part" && sync "$file.part" && mv "$file.part" "$file" && rm -rf "$work/backup"
+  # The list first: a backup without one has no photos.
+  cp "$work/list" "${file%.tar.age}.photos.part" && chmod 644 "$file.part" "${file%.tar.age}.photos.part" \
+    && sync "$file.part" "${file%.tar.age}.photos.part" && mv "${file%.tar.age}.photos.part" "${file%.tar.age}.photos" \
+    && mv "$file.part" "$file" && sync "$BACKUPS" && rm -rf "$work/backup"
+}
+
+# --- Photos ---
+#
+# One is two files that never change, $PHOTOS/<household>/<id>.jpg and .small.jpg. So they aren't in every backup: each
+# is encrypted once, as $BACKUPS/photos/<number of the key>.<household>.<id>.<bytes>.age, and next to each backup lies a
+# list of those it needs, <its name>.photos. The bytes are those of the full picture, as the database knows them: a file
+# of another size is damaged.
+#
+# They have a key of their own, which stays the same on this server and is inside every backup. So whoever opens a
+# backup can open its photos, whatever the backups' key was then, and a new backup key changes nothing for them.
+#
+# The program never deletes a picture, only its row. Here they go, and only in forget_photos.
+
+photo_number() { age-keygen -y <(printf '%s\n' "$1") | sha256sum | cut -c1-16; } # <key>
+# has_photo <household>/<id> <bytes> [another folder]
+has_photo() { [ "$(stat --format %s "${3:-$PHOTOS}/$1.jpg" 2>/dev/null)" = "$2" ] && [ -s "${3:-$PHOTOS}/$1.small.jpg" ]; }
+
+# photos_in <saved database>: what it names, as "<household>/<id> <bytes>". Nothing for one from before there were
+# photos. Fails when it doesn't get to the end: a photo that is left out here would be deleted one day.
+photos_in() {
+  in_postgres pg_restore --data-only --schema=public --table=photo --file=- < "$1" | awk -F '\t' '
+    /^COPY public\.photo \(/ {
+      sub(/^[^(]*\(/, ""); sub(/\).*/, "")
+      n = split($0, names, ", ")
+      for (i = 1; i <= n; i++) at[names[i]] = i
+      rows = 1
+      next
+    }
+    $0 == "\\." { rows = 0 }
+    /^-- PostgreSQL database dump complete/ { whole = 1 }
+    rows {
+      one = $at["household_id"] "/" $at["id"] " " $at["bytes"]
+      if (one !~ /^[0-9a-f-]+\/[0-9a-f-]+ [0-9]+$/) exit
+      print one
+    }
+    END { exit !whole }'
+}
+
+uncopied=0 # how many photos the last copy_photos had no room for
+# Encrypts the photos in $work/photos that aren't yet, and lists all copies in $work/list.
+copy_photos() {
+  local key to number one bytes name missing=0
+  uncopied=0
+  [ -n "$(setting MERINDE_PHOTO_KEY)" ] || set_setting MERINDE_PHOTO_KEY "$(age-keygen 2>/dev/null | grep '^AGE-SECRET-KEY-')" || return 1
+  key=$(setting MERINDE_PHOTO_KEY)
+  to=$(age-keygen -y <(printf '%s\n' "$key")) && number=$(photo_number "$key") && install -d -m 0755 "$BACKUPS/photos" \
+    && : > "$work/list" || return 1
+  while read -r one bytes; do
+    name=$number.${one/\//.}.$bytes.age
+    if [ ! -s "$BACKUPS/photos/$name" ]; then
+      if ! has_photo "$one" "$bytes"; then
+        missing=$((missing + 1))
+        continue
+      fi
+      if ! [ "$(free_mb "$BACKUPS")" -ge "$PHOTOS_LEAVE" ]; then
+        uncopied=$((uncopied + 1))
+        continue
+      fi
+      tar --create --directory "$PHOTOS/${one%/*}" "${one#*/}.jpg" "${one#*/}.small.jpg" \
+        | age --encrypt --recipient "$to" > "$BACKUPS/photos/$name.part" || return 1
+      chmod 644 "$BACKUPS/photos/$name.part" && sync "$BACKUPS/photos/$name.part" \
+        && mv "$BACKUPS/photos/$name.part" "$BACKUPS/photos/$name" || return 1
+    fi
+    printf '%s\n' "$name" >> "$work/list" || return 1
+  done < "$work/photos"
+  [ "$missing" = 0 ] || say "The files of $missing photos are missing or damaged on this server, so the backup doesn't have them either."
+  sync "$BACKUPS/photos"
+}
+
+# Deletes what neither a backup nor a database needs any more. Only after a new backup, and what can't be found out
+# means that everything stays.
+forget_photos() {
+  local all one
+  for one in "$BACKUPS"/*.photos; do
+    [ -e "${one%.photos}.tar.age" ] || rm -f "$one"
+  done
+  cat "$BACKUPS"/*.photos > "$work/named" || return 0
+  find "$BACKUPS/photos" -type f -name '*.age' -printf '%f\n' > "$work/copies" || return 0
+  not_in "$work/named" "$work/copies" | while read -r one; do
+    rm -f "$BACKUPS/photos/$one"
+  done
+
+  # A database from before a change still names what was deleted since: either it may come back, or it isn't saved yet.
+  # Nor after a backup without all photos.
+  [ "$uncopied" = 0 ] && [ ! -d "$CHANGE" ] && [ ! -d "$DONE" ] && all=$(databases) && [ "$all" = merinde ] || return 0
+  all=$(photos_now) && printf '%s\n' "$all" > "$work/named" || return 0
+  find "$PHOTOS" -type f -printf '%P\n' > "$work/copies" || return 0
+  # The program writes a file before its row, and a photo that was deleted may be sent again. Hence the day.
+  not_in "$work/named" "$work/copies" | while read -r one; do
+    find "$PHOTOS/$one" -mmin +1440 -delete 2>/dev/null || true # the program may have finished with it
+  done
+}
+# As photos_in, but of the database people use. The last line is "end", or it isn't all.
+photos_now() {
+  local all
+  all=$(question merinde "select household_id || '/' || id || ' ' || bytes from public.photo union all select 'end'") || return 1
+  [ "${all##*$'\n'}" = end ] && printf '%s\n' "$all"
+}
+# not_in <names> <files>: the files that belong to none of the names
+not_in() {
+  awk 'FILENAME == ARGV[1] { named[$1]; next } { name = $0; sub(/(\.small)?\.jpg$/, "", name); if (!(name in named)) print }' "$1" "$2"
+}
+
+missing= # how many photos of the opened backup can't be found
+# Opens the photos that the opened backup names and that are missing or damaged on this server, into $work/photo. They
+# come from the folder "photos" next to the backup, or from this server's own copies. Changes nothing yet.
+open_photos() {
+  local one bytes key from size=0 last=
+  photos_in "$work/restore/database.dump" > "$work/photos" || { say "It can't be found out which photos this backup names."; return 1; }
+  rm -rf "$work/keys" "$work/photo" && mkdir "$work/keys" "$work/photo" || return 1
+  for key in "$(cat "$work/restore/photos.key" 2>/dev/null || true)" "$(setting MERINDE_PHOTO_KEY)"; do
+    [ -z "$key" ] || printf '%s\n' "$key" > "$work/keys/$(photo_number "$key")" || return 1
+  done
+  while read -r one bytes; do
+    ! has_photo "$one" "$bytes" || continue
+    for key in "$work/keys"/*; do
+      for from in "$opened_in/photos" "$BACKUPS/photos"; do
+        from=$from/${key##*/}.${one/\//.}.$bytes.age
+        [ -s "$from" ] || continue
+        [ "$last" = "$one" ] || size=$((size + $(stat --format %s "$from")))
+        last=$one
+        printf '%s %s %s %s\n' "$one" "$bytes" "$key" "$from" || return 1
+      done
+    done
+  done < "$work/photos" > "$work/found"
+  need_room $((size / 1048576 + 1)) || return 1
+  while read -r one bytes key from; do
+    [ ! -e "$work/photo/$one.jpg" ] || continue
+    mkdir -p "$work/photo/${one%/*}" || return 1
+    if ! age --decrypt --identity "$key" "$from" 2>/dev/null \
+      | tar --extract --no-same-owner --directory "$work/photo/${one%/*}" "${one#*/}.jpg" "${one#*/}.small.jpg" 2>/dev/null \
+      || ! has_photo "$one" "$bytes" "$work/photo"; then
+      rm -f "$work/photo/$one.jpg" "$work/photo/$one.small.jpg"
+      say "This copy of a photo is damaged: $from"
+    elif [ -e "$PHOTOS/$one.jpg" ]; then
+      say "This picture is damaged, and comes from the backup: $PHOTOS/$one.jpg"
+    fi
+  done < "$work/found"
+  missing=0
+  while read -r one bytes; do
+    has_photo "$one" "$bytes" || [ -e "$work/photo/$one.jpg" ] || missing=$((missing + 1))
+  done < "$work/photos"
+}
+
+# Puts what open_photos opened in its place. Until the databases are swapped nothing names it, so it does no harm.
+place_photos() {
+  local one _
+  while read -r one _; do
+    [ -e "$work/photo/$one.jpg" ] || continue
+    install -d -m 0700 -o 65532 -g 65532 "$PHOTOS/${one%/*}" \
+      && chown 65532:65532 "$work/photo/$one.jpg" "$work/photo/$one.small.jpg" \
+      && mv "$work/photo/$one.small.jpg" "$work/photo/$one.jpg" "$PHOTOS/${one%/*}/" || return 1
+  done < "$work/photos"
+  sync --file-system "$PHOTOS" # before the database that names them takes over
 }
 
 # So a night puts right at the latest what was interrupted.
@@ -481,20 +654,22 @@ nightly() {
 
 deleted_after() { date --date "@$(($(stat --format %Y "$1") + KEEP_DAYS * 86400))" +%F; } # <file>
 
-cmd_backup() {
+cmd_backup() { # [what else to say when it stops]
   need_installed
   local file one
   # After a power cut Postgres may still be putting itself right.
   start_postgres || die "the database doesn't start: see above"
   [ -d "$CHANGE" ] || tidy
   file=$BACKUPS/merinde-$(date --utc +%Y%m%dT%H%M%SZ).tar.age
-  save merinde "$file" "$(setting MERINDE_BACKUP_TO)" || die "there is no new backup: see above"
+  save merinde "$file" "$(setting MERINDE_BACKUP_TO)" || die "there is no new backup: see above${1:+. $1}"
   # Only once there is a new one, so a server that can't make any keeps its last ones.
   find "$BACKUPS" -maxdepth 1 -type f -name 'merinde-*.tar.age' -mtime "+$KEEP_DAYS" -delete
   find "$BACKUPS" -maxdepth 1 -type f -name 'aside-*.tar.age' ! -newermt "$(date --date "$KEEP_DAYS days ago" +%F)" | while read -r one; do
     [ -e "${one%.tar.age}.unconfirmed" ] || rm -f "$one"
   done
+  forget_photos || true
   say "Backup made: $file ($(du --human-readable "$file" | cut -f1))"
+  [ "$uncopied" = 0 ] || die "this backup has all the data, but not all photos: see above${1:+. $1}"
 }
 
 # --- Changing over, for an update and a restore ---
@@ -777,7 +952,7 @@ $edits"
   new=$(git -C "$SOURCE" rev-parse origin/HEAD)
 
   step "Making a backup"
-  cmd_backup
+  cmd_backup "No update was made"
   need_room || die "nothing was changed"
   open_change update
 
@@ -823,6 +998,7 @@ $edits"
 # --- Restore ---
 
 opened= # the name of the backup that open_backup has opened
+opened_in= # its folder
 backup_to=
 master=
 
@@ -858,7 +1034,7 @@ open_backup() {
     return 1
   fi
   ask_master_key
-  opened=$(basename "$file")
+  opened=$(basename "$file") opened_in=$(dirname "$file")
 }
 
 # Finds out whether the master key opens what is stored in merinde_new, and asks again until it does.
@@ -891,12 +1067,21 @@ check_master_key() {
 
 # Puts the opened backup in place of what is here. Until the swap the app goes on with the old data.
 put_in_place() {
-  local to_before lost_master=
+  local to_before lost_master='' answer=
   step "Restoring"
   start_postgres || die "the database doesn't start: see above"
   [ -d "$CHANGE" ] || tidy
   need_room || die "nothing was changed"
   in_postgres pg_restore --file=/dev/null < "$work/restore/database.dump" || die "the database in this backup is damaged. Nothing was changed"
+  open_photos || die "nothing was changed"
+  if [ "$missing" != 0 ]; then
+    say "$missing of the $(wc -l < "$work/photos") photos in this backup can't be found. To have them, copy the folder \"photos\" from your Mac"
+    say "to $opened_in/photos on this server, and run the same command again: docs/server.md, \"Restore a backup\"."
+    if [ -t 0 ]; then
+      read -rp 'To go on without them, type "go on": ' answer || answer=
+      [ "$answer" = "go on" ] || die "nothing was changed"
+    fi
+  fi
   # Roles belong to the whole database server. Most are there already.
   sed -nE "/^(ALTER ROLE|GRANT) /p; s/^CREATE ROLE ([a-z_]+);\$/select 'create role \1' where not exists (select from pg_roles where rolname = '\1') \\\\gexec/p" \
     "$work/restore/roles.sql" | in_postgres env PGOPTIONS=--client_min_messages=warning psql --quiet --set ON_ERROR_STOP=1 --dbname postgres >/dev/null || die "the database's roles couldn't be restored; nothing was changed"
@@ -908,6 +1093,7 @@ put_in_place() {
   fi
   check_master_key
   need_room || { drop merinde_new; die "nothing was changed"; }
+  place_photos || { drop merinde_new; die "the photos couldn't be restored: see above. Nothing was changed"; }
 
   open_change restore
   to_before=$(setting MERINDE_BACKUP_TO)
@@ -931,6 +1117,7 @@ put_in_place() {
 
   say
   say "Restored $opened, with $(accounts || echo "an unknown number of") accounts."
+  [ "$missing" = 0 ] || say "$missing photos are missing. To have them, restore this same backup again with them, and soon: what is entered until then goes aside."
   if [ -n "$to_before" ] && [ "$to_before" != "$backup_to" ]; then
     say "From now on this server uses the backup key you just gave. The backups it made until now still need its own"
     say "key from before: keep both entries in your password manager for as long as you keep those files."
@@ -993,10 +1180,27 @@ cmd_status() {
   else
     say "last backup: $(date --reference "$newest" '+%F %H:%M %Z')"
   fi
+  photos_there
+  [ "$(free_mb "$PHOTOS")" -ge "$PHOTOS_NEED" ] \
+    || say "PROBLEM: less than 3 GB of the disk is free, so the app takes no new photos. To change that, $free_some"
+  [ "$(free_mb "$BACKUPS")" -ge "$PHOTOS_LEAVE" ] \
+    || say "PROBLEM: less than 1 GB of the disk is free, so new backups may be without the newest photos."
   df --human-readable --output=avail,size / | tail -n 1 | awk '{print "disk: " $1 " free of " $2}'
   free --mebi | awk '/^Mem/ {print "memory: " $7 " MB free of " $2 " MB"}'
   say "version: $(git -C "$SOURCE" log -1 --format='%cs %h')"
   [ ! -f /run/reboot-required ] || say "system: restarts by itself at 04:30 for a security update"
+}
+
+photos_there() {
+  local names one bytes all=0 gone=0
+  names=$(photos_now 2>/dev/null) || return 0
+  while read -r one bytes; do
+    [ "$one" != end ] || continue
+    all=$((all + 1))
+    has_photo "$one" "$bytes" || gone=$((gone + 1))
+  done <<< "$names"
+  say "photos: $all"
+  [ "$gone" = 0 ] || say "PROBLEM: the files of $gone photos are missing or damaged. What to do: docs/server.md, \"When something breaks\""
 }
 
 in_program() {

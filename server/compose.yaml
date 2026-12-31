@@ -32,6 +32,9 @@ services:
       MERINDE_OPENAI_API_KEY: ${MERINDE_OPENAI_API_KEY:-}
       MERINDE_GEMINI_API_KEY: ${MERINDE_GEMINI_API_KEY:-}
       MERINDE_META_API_KEY: ${MERINDE_META_API_KEY:-}
+      MERINDE_PHOTOS: /photos
+    volumes:
+      - photos:/photos
     ports:
       - 127.0.0.1:${MERINDE_PORT:-8080}:8080
     depends_on:
@@ -45,3 +48,4 @@ services:
 
 volumes:
   postgres:
+  photos:

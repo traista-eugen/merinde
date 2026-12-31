@@ -31,6 +31,8 @@ type Config struct {
 	// StateDir has the mark that server/deploy/merinde leaves while nobody can have used this database yet.
 	// The program removes it before it answers for the first time. "" is for development.
 	StateDir string
+	// PhotoDir is where the photos are. "" turns them off.
+	PhotoDir string
 	// AppleAudience is the app Apple's identity tokens must be made for: the iOS app's bundle ID.
 	AppleAudience string
 
@@ -66,6 +68,7 @@ func Load(getenv func(string) string) (Config, error) {
 		ACMEDirectory:  setting("MERINDE_ACME_URL", ""),
 		BackupDir:      setting("MERINDE_BACKUPS", ""),
 		StateDir:       setting("MERINDE_STATE", ""),
+		PhotoDir:       setting("MERINDE_PHOTOS", ""),
 	}
 
 	if c.DatabaseURL == "" {

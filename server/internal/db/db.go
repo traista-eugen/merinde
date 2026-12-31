@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/url"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -178,6 +179,8 @@ func SafeError(err error) string {
 	switch e := err.(type) {
 	case interface{ LogText() string }:
 		return e.LogText()
+	case syscall.Errno: // the system's own words, such as "no space left on device"
+		return e.Error()
 	case *pgconn.ConnectError, *url.Error, *net.OpError, *net.DNSError: // addresses, all of them ours
 		return e.Error()
 	case interface{ Unwrap() error }:

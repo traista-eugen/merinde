@@ -94,8 +94,9 @@ func row[T any](ctx context.Context, tx db.Tx, sql db.SQL, args ...any) (*T, err
 	return one, err
 }
 
-func pathID(r *http.Request) (id pgtype.UUID, err error) {
-	text := r.PathValue("id")
+func pathID(r *http.Request) (pgtype.UUID, error) { return parseID(r.PathValue("id")) }
+
+func parseID(text string) (id pgtype.UUID, err error) {
 	if len(text) != 36 || id.Scan(text) != nil {
 		return id, invalid("The address needs an id (a UUID).")
 	}

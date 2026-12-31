@@ -62,6 +62,9 @@ test("server: says when a backup is missing or a certificate has a problem", () 
   assertEquals(lines({ certificates: null, backup: null }), []);
   const aside = lines({ backup: { at: "2026-12-27T01:15:00Z", aside: ["aside-1.tar.age"] } })[1];
   assertEquals([aside.name, aside.bad, aside.text.includes("aside-1.tar.age")], ["Missing data", true, true]);
+  assertEquals(lines({ disk: { free: 9.5 * 2 ** 30, no_photos: false } }), [{ name: "Disk", text: "9.5 GB free", bad: false }]);
+  const [disk] = lines({ disk: { free: 2 ** 31, no_photos: true } });
+  assertEquals([disk.bad, disk.text.startsWith("2.0 GB free. New photos are refused")], [true, true]);
 });
 
 // --- Words ---

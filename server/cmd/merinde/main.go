@@ -25,6 +25,7 @@ import (
 	"github.com/traista-eugen/merinde/server/internal/db"
 	"github.com/traista-eugen/merinde/server/internal/https"
 	"github.com/traista-eugen/merinde/server/internal/live"
+	"github.com/traista-eugen/merinde/server/internal/photos"
 	"github.com/traista-eugen/merinde/server/internal/vault"
 	"github.com/traista-eugen/merinde/server/migrations"
 )
@@ -143,13 +144,22 @@ func serve(ctx context.Context, c config.Config, log *slog.Logger) error {
 
 	hub := live.New(log)
 	accounts := auth.New(d.Backend(), auth.Options{AppleAudience: c.AppleAudience})
-	answers := api.New(d, accounts, hub, gateway, log)
+	var pictures *photos.Store
+	if c.PhotoDir != "" {
+		if err := os.MkdirAll(c.PhotoDir, 0o700); err != nil {
+			return err
+		}
+		pictures = photos.New(c.PhotoDir)
+	} else {
+		log.WarnContext(ctx, "MERINDE_PHOTOS isn't set, so there are no photos")
+	}
+	answers := api.New(d, accounts, hub, gateway, pictures, log)
 	var handler http.Handler = answers
 	if c.AdminHost != "" {
 		handler = admin.Split(admin.Options{
 			Host: c.AdminHost, Admins: auth.NewAdmins(accounts, keys, log),
 			Store: settings, Gateway: gateway, Keys: c.AIKeys, Changed: router.Forget, Log: log,
-			Server: serverState(names, c.BackupDir, log),
+			Server: serverState(names, c.BackupDir, pictures, log),
 		}, answers)
 	}
 	errorLog := stdlog.New(https.ErrorLog{Log: log}, "", 0)

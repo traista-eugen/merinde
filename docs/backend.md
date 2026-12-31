@@ -30,7 +30,7 @@ server/
   cmd/merinde/     the program: serve, migrate, health, user, admin
   cmd/fakeai/      made-up AI providers for development; not in the image
   deploy/          the script for a real server, its Compose file, and its tests
-  internal/        admin, ai, allergy, api, auth, config, db, https, live, nutrition, vault (later: photos)
+  internal/        admin, ai, allergy, api, auth, config, db, https, live, nutrition, photos, vault
   migrations/      SQL, applied in order at start
   postgres/        makes the database and its owner in a new container
   tests/database/  access rule tests (pgTAP)
@@ -81,7 +81,7 @@ The app decides and translates by `code`, which never changes its meaning. `mess
 | 409 | `changed`, `already_in_household`, `owner_only`, `last_variant` | See [api.md](api.md) |
 | 409 | `update_app` | Someone has their own dish at a meal, which this older app can't show. See [api.md](api.md#meal-plan) |
 | 409 | `stopped` | The phone stopped this AI request |
-| 413 | `too_large` | |
+| 413 | `too_large` | Too much in one request, or a photo over its limits |
 | 429 | `too_many_attempts` | `Retry-After` says how many seconds |
 | 429 | `ai_busy` | Two AI requests of the household are running |
 | 500 | `internal` | Our fault; the log says more |
@@ -89,6 +89,7 @@ The app decides and translates by `code`, which never changes its meaning. `mess
 | 503 | `ai_unavailable` | No AI provider answers, or none is set up |
 | 503 | `unavailable` | The database or Apple doesn't answer, too many sign-ins or AI requests at once, or the request didn't arrive whole. Try again |
 | 504 | `timeout` | The AI took too long. Try again |
+| 507 | `no_space` | Less than 3 GB of the disk is free: no new photos. Try again much later |
 
 A new code goes into `server/internal/api/problem.go` and this table.
 
@@ -195,9 +196,32 @@ Providers, order and prompts: [ai-models.md](ai-models.md#gateway). Addresses: [
 - **Keys** are encrypted with AES-256-GCM under `MERINDE_MASTER_KEY`, each with a fresh nonce and bound to its provider. The program refuses to start when keys are stored and that key is missing.
 - **Measured** (2026-12-28, in Docker, made-up provider): the program 7 MB when idle, 10 MB with 6 requests waiting. A password check adds 32 MB for a moment.
 
+## Photos
+
+Addresses: [api.md](api.md#photos). Why, and how recipes plug in: [recipe-photos.md](recipe-photos.md#3-storage). Code: `internal/photos` (files), `internal/api/photos.go`.
+
+| Topic | Design |
+|-------|--------|
+| Files | `<MERINDE_PHOTOS>/<household>/<id>.jpg` and `<id>.small.jpg`. Written under another name, synced, then renamed; they never change |
+| What counts | The row in `photo`, which comes after the files. No row: nobody can open it |
+| Who may | Row Level Security on `photo`, asked for every picture. The id is unique only within a household, so sending a taken id tells nothing |
+| Checked before decoding | Size in pixels, kind of JPEG, number of passes, orientation. Only parts it knows are let through, and Go must read the same size. Then everything is written anew from the pixels |
+| Memory | At most 8 uploads at once and 2 per person, one at work at a time, from the look whether it is there to its row |
+| Little space | Under 3 GB free: `no_space`, on the admin website and in `merinde status` |
+| Clean-up | Every hour `delete_unused_photos()` deletes rows nothing shows, a day after they were sent. **Today it deletes none:** nothing can say yet whether a photo is shown |
+| Deleting files | Never by the program, only by `merinde backup` ([below](#on-a-real-server)) |
+
+**Measured** (2026-12-30, in Docker on a Mac, with the program's limit of 256 MB):
+
+| Largest picture allowed: 2048 × 2048, colours in full size, 3.9 MB | |
+|-|-|
+| One: answered in; most memory | 0.3 s; 70 MB |
+| Eight at once: the last one answered in; most memory | 2.2 s; 154 MB, of which 56 MB is file cache |
+| A made-up picture like a photo, 2048 × 2048: stored; its small copy | 0.8 MB; 33 KB |
+| A backup with 300 new photos of 0.5 MB; the next one, with none | 4.3 s; 1.9 s |
+
 ## The rest
 
-- **Photos:** a folder per household on disk, read and written only through the API, which checks membership. Not built yet: [#116](https://github.com/traista-eugen/merinde/issues/116), for recipes first ([recipe-photos.md](recipe-photos.md#3-storage)), then receipts ([#16](https://github.com/traista-eugen/merinde/issues/16)).
 - **Allergies:** one list of rules, in the backend (`internal/allergy`). The app gets the result with every recipe, instead of keeping a second copy.
 
 ## On a real server
@@ -213,9 +237,14 @@ For the person who runs it: [server.md](server.md). Why: [0012](decisions/0012-o
 | Logs | No addresses, emails, tokens or texts. Go's own messages about broken connections have the visitor's address, so `https.ErrorLog` drops them |
 | Firewall | Allows the ports SSH really listens on (its own or systemd's), and isn't turned on when none is found |
 | Secrets | Made at install, in `/etc/merinde/settings` (root only). The backups' key is shown once and used only after it was pasted back; until then there are no backups, and `status` says so |
-| Backup | Every night: `pg_dump`, read back once, with the roles and the version, encrypted with `age`. Kept 14 days after a newer one was made. Later also the photos |
+| Backup | Every night: `pg_dump`, read back once, with the roles and the version, encrypted with `age`. Kept 14 days after a newer one was made |
+| Photos in it | Each is encrypted once, as a file in `/var/backups/merinde/photos`, and never copied again. `<backup>.photos` lists the ones a backup needs, read from the saved database itself. The order: database, photos, list, and the backup's own file last, so a cut-off one doesn't count |
+| Little room for photos | A backup leaves 1 GB of the disk free. Below that it has all the data but not the newest photos, says so and counts as failed; no original is deleted, and an older database isn't dropped for it |
+| Damaged pictures | The database knows each picture's size in bytes. One that differs isn't copied, `merinde status` counts it, and a restore takes the good copy instead. A phone that sends the photo again puts it right too. A damaged small copy is noticed only when it is empty |
+| The photos' key | One per server, in the settings and inside every backup. So a new backup key, or a restore with another one, leaves the copies as they are |
+| Deleting photos | Only `merinde backup`, after the new one is made. A copy goes when no list names it. The original goes a day after it was written, if its row is gone and there is no other database: never during an update or a restore, or while an older database isn't saved |
 | A missing backup | The admin website and `merinde status` warn after a day and a half; `fetch-backup.sh` too |
-| Restore | Into a new database while the app goes on with the old one. `merinde master-key` says whether the typed key opens what is stored there; a wrong one is refused. Without one: AI off until the keys are saved again, and `merinde admin reset-code` |
+| Restore | Into a new database while the app goes on with the old one. `merinde master-key` says whether the typed key opens what is stored there; a wrong one is refused. Without one: AI off until the keys are saved again, and `merinde admin reset-code`. Photos that aren't on the server come from the folder `photos` next to the file or from its own copies, before anything is swapped; what is there is replaced only when it is damaged. Missing ones are counted, and someone is asked; their rows stay, so a phone can send them again |
 | Update | Backup, build, stop, copy the database, start the new one on the copy. Not healthy within 3 minutes: the old database, program, Postgres image and settings come back. Refused when there is no room for two more copies of the database, or when files in the checkout were edited by hand |
 | Changing over | For both the same: the new database is made as `merinde_new`, and one transaction swaps the names. A folder with the settings and version from before is there from the first step to the last, so every command can tell after a power cut whether to finish or to go back. The table of states is in `server/deploy/merinde` |
 | Was the new one used? | `$DATA/state/unused` is made before the swap, and `merinde serve` removes it before it answers anyone (`MERINDE_STATE`); it doesn't answer if it can't. Without the mark nothing goes back later on, except `merinde repair` with someone's typed answer. An update or restore that is still running does go back when the new version isn't healthy within 3 minutes, also if it has answered someone; that data is saved and reported |
