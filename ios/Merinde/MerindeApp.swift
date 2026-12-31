@@ -14,6 +14,7 @@ struct MerindeApp: App {
     @State private var kitchen: CookingModel?
     @State private var connectivity = Connectivity()
     @State private var toasts = ToastCenter()
+    private let cookingOutside = LiveCooking(SystemActivities())
     private var live: (any LiveUpdates)?
 
     init() {
@@ -33,7 +34,9 @@ struct MerindeApp: App {
             _plan = State(initialValue: PlanModel(service: PreviewPlanService(recipes: samples, household: samplesHousehold, goal: samplesGoal)))
             _pantry = State(initialValue: PantryModel(service: samplesPantry))
             _list = State(initialValue: ShoppingListModel(service: samplesList, store: store))
-            _kitchen = State(initialValue: CookingModel(store: store))
+            let samplesKitchen = CookingModel(store: store)
+            _kitchen = State(initialValue: samplesKitchen)
+            answerButtons(samplesKitchen)
             live = PreviewLiveUpdates(list: samplesList)
             return
         }
@@ -50,8 +53,17 @@ struct MerindeApp: App {
             _plan = State(initialValue: PlanModel(service: APIPlanService(client: api)))
             _list = State(initialValue: ShoppingListModel(service: APIShoppingListService(client: api), store: PhoneStore()))
             _calories = State(initialValue: CalorieGoalModel(service: APICalorieGoalService(client: api)))
-            _kitchen = State(initialValue: CookingModel(store: PhoneStore()))
+            let kitchen = CookingModel(store: PhoneStore())
+            _kitchen = State(initialValue: kitchen)
+            answerButtons(kitchen)
             live = EventStream(client: api)
+        }
+    }
+
+    /// Those outside the app. iOS starts it unseen for one, without any of its screens.
+    private func answerButtons(_ kitchen: CookingModel) {
+        CookingButtons.press = { [cookingOutside, _appDelegate] button, cooking in
+            await cookingOutside.press(button, cooking, kitchen, _appDelegate.wrappedValue.reminders)
         }
     }
 
@@ -67,13 +79,16 @@ struct MerindeApp: App {
                     .environment(list)
                     .environment(calories)
                     .environment(kitchen)
+                    .environment(cookingOutside)
                     .environment(appDelegate.reminders)
                     .environment(connectivity)
                     .environment(toasts)
                     .environment(\.liveUpdates, live)
                     .task { await auth.listen() }
                     // merinde://join?code=… from an invite link
-                    .onOpenURL { household.receive(url: $0) }
+                    .onOpenURL { url in
+                        if url == CookingActivity.link { appDelegate.reminders.opened = .cooking } else { household.receive(url: url) }
+                    }
             } else {
                 ConfigMissingView()
             }
@@ -84,7 +99,7 @@ struct MerindeApp: App {
 @MainActor
 final class AppDelegate: NSObject, UIApplicationDelegate {
     /// Here, because a tapped notification can start the app.
-    let reminders = RemindersModel(scheduler: SystemNotifications())
+    let reminders = RemindersModel(scheduler: SystemNotifications(), alarms: SystemAlarms())
 
     func application(
         _ application: UIApplication,

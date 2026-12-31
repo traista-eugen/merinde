@@ -17,6 +17,10 @@
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Merinde rings when a timer of your cooking ends, also in silent mode.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Merinde listens when you tap the microphone, to write down what you say. The sound stays on your iPhone.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

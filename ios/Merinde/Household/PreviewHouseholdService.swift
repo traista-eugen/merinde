@@ -110,6 +110,7 @@ struct PreviewEnvironment: ViewModifier {
             .environment(list)
             .environment(reminders)
             .environment(kitchen)
+            .environment(LiveCooking(SystemActivities()))
             .environment(connectivity)
             .environment(toasts)
             .task { await auth.listen() }

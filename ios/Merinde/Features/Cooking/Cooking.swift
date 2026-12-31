@@ -72,6 +72,10 @@ struct Cooking: Codable, Equatable, Identifiable, Sendable {
     var saidItIsSilent = false
     /// Since when it is closed, to use the rest of the app while it goes on. Nil in files from before it could be.
     var asideSince: Date?
+    /// When its Live Activity began, so one that someone swiped away doesn't come back.
+    var liveSince: Date?
+    /// The recipe's cover colour, for the Lock Screen.
+    var cover: Int?
     /// What was picked and sent at the end, until it is known that it was saved.
     var kept: CookedModel.Kept?
 

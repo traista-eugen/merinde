@@ -31,7 +31,9 @@ DEVELOPMENT_TEAM = ABCDE12345
 3. Users and Access → +: add the other people with their own Apple Account's email, role **Developer**, only for this app. They accept the invitation in the email within 3 days; after that, send it again.
 4. The app → TestFlight → Internal Testing → +: a group "Family" with everyone who has accepted, and automatic distribution on.
 
-`app.merinde.ios` is taken? Pick another. It has to be changed in the Xcode project, committed, and told to the server ([Sign in with Apple](architecture.md#before-sign-in-with-apple-works)).
+The timers on the Lock Screen are a small app of their own inside, `app.merinde.ios.live`. Xcode registers that one by itself with the first upload.
+
+`app.merinde.ios` is taken? Pick another, and put `.live` after it for the second one. It has to be changed in the Xcode project, committed, and told to the server ([Sign in with Apple](architecture.md#before-sign-in-with-apple-works)).
 
 ## 4. Each new version
 

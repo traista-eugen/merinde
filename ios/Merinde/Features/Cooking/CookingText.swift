@@ -19,6 +19,13 @@ enum CookingText {
         return cooking.minutesLate(at: now).map { String(localized: "\(text) · \(duration($0)) late") } ?? text
     }
 
+    /// "Ready at 19:00", also when that is late.
+    static func readyAt(_ cooking: Cooking, at now: Date) -> String? {
+        guard !cooking.isFinished, let ready = cooking.ready(at: now) else { return nil }
+        let time = time(ready, from: now)
+        return cooking.readyBy == nil ? String(localized: "Ready at about \(time)") : String(localized: "Ready at \(time)")
+    }
+
     /// "19:00", or "Fri 10:00" on another day.
     static func time(_ date: Date, from now: Date) -> String {
         let time = ReadyByText.time(date)

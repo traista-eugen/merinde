@@ -6,7 +6,18 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		AA000000000000000000003C /* MerindeLive.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000031 /* MerindeLive.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
+		AA0000000000000000000039 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA0000000000000000000004 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AA0000000000000000000038;
+			remoteInfo = MerindeLive;
+		};
 		AA0000000000000000000003 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = AA0000000000000000000004 /* Project object */;
@@ -16,23 +27,59 @@
 		};
 /* End PBXContainerItemProxy section */
 
+/* Begin PBXCopyFilesBuildPhase section */
+		AA000000000000000000003B /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				AA000000000000000000003C /* MerindeLive.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		AA0000000000000000000006 /* Merinde.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Merinde.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0000000000000000000007 /* MerindeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MerindeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0000000000000000000008 /* Shared.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Shared.xcconfig; sourceTree = "<group>"; };
 		AA0000000000000000000009 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AA000000000000000000000A /* Merinde.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Merinde.entitlements; sourceTree = "<group>"; };
+		AA0000000000000000000031 /* MerindeLive.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MerindeLive.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA0000000000000000000032 /* MerindeLive-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "MerindeLive-Info.plist"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		AA0000000000000000000033 /* Exceptions for "Merinde" folder in "MerindeLive" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Assets.xcassets,
+				Features/Cooking/Live/CookingActivity.swift,
+				Features/Cooking/Live/CookingIntents.swift,
+			);
+			target = AA0000000000000000000038 /* MerindeLive */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		AA000000000000000000000B /* Merinde */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				AA0000000000000000000033 /* Exceptions for "Merinde" folder in "MerindeLive" target */,
+			);
 			path = Merinde;
 			sourceTree = "<group>";
 		};
 		AA000000000000000000000C /* MerindeTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = MerindeTests;
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000034 /* MerindeLive */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = MerindeLive;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -52,6 +99,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AA0000000000000000000036 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -61,6 +115,7 @@
 				AA0000000000000000000010 /* Config */,
 				AA000000000000000000000B /* Merinde */,
 				AA000000000000000000000C /* MerindeTests */,
+				AA0000000000000000000034 /* MerindeLive */,
 				AA0000000000000000000011 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -70,6 +125,7 @@
 			children = (
 				AA0000000000000000000008 /* Shared.xcconfig */,
 				AA0000000000000000000009 /* Info.plist */,
+				AA0000000000000000000032 /* MerindeLive-Info.plist */,
 				AA000000000000000000000A /* Merinde.entitlements */,
 			);
 			path = Config;
@@ -80,6 +136,7 @@
 			children = (
 				AA0000000000000000000006 /* Merinde.app */,
 				AA0000000000000000000007 /* MerindeTests.xctest */,
+				AA0000000000000000000031 /* MerindeLive.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -94,10 +151,12 @@
 				AA0000000000000000000013 /* Sources */,
 				AA000000000000000000000D /* Frameworks */,
 				AA0000000000000000000014 /* Resources */,
+				AA000000000000000000003B /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				AA000000000000000000003A /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				AA000000000000000000000B /* Merinde */,
@@ -132,6 +191,28 @@
 			productReference = AA0000000000000000000007 /* MerindeTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		AA0000000000000000000038 /* MerindeLive */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA000000000000000000003D /* Build configuration list for PBXNativeTarget "MerindeLive" */;
+			buildPhases = (
+				AA0000000000000000000035 /* Sources */,
+				AA0000000000000000000036 /* Frameworks */,
+				AA0000000000000000000037 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				AA0000000000000000000034 /* MerindeLive */,
+			);
+			name = MerindeLive;
+			packageProductDependencies = (
+			);
+			productName = MerindeLive;
+			productReference = AA0000000000000000000031 /* MerindeLive.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -148,6 +229,9 @@
 					AA0000000000000000000015 = {
 						CreatedOnToolsVersion = 16.4;
 						TestTargetID = AA0000000000000000000005;
+					};
+					AA0000000000000000000038 = {
+						CreatedOnToolsVersion = 27.2;
 					};
 				};
 			};
@@ -168,6 +252,7 @@
 			targets = (
 				AA0000000000000000000005 /* Merinde */,
 				AA0000000000000000000015 /* MerindeTests */,
+				AA0000000000000000000038 /* MerindeLive */,
 			);
 		};
 /* End PBXProject section */
@@ -181,6 +266,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		AA0000000000000000000018 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA0000000000000000000037 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -204,6 +296,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AA0000000000000000000035 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -211,6 +310,11 @@
 			isa = PBXTargetDependency;
 			target = AA0000000000000000000005 /* Merinde */;
 			targetProxy = AA0000000000000000000003 /* PBXContainerItemProxy */;
+		};
+		AA000000000000000000003A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AA0000000000000000000038 /* MerindeLive */;
+			targetProxy = AA0000000000000000000039 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -356,6 +460,56 @@
 			};
 			name = Release;
 		};
+		AA000000000000000000003E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/MerindeLive-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Merinde;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.merinde.ios.live;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		AA000000000000000000003F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/MerindeLive-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Merinde;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.merinde.ios.live;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -382,6 +536,15 @@
 			buildConfigurations = (
 				AA0000000000000000000020 /* Debug */,
 				AA0000000000000000000021 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AA000000000000000000003D /* Build configuration list for PBXNativeTarget "MerindeLive" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA000000000000000000003E /* Debug */,
+				AA000000000000000000003F /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

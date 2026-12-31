@@ -8,6 +8,7 @@ struct CookingOverTabs: ViewModifier {
     @Environment(CookingModel.self) private var kitchen
     @Environment(RecipesModel.self) private var recipes
     @Environment(RemindersModel.self) private var reminders
+    @Environment(LiveCooking.self) private var live
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.scenePhase) private var scenePhase
 
@@ -22,6 +23,9 @@ struct CookingOverTabs: ViewModifier {
             .fullScreenCover(isPresented: Binding { kitchen.isShown } set: { _ in }) { CookingView() }
             .modifier(AsksForAnother(isHere: !kitchen.isShown))
             .task(id: Ringing(timers: kitchen.cooking?.timers ?? [], clockChanges: clockChanges)) { await tellAboutTimers() }
+            .task(id: Outside(isKnown: kitchen.owner != nil, cooking: kitchen.cooking, isActive: scenePhase == .active, clockChanges: clockChanges)) {
+                await keepLive()
+            }
             .onReceive(NotificationCenter.default.publisher(for: .NSSystemClockDidChange).receive(on: RunLoop.main)) { _ in clockChanges += 1 }
             .onChange(of: known, initial: true) { kitchen.recipesChanged(recipes) }
             .onChange(of: staysOn, initial: true) { UIApplication.shared.isIdleTimerDisabled = staysOn }
@@ -46,7 +50,27 @@ struct CookingOverTabs: ViewModifier {
     }
 
     private var staysOn: Bool {
-        scenePhase == .active && kitchen.needsScreen(at: looked, ringsItself: reminders.permission != .allowed)
+        scenePhase == .active && kitchen.needsScreen(at: looked, ringsItself: !reminders.ringsTimers)
+    }
+
+    private struct Outside: Equatable {
+        let isKnown: Bool
+        let cooking: Cooking?
+        let isActive: Bool
+        let clockChanges: Int
+    }
+
+    /// The Lock Screen follows every change, and what only time changes as long as the app is open: when it is ready.
+    private func keepLive() async {
+        guard kitchen.owner != nil else { return }
+        await live.show(kitchen)
+        while scenePhase == .active, let cooking = kitchen.cooking, !Task.isCancelled {
+            let now = kitchen.now
+            let minute = 60 - now.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 60)
+            let next = cooking.running(at: now).first.map { $0.endsAt.timeIntervalSince(now) } ?? minute
+            try? await Task.sleep(for: .seconds(max(0.1, min(minute, next))))
+            if !Task.isCancelled { await live.show(kitchen) }
+        }
     }
 
     private struct Ringing: Equatable {
@@ -67,7 +91,7 @@ struct CookingOverTabs: ViewModifier {
             if next.contains(where: { $0.minutesLeft == 0 }) {
                 UINotificationFeedbackGenerator().notificationOccurred(.warning)
                 // Without notifications the app rings itself, as long as it is open.
-                if reminders.permission != .allowed { AudioServicesPlayAlertSound(1005) }
+                if !reminders.ringsTimers { AudioServicesPlayAlertSound(1005) }
             }
             AccessibilityNotification.Announcement(next.map { CookingText.milestone($0, of: cooking) }.joined(separator: ". ")).post()
         }

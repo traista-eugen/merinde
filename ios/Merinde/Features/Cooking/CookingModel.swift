@@ -61,6 +61,12 @@ final class CookingModel {
         if kept.user == owner.user, kept.household == owner.household { cooking = kept } else { store.erase(Self.file) }
     }
 
+    /// iOS has started the app unseen, for a button outside it. What is on file belongs to whoever is signed in: signing out erases it.
+    func wake() {
+        guard owner == nil, let kept = store.read(Cooking.self, from: Self.file) else { return }
+        (cooking, owner) = (kept, Owner(user: kept.user, household: kept.household))
+    }
+
     /// When the person signs out or leaves the household.
     func reset() {
         (cooking, wanted, looking, owner, asked, cooked, lastTap, later) = (nil, nil, nil, nil, nil, nil, nil, [])
@@ -235,6 +241,11 @@ final class CookingModel {
     /// Once for each cooking: that this phone won't ring with the app closed.
     func saidItIsSilent() { edit { $0.saidItIsSilent = true } }
 
+    func liveBegan(_ id: Cooking.ID, at now: Date) {
+        guard cooking?.id == id else { return }
+        edit { $0.liveSince = now }
+    }
+
     // MARK: The recipe meanwhile
 
     /// The checks and step times of the very version that is being cooked can get newer. A newer version, or a recipe that is
@@ -307,6 +318,7 @@ extension Cooking {
             title: recipe.title, content: variant.current.content, times: variant.current.times,
             servings: recipes.servings(of: variant, meal: open), meal: meal, fromRecipes: fromRecipes,
             readyBy: ready.flatMap { now.timeIntervalSince($0) < Self.old ? $0 : nil }, safety: safety, now: now)
+        cover = recipe.cover
     }
 }
 

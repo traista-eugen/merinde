@@ -10,6 +10,7 @@ struct RootView: View {
     @Environment(RemindersModel.self) private var reminders
     @Environment(CalorieGoalModel.self) private var calories
     @Environment(CookingModel.self) private var kitchen
+    @Environment(LiveCooking.self) private var live
     @Environment(ToastCenter.self) private var toasts
 
     var body: some View {
@@ -20,7 +21,10 @@ struct RootView: View {
             SignInView()
                 .onAppear {
                     phone.signedOut()
-                    Task { await reminders.reset() }
+                    Task {
+                        await reminders.reset()
+                        await live.end()
+                    }
                 }
         case .signedIn(let user):
             signedIn
@@ -48,7 +52,10 @@ struct RootView: View {
             HouseholdSetupView()
                 .onAppear {
                     phone.leftHousehold()
-                    Task { await reminders.reset() }
+                    Task {
+                        await reminders.reset()
+                        await live.end()
+                    }
                 }
         case .member:
             MainTabView()

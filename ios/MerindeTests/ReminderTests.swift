@@ -261,7 +261,7 @@ final class RemindersModelTests: XCTestCase {
     // MARK: Timers
 
     private func timer(_ id: String, in seconds: TimeInterval) -> CookingTimer {
-        CookingTimer(id: id, endsAt: Date().addingTimeInterval(seconds), title: "Time's up: \(id)", body: "Soup")
+        CookingTimer(id: id, cooking: UUID(), step: 0, endsAt: Date().addingTimeInterval(seconds), title: "Time's up: \(id)", body: "Soup")
     }
     private var timers: [String] { (fake.scheduled.last ?? []).filter { $0.kind == .timer }.map(\.title) }
 
