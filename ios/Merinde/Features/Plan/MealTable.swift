@@ -90,30 +90,28 @@ struct MealTable: Equatable, Sendable {
             people[index].insert(person)
         case .recipe(let variant):
             guard hasRoom(for: person) else { return nil }
-            added = DishChoice(food: .recipe(variant), servings: 1, people: [person])
+            added = DishChoice(food: .recipe(variant), people: [person])
         }
         return choice(people, away: away, adding: added)
     }
 
-    /// The meal with another recipe for one of its dishes. The people stay.
-    func replacing(_ id: PlannedMeal.ID, with variant: RecipeVariant.ID, servings: Int) -> MealChoice? {
+    /// The meal with another recipe for one of its dishes. The people stay, and what to cook is worked out for them.
+    func replacing(_ id: PlannedMeal.ID, with variant: RecipeVariant.ID) -> MealChoice? {
         guard let index = seats.firstIndex(where: { $0.dish.id == id }), !seats[index].dish.isCooked else { return nil }
-        return choice(seats.map { $0.eaters ?? members }, away: leftOut, recipe: (index, variant, servings))
+        return choice(seats.map { $0.eaters ?? members }, away: leftOut, recipe: (index, variant))
     }
 
     private func choice(
-        _ people: [Set<UUID>], away: Set<UUID>, adding: DishChoice? = nil, recipe: (index: Int, variant: RecipeVariant.ID, servings: Int)? = nil
+        _ people: [Set<UUID>], away: Set<UUID>, adding: DishChoice? = nil, recipe: (index: Int, variant: RecipeVariant.ID)? = nil
     ) -> MealChoice? {
         var shared: DishChoice?, own: [DishChoice] = []
         for (index, seat) in seats.enumerated() {
             let dish = seat.dish
             var next = DishChoice(food: .stays(dish.id))
-            // A cooked dish only stays with the people it has, and those aren't sent.
+            // A cooked dish only stays with the people it has, and those aren't sent. A number of servings that someone chose
+            // stays with the dish; else the server works it out again for these people.
             if !dish.isCooked {
-                if let recipe, recipe.index == index { next = DishChoice(food: .recipe(recipe.variant), servings: recipe.servings) }
-                let (before, now) = ((seat.eaters ?? members).count, people[index].count)
-                // Someone who set it for more keeps that.
-                if recipe?.index != index, now > 0, now != before, dish.servings == before { next.servings = now }
+                if let recipe, recipe.index == index { next = DishChoice(food: .recipe(recipe.variant)) }
                 if !dish.isShared { next.people = people[index] }
             }
             if dish.isShared {

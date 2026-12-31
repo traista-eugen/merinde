@@ -9,10 +9,13 @@ final class PhoneResetTests: XCTestCase {
     private let store = PhoneStore(folder: .temporaryDirectory.appending(path: "reset-\(UUID().uuidString)"))
     private let fakeAuth = FakeAuthService(), fakeList = FakeShoppingListService(), toasts = ToastCenter()
     private lazy var auth = AuthModel(service: fakeAuth)
+    private let fakeGoal = FakeCalorieGoalService()
+    private lazy var calories = CalorieGoalModel(service: fakeGoal)
     private lazy var list = ShoppingListModel(service: fakeList, store: store, retryTime: .seconds(60))
     private lazy var phone = PhoneReset(
         auth: auth, household: HouseholdModel(service: FakeHouseholdService()), recipes: RecipesModel(service: FakeRecipeService()),
-        pantry: PantryModel(service: FakePantryService()), plan: PlanModel(service: FakePlanService()), shoppingList: list, toasts: toasts)
+        pantry: PantryModel(service: FakePantryService()), plan: PlanModel(service: FakePlanService()), shoppingList: list,
+        calories: calories, toasts: toasts)
 
     private var kept: SavedList? { store.read(SavedList.self, from: "shopping-list.json") }
 
@@ -48,6 +51,17 @@ final class PhoneResetTests: XCTestCase {
         phone.signedOut()
         XCTAssertNil(kept)
         XCTAssertNil(toasts.toast)
+    }
+
+    /// Whether they chose to go or the session ended: the next person on this phone never sees it.
+    func testTheCalorieGoalGoesWithThePersonAndNotWithTheHousehold() async {
+        fakeGoal.saved = CalorieGoal(kcal: 2_000)
+        await calories.load()
+        phone.leftHousehold()
+        XCTAssertEqual(calories.goal?.kcal, 2_000)
+        phone.signedOut()
+        XCTAssertNil(calories.goal)
+        XCTAssertFalse(calories.isKnown)
     }
 
     func testLeavingTheHouseholdErasesThem() async {

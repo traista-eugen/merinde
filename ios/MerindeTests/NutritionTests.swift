@@ -502,10 +502,10 @@ final class NutritionTests: XCTestCase {
     func testWhatHasNoNumbersIsNamed() {
         let day = groups([[dish(lunch, nil)], [dish(dinner, roast)]])
         XCTAssertEqual(day.map(\.total.without), [[.lunch]])
-        XCTAssertEqual(day.map { NutritionText.missing($0.total) }, ["without lunch"])
+        XCTAssertEqual(day.map { NutritionText.missing($0.total) }, ["lunch: calories not known"])
         let open = groups([[dish(lunch, stew)], [dish(dinner, roast)]], [stew: Self.open, roast: Self.partial()])
         XCTAssertEqual(open.map(\.total.values.kcal), [300])
-        XCTAssertEqual(open.map { NutritionText.missing($0.total) }, ["without lunch · some ingredients aren't counted"])
+        XCTAssertEqual(open.map { NutritionText.missing($0.total) }, ["lunch: calories not known · some ingredients aren't counted"])
         XCTAssertEqual(groups([[dish(lunch, stew)], [dish(dinner, roast)]], [stew: Self.open]), [], "No total of nothing")
         XCTAssertEqual(groups([[dish(lunch, stew)]]).map { NutritionText.missing($0.total) }, [nil])
     }

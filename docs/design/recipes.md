@@ -25,7 +25,7 @@ The recipe is the document: no chat transcript, ever. A request either updates t
 | Title | "New recipe", inline; Cancel (left) |
 | Field | Multi-line, focused on open, mic button. Placeholder "What do you feel like?" |
 | Suggestions | Chips that fill the field: "Use what's expiring", "Quick dinner", "Soup", "Vegetarian", "Kid-friendly" |
-| Options | "Use what's in the pantry" toggle (on); Who's eating (member initials, all on; diets and allergies of those eating apply, [#28](https://github.com/traista-eugen/merinde/issues/28)); Servings stepper (household default, 4) |
+| Options | "Use what's in the pantry" toggle (on); Who's eating (member initials, all on; diets and allergies of those eating apply, [#28](https://github.com/traista-eugen/merinde/issues/28)); Servings stepper (starts at the portions of who's eating, together, and follows them until someone picks a number) |
 | Footer | Line: "3 items expire in the next 2 days" when relevant |
 | Action | "Write recipe" (`.borderedProminent`, full width), disabled while the field is empty |
 | On tap | Sheet closes, Recipe pushes in its working state |
@@ -39,7 +39,7 @@ Top to bottom, in one `ScrollView` on `Paper`:
 3. **Variant chips:** one per variant, then "+ Variant". One tap switches. "+ Variant" puts the cursor in the change bar, where Return then makes a variant. Long press, or More: Rename, Delete (asks first; not for the last one, also when someone else has just deleted the others). The page stays on its variant when another becomes a favourite. Off: `.bordered` tinted `Ink`; on: `.borderedProminent`. Favourite variants show a small heart.
 4. **Allergy card** (only when the recipe conflicts with someone eating, [#28](https://github.com/traista-eugen/merinde/issues/28)): Beet-tinted with a Beet outline and `exclamationmark.triangle`: "Contains almonds", "Mihai is allergic to nuts.", buttons "Variant without almonds" and "Mihai isn't eating". The check runs in code against the allergy list, not only in the prompt. The ingredient row is tinted and says "Nuts · Mihai is allergic".
 5. **Pantry card** (only if something is missing or not enough): "1 missing, 1 not enough", the names, buttons "Variant without them" and "Add to list" (what is lacking for the servings on screen; "On the list" once all of it is there; a food listed twice is added up). Saffron when nothing is missing outright. Not for a recipe that wasn't saved ([#7](https://github.com/traista-eugen/merinde/issues/7)).
-6. **Servings** ([#30](https://github.com/traista-eugen/merinde/issues/30)): stepper; all quantities rescale with sensible rounding (whole eggs and pieces, or halves if the recipe has halves; 1 g steps under 10 g, 5 g under 100 g, 25 g above, 50 g from 1 kg; spoons in halves, and in ¼, ⅓, ½, ⅔, ¾ below one; cups in those parts at any size); "Scaled from 4" when changed. Steps aren't rescaled, so a line above them then says "Amounts and times in the steps are for 4 servings." ([with step times](#step-times) two lines). Never saved: the number is kept per variant while the app runs, or until a change gives the recipe another number of servings.
+6. **Servings** ([#30](https://github.com/traista-eugen/merinde/issues/30)): stepper; all quantities rescale with sensible rounding (whole eggs and pieces, or halves if the recipe has halves; 1 g steps under 10 g, 5 g under 100 g, 25 g above, 50 g from 1 kg; spoons in halves, and in ¼, ⅓, ½, ⅔, ¾ below one; cups in those parts at any size); "Scaled from 4" when changed. Steps aren't rescaled, so a line above them then says "Amounts and times in the steps are for 4 servings." ([with step times](#step-times) two lines). Never saved: the number is kept per variant while the app runs, or until a change gives the recipe another number of servings. Opened from the plan it starts at what is to be cooked there, and follows the plan until someone picks another number.
 7. **Nutrition strip** ([#37](https://github.com/traista-eugen/merinde/issues/37)): kcal, protein, carbs, fat per serving; `~` when any ingredient is estimated. Tap → Nutrition section under the steps: per serving, saturated fat too, and per ingredient its calories and source (Open Food Facts, label or estimate), or why it isn't counted. When something that matters isn't, a line under the strip says what: "not counted: oil and parsley". While a food has no estimate, a card instead of the strip: "Work out nutrition", then "Working out nutrition…" with Stop, or why it failed with "Try again"; under a strip that lacks only a weight, "Work out the rest". "Nutrition can't be worked out" when nobody can tell. Always below the allergy cards. Two rows of two when the four numbers don't fit next to each other, else one below the other. An old version in History has the strip and the section, but no button. No colours for high or low ([rules](../nutrition.md)).
 8. **Ingredients:** status symbol, quantity (Figures, semibold), name, note under the name ("You have 100 ml", "Missing", "Running low" for a staple, "Only enough with expired food"), expiry pill on the right for what goes bad within a week. Water, and "to taste" of something the pantry doesn't list, get no symbol. Use a `Grid` so the quantity column fits the widest entry ("1 legătură" in Romanian).
 9. **Steps:** numbered, serif numbers in accent, Body text; with [times](#step-times) and [photos](#photos).
@@ -66,15 +66,15 @@ _Approved 2026-12-29 ([#110](https://github.com/traista-eugen/merinde/issues/110
 
 ### Who takes how much
 
-_Rules: [portions.md](../portions.md#set-by-hand) ([#60](https://github.com/traista-eugen/merinde/issues/60)). Follows the approved [Your part of a dish](pantry-plan-list.md#your-part-of-a-dish). Not built yet._
+_Rules: [portions.md](../portions.md#set-by-hand) ([#60](https://github.com/traista-eugen/merinde/issues/60)). Follows the approved [Your part of a dish](pantry-plan-list.md#your-part-of-a-dish). Built._
 
 | | |
 |-|-|
-| Under the servings | Only for a dish in the plan, when two or more eat it: "Ana 1½ · Mihai 1 · Ioana ¾", and "¾ serving left" when there is. Tap → the sheet |
+| Under the servings | Only for a dish in the plan, when two or more eat it: "Ana 1½ · Mihai 1 · Ioana ¾", and "¾ serving left" when there is. Tap → the sheet. It goes by the number on the page |
 | Too little cooked | "4 servings would be enough for everyone. With 3, each gets a bit less." |
-| Sheet, medium | A row per person with their portion. "How much came out, without the pot?": a number field with g and ml. Below it each row says "about 600 g", and the last one what is left. Clear takes it away |
-| Nobody typed it yet | "Water boils off, so weigh or measure the cooked dish to see grams." |
-| Offline | The rows stay; the field says "Needs internet" |
+| Sheet, medium | A row per person with their portion and "about 350 g", and the last one what is left. Below: "The grams are approximate, and of the raw ingredients in the recipe. No need to weigh anything." Nobody weighs the cooked dish |
+| Grams can't be told | Only the portions, and no line about grams |
+| Offline | The same: nothing is typed here |
 
 ### Photos
 

@@ -32,6 +32,8 @@ final class HouseholdModel {
             }
         }
     }
+    /// Someone eats more or less from now on, so the plan has other parts.
+    @ObservationIgnored var onPortionsSaved: () async -> Void = {}
     /// These are no longer in the household, and these are new.
     @ObservationIgnored var onMembersChanged: (_ left: Set<UUID>, _ joined: Set<UUID>) -> Void = { _, _ in }
     /// The owner's newest invite code that still works.
@@ -68,6 +70,10 @@ final class HouseholdModel {
     private var unsavedNeeds: MemberNeeds?
     /// The same for the usual meal times.
     private var unsavedTimes: [Meal: TimeOfDay?] = [:]
+    /// The same for how much each of them eats.
+    private var unsavedPortions: [UUID: Double?] = [:]
+    /// The `resetCount` for which portions are being saved, or nil.
+    private var savingPortions: Int?
     /// The `resetCount` for which times are being saved, or nil.
     private var savingTimes: Int?
     /// How the person wants to be called, typed with Create or Join. Kept until it is stored.
@@ -126,6 +132,7 @@ final class HouseholdModel {
             }
             var shown = unsavedNeeds.map(info.with(myNeeds:)) ?? info
             for (meal, time) in unsavedTimes { shown.mealTimes[meal] = time }
+            for (member, portion) in unsavedPortions { shown = shown.with(portion: portion, of: member) }
             state = .member(shown)
             if pendingInviteCode != nil { ignoredInvite = true }
             pendingInviteCode = nil
@@ -182,6 +189,7 @@ final class HouseholdModel {
         store?.erase(Self.file)
         unsavedNeeds = nil
         unsavedTimes = [:]
+        unsavedPortions = [:]
         unsavedName = nil
         ignoredInvite = false
         invite = nil
@@ -303,6 +311,56 @@ final class HouseholdModel {
                 return
             }
         }
+    }
+
+    /// Changes how much someone eats of a dish. Shows at once, and the latest is saved last, as in `setNeeds`. If saving
+    /// fails, the screen goes back to what is stored.
+    func setPortion(_ portion: Double, of member: UUID) async {
+        guard let before = household, before.members.contains(where: { $0.userID == member && $0.portion != portion }) else { return }
+        let generation = resetCount
+        unsavedPortions[member] = .some(portion)
+        needsChanges += 1
+        failure = nil
+        state = .member(before.with(portion: portion, of: member))
+        // The save that is running picks this one up.
+        guard savingPortions != generation else { return }
+        savingPortions = generation
+        let (hasSaved, isGone) = await sendPortions(before, generation)
+        // Only now that it doesn't count as saving any more: these wait for the network, and what is tapped meanwhile has to
+        // be sent by itself.
+        if isGone { await load() }
+        if hasSaved, generation == resetCount { await onPortionsSaved() }
+    }
+
+    /// What isn't saved yet, until nothing else is. `isGone`: they left, and this phone didn't know yet.
+    private func sendPortions(_ before: HouseholdInfo, _ generation: Int) async -> (hasSaved: Bool, isGone: Bool) {
+        defer { if savingPortions == generation { savingPortions = nil } }
+        var stored = before, hasSaved = false
+        while let (member, next) = unsavedPortions.first {
+            do {
+                try await service.setPortion(next, of: member)
+                guard generation == resetCount else { return (false, false) }
+                stored = stored.with(portion: next, of: member)
+                hasSaved = true
+                needsChanges += 1
+                if unsavedPortions[member] == .some(next) { unsavedPortions[member] = nil }
+            } catch {
+                guard generation == resetCount else { return (false, false) }
+                let lost = unsavedPortions.keys
+                unsavedPortions = [:]
+                needsChanges += 1
+                if var info = household {
+                    for member in lost {
+                        info = info.with(portion: stored.members.first { $0.userID == member }?.portion, of: member)
+                    }
+                    state = .member(info)
+                }
+                fail(.portion, error)
+                AccessibilityNotification.Announcement(errorMessage ?? "").post()
+                return (hasSaved, error.isRefusal)
+            }
+        }
+        return (hasSaved, false)
     }
 
     /// Called when the app is opened from an invite link. People already in a household have nothing to join.

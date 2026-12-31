@@ -35,6 +35,7 @@ final class FakePlanService: PlanService, @unchecked Sendable {
 
     func meals(from day: Day) async throws -> [PlannedMeal] {
         reads += 1
+        sample.workOut()
         let answer = saved.filter { $0.place.day >= day }
         let hook = whileLoading
         whileLoading = nil
@@ -98,9 +99,28 @@ final class FakePlanService: PlanService, @unchecked Sendable {
 
     var cookedError: Error?
 
-    func setCooked(_ isCooked: Bool, _ id: PlannedMeal.ID) async throws {
+    private(set) var cookings: [(isCooked: Bool, servings: Int?)] = []
+
+    func setCooked(_ isCooked: Bool, servings: Int?, _ id: PlannedMeal.ID) async throws -> PlannedMeal {
         if let cookedError { throw cookedError }
-        sample.setCooked(isCooked, id)
+        cookings.append((isCooked, servings))
+        return try found(sample.setCooked(isCooked, servings: servings, id))
+    }
+
+    /// Who is signed in on this phone.
+    var me = UUID()
+    private(set) var parts: [Double?] = []
+
+    func setPart(_ size: Double?, _ id: PlannedMeal.ID) async throws -> PlannedMeal {
+        parts.append(size)
+        try await whileWaiting?()
+        if let saveError { throw saveError }
+        return try found(sample.setPart(size, of: me, id))
+    }
+
+    private func found(_ meal: PlannedMeal?) throws -> PlannedMeal {
+        guard let meal else { throw APIError.refused(.gone) }
+        return meal
     }
 }
 
@@ -205,18 +225,20 @@ final class PlanModelTests: XCTestCase {
 
     /// The server gives its answer again for the same call, so nothing is planned twice.
     func testALostAnswerIsAskedForAgainWithTheSameCall() async {
-        let slot = MealSlot(place(0, .dinner)), other = MealSlot(place(0, .lunch), leftOut: [UUID()])
+        let slot = MealSlot(place(0, .dinner)), away: Set = [UUID()]
+        let other = MealSlot(place(0, .lunch), leftOut: away), blocked = MealSlot(place(1, .lunch), leftOut: away)
         fake.answers = [.success(PlanResult(planned: [slot.place])), .failure(AIFailure.interrupted)]
         fake.whileWaiting = { [fake] in fake.put(other, UUID()) }
-        model.plan([slot, other], foods: ["Spanac"])
+        model.plan([slot, other, blocked], foods: ["Spanac"])
         await model.wait()
         XCTAssertEqual(model.job?.status, .failed(.interrupted))
-        XCTAssertEqual(model.job?.slots, [other], "Only what has no answer")
+        XCTAssertEqual(model.job?.slots, [blocked], "Only what has no answer, and isn't there")
         XCTAssertEqual(model.meals.count, 1, "What was saved shows all the same")
-        fake.answers = [.success(PlanResult(planned: [other.place]))]
+        fake.answers = [.success(PlanResult(planned: [other.place], blocked: [cake(blocked.place)]))]
         model.retry()
         await model.wait()
         XCTAssertNil(model.job)
+        XCTAssertEqual(model.blocked.map(\.place), [blocked.place], "What the lost answer said")
         XCTAssertEqual(fake.calls.count, 3)
         XCTAssertEqual(fake.calls[1], fake.calls[2])
         XCTAssertEqual(fake.requests[1], fake.requests[2])
@@ -817,6 +839,8 @@ final class PlanModelTests: XCTestCase {
 
     /// The first part leaves out a meal, and the second one breaks off. The server may still be working on that one.
     private func planWeekWithoutItsEnd(_ failure: AIFailure = .interrupted) async {
+        fake.saved = []
+        await model.load()
         fake.answers = [.success(PlanResult(planned: week.prefix(7).map(\.place), failed: [week[7].place])), .failure(failure)]
         model.plan(week)
         await model.wait()
@@ -941,6 +965,114 @@ final class PlanModelTests: XCTestCase {
         XCTAssertEqual(job.asks.map(\.request.replaced), [Array(ids.prefix(100)), Array(ids.prefix(100))])
     }
 
+    /// The days the AI won't plan stay empty, and "Plan the rest" mustn't make them look planned.
+    func testRefusedDaysKeepACardOnceTheRestIsPlanned() async {
+        fake.answers = [.failure(AIFailure.refused)]
+        model.plan(week)
+        await model.wait()
+        XCTAssertEqual(model.job?.isRefused, true)
+        model.retry()
+        await model.wait()
+        XCTAssertNil(model.job)
+        XCTAssertEqual(model.unplanned.map(\.reason), [.refused])
+        XCTAssertEqual(model.unplanned.map(\.slots), [Array(week.prefix(8))])
+        XCTAssertEqual(model.message(for: outcomes.last!, isShown: false)?.text, String(localized: "Not all meals are planned"))
+        model.plan(Array(week.prefix(8)))
+        await model.wait()
+        XCTAssertEqual(model.unplanned, [], "Planned after all")
+    }
+
+    /// The server saved them, and the connection dropped before its answer.
+    func testAPartThatWasSavedAfterAllDoesntCountAsFailed() async {
+        fake.answers = [.failure(AIFailure.interrupted)]
+        fake.whileWaiting = { @MainActor [fake, week] in for slot in week { fake.put(slot, UUID()) } }
+        model.plan(week)
+        await model.wait()
+        fake.whileWaiting = nil
+        XCTAssertNil(model.job)
+        XCTAssertEqual(model.meals.count, week.count)
+        XCTAssertNil(outcomes.last?.failure)
+        XCTAssertEqual(model.message(for: outcomes.last!, isShown: false)?.text, String(localized: "Your plan is ready"))
+    }
+
+    /// The first days are there, only their answer isn't: "Couldn't plan your meals" would be wrong.
+    func testDaysThatWereSavedAfterAllAreNamedAsPlanned() async {
+        fake.answers = [.failure(AIFailure.interrupted)]
+        fake.whileWaiting = { @MainActor [fake, week] in for slot in week.prefix(8) { fake.put(slot, UUID()) } }
+        model.plan(week)
+        await model.wait()
+        fake.whileWaiting = nil
+        XCTAssertEqual(model.job?.slots, Array(week.dropFirst(8)))
+        XCTAssertEqual(model.job?.hasPlanned, true)
+        XCTAssertNotNil(outcomes.last?.failure)
+        XCTAssertEqual(model.message(for: outcomes.last!, isShown: false)?.text, String(localized: "Not all meals are planned"))
+    }
+
+    func testDaysThatSomeoneElsePlannedNeedNoCard() async {
+        fake.answers = [.failure(AIFailure.refused)]
+        model.plan(week)
+        await model.wait()
+        model.retry()
+        await model.wait()
+        fake.put(week[0], UUID())
+        await model.load()
+        XCTAssertEqual(model.unplanned.map(\.slots), [Array(week[1..<8])])
+        for slot in week[1..<8] { fake.put(slot, UUID()) }
+        await model.load()
+        XCTAssertEqual(model.unplanned, [])
+    }
+
+    /// Those that still hold what was to be replaced aren't planned.
+    func testACardStaysAsLongAsTheOldDishesAreThere() async {
+        for slot in week.prefix(2) { fake.put(slot, UUID()) }
+        await model.load()
+        fake.answers = [.success(PlanResult(failed: week.prefix(2).map(\.place)))]
+        model.planAgain(model.meals)
+        await model.wait()
+        await model.load()
+        XCTAssertEqual(model.unplanned.map(\.slots.count), [2])
+    }
+
+    func testAMealWithOneOfItsDishesRemovedStillWaits() async {
+        let stays = UUID(), slot = MealSlot(week[0].place, replaces: [stays, UUID()])
+        fake.saved = [PlannedMeal(id: stays, place: slot.place, variantID: UUID(), servings: nil)]
+        await model.load()
+        fake.answers = [.failure(AIFailure.interrupted)]
+        model.plan([slot])
+        await model.wait()
+        XCTAssertEqual(model.job?.slots, [slot])
+    }
+
+    func testOnlyMealsThatHoldOtherDishesDontWaitAnyMore() async {
+        for slot in week { fake.put(slot, UUID()) }
+        await model.load()
+        fake.answers = [.failure(AIFailure.interrupted)]
+        model.planAgain(model.meals)
+        await model.wait()
+        XCTAssertEqual(model.job?.slots.count, week.count, "They still hold what they are to replace")
+        let call = fake.calls[0]
+        fake.put(week[0], UUID())
+        await model.load()
+        XCTAssertEqual(model.job?.slots.map(\.place), week.dropFirst().map(\.place))
+        model.retry()
+        await model.wait()
+        XCTAssertEqual(fake.calls[1], call, "Asked again as it was, so that a lost answer comes back")
+        XCTAssertNil(model.job)
+    }
+
+    func testChangesOfOthersDontHideWhatIsntPlanned() async {
+        func text() -> String? { model.message(for: outcomes.last!, isShown: false)?.text }
+        fake.answers = [.success(PlanResult(kept: [week[1].place], blocked: [cake(week[0].place)]))]
+        model.plan(Array(week.prefix(2)))
+        await model.wait()
+        let stays = outcomes.last!.result.staysText!
+        XCTAssertEqual(text(), "\(String(localized: "Not all meals are planned: allergy warning")). \(stays)")
+        // By hand it is only about that meal.
+        let saved = await model.set([MealChoice(slot: MealSlot(week[5].place, replaces: [UUID()]), variantID: UUID(), servings: nil)])
+        XCTAssertEqual(saved, .notAll)
+        XCTAssertEqual(text(), outcomes.last!.result.staysText)
+    }
+
     func testTheMessageSaysAllThatHappened() async {
         func text(_ isShown: Bool = false) -> String? { model.message(for: outcomes.last!, isShown: isShown)?.text }
         let notAll = String(localized: "Not all meals are planned")
@@ -970,7 +1102,7 @@ final class PlanModelTests: XCTestCase {
         XCTAssertEqual(text(), String(localized: "Not all meals are planned: allergy warning"))
         model.dismissBlocked(week[0].place)
         fake.answers = [.failure(AIFailure.unavailable)]
-        model.plan([week[0]])
+        model.plan([MealSlot(place(9, .dinner))])
         await model.wait()
         XCTAssertEqual(text(), String(localized: "Couldn't plan your meals"))
     }
@@ -1052,6 +1184,8 @@ final class PlanModelTests: XCTestCase {
         XCTAssertNotEqual(fake.calls[2], fake.calls[0])
         // Not what another dish uses by now. The one that is to be planned again doesn't count.
         for (day, sent) in [(3, false), (1, true)] {
+            fake.saved = []
+            await model.load()
             fake.answers = [.success(PlanResult(failed: [place(1, .dinner)]))]
             model.plan([MealSlot(place(1, .dinner))], foods: ["Spanac"])
             await model.wait()
@@ -1060,6 +1194,8 @@ final class PlanModelTests: XCTestCase {
             XCTAssertEqual(fake.requests.last?.wish?.contains("Spanac"), sent ? true : nil)
         }
         // One that had none gets none.
+        fake.saved = []
+        await model.load()
         fake.answers = [.success(PlanResult(failed: [place(1, .dinner)]))]
         model.plan([MealSlot(place(1, .dinner))])
         await model.wait()

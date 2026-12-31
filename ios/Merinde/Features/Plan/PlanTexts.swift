@@ -82,9 +82,9 @@ extension PlanModel {
     /// What to say when planning is over, with whether it leads to the plan. Nil when the plan on the screen says it all.
     func message(for outcome: PlanOutcome, isShown: Bool) -> (text: String, opensPlan: Bool)? {
         let stays = outcome.result.staysText
-        // By hand nothing else is planned, and after a plan the cards say the rest.
-        if outcome.failure == nil, let stays { return (stays, false) }
-        guard !isShown else { return stays.map { ($0, false) } }
+        // By hand nothing else is planned, and on the screen the cards say the rest.
+        guard !isShown, !outcome.isByHand else { return stays.map { ($0, false) } }
+        if outcome.failure == nil, blocked.isEmpty, unplanned.isEmpty, job == nil, let stays { return (stays, false) }
         let state = if !blocked.isEmpty {
             String(localized: "Not all meals are planned: allergy warning")
         } else if outcome.failure != nil, job?.hasPlanned != true {

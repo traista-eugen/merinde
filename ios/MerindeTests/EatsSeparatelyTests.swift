@@ -287,6 +287,8 @@ final class EatsSeparatelyTests: XCTestCase {
         remember()
         let slot = plan.slot(dinner, leavingOut: [])
         for answer in [PlanResult(failed: [dinner]), PlanResult(tooMany: [dinner])] {
+            fake.saved = []
+            await plan.load()
             fake.answers = [.success(answer)]
             plan.plan([slot])
             await plan.wait()

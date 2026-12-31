@@ -1,7 +1,7 @@
 import Foundation
 
 enum HouseholdAction {
-    case load, create, join, invite, needs, name, mealTimes
+    case load, create, join, invite, needs, name, mealTimes, portion
 }
 
 /// Turns any error into one short, honest line. Raw errors never reach the screen.
@@ -30,6 +30,7 @@ enum HouseholdFailure {
         case .join: return String(localized: "Couldn't join the household. Try again.")
         case .name: return String(localized: "Your name wasn't saved. Try again.")
         case .mealTimes: return String(localized: "The meal times weren't saved. Try again.")
+        case .portion: return String(localized: "The portion wasn't saved. Try again.")
         case .invite, .needs: return String(localized: "Couldn't make an invite code. Try again.")
         }
     }

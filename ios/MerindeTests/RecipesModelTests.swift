@@ -251,7 +251,7 @@ final class RecipesModelTests: XCTestCase {
         let pie = FakeRecipeService.recipe("Pie"), variant = pie.variants[0], written = variant.current.content.servings
         fake.saved = [pie]
         await model.load()
-        var meal = OpenMeal(servings: written + 3, of: variant)
+        var meal = OpenMeal(planned: written + 3, of: variant)
         XCTAssertEqual(model.servings(of: variant, meal: meal), written + 3)
         XCTAssertEqual(model.content(of: variant, meal: meal).servings, written + 3)
         XCTAssertEqual(model.servings(of: variant), written, "The list and Add to plan")
@@ -260,11 +260,12 @@ final class RecipesModelTests: XCTestCase {
         meal.setServings(written, of: variant)
         XCTAssertEqual(model.servings(of: variant, meal: meal), written)
         XCTAssertEqual(model.servings(of: variant), written + 1)
-        // "Make it for 9" is about this number too.
+        // "Make it for 9" is about this number too. What the plan is for isn't.
         meal.setServings(written + 2, of: variant)
         var bigger = variant
         bigger.current = RecipeVersion(id: UUID(), number: 2, content: FakeRecipeService.content(servings: 9), createdBy: nil, createdAt: Date())
-        XCTAssertNil(meal.servings(of: bigger))
+        XCTAssertEqual(meal.servings(of: bigger), written + 3)
+        XCTAssertNil(OpenMeal(planned: nil, of: variant).servings(of: bigger))
     }
 
     /// Mihai is left out by hand, and Ana by the meal. Undo in Add to plan is about Mihai.
@@ -273,7 +274,7 @@ final class RecipesModelTests: XCTestCase {
         let planned = PlannedMeal(id: UUID(), place: MealPlace(day: Day(), meal: .dinner), variantID: pie.variants[0].id, servings: 2, leftOut: [ana])
         fakePlan.saved = [planned]
         await plan.load()
-        var meal = OpenMeal(servings: nil, of: pie.variants[0], id: planned.id, place: planned.place)
+        var meal = OpenMeal(planned: nil, of: pie.variants[0], id: planned.id, place: planned.place)
         model.leaveOut(mihai, of: pie.id)
         meal.leaveOut(mihai)
         meal.count(model.leftOut(of: pie.id))

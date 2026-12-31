@@ -18,11 +18,14 @@ struct OpenMeal: Hashable {
     private(set) var tapped: Set<UUID> = []
     /// Undo: also those whom the plan leaves out.
     private(set) var countsEveryone = false
-    private var servings: [RecipeVariant.ID: Servings] = [:]
+    /// What the plan is for, however many the recipe is written for.
+    private var planned: [RecipeVariant.ID: Int] = [:]
+    /// Picked on this screen, only to look at or to cook.
+    private var picked: [RecipeVariant.ID: Servings] = [:]
 
-    init(servings: Int?, of variant: RecipeVariant, id: PlannedMeal.ID? = nil, place: MealPlace? = nil) {
+    init(planned: Int?, of variant: RecipeVariant, id: PlannedMeal.ID? = nil, place: MealPlace? = nil) {
         (self.id, self.place, self.variant) = (id, place, variant.id)
-        if let servings { setServings(servings, of: variant) }
+        show(variant, planned: planned)
     }
 
     mutating func leaveOut(_ person: UUID) { tapped.insert(person) }
@@ -34,16 +37,16 @@ struct OpenMeal: Hashable {
 
     /// Nil when it is as for the recipe elsewhere.
     func servings(of variant: RecipeVariant) -> Int? {
-        servings[variant.id].flatMap { $0.written == variant.current.content.servings ? $0.count : nil }
+        picked[variant.id].flatMap { $0.written == variant.current.content.servings ? $0.count : nil } ?? planned[variant.id]
     }
 
     mutating func setServings(_ count: Int, of variant: RecipeVariant) {
-        servings[variant.id] = Servings(count: count, written: variant.current.content.servings)
+        picked[variant.id] = Servings(count: count, written: variant.current.content.servings)
     }
 
-    /// The first time a variant shows, it has the servings of its dish. What was changed since stays.
+    /// It has the servings of its dish, also when someone takes more of it meanwhile. What was picked here stays.
     mutating func show(_ variant: RecipeVariant, planned: Int?) {
-        if let planned, servings[variant.id] == nil { setServings(planned, of: variant) }
+        if let planned { self.planned[variant.id] = planned }
     }
 }
 
@@ -66,9 +69,15 @@ extension PlanModel {
         return away.dropFirst().reduce(away.first ?? []) { $0.intersection($1) }
     }
 
-    /// Those of the dish with the variant on screen. Nil when the meal has none.
+    /// The one with the variant on screen: `person`'s, when several have it. Nil when the meal has none.
+    func dish(of open: OpenMeal, showing shown: RecipeVariant.ID, for person: UUID? = nil) -> PlannedMeal? {
+        let same = dishes(of: open, showing: shown).filter { $0.variantID == shown }
+        return same.first { dish in dish.parts.contains { $0.person == person } } ?? same.first
+    }
+
+    /// Those of the dish with the variant on screen, as cooked or as planned. Nil when the meal has none.
     func servings(of open: OpenMeal, showing shown: RecipeVariant.ID) -> Int? {
-        dishes(of: open, showing: shown).first { $0.variantID == shown }?.servings
+        dish(of: open, showing: shown).flatMap { $0.cookedServings ?? $0.planned }
     }
 
     /// With those who were tapped on the screen.

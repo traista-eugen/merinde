@@ -8,6 +8,7 @@ struct RootView: View {
     @Environment(PlanModel.self) private var plan
     @Environment(ShoppingListModel.self) private var shoppingList
     @Environment(RemindersModel.self) private var reminders
+    @Environment(CalorieGoalModel.self) private var calories
     @Environment(ToastCenter.self) private var toasts
 
     var body: some View {
@@ -25,13 +26,16 @@ struct RootView: View {
                 // Reads the household when someone signs in, and again if a different person does.
                 .task(id: user.id) {
                     household.restore(for: user.id)
+                    async let goal: Void = calories.load()
                     await household.load()
+                    await goal
                 }
         }
     }
 
     private var phone: PhoneReset {
-        PhoneReset(auth: auth, household: household, recipes: recipes, pantry: pantry, plan: plan, shoppingList: shoppingList, toasts: toasts)
+        PhoneReset(auth: auth, household: household, recipes: recipes, pantry: pantry, plan: plan, shoppingList: shoppingList,
+            calories: calories, toasts: toasts)
     }
 
     @ViewBuilder

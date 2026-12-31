@@ -51,7 +51,7 @@ struct PlanStock {
         let itemNames = Dictionary(uniqueKeysWithValues: (pantry ?? []).map { ($0.id, $0.name) })
         dishes = meals.map { meal in
             let known = meal.variantID.flatMap { found[$0] }
-            let content = known.map { $0.1.current.content.scaled(to: meal.servings ?? $0.1.current.content.servings) }
+            let content = known.map { $0.1.current.content.scaled(to: meal.planned ?? $0.1.current.content.servings) }
             var stock: RecipeStock?
             var names: [String] = [], mayGoOff: [String] = [], items: Set<String> = []
             let day = meal.place.day

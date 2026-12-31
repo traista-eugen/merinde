@@ -10,6 +10,8 @@ struct HouseholdMember: Equatable, Codable, Sendable, Identifiable {
     let displayName: String?
     let role: Role
     var needs = MemberNeeds()
+    /// Servings they eat of a dish, set by anyone in the household. Nil counts as 1.
+    var portion: Double?
 
     var id: UUID { userID }
 
@@ -37,6 +39,12 @@ struct HouseholdInfo: Equatable, Encodable, Sendable {
     func with(myNeeds needs: MemberNeeds) -> HouseholdInfo {
         var members = members
         for index in members.indices where members[index].userID == currentUserID { members[index].needs = needs }
+        return HouseholdInfo(id: id, name: name, members: members, currentUserID: currentUserID, mealTimes: mealTimes)
+    }
+
+    func with(portion: Double?, of member: UUID) -> HouseholdInfo {
+        var members = members
+        for index in members.indices where members[index].userID == member { members[index].portion = portion }
         return HouseholdInfo(id: id, name: name, members: members, currentUserID: currentUserID, mealTimes: mealTimes)
     }
 }

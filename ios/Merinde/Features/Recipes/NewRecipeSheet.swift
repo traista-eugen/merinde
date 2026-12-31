@@ -11,14 +11,19 @@ struct NewRecipeSheet: View {
     @State private var request: RecipeRequest
     @State private var dictation = Dictation()
     @FocusState private var isFieldFocused: Bool
+    /// Someone set the servings, or did when it was asked before. Else they are what those who eat take together.
+    @State private var isServingsPicked: Bool
     private let onWrite: (RecipeRequest) -> Void
 
-    init(request: RecipeRequest = RecipeRequest(text: ""), onWrite: @escaping (RecipeRequest) -> Void) {
-        _request = State(initialValue: request)
+    /// `asked` is one that was sent before, with its servings.
+    init(_ new: RecipeRequest = RecipeRequest(text: ""), asked: RecipeRequest? = nil, onWrite: @escaping (RecipeRequest) -> Void) {
+        _request = State(initialValue: asked ?? new)
+        _isServingsPicked = State(initialValue: asked != nil)
         self.onWrite = onWrite
     }
 
     private var members: [HouseholdMember] { household.household?.members ?? [] }
+    private var together: Int? { household.household?.servings(for: recipes.knownPeople.subtracting(request.away)) }
     private var isNobodyEating: Bool { household.household?.isEmpty(without: request.away) == true }
 
     var body: some View {
@@ -53,6 +58,9 @@ struct NewRecipeSheet: View {
         }
         .presentationDetents([.large])
         .onAppear { isFieldFocused = true }
+        .onChange(of: together, initial: true) {
+            if !isServingsPicked, let together { request.servings = together }
+        }
         .task { await recipes.loadPantrySummary() }
     }
 
@@ -93,7 +101,7 @@ struct NewRecipeSheet: View {
                 EatersPicker(away: $request.away).padding(.vertical, 6)
             }
             Divider().overlay(Color.hairline)
-            Stepper(value: $request.servings, in: RecipeRequest.servingsRange) {
+            Stepper(value: Binding { request.servings } set: { (request.servings, isServingsPicked) = ($0, true) }, in: RecipeRequest.servingsRange) {
                 LabeledContent("Servings") {
                     Text(request.servings, format: .number).monospacedDigit().foregroundStyle(Color.ink)
                 }
