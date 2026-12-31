@@ -158,7 +158,7 @@ _Approved 2026-12-29 ([#133](https://github.com/traista-eugen/merinde/issues/133
 | Toolbar | Household button; More: Share as text, Clear ticked (asks first) |
 | Add field | Top of the list: "Add items…" with mic; same parser as the pantry ([#13](https://github.com/traista-eugen/merinde/issues/13)). Return adds and the field is ready for the next; "Adding “…”…" shows under it meanwhile. When it can't be read: a card with the reason, Add as written, Try again, Dismiss |
 | Offline ([#36](https://github.com/traista-eugen/merinde/issues/36)) | Saffron banner under the field: "Offline. Ticks are saved on this phone and sync when you're back online." The list opens from the local cache; ticks made offline show a sync icon until sent; the add field says "Needs internet"; conflicts resolve per item, last change wins |
-| Cheapest shop card | "Lidl ≈ 84 RON", "Cheapest · split Kaufland + Lidl saves 6 RON" when a split passes the threshold → Compare shops ([#15](https://github.com/traista-eugen/merinde/issues/15), [#35](https://github.com/traista-eugen/merinde/issues/35)). Hidden when fewer than 2 shops have prices |
+| Cheapest shop card | "Lidl ≈ 84 RON", "Cheapest · split Kaufland + Lidl saves 6 RON" when a split passes the threshold → Compare shops ([#15](https://github.com/traista-eugen/merinde/issues/15), [#35](https://github.com/traista-eugen/merinde/issues/35)). Hidden when fewer than 2 shops have prices for at least half of the items anyone has a price for |
 | Sections | By aisle: Produce, Dairy, Bakery, Meat & fish, Pantry staples, Other |
 | Row | ≥ 60 pt; tick circle (28 pt) on the leading edge; name (Headline), quantity (Meta); the whole row ticks. Swipe or long press: Amount, Remove (Undo) |
 | Tick | Haptic, strike-through, moves to **In the cart**; adds to the pantry with an estimated expiry ([#14](https://github.com/traista-eugen/merinde/issues/14)); first time only, toast "Ticked items go to the pantry · Undo" |
@@ -171,7 +171,7 @@ _Approved 2026-12-29 ([#133](https://github.com/traista-eugen/merinde/issues/133
 ## Compare shops (sheet, medium)
 
 - All totals use unit prices (per kg, litre or piece), so pack sizes compare fairly ([#40](https://github.com/traista-eugen/merinde/issues/40)).
-- **Split card** (Herb-tinted, only when it saves ≥ 5 RON and ≥ 5%): "Split and save 6,10 RON", total "78,10 RON instead of 84,20 at Lidl alone", then one line per shop with its items and subtotal ([#35](https://github.com/traista-eugen/merinde/issues/35)).
+- **Split card** (Herb-tinted, only when it saves ≥ 5 RON, or 1 EUR, and ≥ 5%): "Split and save 6,10 RON", total "78,10 RON instead of 84,20 at Lidl alone", then one line per shop with its items and subtotal ([#35](https://github.com/traista-eugen/merinde/issues/35)).
 - **One shop:** a row per shop with estimated total and "5 of 6 priced"; the cheapest gets a Herb "Cheapest" pill.
 - Footnote: "From receipts scanned by Merinde households in the last 60 days."
 

@@ -27,7 +27,7 @@ Option 2.
 
 - **Only what was read:** a price needs the chain, day, quantity, pack and amounts of the reading. Each line of it counts once, and a reading for one receipt.
 - **One price a week** per household, product and chain. So a receipt saved twice, or deleted and saved again, counts once.
-- **Absurd prices** under 0.05 or over 5,000 per kg, litre or piece aren't shared. Those far from what others paid are to be left out when prices are read ([#19](https://github.com/traista-eugen/merinde/issues/19)); nothing reads them yet.
+- **Absurd prices** under 0.05 or over 5,000 per kg, litre or piece aren't shared. Those over 5 times what others paid in the middle, or under a fifth of it, are left out when prices are read, once there are three.
 - **Allergies are strict.** When the receipt names an allergen the product doesn't have, in its text or as the AI wrote it out, the match is no vote for everyone, and an earlier vote for it goes. In the household the line is marked to check, and the food keeps the allergen.
 - **The photo:** the docs only said it stays private. It can show card digits and names, and nothing needs it after the reading.
 - **Demo households** share nothing.

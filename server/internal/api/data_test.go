@@ -39,6 +39,7 @@ const (
 	anasPhoto   = "aaaaaaaa-0000-0000-0000-0000000000e3"
 	anasOther   = "aaaaaaaa-0000-0000-0000-0000000000e4" // another photo
 	anasReceipt = "aaaaaaaa-0000-0000-0000-0000000000e5"
+	anasHoney   = "aaaaaaaa-0000-0000-0000-0000000000e6"
 	nowhere     = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 )
 
@@ -89,7 +90,7 @@ func furnish(s *server) *homes {
 			('`+anasPhoto+`', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'recipe', 1, 60, 40),
 			('`+anasOther+`', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'recipe', 1, 60, 40);
 		insert into public.shop (id, chain) values ('00000000-0000-0000-0000-0000000000d5', 'Kaufland');
-		insert into public.product (canonical_name, household_id) values ('Miere Ana', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+		insert into public.product (id, canonical_name, household_id) values ('`+anasHoney+`', 'Miere Ana', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
 		insert into public.receipt (id, household_id, shop_id, purchased_on, total) values
 			('`+anasReceipt+`', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '00000000-0000-0000-0000-0000000000d5', '2026-10-01', 7.77);
 		insert into public.invite (id, household_id, code) values ('`+anasInvite+`', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'ANAS2345');
@@ -259,6 +260,10 @@ var endpoints = []struct{ route, path, body, bogdan string }{
 	{"PUT /v1/receipts/{id}", nowhere, `{"date": "2026-10-27", "currency": "RON", "total": 100, "lines": [{"product_id": "` + milk + `", "paid": 100}]}`, ""},
 	{"DELETE /v1/receipts/{id}", anasReceipt, "", ""},
 	{"GET /v1/products", "?q=miere", "", ""},
+	{"GET /v1/products/{id}/prices", anasHoney + "?today=2026-10-30", "", "gone"},
+	{"GET /v1/spending", "?period=month&today=2026-10-30", "", ""},
+	{"GET /v1/price-changes", "?today=2026-10-30", "", ""},
+	{"GET /v1/list/shops", "?today=2026-10-30", "", ""},
 	{"POST /v1/ai/receipts", "", `{"request_id": "` + noEggs + `", "today": "2026-10-28", "photos": ["` + receiptPhoto + `"]}`, "ai_unavailable"},
 	{"DELETE /v1/ai/requests/{id}", anasSoup, "", ""},
 }
@@ -269,6 +274,12 @@ func (h *homes) idOf(path string) string {
 		return h.anaID
 	}
 	return path
+}
+
+// fill puts an id, a query or both into a route.
+func (h *homes) fill(route, with string) string {
+	id, query, _ := strings.Cut(with, "?")
+	return strings.Replace(route, "{id}", h.idOf(id), 1) + "?" + query
 }
 
 func TestNobodyElseGetsIn(t *testing.T) {
@@ -291,11 +302,7 @@ func TestNobodyElseGetsIn(t *testing.T) {
 	before := h.everything()
 	for _, e := range endpoints {
 		method, path, _ := strings.Cut(e.route, " ")
-		if strings.HasPrefix(e.path, "?") {
-			path += e.path
-		} else {
-			path = strings.Replace(path, "{id}", h.idOf(e.path), 1)
-		}
+		path = h.fill(path, e.path)
 
 		h.refused(method, path, "", e.body, 401, "not_signed_in")
 		h.refused(method, path, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", e.body, 401, "not_signed_in")
@@ -328,7 +335,7 @@ func TestNobodyElseGetsIn(t *testing.T) {
 			continue
 		}
 		method, path, _ := strings.Cut(e.route, " ")
-		h.want(method, strings.Replace(path, "{id}", h.idOf(e.path), 1), h.ana, e.body, 200)
+		h.want(method, h.fill(path, e.path), h.ana, e.body, 200)
 	}
 }
 

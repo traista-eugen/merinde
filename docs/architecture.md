@@ -331,7 +331,7 @@ Migrations live in `server/migrations/`; the tests that prove the access rules a
 - **Photos:** a row in `photo` per picture, the files on the server's disk ([backend.md](backend.md#photos)). Of recipes so far; receipts keep none ([0014](decisions/0014-what-receipts-share.md)).
 - **Live updates:** changes to `pantry_item`, `shopping_list_item`, `meal_plan_entry`, `receipt`, `member` and `recipe` (with its variants, versions and photos), deletes included, and to a household's meal times send a `NOTIFY` with the table and the household. `meal_portion` and a member's calorie goal say `meal_plan_entry` ([backend.md](backend.md#live-updates)).
 
-**Price comparison** is a query over `price_observation`: the latest unit price per product per shop, in the same currency, summed over the current shopping list. Money is always stored with its currency (RON first, EUR later).
+**Price comparison:** see [Prices](#prices). Money is always stored with its currency (RON first, EUR later).
 
 ### Access rules (enforced in Postgres)
 
@@ -368,6 +368,19 @@ Migrations live in `server/migrations/`; the tests that prove the access rules a
 - **In doubt:** quantity × unit price that isn't the line's price, two prices without a discount, lines that repeat where photos meet, or a text that others know as something else than the AI does.
 - **Pantry:** dated by the purchase. Food tracked by level is refilled. Deleting with undo takes back what is left of this purchase, as unticking does.
 - **Personal data** is taken out again when saving, as that text comes from a phone.
+
+## Prices
+
+[#15](https://github.com/traista-eugen/merinde/issues/15), [#19](https://github.com/traista-eugen/merinde/issues/19), [#20](https://github.com/traista-eugen/merinde/issues/20), [#35](https://github.com/traista-eugen/merinde/issues/35). Addresses: [api.md](api.md#spending-and-prices). Code: `server/internal/api/prices.go`, `private.prices_seen()`.
+
+- **Whose:** everyone's shared prices. Also the household's own that can't be shared: of products and shops it named itself, and in a demo household all.
+- **Only within** the country and currency of the household's latest receipt (else Romania, RON), and the same unit (kg, l, pc).
+- **One price** per chain and week: the one in the middle. With 3 or more prices of a product, those over 5 times the middle one or under a fifth of it don't count.
+- **How long:** 60 days as a price of today, 3 months in the chart. An offer counts 2 weeks from its Monday, then the price before the discount.
+- **A list item** stands for its product, else products of the same name, else those that only add a number: "lapte" for "Lapte 3,5%", never "Lapte de cocos". Of several, the cheapest at each chain.
+- **Pieces of what is sold by weight** ("4 bananas") are weighed by the household's [estimates](nutrition.md); without one, the item has no price.
+- **Whole packs** aren't counted: 200 g of a 400 g pot cost half of it.
+- **Split:** the pair that saves most against the cheapest shop, from prices known at both ends. Thresholds: [Compare shops](design/pantry-plan-list.md#compare-shops-sheet-medium).
 
 ## Ingredient matching
 
