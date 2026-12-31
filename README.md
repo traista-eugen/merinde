@@ -19,7 +19,7 @@
 - [Design](docs/design/README.md): navigation, screens, design system and mockups
 - [Portions](docs/portions.md): plan for cook-once meals, adapting to what you bought, portion sizes per person, a private calorie goal, and separate food at the same meal
 - [Cooking times](docs/cooking-times.md): plan for step times, "ready by" with a start reminder, cooking mode, and timers in the Dynamic Island
-- [Recipe photos](docs/recipe-photos.md): plan for your own photos on recipes and their steps
+- [Recipe photos](docs/recipe-photos.md): your own photos on recipes and their steps, and how they are stored
 - [Pricing](docs/pricing.md): research on what a subscription should cost, with a calculation you can rerun; not a decision
 - [Roadmap](docs/roadmap.md): milestones
 - [Decisions](docs/decisions/): why we chose what we chose

@@ -663,7 +663,7 @@ func (s *api) saveSeparate(
 	}
 	err := tx.Try(ctx, func(tx db.Tx) error {
 		byVariant := map[pgtype.UUID]saved{}
-		var shared pgtype.UUID // the recipe of the shared dish
+		var shared, sharedVariant pgtype.UUID // the recipe of the shared dish
 		store := func(dish *tasks.PlannedDish) (id pgtype.UUID, err error) {
 			switch {
 			case dish.Saved != nil:
@@ -675,7 +675,7 @@ func (s *api) saveSeparate(
 					return id, err
 				}
 				if dish == &meal.PlannedDish {
-					shared = now.recipe
+					shared, sharedVariant = now.recipe, id
 				}
 				byVariant[id] = saved{dish.Saved.Title, now.dish}
 			case dish.New != nil:
@@ -699,8 +699,9 @@ func (s *api) saveSeparate(
 					return id, err
 				}
 				var name string
-				err = tx.QueryRow(ctx, `select variant_id, variant_name from public.create_recipe_variant($1, $2, $3, $4, $5, $6)`,
-					m.household, shared, dish.Changed.Name, content, dish.Changed.ChangeNote, times).Scan(&id, &name)
+				err = tx.QueryRow(ctx, `select variant_id, variant_name from public.create_recipe_variant($1, $2, $3, $4, $5, $6, (
+					select n.id from public.recipe_version n where n.recipe_variant_id = $7 and n.household_id = $1 order by n.version desc limit 1))`,
+					m.household, shared, dish.Changed.Name, content, dish.Changed.ChangeNote, times, sharedVariant).Scan(&id, &name)
 				if err != nil {
 					return id, err
 				}

@@ -141,6 +141,9 @@ func chickenWith(task, steps, during string) aitest.Reply {
 	if w.next {
 		ref, removed = `"from_ref":null,`, `,"removed":["i1","i2"]`
 	}
+	if task == "recipe-edit" {
+		steps = strings.NewReplacer(`"cook_through":false`, `"cook_through":false,"from_step":null`, `"cook_through":true`, `"cook_through":true,"from_step":"s1"`).Replace(steps)
+	}
 	return aitest.Chat(w.before + strings.ReplaceAll(chickenIngredients, "REF", ref) + `,"steps":` + strings.Replace(steps, "%", during, 1) + removed + w.after)
 }
 
@@ -222,7 +225,7 @@ func TestAChangeStartsFromTheTimes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, part := range []string{`"total_minutes":55`, `"steps":[{"text":"Taie morcovii.","name":"Tăiere","minutes":10,"hands_off":false,"during":null,"cook_through":false},{`} {
+	for _, part := range []string{`"total_minutes":55`, `"steps":[{"ref":"s1","text":"Taie morcovii.","name":"Tăiere","minutes":10,"hands_off":false,"during":null,"cook_through":false},{`} {
 		if !strings.Contains(call.Input[0].Text, part) {
 			t.Errorf("no %s in %s", part, call.Input[0].Text)
 		}

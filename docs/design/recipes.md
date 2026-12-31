@@ -78,7 +78,7 @@ _Rules: [portions.md](../portions.md#set-by-hand) ([#60](https://github.com/trai
 
 ### Photos
 
-_Approved 2026-12-29 ([#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://github.com/traista-eugen/merinde/issues/118)). Rules: [recipe-photos.md](../recipe-photos.md). Not built yet._
+_Approved 2026-12-29 ([#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://github.com/traista-eugen/merinde/issues/118)). Rules: [recipe-photos.md](../recipe-photos.md). In the app not built yet._
 
 | | |
 |-|-|

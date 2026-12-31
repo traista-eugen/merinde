@@ -115,13 +115,14 @@ Only the caller's own, and needs no household. The rules: [portions.md](portions
 
 ## Recipes
 
-`Recipe` = `id`, `title`, `cover_colour`, `variants`: [`id`, `name`, `is_favourite`, `current`: `Version`]. `Version` = `id`, `number`, `content`, `change_note`, `created_by`, `created_at`, `checks`: [`Check`] ([Allergies](#allergies)), `times`: `Times` or null, `nutrition`: `Nutrition` or null.
+`Recipe` = `id`, `title`, `cover_colour`, `cover_photo_id`, `variants`: [`id`, `name`, `is_favourite`, `cover_photo_id`, `current`: `Version`]. `Version` = `id`, `number`, `content`, `change_note`, `created_by`, `created_at`, `checks`: [`Check`] ([Allergies](#allergies)), `times`: `Times` or null, `nutrition`: `Nutrition` or null, `photos`: [`StepPhoto`] ([Photos on recipes](#photos-on-recipes)).
 
 | Address | Sends | Gets | Codes |
 |---------|-------|------|-------|
 | `GET /v1/recipes` | | `recipes`, oldest first, variants too | |
+| `PATCH /v1/recipes/{id}` | `cover_photo_id`, `replaces` | `id`, `cover_photo_id` | `gone`, `changed` |
 | `DELETE /v1/recipes/{id}` | | 204 | |
-| `PATCH /v1/variants/{id}` | any of `name` (1 to 80), `is_favourite` | `id`, `name`, `is_favourite` | `gone` |
+| `PATCH /v1/variants/{id}` | any of `name` (1 to 80), `is_favourite`, `cover_photo_id` with `replaces` | `id`, `name`, `is_favourite`, `cover_photo_id` | `gone`, `changed` |
 | `DELETE /v1/variants/{id}` | | 204 | `last_variant` |
 | `GET /v1/variants/{id}/versions` | | `versions`, newest first | `gone` |
 | `POST /v1/variants/{id}/versions` | `restore`: a version's id; `current`: the id of the newest one the phone shows | the new `Version` | `gone`, `changed` |
@@ -277,14 +278,14 @@ All `POST`s also `text_too_long`, `ai_refused`, `stopped`, `ai_busy`, `invalid_o
 
 ## Photos
 
-A photo is sent first and then put to use, such as on a recipe ([#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://github.com/traista-eugen/merinde/issues/118); not there yet). Design: [recipe-photos.md](recipe-photos.md#3-storage).
+A photo is sent first and then put to use, such as [on a recipe](#photos-on-recipes). Design: [recipe-photos.md](recipe-photos.md#3-storage).
 
 | Request | Sends | Answer | Codes |
 |---------|-------|--------|-------|
 | `POST /v1/photos?id={id}&kind=recipe` | The JPEG itself as the body, no JSON | `Photo` = `id`, `kind`, `width`, `height` | `too_large`, `no_space` |
 | `GET /v1/photos/{id}` | | The JPEG | `gone` |
 | `GET /v1/photos/{id}?size=small` | | At most 400 px on the longer side, for lists | `gone` |
-| `DELETE /v1/photos/{id}` | | 204, and nobody can open it any more | |
+| `DELETE /v1/photos/{id}` | | 204: it is off everything, and nobody can open it any more | |
 
 - **`id`** is a new UUID made on the phone. The same id again is the same photo: the first picture stays, whatever comes after. Never use an id for another picture, also not after deleting it: the backup may keep the first one.
 - **The picture:** baseline JPEG in sRGB or grey, at most 4 MB and 2048 px on a side, stored upright. Refused with `invalid_request`: anything else, progressive JPEG, one stored in more passes than it has colours, and a picture that only its metadata turns. The server writes it anew, without metadata.
@@ -293,6 +294,22 @@ A photo is sent first and then put to use, such as on a recipe ([#117](https://g
 - **A picture never changes,** so keep what you have loaded, under its id. Answers are `no-store`.
 - **Keep your copy until the photo is in its place.** One that nothing shows may be deleted after a day. If its place then answers `gone`, send it again.
 - `photo` sends no live update; what shows it does.
+
+### Photos on recipes
+
+`StepPhoto` = `id`, `step` (from 1; null: Other photos), `caption`, `width`, `height`, `created_by`, `created_at`. In the order to show them, Other photos last. Every `Version` has its own.
+
+| Address | Sends | Gets | Codes |
+|---------|-------|------|-------|
+| `POST /v1/variants/{id}/photos` | `photo_id`, `version_id`: the version it was taken for, `step?`, `caption?` | `version_id`, `photos` of the newest version | `gone` |
+| `POST /v1/variants/{id}/photos/move` | `photo_id`, `version_id`: the newest, `step` (null: Other photos) | the same | `gone`, `changed` (a newer version, or the step has 5) |
+| `POST /v1/variants/{id}/photos/remove` | `photo_id` | the same, without it in any version | `gone`, `changed` (no other variant has it: delete it instead) |
+| `PATCH /v1/photos/{id}` | `caption`: up to 120 characters, or null | `id`, `caption` | `gone` |
+
+- **Adding is never refused for its place.** With 5 on the step, 60 in the variant, or no such step any more, it goes to Other photos: look in the answer. Sent again, it changes nothing.
+- **`gone` when adding or as a cover:** send the photo again, then ask again. `gone` once more: the recipe or variant was deleted.
+- **A cover** is any photo of the household, also one on a step. A variant without its own shows the recipe's. **`replaces`** is the cover on the screen, or null. If there is another by now: `changed`, and that one stays.
+- **Nothing to do when a recipe changes:** a new version, a restored one and a new variant come with their photos ([rules](recipe-photos.md#when-the-recipe-changes)).
 
 ## Live updates
 
@@ -317,7 +334,7 @@ data: {"table":"shopping_list_item"}
 | `table` | Read again |
 |---------|------------|
 | `shopping_list_item`, `pantry_item`, `meal_plan_entry` | The list, the pantry, the plan (also when someone's part is another now) |
-| `recipe` | The recipes: one of them, a variant or a version was added, changed or deleted, or there are new estimates for their `nutrition`. The plan too: `parts` follow the calories |
+| `recipe` | The recipes: one of them, a variant, a version or a photo was added, changed or deleted, or there are new estimates for their `nutrition`. The plan too: `parts` follow the calories |
 | `member` | The household: someone joined, left, or changed their name, diets, allergies or portion. The plan too, for `parts` and `to_cook` |
 | `household` | The household: someone changed the usual meal times |
 

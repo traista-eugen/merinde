@@ -1,6 +1,6 @@
 # Recipe photos
 
-_2026-12-29. In the MVP ([#116](https://github.com/traista-eugen/merinde/issues/116), [#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://github.com/traista-eugen/merinde/issues/118)). Part 3, the storage, is built (2026-12-30); the rest isn't. Today a recipe has a cover colour and the dish's initial._
+_2026-12-29. In the MVP ([#116](https://github.com/traista-eugen/merinde/issues/116), [#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://github.com/traista-eugen/merinde/issues/118)). Built on the server: storage (2026-12-30), and covers and step photos (2026-12-31). The app shows none of it yet: a recipe has a cover colour and the dish's initial._
 
 Your own photos: one on the recipe, and as many as you need on its steps, to see next time how it should look at each stage.
 
@@ -38,6 +38,7 @@ An AI change can reword, add, remove or reorder steps, so a step's number isn't 
 - **Restoring an older version** brings back its places. Photos added since then go to the step with the same text, else to Other photos.
 - **A photo that arrives late** names the version and step it was taken for; the server follows it from there to the newest version.
 - **At the same time as a change:** adding, moving and deleting lock the variant first, as saving a version does, so a photo added while the AI works isn't missed.
+- **Moving** works in the newest version only, and not to a full step. Older versions keep their places.
 - **A new variant** gets the photos of steps whose text is unchanged; the others may show another dish. The same for a cooking adapted to what you bought ([#58](https://github.com/traista-eugen/merinde/issues/58)).
 
 ## 3. Storage
@@ -61,25 +62,25 @@ An AI change can reword, add, remove or reorder steps, so a step's number isn't 
 | Table | Holds |
 |-------|-------|
 | `photo` (built) | `id`, `household_id`, `kind` (recipe; receipt later), size in bytes and pixels, who and when |
-| `recipe_photo` | `photo_id`, `recipe_id`, `caption` |
-| `recipe_photo_place` | `photo_id`, `recipe_version_id`, `step` (null = Other photos), order |
-| `recipe_version` | a new column `from_steps`, written when the version is saved |
-| `recipe`, `recipe_variant` | a new column `cover_photo_id`, null = none of its own |
+| `recipe_photo` (built) | `photo_id`, `recipe_id`, `caption` |
+| `recipe_photo_place` (built) | `photo_id`, `recipe_version_id`, `step` (from 1, null = Other photos), order |
+| `recipe_version` | `from_steps`: for each step the old one it was, from its text and `from_step`. `restored_from`: the number of the version it brings back |
+| `recipe`, `recipe_variant` | `cover_photo_id`, null = none of its own |
 
-- All have `household_id`, with the same access rules and composite foreign keys as the other household tables. `recipe_version` first needs `unique (id, household_id)`.
+- All have `household_id`, with the same access rules and composite foreign keys as the other household tables.
 - The key of `photo` is `(household_id, id)`: with the id alone, a taken one would show that another household has it.
 - `photo` replaces `receipt.photo_path`, which nothing uses yet; it goes with [#16](https://github.com/traista-eugen/merinde/issues/16).
-- **Deleting** a photo, recipe or household removes the rows, and from then on nobody can open the photo. The files go later (below).
-- **Unused** is a photo that no version and no cover names, such as one of a deleted variant. The program looks every hour and deletes its row once the photo was sent more than a day ago. Until [#117](https://github.com/traista-eugen/merinde/issues/117) it deletes nothing ([below](#how-something-new-shows-photos)).
-- **Live updates:** a photo is a change of the recipe, so other phones load it. The new tables need the triggers.
+- **Deleting** a photo or household removes the rows, and from then on nobody can open the photo. Those of a deleted recipe or variant go with the hourly look below. The files go later.
+- **Unused** is a photo that no version and no cover names, such as one of a deleted variant. The program looks every hour and deletes its row once the photo was sent more than a day ago.
+- **Live updates:** a photo is a change of the recipe, so other phones load it.
+- **Triggers carry the photos over,** on every insert into `recipe_version`. So whatever saves a version, also something built later, can't forget them.
 
 ### How something new shows photos
 
-For [#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://github.com/traista-eugen/merinde/issues/118) and [#16](https://github.com/traista-eugen/merinde/issues/16). All in the migration that adds the table or column:
+Recipes do it in `20261231230000_recipe_photos.sql`; receipts ([#16](https://github.com/traista-eugen/merinde/issues/16)) are next. All in the migration that adds the table or column:
 
 1. **Point to the photo** with `foreign key (photo_id, household_id) references public.photo (id, household_id) on delete cascade`, or for a cover `on delete set null (cover_photo_id)`.
-2. **Replace `private.photo_is_used(one public.photo)`** so that it says true or false for your `kind`, and null for all others. Null means "nobody can say", and the photo stays. An example is in `server/tests/database/photos.test.sql`.
-   - #117 must count the covers, and #118 has to add `recipe_photo_place` to the same answer. **A place it forgets loses its photos after a day.**
+2. **Replace `private.photo_is_used(one public.photo)`** so that it says true or false for your `kind`, and null for all others. Null means "nobody can say", and the photo stays. Keep what it says for the other kinds. **A place it forgets loses its photos after a day.**
 3. **A new kind** (receipt) also goes into the check on `photo.kind` and into `addPhoto`.
 
 - **Moving a photo is one transaction.** Its age counts from when it was sent, so an old photo that has no place for a moment may be deleted in it.
@@ -110,7 +111,9 @@ For [#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://
 |------|-----------|
 | Two people add a photo at the same time | Both stay |
 | The recipe is changed while a photo is waiting to be sent | The photo goes to that step if it's still there, else to Other photos |
-| A photo sent late finds its step full, or the recipe at 60 | It goes to Other photos, also above the limit; it is never dropped |
+| A photo sent late finds its step full, or the variant at 60 | It goes to Other photos, also above the limit; it is never dropped |
+| A new cover sent late, and meanwhile someone chose another | Theirs stays (`changed`): it would be deleted a day later. The app asks |
+| "Only from this variant", while someone takes it off the other one | Refused (`changed`): one of them keeps it |
 | The recipe is deleted before the photo is sent | The photo is dropped, and the app says so |
 | No access to the camera | The library still works; it needs no permission |
 | HEIC, screenshots, panoramas | Turned into JPEG on the phone; very long ones are scaled down |
