@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -93,9 +94,11 @@ func furnish(s *server) *homes {
 	}
 	home := testdb.UUID(s.t, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
 	for _, id := range []string{anasPhoto, anasOther} {
-		if _, err := s.photos.Save(home, testdb.UUID(s.t, id), []byte(testJPEG)); err != nil {
+		size, err := s.photos.Save(home, testdb.UUID(s.t, id), []byte(testJPEG))
+		if err != nil {
 			s.t.Fatal(err)
 		}
+		h.exec(`update public.photo set bytes = ` + strconv.Itoa(size.Bytes) + ` where id = '` + id + `'`)
 	}
 	return h
 }
