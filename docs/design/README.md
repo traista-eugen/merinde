@@ -22,7 +22,7 @@ UI and UX for the Merinde iOS app. Tracked in [#27](https://github.com/traista-e
 | [pantry-plan-list.md](pantry-plan-list.md) | Pantry, update pantry, review changes, item, cooked it, reminders, plan for 1–7 days, list, compare shops, done shopping | Approved 28 Oct, including the expanded MVP |
 | [cooking.md](cooking.md) | Cooking mode, timers, the reminder, Lock Screen, Dynamic Island | Approved 29 Dec |
 | [scanning-spending.md](scanning-spending.md) | Receipt review, fix match, barcode, expiry label, spending, product price history | Approved 28 Oct, including the expanded MVP |
-| [brand.md](brand.md) | Logo (the basket), app icon layers, lockups; pictures in [brand/](brand/) | Approved 31 Dec |
+| [brand.md](brand.md) | Logo (the basket), app icon, lockups; pictures in [brand/](brand/) | Approved 31 Dec |
 | [design-system.md](design-system.md) | Colour, type, spacing, components, AI states, language, accessibility | Approved 28 Oct |
 
 ## Build order

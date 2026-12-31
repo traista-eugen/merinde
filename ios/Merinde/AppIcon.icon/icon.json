@@ -3,8 +3,8 @@
     {
       "value": {
         "linear-gradient": [
-          "srgb:0.57647,0.64706,0.32157,1.00000",
-          "srgb:0.40000,0.47843,0.20000,1.00000"
+          "srgb:0.50196,0.58824,0.22745,1.00000",
+          "srgb:0.34118,0.42745,0.13333,1.00000"
         ]
       }
     },
@@ -24,54 +24,6 @@
         {
           "image-name": "basket.png",
           "name": "basket"
-        }
-      ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.5
-      },
-      "translucency": {
-        "enabled": false,
-        "value": 0.5
-      }
-    },
-    {
-      "layers": [
-        {
-          "image-name": "front.png",
-          "name": "front"
-        }
-      ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.4
-      },
-      "translucency": {
-        "enabled": false,
-        "value": 0.5
-      }
-    },
-    {
-      "layers": [
-        {
-          "image-name": "behind.png",
-          "name": "behind"
-        }
-      ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.4
-      },
-      "translucency": {
-        "enabled": false,
-        "value": 0.5
-      }
-    },
-    {
-      "layers": [
-        {
-          "image-name": "whole.png",
-          "name": "whole"
         }
       ],
       "shadow": {
