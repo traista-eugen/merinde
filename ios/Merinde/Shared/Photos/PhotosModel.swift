@@ -576,6 +576,7 @@ final class PhotosModel {
             Task { @MainActor in
                 load.count -= 1
                 guard load.count == 0 else { return }
+                load.task.cancel()
                 if self.loading[picture] === load { self.loading[picture] = nil }
             }
         }
