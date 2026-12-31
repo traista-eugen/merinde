@@ -10,29 +10,46 @@ Cameras are the system ones; we only design what comes after them. Photos are se
 | Barcode | `DataScannerViewController`, EAN-13 / EAN-8, highlights the code | Pantry → Update pantry |
 | Expiry date | `DataScannerViewController` text mode, tap the date, then a photo goes to `label-read` | Pantry item, Review changes row |
 
-## Review receipt (sheet, large)
+## Scan a receipt (sheet, large)
+
+One sheet from the photos to Save.
+
+- **Before the first scan,** once per person: "Your prices help everyone, without your name" says what is shared ([0014](../decisions/0014-what-receipts-share.md)). Also in the Household sheet, as "How prices are shared".
+- **Camera** opens at once. Up to 4 photos are read as soon as it is done; more have to be removed first. **Choose photos** is for the photo library, and the only way where there is no camera. Several chosen photos show first with their order: "From top to bottom?"
+- **Hint:** a long receipt in 2 to 4 photos that overlap a little. The camera refused: say so, with Open Settings.
+- **The photos** are only in memory, and go once the receipt is read.
+- **Closing loses nothing:** a reading goes on, and a toast says when it is ready. What was read waits on the phone, under "Not saved yet" in Spending, until it is saved or thrown away.
+
+## Review receipt (same sheet)
 
 | | |
 |-|-|
-| Working | Receipt thumbnail, skeleton header and lines, "Reading the receipt…", then "Matching 23 lines…". The lines come all at once, known ones already matched. Stop |
+| Working | Receipt thumbnail, skeleton header and lines, "Reading the receipt…". The lines come all at once, already matched, so there is no "Matching 23 lines…". Stop keeps the photos |
 | Header | Shop chain and branch ("Lidl · Calea Moșilor"), date and time, total (Figures). Tap to correct any of them |
-| Check these | Saffron section with lines the AI wasn't sure of: raw text in monospace ("GARL 250G"), the guess ("Garlic?"), tap → Fix match |
+| Check these | Saffron section with lines the AI wasn't sure of: raw text in monospace ("GARL 250G"), the guess ("Garlic?"), then That's right, Something else (→ Fix match) and Amounts (→ Line). It can be saved with some left |
 | Already added from the list | Herb section, collapsed: lines matched to items ticked on the list around that day. A line that wasn't has "This is that one" with what was ticked and isn't matched. Prices are recorded; the pantry isn't added to twice ([#14](https://github.com/traista-eugen/merinde/issues/14), [how](../architecture.md#ticked-food-in-the-pantry)) |
 | Matched | Raw text small, product name, quantity, line price. Toggle per line "Add to pantry"; non-food (bags, detergent) defaults off and says "Spending only" |
 | Discounts ([#41](https://github.com/traista-eugen/merinde/issues/41)) | Discount lines ("REDUCERE", Lidl Plus, Kaufland Card) attach to their item: regular price struck through, price paid in semibold, a Herb tag "Lidl Plus −3,00". The header adds "saved 12,30". Spending uses the price paid; price observations keep both prices and whether a loyalty card was needed |
-| Doesn't add up | "4,29 RON more than the lines": a line is missing, or a discount for the whole receipt. It can be saved all the same |
-| Old date | "27 Oct 2024. Is the year right?" when it's more than a year ago |
-| Saved already | "This looks like the receipt Ioana saved on 27 Oct." See it / Save anyway |
-| Allergen | "The receipt says peanuts" on a line whose product doesn't, under Check these, and again after Fix match. The food keeps them |
+| Line (pushed) | Tap a line: product, quantity, pack, paid, discount, loyalty card, pantry, "This is that one", and Leave this line out |
+| Doesn't add up | "4,29 RON more than the lines": a line is missing, or a discount for the whole receipt. It can be saved all the same. Add a line is there too |
+| Old date | "27 Oct 2024. Is the year right?" when it's more than a year ago, or still to come |
+| Saved already | "This looks like the receipt Ioana saved on 27 Oct." See it / It's another one / Throw this away |
+| Allergen | "The receipt says peanuts" on a line whose product doesn't, under Check these, and again after Fix match. The food keeps them. Save asks once more while one of them hasn't been looked at |
 | Pack size ([#40](https://github.com/traista-eugen/merinde/issues/40)) | When the line and product data don't give a pack size, the line asks inline ("Pack size? 200 g · 400 g · other") so a unit price can be stored |
 | Footer | "Card numbers, loyalty numbers and names are never saved." |
 | Action | "Save receipt" → toast "Saved · 187,40 RON at Lidl" |
-| Failed | "Couldn't read this receipt." Retake / Try again. If it's not a receipt: "This doesn't look like a receipt." Retake |
+| Failed | "Couldn't read this receipt." Take new photos / Try again. If it's not a receipt: "This doesn't look like a receipt." Take new photos |
+| No internet | Reading needs it. Saving doesn't: the receipt waits on the phone and is sent by itself, once. After it was sent without an answer it can't be changed, as it may be saved |
+| Can't be saved | It stays, and says why: a product that isn't there any more has to be chosen again; anything else asks to check the date, the shop and the amounts. Only one that somebody has deleted meanwhile goes, with a toast |
 
-## Fix match (sheet, medium → large)
+## Receipt (pushed from Spending)
+
+The saved receipt, read only: total, who saved it, the lines with their unit price and "Went to the pantry" or "In the pantry since you ticked it". Delete asks: keep the food, or delete what is left of it too. What was ticked on the list and the shared prices always stay.
+
+## Fix match (pushed in the sheet)
 
 - Raw line on top ("GARL 250G · 4,99 RON"), search field prefilled with the guess.
-- Results from the shared catalogue; last row "New product: …".
+- Results from the shared catalogue, each with "The receipt says peanuts" when it would hide an allergen; last row "New product “…”". Without internet only that one.
 - Footnote: "You'll see this name from now on. Others at Lidl do once most say so." One vote for everyone's, and none when the product lacks an allergen the receipt names ([0014](../decisions/0014-what-receipts-share.md)).
 
 ## Barcode result (sheet, medium)

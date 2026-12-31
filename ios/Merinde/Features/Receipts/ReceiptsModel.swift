@@ -103,9 +103,12 @@ final class ReceiptsModel {
         let kept = store?.read(Kept.self, from: Self.file)
         owner = new
         knowsSharing = settings.bool(forKey: Self.sharingKey(new.user))
-        // Someone else's, from a session that ended by itself, go.
-        drafts = kept.flatMap { $0.household == new.household && $0.user == new.user ? $0.drafts : nil } ?? []
-        keep()
+        if let kept, kept.household == new.household, kept.user == new.user {
+            drafts = kept.drafts
+        } else if kept != nil {
+            // Someone else's, from a session that ended by itself.
+            store?.erase(Self.file)
+        }
     }
 
     /// At once, since iOS may end the app any time.

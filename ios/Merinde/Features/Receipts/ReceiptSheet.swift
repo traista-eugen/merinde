@@ -67,7 +67,7 @@ struct PriceSharingView: View {
                 part("cart", "Everyone gets", "The product, the shop chain, the price, the pack size and the week. That's how Merinde finds the cheapest shop. Also what a line on a receipt means, and new foods that Merinde read.")
                 part("lock", "Only your household sees", "The receipt itself, with the day, the address of the shop and the total. Shops Merinde doesn't know, names you type and what isn't food stay with you too.")
                 part("photo", "The photos", "They are sent to be read by AI, and aren't kept. Card numbers, loyalty numbers and names are never saved.")
-                part("exclamationmark.circle", "Good to know", "While few people use Merinde, someone could still guess whose a price is. And prices stay when you delete a receipt, because nothing says whose they are.")
+                part("exclamationmark.circle", "Good to know", "While few people use Merinde, someone could still guess whose a price is. And prices stay when you delete a receipt, as they are kept without it.")
             }
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)

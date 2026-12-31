@@ -13,10 +13,12 @@ final class PhoneResetTests: XCTestCase {
     private lazy var calories = CalorieGoalModel(service: fakeGoal)
     private lazy var kitchen = CookingModel(store: store)
     private lazy var list = ShoppingListModel(service: fakeList, store: store, retryTime: .seconds(60))
+    private let fakeReceipts = FakeReceiptService()
+    private lazy var receipts = ReceiptsModel(service: fakeReceipts, store: store, settings: UserDefaults(suiteName: "reset-tests")!)
     private lazy var phone = PhoneReset(
         auth: auth, household: HouseholdModel(service: FakeHouseholdService()), recipes: RecipesModel(service: FakeRecipeService()),
         pantry: PantryModel(service: FakePantryService()), plan: PlanModel(service: FakePlanService()), shoppingList: list,
-        calories: calories, kitchen: kitchen, toasts: toasts)
+        calories: calories, kitchen: kitchen, receipts: receipts, toasts: toasts)
 
     private var kept: SavedList? { store.read(SavedList.self, from: "shopping-list.json") }
 
@@ -89,5 +91,40 @@ final class PhoneResetTests: XCTestCase {
         phone.leftHousehold()
         XCTAssertNil(kitchen.cooking)
         XCTAssertNil(store.read(Cooking.self, from: "cooking.json"))
+    }
+
+    /// Signed in, with a receipt that isn't saved yet.
+    private func readReceipt() async {
+        fakeAuth.states = [ana]
+        await auth.listen()
+        receipts.start(for: HouseholdInfo(id: UUID(), name: "A", members: [], currentUserID: ana.id))
+        receipts.startScan()
+        receipts.setPhotos([Data([1])])
+        receipts.read()
+        await receipts.wait()
+        XCTAssertEqual(receipts.drafts.count, 1)
+        XCTAssertTrue(keepsReceipt)
+    }
+
+    private var keepsReceipt: Bool { FileManager.default.fileExists(atPath: store.folder.appending(path: "receipts.json").path) }
+
+    func testAReceiptWaitsWhenTheSessionEndsByItself() async {
+        await readReceipt()
+        fakeAuth.states = [nil]
+        await auth.listen()
+        phone.signedOut()
+        XCTAssertTrue(receipts.drafts.isEmpty, "It doesn't show")
+        XCTAssertTrue(keepsReceipt)
+    }
+
+    func testAReceiptGoesWithWhoSignsOutAndWithTheHousehold() async {
+        await readReceipt()
+        phone.leftHousehold()
+        XCTAssertFalse(keepsReceipt)
+        await readReceipt()
+        auth.signOut()
+        phone.signedOut()
+        XCTAssertTrue(receipts.drafts.isEmpty)
+        XCTAssertFalse(keepsReceipt)
     }
 }
