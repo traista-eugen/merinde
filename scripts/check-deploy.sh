@@ -394,6 +394,8 @@ part_install() {
   same "  its list has what there is" "$(listed "$(newest merinde)")" 1
   at 'cmd_status:photos_there' 'free_mb() { echo 1023; }' status
   has "  status says so too" "$work/out" "PROBLEM: less than 1 GB of the disk is free"
+  at 'save:copy_photos' 'free_mb() { echo 1023; }' update
+  has "  an update says that there was none" "$work/out" "No update was made"
   local without
   without=$(newest merinde)
   at 'save:mv "$file.part"*' "$cut" backup
@@ -433,9 +435,10 @@ part_install() {
   same "and then goes too" "$(copies)" 2
   same "with the old lists" "$(on one sh -c 'ls /var/backups/merinde/*.photos | wc -l')" 1
 
+  local other=0123456789abcdef.aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.00000000-0000-4000-8000-000000000099.1.age
   # One backup is deleted on the server while the other computer is at it, and it has photos nobody else needs.
-  on one sh -c 'cd /var/backups/merinde && cp merinde-*.tar.age merinde-20260101T000000Z.tar.age && echo age-encryption.org/v1 > photos/x.age && echo x.age > merinde-20260101T000000Z.photos'
-  must on ana env BASH_ENV=/hook.sh 'AT=:copy "$new/photos"*' 'DO=ssh root@api.merinde.test "cd /var/backups/merinde && rm merinde-20260101* photos/x.age"' \
+  on one sh -c 'cd /var/backups/merinde && cp merinde-*.tar.age merinde-20260101T000000Z.tar.age && echo age-encryption.org/v1 > "photos/$1" && echo "$1" > merinde-20260101T000000Z.photos' - $other
+  must on ana env BASH_ENV=/hook.sh 'AT=:copy "$new/photos"*' 'DO=ssh root@api.merinde.test "cd /var/backups/merinde && rm merinde-20260101* photos/'$other'"' \
     /fetch-backup.sh root@api.merinde.test /copies
   same "a backup that goes while it is fetched is no mistake" "$(on ana sh -c 'test -e /tmp/did && ls /copies | grep -c 20260101' || true)" 0
   same "the older photo is still there" "$(fetched)" "1 2"

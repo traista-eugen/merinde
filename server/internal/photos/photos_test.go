@@ -305,15 +305,17 @@ func files(t *testing.T, s *Store) (names string) {
 
 func TestSaveAndOpen(t *testing.T) {
 	s := newStore(t)
-	if s.Has(home, photo) {
+	if s.Has(home, photo, 0) {
 		t.Error("there before it was saved")
 	}
 	if _, err := s.Open(home, photo, false); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("open: %v", err)
 	}
+	var got Size
 	for range 2 {
-		got, err := s.Save(home, photo, made(t, 800, 600))
-		if err != nil || got.Width != 800 || got.Height != 600 || !s.Has(home, photo) {
+		var err error
+		got, err = s.Save(home, photo, made(t, 800, 600))
+		if err != nil || got.Width != 800 || got.Height != 600 || !s.Has(home, photo, int64(got.Bytes)) {
 			t.Fatal(got, err)
 		}
 		if got := files(t, s); got != homeName+"/"+photoName+".jpg "+homeName+"/"+photoName+".small.jpg" {
@@ -331,7 +333,7 @@ func TestSaveAndOpen(t *testing.T) {
 		f.Close()
 	}
 	os.Remove(filepath.Join(s.dir, homeName, photoName+".small.jpg"))
-	if s.Has(home, photo) {
+	if s.Has(home, photo, int64(got.Bytes)) {
 		t.Error("complete without its small copy")
 	}
 }
@@ -429,23 +431,27 @@ func TestTheDiskGetsFull(t *testing.T) {
 		if _, err := s.Save(home, photo, made(t, 8, 8)); !errors.Is(err, ErrNoSpace) {
 			t.Errorf("file %d: %v", failing, err)
 		}
-		if s.Has(home, photo) {
-			t.Error("half a photo counts")
+		if _, err := os.Stat(s.path(home, photo, false)); err == nil {
+			t.Error("the full picture is there without its small copy")
 		}
 	}
 }
 
-func TestAnEmptyFileDoesntCount(t *testing.T) {
-	for _, small := range []bool{false, true} {
+func TestADamagedFileDoesntCount(t *testing.T) {
+	for _, c := range []struct {
+		small bool
+		size  int64
+	}{{false, 0}, {false, 300}, {true, 0}} {
 		s := newStore(t)
-		if _, err := s.Save(home, photo, made(t, 8, 8)); err != nil || !s.Has(home, photo) {
+		size, err := s.Save(home, photo, made(t, 8, 8))
+		if err != nil || !s.Has(home, photo, int64(size.Bytes)) {
 			t.Fatal(err)
 		}
-		if err := os.Truncate(s.path(home, photo, small), 0); err != nil {
+		if err := os.Truncate(s.path(home, photo, c.small), c.size); err != nil {
 			t.Fatal(err)
 		}
-		if s.Has(home, photo) {
-			t.Errorf("small %v: it counts", small)
+		if s.Has(home, photo, int64(size.Bytes)) {
+			t.Errorf("small %v, %d bytes: it counts", c.small, c.size)
 		}
 	}
 }

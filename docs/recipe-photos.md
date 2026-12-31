@@ -84,6 +84,7 @@ For [#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://
 
 - **Moving a photo is one transaction.** Its age counts from when it was sent, so an old photo that has no place for a moment may be deleted in it.
 - **Putting a deleted photo in its place** fails on the foreign key: answer `gone`, and the phone sends the photo again.
+- **The app sends one photo at a time,** and keeps trying after `unavailable`. Each person has 2 places, and a lost connection can hold one for up to 2 minutes.
 - `photo` itself sends no live update. Tables that show photos need the triggers.
 
 ### Space and backup

@@ -19,24 +19,37 @@ if [ -z "$server" ] || [[ $server == -* ]]; then
   exit 2
 fi
 from=/var/backups/merinde
-mkdir -p "$to/photos"
-to=$(cd "$to" && pwd -P) # find doesn't look behind a link
+mkdir -p -- "$to/photos"
+to=$(CDPATH='' cd -- "$to" && pwd -P) # find doesn't look behind a link
 
-# One at a time. The lock is a link that names the process, so it is made in one go; after a crash nobody has that name.
+# One at a time. The lock is a link that names the process and when it began, so it is made in one go, and after a crash
+# nobody is meant by it.
+process() { echo "$1 $(ps -o lstart= -p "$1" 2>/dev/null || true)"; }
 lock=$to/.fetching
-if ! ln -s "$$" "$lock" 2>/dev/null; then
-  if ps -o command= -p "$(readlink "$lock")" 2>/dev/null | grep -q fetch-backup; then
+if ! ln -s "$(process $$)" "$lock" 2>/dev/null; then
+  other=$(readlink "$lock" || true)
+  if [ "$other" = "$(process "${other%% *}")" ] && [ "$other" != "${other%% *} " ]; then
     echo "NOT COPIED: another fetch-backup.sh is still at it" >&2
     exit 1
   fi
   rm -f "$lock"
-  ln -s "$$" "$lock"
+  ln -s "$(process $$)" "$lock"
 fi
+
+# Only what has one of our names is ours; everything else in the folder is left alone. That is also what macOS adds on a
+# USB stick: "._" and the name.
+time='[0-9]{8}[Tt][0-9]{6}[Zz]'
+id='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+photo="[0-9a-f]{16}\\.$id\\.$id\\.[0-9]+\\.age"
+# files <folder> <pattern> [more for find]: their names
+files() { find "$1" -maxdepth 1 -type f "${@:3}" | sed 's|.*/||' | grep -E "^($2)\$" | sort || true; }
 new=
 trap 'rm -rf "$new" "$lock"' EXIT
-# What a crash left: whole backups, half photos, and empty ones, which rsync would take for finished.
+# What a crash left: whole backups and half photos.
 rm -rf "$to"/.new.*
-find "$to/photos" -type f \( -name '.*.age.*' -o -name '*.age' -size 0 \) -delete
+files "$to/photos" "\\.$photo\\..+" | while read -r one; do
+  rm -f "$to/photos/$one"
+done
 new=$(mktemp -d "$to/.new.XXXXXX") # on the same disk, so what is complete can be moved
 
 not_copied() {
@@ -54,18 +67,24 @@ look() { ssh "$server" "ls $from && { ls $from/photos 2>/dev/null || true; }"; }
 copy() {
   [ -s "$1" ] || return 0
   # Not --files-from: with that the Mac's rsync copies nothing at all when one of them is gone.
-  # --ignore-existing: a finished file never changes, so a copy we have can't be replaced by a damaged one.
-  rsync --recursive --times --ignore-existing --include-from="$1" --exclude='*' "$server:$2/" "$3/" >> "$new/problems" 2>&1 || true
+  rsync --recursive --times --include-from="$1" --exclude='*' "$server:$2/" "$3/" >> "$new/problems" 2>&1 || true
 }
 has() { grep -qFx -- "$2" "$1"; }
-# The names of backups in what it reads, the newest first. Everything else isn't ours.
-backups() { grep -E "^($1)-[0-9]{8}[Tt][0-9]{6}[Zz]\.tar\.age$" | sort -r || true; } # merinde | aside | merinde|aside
-backups_here() { find "$to" -maxdepth 1 -type f | sed 's|.*/||' | backups "$1"; }
+# The names of backups in what it reads, the newest first.
+backups() { grep -E "^($1)-$time\.tar\.age$" | sort -r || true; } # merinde | aside | merinde|aside
+backups_here() { files "$to" '.*' | backups "$1"; }
 is_backup() { [ "$(head -c 21 "$to/$1")" = "age-encryption.org/v1" ]; }
 time_of() { sed 's/^[a-z]*-//; s/\..*//' <<< "$1" | tr tz TZ; }
-photos_here() { find "$to/photos" -type f -name '*.age' -size +0 | sed 's|.*/||' | sort; }
+photos_here() { files "$to/photos" "$photo" -size +0; }
 list_of() { echo "${1%.tar.age}.photos"; }
-lists() { find "$@" -maxdepth 1 -type f -name '*.photos' -exec cat {} +; }
+lists_in() { files "$1" "(merinde|aside)-$time\.photos"; }
+# What the lists in these folders name.
+named() {
+  local folder one
+  for folder in "$@"; do
+    lists_in "$folder" | while read -r one; do cat "$folder/$one"; done
+  done | sort -u
+}
 # Not here yet, or without the list that the server has for it.
 wanted() { # <what the server has> <backup>
   [ ! -s "$to/$2" ] || { [ ! -e "$to/$(list_of "$2")" ] && has "$1" "$(list_of "$2")"; }
@@ -109,7 +128,7 @@ done < "$new/all"
 copy "$new/lists" "$from" "$new/backups"
 
 # Also what an older backup here misses, if the server still has it.
-lists "$to" "$new/backups" | sort -u > "$new/named"
+named "$to" "$new/backups" > "$new/named"
 photos_here | comm -23 "$new/named" - > "$new/photos"
 copy "$new/photos" "$from/photos" "$to/photos"
 
@@ -152,10 +171,10 @@ if [ -n "$(find "$to/$newest" -mmin +2160)" ]; then
 fi
 
 # The lists without a backup.
-for one in "$to"/*.photos; do
-  [ -e "${one%.photos}.tar.age" ] || rm -f "$one"
+lists_in "$to" | while read -r one; do
+  [ -e "$to/${one%.photos}.tar.age" ] || rm -f "$to/$one"
 done
-lists "$to" | sort -u > "$new/named"
+named "$to" > "$new/named"
 photos_here > "$new/here"
 comm -23 "$new/named" "$new/here" > "$new/gone"
 : > "$new/needed"

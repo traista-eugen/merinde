@@ -34,6 +34,7 @@ type photo struct {
 	Kind   string      `json:"kind"`
 	Width  int         `json:"width"`
 	Height int         `json:"height"`
+	Bytes  int64       `json:"-"`
 }
 
 // addPhoto stores a picture under the id the phone made. The files are there before the row, and only the row makes
@@ -72,7 +73,7 @@ func (s *api) addPhoto(w http.ResponseWriter, r *http.Request, session auth.Sess
 		if m, err = findMember(ctx, tx, session.User.ID); err != nil {
 			return err
 		}
-		stored, err = row[photo](ctx, tx, `select id, kind, width, height from public.photo where id = $1 and household_id = $2`, id, m.household)
+		stored, err = row[photo](ctx, tx, `select id, kind, width, height, bytes from public.photo where id = $1 and household_id = $2`, id, m.household)
 		if err == gone {
 			err = nil
 		}
@@ -81,8 +82,8 @@ func (s *api) addPhoto(w http.ResponseWriter, r *http.Request, session auth.Sess
 	if err != nil {
 		return err
 	}
-	// Sent again after a lost answer. If only the files are missing, after a restore without them, they are welcome.
-	if stored != nil && s.photos.Has(m.household, id) {
+	// Sent again after a lost answer. If only the files are missing or damaged, such as after a restore without them, they are welcome.
+	if stored != nil && s.photos.Has(m.household, id, stored.Bytes) {
 		writeJSON(w, http.StatusOK, stored)
 		return nil
 	}
@@ -107,7 +108,7 @@ func (s *api) addPhoto(w http.ResponseWriter, r *http.Request, session auth.Sess
 		return row[photo](ctx, tx, `
 			insert into public.photo (id, household_id, kind, bytes, width, height) values ($1, $2, $3, $4, $5, $6)
 			on conflict (household_id, id) do update set bytes = excluded.bytes, width = excluded.width, height = excluded.height
-			returning id, kind, width, height`, id, m.household, kind, size.Bytes, size.Width, size.Height)
+			returning id, kind, width, height, bytes`, id, m.household, kind, size.Bytes, size.Width, size.Height)
 	})
 }
 

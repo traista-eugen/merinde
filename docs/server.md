@@ -104,6 +104,9 @@ They land in `Merinde backups` in your home folder, with the `aside-…` files t
 
 **The first time, look into the folder:** there should be at least one `merinde-….tar.age` with its `….photos`, and in `photos` as many files as the last line says. The Mac's own copying program was tried with a folder in place of the server, but never yet over the internet.
 
+- **"there is no list of the photos of …"** is right for backups from before the app had photos. Nothing is wrong; until they are gone from the Mac, no photo is deleted there.
+- **When the server is gone,** the photos on the Mac all stay, also those of backups older than 90 days. Delete the folder yourself when you no longer need it.
+
 ## Every day
 
 On the server:
@@ -137,7 +140,7 @@ Start with `sudo merinde status` on the server. It names each problem.
 | The program doesn't run, or an update or restore was interrupted | `sudo merinde repair` finishes it or goes back, and starts everything. If people may have used the new version already, it first says what would be missing and asks. If that doesn't help, `sudo merinde logs` says why |
 | "what people entered … isn't in the app" | An update went back after people had used the new version. The data from that time is in the file it names. If you don't need it, or have copied it: `sudo merinde confirm`. Until then it is kept |
 | "the app takes no new photos" | Less than 3 GB of the disk is free. New photos wait on the phones; everything else works. Make room as in the row about a full disk, or rent a bigger one |
-| "new backups may be without the newest photos", or "not all photos" | Less than 1 GB is free. The backup has all the data, but not the photos sent last. Make room as in the row about a full disk, then `sudo merinde backup` |
+| "new backups may be without the newest photos", or "not all photos" | Less than 1 GB is free. The backup has all the data, but not the photos sent last. Make room as in the row about a full disk, then `sudo merinde backup`. An update doesn't begin before that |
 | "the files of … photos are missing or damaged" | `sudo merinde backup`, and then `sudo merinde restore` with the file it names: that takes the good copies the server has. If some are still missing, copy the folder `photos` from your Mac to the server (below), that same file next to it, and restore it from there |
 | "Too many attempts" | Wait 10 minutes |
 | A forgotten password | `sudo merinde user password EMAIL` |

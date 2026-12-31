@@ -99,7 +99,14 @@ func TestAPhotoFromPhoneToPhone(t *testing.T) {
 }
 
 func (h *homes) hasFiles(id string) bool {
-	return h.photos.Has(testdb.UUID(h.t, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"), testdb.UUID(h.t, id))
+	for _, small := range []bool{false, true} {
+		f, err := h.photos.Open(testdb.UUID(h.t, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"), testdb.UUID(h.t, id), small)
+		if err != nil {
+			return false
+		}
+		f.Close()
+	}
+	return true
 }
 
 func TestAPhotoIsStoredOnce(t *testing.T) {
@@ -131,18 +138,43 @@ func TestAPhotoIsStoredOnce(t *testing.T) {
 	if raw, _ := h.picture("/v1/photos/"+anasOther, h.ana); widthOf(t, raw) != 80 {
 		t.Error("not the picture that was sent")
 	}
+
+	// A damaged one too, or the backup would never have it.
+	bytesOf := func() string { return h.sql(`select bytes from public.photo where id = $1`, anasOther) }
+	path := h.fileOf(anasOther)
+	if err := os.Truncate(path, 300); err != nil {
+		t.Fatal(err)
+	}
+	h.want("POST", add(anasOther), h.ana, jpegOf(80, 60), 200)
+	if raw, _ := h.picture("/v1/photos/"+anasOther, h.ana); widthOf(t, raw) != 80 || strconv.Itoa(len(raw)) != bytesOf() {
+		t.Errorf("a damaged one isn't put right: %d bytes, and its row says %s", len(raw), bytesOf())
+	}
+
+	// The program ends after it has written a lost picture, before the row knows of its size.
+	if _, err := h.photos.Save(testdb.UUID(t, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"), testdb.UUID(t, anasOther), []byte(jpegOf(200, 50))); err != nil {
+		t.Fatal(err)
+	}
+	h.is("the row follows", h.want("POST", add(anasOther), h.ana, jpegOf(200, 50), 200), `{"id": "`+anasOther+`", "kind": "recipe", "width": 200, "height": 50}`)
+	if raw, _ := h.picture("/v1/photos/"+anasOther, h.ana); strconv.Itoa(len(raw)) != bytesOf() {
+		t.Errorf("%d bytes, and its row says %s", len(raw), bytesOf())
+	}
 }
 
 func (h *homes) removeFiles(id string) {
+	h.t.Helper()
+	if err := os.Remove(h.fileOf(id)); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+func (h *homes) fileOf(id string) string {
 	h.t.Helper()
 	f, err := h.photos.Open(testdb.UUID(h.t, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"), testdb.UUID(h.t, id), false)
 	if err != nil {
 		h.t.Fatal(err)
 	}
 	f.Close()
-	if err := os.Remove(f.Name()); err != nil {
-		h.t.Fatal(err)
-	}
+	return f.Name()
 }
 
 // The file is there before its row. If the program ends in between, it is as if nothing was sent.

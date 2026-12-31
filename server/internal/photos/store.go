@@ -149,14 +149,15 @@ func syncDir(dir string) error {
 	return d.Sync()
 }
 
-// Has says whether the picture's files are there, and not empty.
-func (s *Store) Has(household, id pgtype.UUID) bool {
-	for _, small := range []bool{false, true} {
-		if f, err := os.Stat(s.path(household, id, small)); err != nil || f.Size() == 0 {
-			return false
-		}
+// Has says whether the picture's files are there and whole: the full one with the bytes its row names, as
+// server/deploy/merinde looks at it too, and the small one not empty.
+func (s *Store) Has(household, id pgtype.UUID, bytes int64) bool {
+	full, err := os.Stat(s.path(household, id, false))
+	if err != nil || full.Size() != bytes {
+		return false
 	}
-	return true
+	small, err := os.Stat(s.path(household, id, true))
+	return err == nil && small.Size() > 0
 }
 
 // Open gives the picture or its small copy; fs.ErrNotExist when the file is missing.

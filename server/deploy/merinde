@@ -421,8 +421,8 @@ TEXT
 cmd_new_key() {
   need_installed
   new_backup_key
-  cmd_backup
   say "Backups from before today still need the key from their time: keep its entry too."
+  cmd_backup
 }
 
 # --- Backup ---
@@ -654,14 +654,14 @@ nightly() {
 
 deleted_after() { date --date "@$(($(stat --format %Y "$1") + KEEP_DAYS * 86400))" +%F; } # <file>
 
-cmd_backup() {
+cmd_backup() { # [what else to say when it stops]
   need_installed
   local file one
   # After a power cut Postgres may still be putting itself right.
   start_postgres || die "the database doesn't start: see above"
   [ -d "$CHANGE" ] || tidy
   file=$BACKUPS/merinde-$(date --utc +%Y%m%dT%H%M%SZ).tar.age
-  save merinde "$file" "$(setting MERINDE_BACKUP_TO)" || die "there is no new backup: see above"
+  save merinde "$file" "$(setting MERINDE_BACKUP_TO)" || die "there is no new backup: see above${1:+. $1}"
   # Only once there is a new one, so a server that can't make any keeps its last ones.
   find "$BACKUPS" -maxdepth 1 -type f -name 'merinde-*.tar.age' -mtime "+$KEEP_DAYS" -delete
   find "$BACKUPS" -maxdepth 1 -type f -name 'aside-*.tar.age' ! -newermt "$(date --date "$KEEP_DAYS days ago" +%F)" | while read -r one; do
@@ -669,7 +669,7 @@ cmd_backup() {
   done
   forget_photos || true
   say "Backup made: $file ($(du --human-readable "$file" | cut -f1))"
-  [ "$uncopied" = 0 ] || die "this backup has all the data, but not all photos: see above"
+  [ "$uncopied" = 0 ] || die "this backup has all the data, but not all photos: see above${1:+. $1}"
 }
 
 # --- Changing over, for an update and a restore ---
@@ -952,7 +952,7 @@ $edits"
   new=$(git -C "$SOURCE" rev-parse origin/HEAD)
 
   step "Making a backup"
-  cmd_backup
+  cmd_backup "No update was made"
   need_room || die "nothing was changed"
   open_change update
 
