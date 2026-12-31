@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -283,6 +285,7 @@ func TestSafeErrorKeepsOnlySafeWords(t *testing.T) {
 		"ours: *errors.errorString":       errors.Join(ours{}, errors.New("secret")),
 		"context canceled":                d.Backend().Ping(closed),
 		"no rows in result set":           fmt.Errorf("secret: %w", pgx.ErrNoRows),
+		"no space left on device":         fmt.Errorf("secret: %w", &os.PathError{Op: "write", Path: "secret", Err: syscall.ENOSPC}),
 		"*strconv.NumError":               &strconv.NumError{Func: "secret", Err: nil},
 		"dial tcp 192.0.2.1:1: no way in": fmt.Errorf("secret: %w", &net.OpError{Op: "dial", Net: "tcp", Addr: &net.TCPAddr{IP: net.IPv4(192, 0, 2, 1), Port: 1}, Err: errors.New("no way in")}),
 	} {

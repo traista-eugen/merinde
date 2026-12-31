@@ -15,6 +15,7 @@ import (
 	"github.com/traista-eugen/merinde/server/internal/ai/aitest"
 	"github.com/traista-eugen/merinde/server/internal/auth"
 	"github.com/traista-eugen/merinde/server/internal/live"
+	"github.com/traista-eugen/merinde/server/internal/photos"
 	"github.com/traista-eugen/merinde/server/internal/testdb"
 )
 
@@ -37,6 +38,8 @@ type server struct {
 	auth *auth.Service
 	log  *lockedBuffer
 	hub  *live.Hub
+	// photos is the store the server uses.
+	photos *photos.Store
 }
 
 func newServer(t *testing.T) *server { return newServerWith(t, nil) }
@@ -49,7 +52,7 @@ func newServerWith(t *testing.T, change func(*api, *http.Server)) *server {
 	log := &lockedBuffer{}
 	logger := slog.New(slog.NewJSONHandler(log, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	hub := live.New(logger)
-	inside := &api{db: d.DB, auth: a, live: hub, gateway: aitest.New().Gateway(aitest.Spark), jobs: newJobs(logger), log: logger, times: defaultLiveTimes}
+	inside := &api{db: d.DB, auth: a, live: hub, gateway: aitest.New().Gateway(aitest.Spark), jobs: newJobs(logger), photos: photos.New(t.TempDir()), log: logger, times: defaultLiveTimes, photoTime: photoTime}
 	s := httptest.NewUnstartedServer(nil)
 	if change != nil {
 		change(inside, s.Config)
@@ -57,7 +60,7 @@ func newServerWith(t *testing.T, change func(*api, *http.Server)) *server {
 	s.Config.Handler = handlerFor(inside)
 	s.Start()
 	t.Cleanup(s.Close)
-	return &server{s, t, d, a, log, hub}
+	return &server{s, t, d, a, log, hub, inside.photos}
 }
 
 // do returns the status, the answer and its headers.
@@ -80,6 +83,9 @@ func (s *server) do(method, path, token, body string) (int, map[string]any, http
 		s.t.Fatal(err)
 	}
 	var answer map[string]any
+	if res.Header.Get("Content-Type") == "image/jpeg" {
+		return res.StatusCode, nil, res.Header
+	}
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &answer); err != nil || res.Header.Get("Content-Type") != "application/json" {
 			s.t.Errorf("%s %s: not JSON: %q", method, path, raw)

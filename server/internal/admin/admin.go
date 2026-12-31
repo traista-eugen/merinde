@@ -54,6 +54,14 @@ type Options struct {
 type Server struct {
 	Certificates []https.Certificate `json:"certificates"`
 	Backup       *Backup             `json:"backup"`
+	Disk         *Disk               `json:"disk,omitempty"`
+}
+
+// Disk is the room that is left where the photos are.
+type Disk struct {
+	Free uint64 `json:"free"` // bytes
+	// NoPhotos: it is so little that new photos are refused.
+	NoPhotos bool `json:"no_photos"`
 }
 
 // Backup has when the last good one was made, or null for none.

@@ -175,6 +175,15 @@ export function serverLines(server, now = new Date(), timeZone) {
       bad: true,
     });
   }
+  if (server?.disk) {
+    const { free, no_photos } = server.disk;
+    lines.push({
+      name: "Disk",
+      text: `${(free / 2 ** 30).toFixed(1)} GB free` +
+        (no_photos ? ". New photos are refused below 3 GB. Run `sudo merinde status` on the server." : ""),
+      bad: no_photos,
+    });
+  }
   for (const { name, until, problem } of server?.certificates ?? []) {
     lines.push({
       name,

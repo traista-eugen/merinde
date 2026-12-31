@@ -18,6 +18,7 @@ import (
 	"github.com/traista-eugen/merinde/server/internal/admin"
 	"github.com/traista-eugen/merinde/server/internal/config"
 	"github.com/traista-eugen/merinde/server/internal/https"
+	"github.com/traista-eugen/merinde/server/internal/photos"
 )
 
 // report is what a running program says about itself, only to this computer.
@@ -87,13 +88,20 @@ func health(ctx context.Context, c config.Config, out io.Writer) error {
 }
 
 // serverState is what the admin website shows about the server itself.
-func serverState(names *https.Names, backups string, log *slog.Logger) func() admin.Server {
+func serverState(names *https.Names, backups string, pictures *photos.Store, log *slog.Logger) func() admin.Server {
 	return func() (state admin.Server) {
 		if names != nil {
 			state.Certificates = names.Certificates()
 		}
 		if backups != "" {
 			state.Backup = &admin.Backup{At: newestBackup(backups, log), Aside: putAside(backups)}
+		}
+		if pictures != nil {
+			if free, err := pictures.Free(); err != nil {
+				log.Warn("can't look how full the disk is", "error", err)
+			} else {
+				state.Disk = &admin.Disk{Free: free, NoPhotos: free < photos.MinFree}
+			}
 		}
 		return state
 	}

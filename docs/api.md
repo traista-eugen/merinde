@@ -23,7 +23,8 @@ What the apps call for a household's data ([#94](https://github.com/traista-euge
 | `last_variant` | 409 | A recipe keeps one variant: delete the recipe |
 | `goal_too_low` | 400 | A [calorie goal](#your-calorie-goal) under 1,200 kcal: "follow a doctor's plan" |
 | `invalid_invite` | 404 | Wrong, used up or expired |
-| `too_large` | 413 | More than 256 KB in one request, or more ticks than allowed. Send less at once |
+| `too_large` | 413 | More than 256 KB in one request, or more ticks than allowed: send less at once. A [photo](#photos) over 4 MB or 2048 px: make it smaller |
+| `no_space` | 507 | The server's disk is nearly full, so it takes no new [photos](#photos). Keep the photo and try again after hours, not seconds; everything else works |
 | `text_too_long` | 400 | A text for the AI is over its limit |
 | `ai_refused` | 400 | The AI won't answer this text: write it differently |
 | `stopped` | 409 | The phone stopped this AI request |
@@ -32,7 +33,7 @@ What the apps call for a household's data ([#94](https://github.com/traista-euge
 | `ai_unavailable` | 503 | No AI provider answers |
 | `timeout` | 504 | The AI took too long |
 
-**Send again or give up?** 5xx and no answer: send the same request again later. 401: sign in, keep what is unsent. 413: split it. 429: wait. Only 400, 403, 404 and 409 are final. An [AI request](#ai) keeps its `request_id` when it is sent again.
+**Send again or give up?** 5xx and no answer: send the same request again later (`no_space`: much later). 401: sign in, keep what is unsent. 413: split it, or make the photo smaller. 429: wait. Only 400, 403, 404 and 409 are final. An [AI request](#ai) keeps its `request_id` when it is sent again.
 
 **Every request is safe to repeat:** nothing is added, counted or taken twice, except that a new invite is only recognised for a minute. But after a lost answer, some second answers don't say that the first try worked:
 
@@ -46,7 +47,7 @@ What the apps call for a household's data ([#94](https://github.com/traista-euge
 
 | Limit | |
 |-------|-|
-| A request | 256 KB |
+| A request | 256 KB; a [photo](#photos) 4 MB |
 | Names of a household, member, variant, pantry or list item | 1 to 80 characters |
 | `diets`, `allergies` | 50 each, of 1 to 200 characters |
 | `ids` (`plan/remove`, `list/clear`) | 1,000 |
@@ -273,6 +274,25 @@ All `POST`s also `text_too_long`, `ai_refused`, `stopped`, `ai_busy`, `invalid_o
 | `too_many` | Only with `own_dishes`: with this day the request would have more than 28 dishes, or an earlier day was left out for that. Ask for the rest in another request |
 
 **`items` of a list** aren't saved: show them first. `name`, `is_food`, `action` (`add`, `used`, `thrown_away`, `set`), `quantity` + `unit` or `level`, `expires_on`, `expiry_estimated`, and `product`: `id`, `name`, `default_unit`, `score` (0.5 to 1), or null when the catalogue has nothing close. With `shopping` every action is `add`, and household goods come too, with `is_food: false`. Send `is_food` on to `POST /v1/list`.
+
+## Photos
+
+A photo is sent first and then put to use, such as on a recipe ([#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://github.com/traista-eugen/merinde/issues/118); not there yet). Design: [recipe-photos.md](recipe-photos.md#3-storage).
+
+| Request | Sends | Answer | Codes |
+|---------|-------|--------|-------|
+| `POST /v1/photos?id={id}&kind=recipe` | The JPEG itself as the body, no JSON | `Photo` = `id`, `kind`, `width`, `height` | `too_large`, `no_space` |
+| `GET /v1/photos/{id}` | | The JPEG | `gone` |
+| `GET /v1/photos/{id}?size=small` | | At most 400 px on the longer side, for lists | `gone` |
+| `DELETE /v1/photos/{id}` | | 204, and nobody can open it any more | |
+
+- **`id`** is a new UUID made on the phone. The same id again is the same photo: the first picture stays, whatever comes after. Never use an id for another picture, also not after deleting it: the backup may keep the first one.
+- **The picture:** baseline JPEG in sRGB or grey, at most 4 MB and 2048 px on a side, stored upright. Refused with `invalid_request`: anything else, progressive JPEG, one stored in more passes than it has colours, and a picture that only its metadata turns. The server writes it anew, without metadata.
+- **Turn the colours into sRGB before sending.** A Display P3 JPEG, as iPhones make, is accepted too, but its profile is dropped with the metadata, so its colours come out duller.
+- **It has 2 minutes to arrive.** `unavailable`: it was cut off or too slow, or 2 others of yours, or 8 in all, are arriving. Send it again.
+- **A picture never changes,** so keep what you have loaded, under its id. Answers are `no-store`.
+- **Keep your copy until the photo is in its place.** One that nothing shows may be deleted after a day. If its place then answers `gone`, send it again.
+- `photo` sends no live update; what shows it does.
 
 ## Live updates
 

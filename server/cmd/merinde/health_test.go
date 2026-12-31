@@ -13,6 +13,7 @@ import (
 
 	"github.com/traista-eugen/merinde/server/internal/config"
 	"github.com/traista-eugen/merinde/server/internal/https"
+	"github.com/traista-eugen/merinde/server/internal/photos"
 )
 
 func TestHealthSaysWhatIsWrong(t *testing.T) {
@@ -89,6 +90,21 @@ func TestInUse(t *testing.T) {
 	}
 	if err := inUse(dir); err == nil {
 		t.Error("no error for a mark that stays")
+	}
+}
+
+func TestTheDiskIsNearlyFull(t *testing.T) {
+	pictures := photos.New(t.TempDir())
+	state := serverState(nil, "", pictures, slog.New(slog.DiscardHandler))
+	for free, noPhotos := range map[uint64]bool{photos.MinFree: false, photos.MinFree - 1: true} {
+		pictures.Free = func() (uint64, error) { return free, nil }
+		if got := state().Disk; got == nil || got.Free != free || got.NoPhotos != noPhotos {
+			t.Errorf("%d free: %+v", free, got)
+		}
+	}
+	pictures.Free = func() (uint64, error) { return 0, os.ErrPermission }
+	if got := state().Disk; got != nil {
+		t.Errorf("not known: %+v", got)
 	}
 }
 
