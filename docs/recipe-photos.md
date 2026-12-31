@@ -8,7 +8,7 @@ Your own photos: one on the recipe, and as many as you need on its steps, to see
 |------|------|-------|
 | 1 ([#117](https://github.com/traista-eugen/merinde/issues/117)) | Your photo on a recipe | Storage ([#116](https://github.com/traista-eugen/merinde/issues/116)) |
 | 2 ([#118](https://github.com/traista-eugen/merinde/issues/118)) | Photos on the steps | Storage; in cooking mode once that is built ([#112](https://github.com/traista-eugen/merinde/issues/112)) |
-| 3 ([#116](https://github.com/traista-eugen/merinde/issues/116)) | Storage on our server; built first, and used by receipts too ([#16](https://github.com/traista-eugen/merinde/issues/16)) | Our own server ([#92](https://github.com/traista-eugen/merinde/issues/92)) |
+| 3 ([#116](https://github.com/traista-eugen/merinde/issues/116)) | Storage on our server; built first | Our own server ([#92](https://github.com/traista-eugen/merinde/issues/92)) |
 
 ## 1. Your photo on a recipe
 
@@ -20,9 +20,9 @@ Your own photos: one on the recipe, and as many as you need on its steps, to see
 
 ## 2. Photos on the steps
 
-- **Adding:** a camera button on each step, on the recipe page and in cooking mode. Up to 5 per step and 60 per recipe, each with an optional caption ("this brown, not darker").
+- **Adding:** a camera button on each step, on the recipe page and in cooking mode. Up to 5 per step and 60 per variant, each with an optional caption ("this brown, not darker").
 - **Looking:** small tiles under the step; a tap opens them full screen, with zoom and swiping.
-- **Moving and deleting:** from the full-screen view. Deleting removes the photo from every version and variant, for everyone; the question says so ("Also in Original"). "Only from this variant" takes it off here and keeps it there.
+- **Moving and deleting:** from the full-screen view. Deleting removes the photo from every version and variant, for everyone; the question says so ("Also in Original"). "Only from this variant" takes it off here, also as this variant's own cover, and keeps it there.
 
 ### When the recipe changes
 
@@ -61,7 +61,7 @@ An AI change can reword, add, remove or reorder steps, so a step's number isn't 
 
 | Table | Holds |
 |-------|-------|
-| `photo` (built) | `id`, `household_id`, `kind` (recipe; receipt later), size in bytes and pixels, who and when |
+| `photo` (built) | `id`, `household_id`, `kind` (only recipe so far), size in bytes and pixels, who and when |
 | `recipe_photo` (built) | `photo_id`, `recipe_id`, `caption` |
 | `recipe_photo_place` (built) | `photo_id`, `recipe_version_id`, `step` (from 1, null = Other photos), order |
 | `recipe_version` | `from_steps`: for each step the old one it was, from its text and `from_step`. `restored_from`: the number of the version it brings back |
@@ -69,7 +69,7 @@ An AI change can reword, add, remove or reorder steps, so a step's number isn't 
 
 - All have `household_id`, with the same access rules and composite foreign keys as the other household tables.
 - The key of `photo` is `(household_id, id)`: with the id alone, a taken one would show that another household has it.
-- `photo` replaces `receipt.photo_path`, which nothing uses yet; it goes with [#16](https://github.com/traista-eugen/merinde/issues/16).
+- Receipts ([#16](https://github.com/traista-eugen/merinde/issues/16)) keep no photo, so they don't use this.
 - **Deleting** a photo or household removes the rows, and from then on nobody can open the photo. Those of a deleted recipe or variant go with the hourly look below. The files go later.
 - **Unused** is a photo that no version and no cover names, such as one of a deleted variant. The program looks every hour and deletes its row once the photo was sent more than a day ago.
 - **Live updates:** a photo is a change of the recipe, so other phones load it.
@@ -77,11 +77,11 @@ An AI change can reword, add, remove or reorder steps, so a step's number isn't 
 
 ### How something new shows photos
 
-Recipes do it in `20261231230000_recipe_photos.sql`; receipts ([#16](https://github.com/traista-eugen/merinde/issues/16)) are next. All in the migration that adds the table or column:
+Recipes do it in `20261231230000_recipe_photos.sql`. All in the migration that adds the table or column:
 
 1. **Point to the photo** with `foreign key (photo_id, household_id) references public.photo (id, household_id) on delete cascade`, or for a cover `on delete set null (cover_photo_id)`.
 2. **Replace `private.photo_is_used(one public.photo)`** so that it says true or false for your `kind`, and null for all others. Null means "nobody can say", and the photo stays. Keep what it says for the other kinds. **A place it forgets loses its photos after a day.**
-3. **A new kind** (receipt) also goes into the check on `photo.kind` and into `addPhoto`.
+3. **A new kind** also goes into the check on `photo.kind` and into `addPhoto`.
 
 - **Moving a photo is one transaction.** Its age counts from when it was sent, so an old photo that has no place for a moment may be deleted in it.
 - **Putting a deleted photo in its place** fails on the foreign key: answer `gone`, and the phone sends the photo again.
@@ -113,7 +113,7 @@ Recipes do it in `20261231230000_recipe_photos.sql`; receipts ([#16](https://git
 | The recipe is changed while a photo is waiting to be sent | The photo goes to that step if it's still there, else to Other photos |
 | A photo sent late finds its step full, or the variant at 60 | It goes to Other photos, also above the limit; it is never dropped |
 | A new cover sent late, and meanwhile someone chose another | Theirs stays (`changed`): it would be deleted a day later. The app asks |
-| "Only from this variant", while someone takes it off the other one | Refused (`changed`): one of them keeps it |
+| "Only from this variant", and no other variant and no other cover shows it | Refused (`changed`), also when someone takes it off the other one at the same moment: it would be deleted a day later |
 | The recipe is deleted before the photo is sent | The photo is dropped, and the app says so |
 | No access to the camera | The library still works; it needs no permission |
 | HEIC, screenshots, panoramas | Turned into JPEG on the phone; very long ones are scaled down |

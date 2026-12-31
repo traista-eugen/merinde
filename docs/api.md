@@ -301,14 +301,16 @@ A photo is sent first and then put to use, such as [on a recipe](#photos-on-reci
 
 | Address | Sends | Gets | Codes |
 |---------|-------|------|-------|
-| `POST /v1/variants/{id}/photos` | `photo_id`, `version_id`: the version it was taken for, `step?`, `caption?` | `version_id`, `photos` of the newest version | `gone` |
+| `POST /v1/variants/{id}/photos` | `photo_id`, `version_id`: the version it was taken for, `step?`, `caption?` | `version_id`, `photos` of the newest version; the variant's own `cover_photo_id` | `gone` |
 | `POST /v1/variants/{id}/photos/move` | `photo_id`, `version_id`: the newest, `step` (null: Other photos) | the same | `gone`, `changed` (a newer version, or the step has 5) |
-| `POST /v1/variants/{id}/photos/remove` | `photo_id` | the same, without it in any version | `gone`, `changed` (no other variant has it: delete it instead) |
-| `PATCH /v1/photos/{id}` | `caption`: up to 120 characters, or null | `id`, `caption` | `gone` |
+| `POST /v1/variants/{id}/photos/remove` | `photo_id` | the same, without it in any version or as this variant's own cover | `gone`, `changed` (no other variant and no other cover shows it: delete it instead) |
+| `PATCH /v1/photos/{id}` | `caption`: one line, up to 120 characters, or null | `id`, `caption` | `gone` |
 
 - **Adding is never refused for its place.** With 5 on the step, 60 in the variant, or no such step any more, it goes to Other photos: look in the answer. Sent again, it changes nothing.
 - **`gone` when adding or as a cover:** send the photo again, then ask again. `gone` once more: the recipe or variant was deleted.
-- **A cover** is any photo of the household, also one on a step. A variant without its own shows the recipe's. **`replaces`** is the cover on the screen, or null. If there is another by now: `changed`, and that one stays.
+- **A cover** is any photo of the household, also one on a step. A variant without its own shows the recipe's. **`replaces`** is the `cover_photo_id` of this recipe or variant itself, as last read: null for a variant that shows the recipe's. If there is another by now: `changed`, and that one stays.
+- **Moving a photo from one use to another:** put it in its new place first, then take it out of the old one. In between nothing shows it, and the clean-up may delete it.
+- **Line breaks** and control characters in a `caption` become spaces.
 - **Nothing to do when a recipe changes:** a new version, a restored one and a new variant come with their photos ([rules](recipe-photos.md#when-the-recipe-changes)).
 
 ## Live updates

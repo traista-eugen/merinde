@@ -2,7 +2,7 @@
 -- lost on the way.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(73);
+select plan(82);
 
 insert into auth.users (id, email) values
   ('11111111-1111-1111-1111-111111111111', 'ana@example.test'),
@@ -43,6 +43,12 @@ create function tests.add(variant integer, n integer, photo integer, step intege
   $$ select public.add_step_photo(tests.id('variant', variant), tests.version(variant, n), tests.id('photo', photo), step, caption) $$;
 create function tests.move(variant integer, n integer, photo integer, step integer) returns void language sql as
   $$ select public.move_step_photo(tests.id('variant', variant), tests.version(variant, n), tests.id('photo', photo), step) $$;
+create function tests.covers(recipe integer, variant integer) returns text language sql stable as $$
+  select concat_ws(' ', coalesce(right(r.cover_photo_id::text, 3), '-'), coalesce(right(v.cover_photo_id::text, 3), '-'))
+  from public.recipe r, public.recipe_variant v where r.id = tests.id('recipe', recipe) and v.id = tests.id('variant', variant)
+$$;
+create function tests.off(variant integer, photo integer) returns void language sql as
+  $$ select public.take_off_photo(tests.id('variant', variant), tests.id('photo', photo)) $$;
 -- "1: 1 2, 3: 7, other: 4"
 create function tests.places(variant integer, n integer) returns text language sql stable as $$
   select coalesce(string_agg(coalesce(step::text, 'other') || ': ' || photos, ', ' order by step nulls last), '')
@@ -129,6 +135,14 @@ select is(tests.places(31, 2), '1: 32 33 34 35 36, 2: 31', 'Full again after one
 select tests.save(31, '{Mix,Bake}', null, 1);
 select is(tests.places(31, 3), '1: 31 32 33 34 35, other: 36', 'Restored places come first; what has no room goes to the others');
 
+-- Restored among the others, in their old order, wherever they were since.
+select tests.recipe(8, 81), tests.save(81, '{Mix}'), tests.send(701, 703);
+select tests.add(81, 1, n, null) from generate_series(701, 703) n;
+select tests.save(81, '{Mix}');
+select tests.move(81, 2, 703, 1), tests.move(81, 2, 702, 1);
+select tests.save(81, '{Mix}', null, 1);
+select is(tests.places(81, 3), 'other: 701 702 703', 'The other photos are in their old order too');
+
 ---------------------------------------------------------------------------------------------------
 -- A photo that is sent late lands where it would be if it had been there in time.
 select tests.recipe(4, 41), tests.save(41, '{Mix,Bake,Serve}'), tests.send(41, 49);
@@ -179,12 +193,33 @@ select set_config('tests.made', version_id::text, true)
 select is_empty($$select 1 from public.recipe_photo_place where recipe_version_id::text = current_setting('tests.made')$$, 'And none of another recipe');
 
 -- Taking a photo off one variant.
-select throws_ok($$select public.take_off_photo(tests.id('variant', 1), tests.id('photo', 2))$$, 'PT409', null, 'Not when no other variant has it');
+select throws_ok($$select public.take_off_photo(tests.id('variant', 1), tests.id('photo', 2))$$, 'PT409', null, 'Not when nothing else shows it');
 select public.take_off_photo(tests.id('variant', 1), tests.id('photo', 1));
 select is(tests.places(1, 1) || ' | ' || tests.places(1, 3), '2: 2 6 7 8 4, other: 5 9 3 | 2: 2 6 7 8 4, 3: 10, other: 5 9 3 11',
   'It is off every version of this variant');
 select is((select count(*)::int from public.recipe_photo_place where photo_id = tests.id('photo', 1)), 1, 'And still in the other');
 select lives_ok($$select public.take_off_photo(tests.id('variant', 1), tests.id('photo', 1))$$, 'Twice is fine');
+
+-- A cover shows it too, but the variant's own one goes with it.
+select tests.recipe(9, 91), tests.recipe(9, 92), tests.save(91, '{Mix}'), tests.save(92, '{Mix}'), tests.send(711, 713);
+select tests.add(91, 1, n, 1) from generate_series(711, 712) n;
+update public.recipe_variant set cover_photo_id = tests.id('photo', 711) where id = tests.id('variant', 91);
+select throws_ok('select tests.off(91, 711)', 'PT409', null, 'Its own cover alone doesn''t keep a photo');
+select is(tests.places(91, 1) || ', cover: ' || tests.covers(9, 91), '1: 711 712, cover: - 711', 'And nothing happened');
+update public.recipe set cover_photo_id = tests.id('photo', 711) where id = tests.id('recipe', 9);
+select tests.off(91, 711);
+select is(tests.places(91, 1) || ', cover: ' || tests.covers(9, 91), '1: 712, cover: 711 -', 'The recipe''s cover does, and its own is gone');
+update public.recipe_variant set cover_photo_id = tests.id('photo', 712) where id = tests.id('variant', 92);
+select tests.off(91, 712);
+select is(tests.places(91, 1) || ', cover: ' || tests.covers(9, 92), ', cover: 711 712', 'So does another variant''s');
+select throws_ok('select tests.off(92, 712)', 'PT409', null, 'Which is the last one now');
+select is(tests.covers(9, 92), '711 712', 'And stays');
+update public.recipe_variant set cover_photo_id = tests.id('photo', 711) where id = tests.id('variant', 91);
+select tests.off(91, 711);
+select is(tests.covers(9, 91), '711 -', 'A cover that is on no step is taken off too');
+update public.recipe_variant set cover_photo_id = tests.id('photo', 713) where id = tests.id('variant', 91);
+select tests.add(91, 1, 711, 1), tests.off(91, 711);
+select is(tests.covers(9, 91), '711 713', 'Another cover stays');
 
 ---------------------------------------------------------------------------------------------------
 -- Covers, and what counts as used.

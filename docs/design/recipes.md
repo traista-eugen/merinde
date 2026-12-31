@@ -85,7 +85,7 @@ _Approved 2026-12-29 ([#117](https://github.com/traista-eugen/merinde/issues/117
 | Cover | The photo fills the header under a dark gradient; title and meta stay white. A button on the photo: "Add a photo" or "Change". In lists and the plan it replaces the colour tile; without a photo the colour and initial stay |
 | Adding a cover | Sheet: Take a photo, Choose from library, Use a photo from a step. Changing adds "Remove photo". Footnote: "Only your household sees it. Where you took it is removed from the photo, and the AI never gets it." |
 | Placing | Black full screen: drag, pinch to zoom, thirds grid; "Use photo", "Another photo". Cancel closes |
-| On a step | 64 pt tiles under the time, then a camera tile until there are 5, or 60 in the recipe |
+| On a step | 64 pt tiles under the time, then a camera tile until there are 5, or 60 in the variant |
 | Full screen | "Step 2 · Roast", "1 of 2 · Ana, 30 Oct"; swipe, zoom, the caption under it; Caption, Move, Cover, Delete |
 | Caption | One line in a sheet, up to 120 characters; empty removes it |
 | Move | The recipe's steps as a list, full ones greyed out, and Other photos |

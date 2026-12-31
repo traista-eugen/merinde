@@ -195,7 +195,7 @@ begin
       on restored.recipe_variant_id = new.recipe_variant_id and restored.version = new.restored_from
     left join public.recipe_photo_place back on back.recipe_version_id = restored.id and back.photo_id = p.photo_id
     where p.recipe_version_id = before
-    order by is_back desc, coalesce(back.step, p.step) nulls last, coalesce(back.position, p.position)
+    order by is_back desc, case when back.photo_id is not null then back.step else p.step end nulls last, coalesce(back.position, p.position)
   loop
     perform private.place_photo(new.household_id, new.id, one.photo_id, one.step);
   end loop;
@@ -325,19 +325,18 @@ begin
 end;
 $$;
 
--- "Only from this variant": takes a photo off all versions of one variant. Another one must have it, or it would be
--- deleted within a day though nobody asked for that. The recipe is locked, so two variants can't each count on the other.
+-- "Only from this variant": takes a photo off all versions of one variant, and off its own cover. Something else must
+-- show it, another variant's steps or any other cover, or it would be deleted within a day though nobody asked for that.
+-- The photo is locked, so two variants can't each count on the other.
 create function public.take_off_photo(p_variant_id uuid, p_photo_id uuid) returns void
 language plpgsql
 set search_path = ''
 as $$
 declare
-  its public.recipe_variant;
+  its public.recipe_variant := private.lock_variant(p_variant_id);
 begin
-  perform 1 from public.recipe r
-  where r.id = (select v.recipe_id from public.recipe_variant v where v.id = p_variant_id) for no key update;
-  its := private.lock_variant(p_variant_id);
-  if not exists (
+  perform 1 from public.photo p where p.id = p_photo_id and p.household_id = its.household_id for no key update;
+  if its.cover_photo_id is distinct from p_photo_id and not exists (
     select 1 from public.recipe_photo_place p join public.recipe_version n on n.id = p.recipe_version_id
     where p.photo_id = p_photo_id and n.recipe_variant_id = its.id
   ) then
@@ -345,12 +344,18 @@ begin
   end if;
   if not exists (
     select 1 from public.recipe_photo_place p join public.recipe_version n on n.id = p.recipe_version_id
-    where p.photo_id = p_photo_id and n.recipe_variant_id <> its.id
+    where p.photo_id = p_photo_id and p.household_id = its.household_id and n.recipe_variant_id <> its.id
+  )
+  and not exists (select 1 from public.recipe r where r.cover_photo_id = p_photo_id and r.household_id = its.household_id)
+  and not exists (
+    select 1 from public.recipe_variant v
+    where v.cover_photo_id = p_photo_id and v.household_id = its.household_id and v.id <> its.id
   ) then
-    raise exception 'no other variant has the photo' using errcode = 'PT409';
+    raise exception 'nothing else shows the photo' using errcode = 'PT409';
   end if;
   delete from public.recipe_photo_place p using public.recipe_version n
   where n.id = p.recipe_version_id and n.recipe_variant_id = its.id and p.photo_id = p_photo_id;
+  update public.recipe_variant v set cover_photo_id = null where v.id = its.id and v.cover_photo_id = p_photo_id;
 end;
 $$;
 

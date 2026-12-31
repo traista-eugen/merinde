@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -57,22 +58,26 @@ func addPhotos(ctx context.Context, tx db.Tx, m member, versions []*recipeVersio
 	return nil
 }
 
-// variantPhotos is the answer to every change of a step photo: how the newest version is now.
+// variantPhotos is the answer to every change of a step photo: how the newest version is now, and the variant's own
+// cover, which goes with a photo that is taken off.
 type variantPhotos struct {
-	VersionID pgtype.UUID `json:"version_id"`
-	Photos    []stepPhoto `json:"photos"`
+	VersionID    pgtype.UUID `json:"version_id"`
+	CoverPhotoID pgtype.UUID `json:"cover_photo_id"`
+	Photos       []stepPhoto `json:"photos"`
 }
 
 func photosNow(ctx context.Context, tx db.Tx, m member, variant pgtype.UUID) (any, error) {
 	var v recipeVersion
+	var cover pgtype.UUID
 	err := tx.QueryRow(ctx, `
-		select id from public.recipe_version where recipe_variant_id = $1 and household_id = $2 order by version desc limit 1`,
-		variant, m.household).Scan(&v.ID)
+		select n.id, v.cover_photo_id from public.recipe_variant v join public.recipe_version n on n.recipe_variant_id = v.id
+		where v.id = $1 and v.household_id = $2 order by n.version desc limit 1`,
+		variant, m.household).Scan(&v.ID, &cover)
 	if err != nil {
 		return nil, err
 	}
 	err = addPhotos(ctx, tx, m, []*recipeVersion{&v})
-	return variantPhotos{v.ID, v.Photos}, err
+	return variantPhotos{v.ID, cover, v.Photos}, err
 }
 
 type stepPlace struct {
@@ -143,7 +148,7 @@ func (s *api) moveStepPhoto(w http.ResponseWriter, r *http.Request, session auth
 	})
 }
 
-// takeOffPhoto takes a photo off one variant, when another one has it too.
+// takeOffPhoto takes a photo off one variant, its cover too, when something else shows it.
 func (s *api) takeOffPhoto(w http.ResponseWriter, r *http.Request, session auth.Session) error {
 	id, err := pathID(r)
 	if err != nil {
@@ -166,12 +171,15 @@ func (s *api) takeOffPhoto(w http.ResponseWriter, r *http.Request, session auth.
 	})
 }
 
-// caption is a line under a photo. Nothing but spaces is none.
+// caption is one line under a photo: line breaks and the like become spaces. Nothing but spaces is none.
 func caption(value *string) (*string, error) {
 	if value == nil {
 		return nil, nil
 	}
-	line := strings.TrimSpace(*value)
+	if strings.ContainsRune(*value, 0) {
+		return nil, invalid("caption can't have a zero character.")
+	}
+	line := strings.Join(strings.FieldsFunc(*value, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
 	if line == "" {
 		return nil, nil
 	}
@@ -213,14 +221,15 @@ func (s *api) editPhoto(w http.ResponseWriter, r *http.Request, session auth.Ses
 // newCover is a change of a cover, in a request that may be about more.
 type newCover struct {
 	Cover opt[pgtype.UUID] `json:"cover_photo_id"`
-	// Replaces is the cover on the phone's screen, or null. A photo that waited for internet must not push out one that
+	// Replaces is the cover_photo_id of this recipe or variant itself, as the phone last read it. For a variant without
+	// its own that is null, though the screen shows the recipe's. A photo that waited for internet must not push out one that
 	// someone chose since, which would be deleted a day later.
 	Replaces opt[pgtype.UUID] `json:"replaces"`
 }
 
 func (c newCover) check() error {
 	if c.Cover.Sent && !c.Replaces.Sent {
-		return invalid("Send replaces too: the id of the cover on the screen, or null.")
+		return invalid("Send replaces too: the cover_photo_id of this recipe or variant itself, as last read, or null.")
 	}
 	return nil
 }

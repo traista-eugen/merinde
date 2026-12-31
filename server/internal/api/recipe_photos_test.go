@@ -154,6 +154,10 @@ func TestStepPhotos(t *testing.T) {
 	h.is("120 characters", at(caption(`"`+strings.Repeat("ă", 120)+`"`, 200), "caption"), `"`+strings.Repeat("ă", 120)+`"`)
 	caption(`"`+strings.Repeat("ă", 121)+`"`, 400)
 	h.is("none", caption(`"  "`, 200), `{"id": "`+shot(1)+`", "caption": null}`)
+	h.is("one line", at(caption(`" Așa\r\nde\tmaro\u2028\u0007 nu mai mult\n"`, 200), "caption"), `"Așa de maro nu mai mult"`)
+	h.refused("PATCH", "/v1/photos/"+shot(1), h.ioana, `{"caption": "a\u0000b"}`, 400, "invalid_request")
+	h.refused("PATCH", "/v1/photos/"+shot(1), h.ioana, `{"caption": "\u0000"}`, 400, "invalid_request")
+	h.is("no zero", at(h.now(original), "photos", 1, "caption"), `"Așa de maro nu mai mult"`)
 	h.refused("PATCH", "/v1/photos/"+shot(1), h.ioana, `{}`, 400, "invalid_request")
 	h.refused("PATCH", "/v1/photos/"+anasPhoto, h.ioana, `{"caption": "x"}`, 404, "gone") // on no step
 
@@ -163,6 +167,15 @@ func TestStepPhotos(t *testing.T) {
 	h.isText("off", places(h.want("POST", photosOf(original, "/remove"), h.ioana, ofPhoto(1), 200)), "1: 2, other: 3")
 	h.isText("twice", places(h.want("POST", photosOf(original, "/remove"), h.ioana, ofPhoto(1), 200)), "1: 2, other: 3")
 	h.isText("still on the other", places(h.now(noEggs)), "1: 1")
+
+	// Its cover goes with it, and the answer says so. The recipe's keeps the photo.
+	set := `{"cover_photo_id": "` + shot(1) + `", "replaces": null}`
+	h.want("PATCH", "/v1/variants/"+noEggs, h.ioana, set, 200)
+	h.refused("POST", photosOf(noEggs, "/remove"), h.ioana, ofPhoto(1), 409, "changed")
+	h.want("PATCH", "/v1/recipes/"+anasSoup, h.ioana, set, 200)
+	h.is("the cover", at(h.want("POST", photosOf(noEggs, ""), h.ioana, place(1, version1b, 1), 200), "cover_photo_id"), `"`+shot(1)+`"`)
+	h.is("off its only variant", h.want("POST", photosOf(noEggs, "/remove"), h.ioana, ofPhoto(1), 200), `{"version_id": "`+version1b+`", "cover_photo_id": null, "photos": []}`)
+	h.want("POST", photosOf(noEggs, ""), h.ioana, place(1, version1b, 1), 200)
 
 	h.want("POST", photosOf(noEggs, ""), h.ioana, place(2, version1b, 2), 200)
 	h.want("DELETE", "/v1/photos/"+shot(2), h.ana, "", 204)
