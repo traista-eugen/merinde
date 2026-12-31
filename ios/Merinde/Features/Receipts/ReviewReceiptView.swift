@@ -87,7 +87,7 @@ struct ReviewReceiptView: View {
             ) {
                 if let id = twin.id { Button("See it") { path.append(.saved(id)) } }
                 Button("It's another one") { change { $0.isAnother() } }
-                Button("Throw this away", role: .destructive) { asksToDiscard = true }
+                Button("Throw this away", role: .destructive) { asksToDiscard = true }.tint(.beet)
             }
         }
         if draft.hasOddDate(), let date = draft.date {
@@ -183,7 +183,7 @@ struct ReviewReceiptView: View {
                 ReceiptLineRow(line: line, currency: draft.currency, isLocked: isLocked, onOpen: { path.append(.match(line.id)) }, change: change(line)) {
                     path.append(.line(line.id))
                 }
-                .listRowBackground(Color.card.overlay(Color.saffron.opacity(0.1)))
+                .listRowBackground(Color.card.overlay(Color.saffron.opacity(0.2)))
             }
         } header: {
             Label { Text("Check these · \(draft.toCheck.count)") } icon: { Image(systemName: "exclamationmark.circle") }
@@ -414,7 +414,7 @@ private struct ReceiptLineRow: View {
             ForEach(line.packs.prefix(3), id: \.self) { pack in
                 Button(pack.text ?? String(localized: "By the piece")) { change { $0.pack = pack } }
             }
-            Button("Other", action: onDetails)
+            Button("Other size", action: onDetails)
         }
         .font(.subheadline.weight(.semibold))
         .buttonStyle(.bordered)

@@ -66,7 +66,7 @@ struct SavedReceiptView: View {
                     if info.saved > 0 {
                         Text("saved \(Money.plain(info.saved))").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Color.herb)
                     }
-                    if let name = person(info.createdBy) { Text("Saved by \(name)").font(.footnote).foregroundStyle(Color.inkSecondary) }
+                    if let text = savedBy(info.createdBy) { Text(text).font(.footnote).foregroundStyle(Color.inkSecondary) }
                 }
                 .accessibilityElement(children: .combine)
                 .listRowBackground(Color.clear)
@@ -95,14 +95,16 @@ struct SavedReceiptView: View {
             }
             Spacer(minLength: 0)
             ReceiptPrice(kind: line.kind, paid: line.paid, discount: line.discount)
+                .accessibilityElement(children: .ignore)
                 .accessibilityLabel(ReceiptPrice.spoken(line.kind, paid: line.paid, discount: line.discount, currency: currency))
         }
         .accessibilityElement(children: .combine)
     }
 
-    private func person(_ id: UUID?) -> String? {
+    private func savedBy(_ id: UUID?) -> String? {
         guard let home = household.household, let member = home.members.first(where: { $0.userID == id }) else { return nil }
-        return home.shownName(of: member)
+        if id == home.currentUserID { return String(localized: "Saved by you") }
+        return String(localized: "Saved by \(home.shownName(of: member))")
     }
 
     private func load() async {

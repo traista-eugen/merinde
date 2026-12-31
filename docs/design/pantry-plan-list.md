@@ -178,5 +178,5 @@ _Approved 2026-12-29 ([#133](https://github.com/traista-eugen/merinde/issues/133
 ## Done shopping (sheet, medium)
 
 - Herb check, "6 items went to the pantry", their names as chips, "Their expiry dates are estimates. You can change them in the pantry." Things that aren't food aren't counted.
-- "Scan the receipt to record what you paid. It also helps every household find the cheapest shop." ([#16](https://github.com/traista-eugen/merinde/issues/16))
+- "Scan the receipt to record what you paid." ([#16](https://github.com/traista-eugen/merinde/issues/16))
 - Scan receipt (`.borderedProminent`) → receipt scanner; Not now. Ticked items are cleared from the list either way.

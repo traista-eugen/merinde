@@ -43,7 +43,9 @@ struct ReceiptHeaderPage: View {
         Form {
             Section("Shop") {
                 TextField("Shop", text: text(\.chain), prompt: Text("Shop, such as Lidl"))
+                    .accessibilityLabel("Shop")
                 TextField("Street or branch", text: text(\.branch))
+                    .accessibilityLabel("Street or branch")
             }
             .listRowBackground(Color.card)
             Section("When") {
@@ -319,6 +321,8 @@ struct FixMatchPage: View {
     private var isNameValid: Bool { (1...ReceiptLine.maxNameLength).contains(trimmed.unicodeScalars.count) }
     /// The server looks from two letters on.
     private var canSearch: Bool { trimmed.count >= 2 && isNameValid }
+    /// A second one with the same name would only be in the way.
+    private var isThereAlready: Bool { found.contains { $0.name.localizedCaseInsensitiveCompare(trimmed) == .orderedSame } }
 
     var body: some View {
         List {
@@ -346,7 +350,7 @@ struct FixMatchPage: View {
                 } else if canSearch, found.isEmpty {
                     Text("Nothing found").foregroundStyle(Color.inkSecondary)
                 }
-                if isNameValid {
+                if isNameValid, !isThereAlready {
                     Button {
                         change { $0.choose(new: trimmed) }
                         dismiss()

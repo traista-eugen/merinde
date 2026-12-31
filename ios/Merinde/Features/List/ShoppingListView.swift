@@ -273,7 +273,7 @@ struct DoneShoppingSheet: View {
                         .foregroundStyle(Color.inkSecondary)
                         .multilineTextAlignment(.center)
                 }
-                Text("Scan the receipt to record what you paid. It also helps every household find the cheapest shop.")
+                Text("Scan the receipt to record what you paid.")
                     .font(.subheadline)
                     .foregroundStyle(Color.inkSecondary)
                     .multilineTextAlignment(.center)

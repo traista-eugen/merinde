@@ -11936,16 +11936,6 @@
         }
       }
     },
-    "Scan the receipt to record what you paid. It also helps every household find the cheapest shop.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Scanează bonul ca să notezi cât ai plătit. Ajută și celelalte gospodării să găsească cel mai ieftin magazin."
-          }
-        }
-      }
-    },
     "It may be saved already. Throwing it away needs internet.": {
       "localizations": {
         "ro": {
@@ -12072,6 +12062,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cât timp puțini oameni folosesc Merinde, cineva ar putea totuși ghici al cui e un preț. Iar prețurile rămân când ștergi un bon, fiindcă sunt păstrate fără el."
+          }
+        }
+      }
+    },
+    "Saved by you": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvat de tine"
+          }
+        }
+      }
+    },
+    "Scan the receipt to record what you paid.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanează bonul ca să notezi cât ai plătit."
           }
         }
       }

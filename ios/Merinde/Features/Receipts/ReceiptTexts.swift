@@ -35,7 +35,7 @@ enum ReceiptText {
     /// "Ioana saved a receipt like this on 27 Oct."
     static func twin(_ twin: ReceiptDraft.Twin, in home: HouseholdInfo?) -> String {
         guard let info = twin.info else { return String(localized: "It looks like this receipt is saved already.") }
-        let day = info.createdAt.formatted(.dateTime.day().month(.abbreviated))
+        let day = info.createdAt.formatted(.dateTime.day().month(.wide))
         if info.createdBy != nil, info.createdBy == home?.currentUserID { return String(localized: "It looks like the receipt you saved on \(day).") }
         if let home, let member = home.members.first(where: { $0.userID == info.createdBy }) {
             return String(localized: "It looks like the receipt \(home.shownName(of: member)) saved on \(day).")
@@ -119,7 +119,7 @@ struct ReceiptNotice<Actions: View>: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: systemImage).foregroundStyle(color).accessibilityHidden(true)
-                Text(title).font(.headline).foregroundStyle(color)
+                Text(title).font(.headline).foregroundStyle(Color.ink)
             }
             if let text { Text(text).font(.subheadline).foregroundStyle(Color.inkSecondary) }
             FlowLayout { actions }
@@ -129,6 +129,6 @@ struct ReceiptNotice<Actions: View>: View {
         }
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .listRowBackground(Color.card.overlay(color.opacity(0.1)))
+        .listRowBackground(Color.card.overlay(color.opacity(0.2)))
     }
 }
