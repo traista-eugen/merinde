@@ -21,14 +21,14 @@ Option 2.
 |-|---------------|--------------------------|
 | Shop | A chain from our own list (`private.known_chain`), as we spell it, and its country | Branch; every other shop: its name can be a person's |
 | Price | Product, chain, price, pack, loyalty card, the **Monday of its week** | Day, time, total, which receipt |
-| Name | What a text means at such a chain, as **most households** say; the newest when they are even. Its pack size as read | What each household said; a pack size somebody typed |
-| Product | A new food, if the name is as the AI read it and is short and plain | One somebody typed, and what isn't food: a pregnancy test is nobody's business |
+| Name | What a text means at such a chain, as **most households** say; the newest when they are even. Its pack size as read | What each household said; a pack size somebody typed, also when their next reading brings it back |
+| Product | A new food, if the name is as the AI read it and is short and plain, and it has no allergen that wasn't read: nobody can correct it for everyone yet | One somebody typed, and what isn't food: a pregnancy test is nobody's business |
 | Photo | | **Nobody keeps it.** It goes to the AI, without its metadata, and isn't stored |
 
 - **Only what was read:** a price needs the chain, day, quantity, pack and amounts of the reading. Each line of it counts once, and a reading for one receipt.
 - **One price a week** per household, product and chain. So a receipt saved twice, or deleted and saved again, counts once.
 - **Absurd prices** under 0.05 or over 5,000 per kg, litre or piece aren't shared. Those far from what others paid are to be left out when prices are read ([#19](https://github.com/traista-eugen/merinde/issues/19)); nothing reads them yet.
-- **Allergies are strict.** When the receipt names an allergen the product doesn't have, in its text or as the AI wrote it out, the match is no vote for everyone. In the household the line is marked to check, and the food keeps the allergen.
+- **Allergies are strict.** When the receipt names an allergen the product doesn't have, in its text or as the AI wrote it out, the match is no vote for everyone, and an earlier vote for it goes. In the household the line is marked to check, and the food keeps the allergen.
 - **The photo:** the docs only said it stays private. It can show card digits and names, and nothing needs it after the reading.
 - **Demo households** share nothing.
 

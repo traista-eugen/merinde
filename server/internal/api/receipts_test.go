@@ -115,7 +115,7 @@ func TestReceiptFromPhotoToPantry(t *testing.T) {
 	c.is("saved", read["saved"], `300`)
 	c.is("new", read["already_saved"], `null`)
 	c.is("cream", at(read, "lines", 1), `{"kind": "item", "raw_text": "SMANTANA 20% 400G 8,29 A", "name": "Smântână", "quantity": 1, "unit": "pc",
-		"pack": {"amount": 400, "unit": "g"}, "packs": [], "paid": 529, "discount": 300, "discount_label": "Lidl Plus", "loyalty_card": true,
+		"pack": {"amount": 400, "unit": "g"}, "packs": [], "shared_packs": [{"amount": 400, "unit": "g"}], "paid": 529, "discount": 300, "discount_label": "Lidl Plus", "loyalty_card": true,
 		"is_food": true, "uncertain": false, "product": null, "allergens": ["milk"], "hidden_allergens": [], "ticked_id": null}`)
 	c.is("milk", at(read, "lines", 2, "product"), `{"id": "`+milk+`", "name": "Lapte"}`)
 	c.is("of an unknown size", at(read, "lines", 2, "pack"), `null`)
@@ -262,6 +262,25 @@ func TestNamesAreLearned(t *testing.T) {
 	c.is("found by search", c.want("GET", "/v1/products?q=smantana+pil", c.ana, "", 200)["products"], `[{"id": `+c.json(strings.Trim(c.sql(`select id from public.product where canonical_name = 'Smântână Pilos'`), `"`))+`, "name": "Smântână Pilos",
 		"allergens": ["milk"], "packs": [{"amount": 200, "unit": "g"}], "ticked_id": null}]`)
 	c.is("not his", c.want("GET", "/v1/products?q=bogdan", c.ana, "", 200)["products"], `[]`)
+}
+
+// A new product for everyone has the allergens that were read. Nobody could take away what a phone adds.
+func TestAllergensOfANewProduct(t *testing.T) {
+	t.Parallel()
+	yoghurt := printed("IAURT 400G 5,29 B", "Iaurt", 5.29, nil)
+	c := newCooks(t, paper(5.29, yoghurt), paper(5.29, yoghurt))
+	products := `select string_agg(coalesce(household_id::text, 'all') || ' ' || array_to_string(allergens, ','), ';' order by household_id nulls last)
+		from public.product where canonical_name = 'Iaurt'`
+	read, id := c.scan(c.ana)
+	body := confirm(read, id)
+	at(body, "lines", 0).(map[string]any)["allergens"] = []string{"milk", "peanuts"}
+	c.want("PUT", "/v1/receipts/"+c.id(), c.ana, c.json(body), 200)
+	c.is("one more stays at home", c.sql(products), `"`+anasHome+` peanuts,milk"`)
+	c.is("where the food has them all", c.allergensOf("Iaurt"), `"milk,peanuts"`)
+	c.is("and is no vote", c.sql(`select count(*) from public.product_alias`), `"0"`)
+	read, id = c.scan(c.bogdan)
+	c.want("PUT", "/v1/receipts/"+c.id(), c.bogdan, c.json(confirm(read, id)), 200)
+	c.is("as read it is everyone's", c.sql(products), `"`+anasHome+` peanuts,milk;all milk"`)
 }
 
 // Nothing that wasn't read from a photo reaches the others.
@@ -668,6 +687,41 @@ func TestOnlyTheReadingIsShared(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a typed pack comes back in the next reading", func(t *testing.T) {
+		t.Parallel()
+		unsized := printed("USTUROI VRAC 4,99 B", "Usturoi", 4.99, nil)
+		c := newCooks(t, paper(4.99, unsized), paper(4.99, unsized), paper(4.99, unsized), paper(4.99, unsized))
+		for scans := range 2 {
+			read, id := c.scan(c.ana)
+			c.is("nothing of it is everyone's", at(read, "lines", 0, "shared_packs"), `[]`)
+			body := confirm(read, id)
+			body["save_anyway"] = true
+			if scans == 0 {
+				at(body, "lines", 0).(map[string]any)["pack"] = packed(25)
+			} else {
+				c.is("Ana isn't asked again", at(read, "lines", 0, "pack", "amount"), `25`)
+				c.is("and can choose it", at(read, "lines", 0, "packs"), `[{"amount": 25, "unit": "g"}]`)
+			}
+			c.want("PUT", "/v1/receipts/"+c.id(), c.ana, c.json(body), 200)
+			c.is("prices", c.sql(`select count(*) from public.price_observation`), `"0"`)
+			c.is("the text, without a size", c.sql(`select count(*)::text || count(pack_amount) from public.product_alias`), `"10"`)
+		}
+		// What another photo gave is everyone's, and stays so.
+		c.exec(`update public.receipt_name set pack_amount = 250, pack_is_read = true`)
+		c.exec(`insert into public.product_alias (chain, raw_text, product_id, pack_amount, pack_unit)
+			select 'kaufland', 'usturoi', id, 500, 'g' from public.product where canonical_name = 'Usturoi'`)
+		read, id := c.scan(c.ana)
+		c.is("read once", at(read, "lines", 0, "shared_packs", 0, "amount"), `250`)
+		if got := c.json(at(read, "lines", 0, "shared_packs")); !strings.Contains(got, "500") {
+			t.Errorf("a size from another chain isn't shared: %s", got)
+		}
+		body := confirm(read, id)
+		body["save_anyway"] = true
+		c.want("PUT", "/v1/receipts/"+c.id(), c.ana, c.json(body), 200)
+		c.is("a price", c.pool(), `"Lidl Usturoi 19.9600/kg 2026-10-26"`)
+		read, _ = c.scan(c.bogdan)
+		c.is("and Bogdan gets the size", at(read, "lines", 0, "shared_packs", 0, "amount"), `250`)
+	})
 	t.Run("one reading, one receipt", func(t *testing.T) {
 		t.Parallel()
 		c := newCooks(t, paper(4.99, garlic))

@@ -78,6 +78,9 @@ type scannedLine struct {
 	Unit     string  `json:"unit"`
 	Pack     *pack   `json:"pack"`  // null: not known
 	Packs    []pack  `json:"packs"` // sizes this product was seen in, to choose from
+	// SharedPacks are those of them, and of Pack, that the photo or others gave. save_receipt() reads it from the kept
+	// answer: what only this household said stays at home, also when it comes back in a later reading.
+	SharedPacks []pack `json:"shared_packs"`
 	// Paid is for the whole line, after Discount.
 	Paid          int64    `json:"paid"`
 	Discount      int64    `json:"discount"`
@@ -252,6 +255,7 @@ type known struct {
 	Allergens  []string
 	PackAmount *float64
 	PackUnit   *string
+	PackIsRead bool // from a photo or others, not typed at home
 }
 
 func (k known) product() *product { return &product{k.ProductID, k.Name} }
@@ -323,12 +327,12 @@ func completeScan(ctx context.Context, tx db.Tx, m member, read tasks.Receipt, t
 		}
 	}
 	byText, err := rows[known](ctx, tx, `
-		select n.raw_text, n.own, p.id as product_id, p.canonical_name as name, p.allergens, n.pack_amount, n.pack_unit
+		select n.raw_text, n.own, p.id as product_id, p.canonical_name as name, p.allergens, n.pack_amount, n.pack_unit, n.pack_is_read
 		from (
-			select raw_text, true as own, product_id, pack_amount, pack_unit from public.receipt_name
+			select raw_text, true as own, product_id, pack_amount, pack_unit, pack_is_read from public.receipt_name
 			where household_id = $1 and chain = private.normalise_name($2) and raw_text = any ($3)
 			union all
-			select raw_text, false, product_id, pack_amount, pack_unit from public.product_alias
+			select raw_text, false, product_id, pack_amount, pack_unit, true from public.product_alias
 			where chain = private.normalise_name($2) and raw_text = any ($3)
 		) n join public.product p on p.id = n.product_id
 		order by n.own desc`, m.household, out.Shop.Chain, keys)
@@ -348,7 +352,7 @@ func completeScan(ctx context.Context, tx db.Tx, m member, read tasks.Receipt, t
 	var found, picked []pgtype.UUID // the AI's, where it differs
 	for i, line := range read.Lines {
 		l := scannedLine{
-			Kind: line.Kind, RawText: line.RawText, Name: line.Name, Quantity: 1, Unit: "pc", Packs: []pack{},
+			Kind: line.Kind, RawText: line.RawText, Name: line.Name, Quantity: 1, Unit: "pc", Packs: []pack{}, SharedPacks: []pack{},
 			Paid: *hundredths(&line.PaidPrice), DiscountLabel: line.DiscountLabel, LoyaltyCard: line.LoyaltyCardNeeded, IsFood: line.IsFood,
 			Uncertain: line.Uncertain, Allergens: []allergy.Allergen{}, HiddenAllergens: []allergy.Allergen{},
 		}
@@ -362,6 +366,7 @@ func completeScan(ctx context.Context, tx db.Tx, m member, read tasks.Receipt, t
 		}
 		if line.PackSize != nil && l.Unit == "pc" {
 			l.Pack = &pack{line.PackSize.Amount, line.PackSize.Unit}
+			l.SharedPacks = append(l.SharedPacks, *l.Pack)
 		}
 		if l.Kind == tasks.Return {
 			paid -= l.Paid
@@ -381,7 +386,9 @@ func completeScan(ctx context.Context, tx db.Tx, m member, read tasks.Receipt, t
 				}
 				l.Uncertain = l.Uncertain || !c.sure || len(l.HiddenAllergens) > 0
 				if l.Pack == nil && l.Unit == "pc" {
-					l.Pack = c.match.pack()
+					if l.Pack = c.match.pack(); l.Pack != nil && c.match.PackIsRead {
+						l.SharedPacks = append(l.SharedPacks, *l.Pack)
+					}
 				}
 				found = append(found, c.match.ProductID)
 				if c.picked != nil {
@@ -400,7 +407,7 @@ func completeScan(ctx context.Context, tx db.Tx, m member, read tasks.Receipt, t
 		out.Difference = new(*out.Total - paid)
 	}
 
-	packs, err := packsOf(ctx, tx, m, found)
+	packs, shared, err := packsOf(ctx, tx, m, found)
 	if err != nil {
 		return out, err
 	}
@@ -416,6 +423,7 @@ func completeScan(ctx context.Context, tx db.Tx, m member, read tasks.Receipt, t
 			continue
 		}
 		l.Packs = packs[l.Product.ID]
+		l.SharedPacks = append(l.SharedPacks, shared[l.Product.ID]...)
 		if l.IsFood {
 			// What the AI takes it for may be how the household calls it: "Lapte" is ticked, and this is "Lapte Zuzu".
 			if l.TickedID = ticks[l.Product.ID]; !l.TickedID.Valid {
@@ -490,7 +498,8 @@ func shareWord(a, b string) bool {
 
 func productsByID(ctx context.Context, tx db.Tx, ids []string) (map[string]known, error) {
 	found, err := rows[known](ctx, tx, `
-		select '' as raw_text, false as own, id as product_id, canonical_name as name, allergens, null::numeric as pack_amount, null::text as pack_unit
+		select '' as raw_text, false as own, id as product_id, canonical_name as name, allergens, null::numeric as pack_amount, null::text as pack_unit,
+			false as pack_is_read
 		from public.product where id = any ($1::uuid[])`, ids)
 	byID := map[string]known{}
 	for _, k := range found {
@@ -534,30 +543,35 @@ func productsLike(ctx context.Context, tx db.Tx, names []string) (map[string]lik
 	return byName, nil
 }
 
-// packsOf are the sizes the household and the others know of these products, the most common first.
-func packsOf(ctx context.Context, tx db.Tx, m member, products []pgtype.UUID) (map[pgtype.UUID][]pack, error) {
+// packsOf are the sizes the household and the others know of these products, the most common first; shared are those that
+// not only somebody at home said.
+func packsOf(ctx context.Context, tx db.Tx, m member, products []pgtype.UUID) (packs, shared map[pgtype.UUID][]pack, err error) {
 	type seen struct {
 		ProductID pgtype.UUID
 		Amount    float64
 		Unit      string
+		IsShared  bool
 	}
 	found, err := rows[seen](ctx, tx, `
-		select product_id, pack_amount as amount, pack_unit as unit from (
-			select product_id, pack_amount, pack_unit from public.receipt_name where household_id = $1 and product_id = any ($2)
-			union all select product_id, pack_amount, pack_unit from public.product_alias where product_id = any ($2)
-			union all select product_id, pack_amount, pack_unit from public.price_observation where product_id = any ($2)
+		select product_id, pack_amount as amount, pack_unit as unit, bool_or(is_shared) as is_shared from (
+			select product_id, pack_amount, pack_unit, pack_is_read as is_shared from public.receipt_name where household_id = $1 and product_id = any ($2)
+			union all select product_id, pack_amount, pack_unit, true from public.product_alias where product_id = any ($2)
+			union all select product_id, pack_amount, pack_unit, true from public.price_observation where product_id = any ($2)
 		) p where pack_amount is not null
 		group by 1, 2, 3 order by count(*) desc, 2, 3`, m.household, products)
-	packs := map[pgtype.UUID][]pack{}
+	packs, shared = map[pgtype.UUID][]pack{}, map[pgtype.UUID][]pack{}
 	for _, id := range products {
 		packs[id] = []pack{}
 	}
 	for _, p := range found {
 		if len(packs[p.ProductID]) < 4 {
 			packs[p.ProductID] = append(packs[p.ProductID], pack{p.Amount, p.Unit})
+			if p.IsShared {
+				shared[p.ProductID] = append(shared[p.ProductID], pack{p.Amount, p.Unit})
+			}
 		}
 	}
-	return packs, err
+	return packs, shared, err
 }
 
 // ticksOf says which of these products were ticked on the list around a day.
@@ -1041,7 +1055,7 @@ func (s *api) products(w http.ResponseWriter, r *http.Request, session auth.Sess
 		for i, f := range found {
 			ids[i] = f.ID
 		}
-		packs, err := packsOf(ctx, tx, m, ids)
+		packs, _, err := packsOf(ctx, tx, m, ids)
 		if err != nil {
 			return nil, err
 		}

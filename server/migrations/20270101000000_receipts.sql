@@ -492,11 +492,13 @@ end;
 $$;
 
 -- What a chain's text means for everyone: what most households say, and the newest answer when they are even. So one
--- wrong correction doesn't stay, and one household can't change what two others agree on.
+-- wrong correction doesn't stay, and one household can't change what two others agree on. When nobody says anything any more, it means nothing.
 create function private.agree_on_name(p_chain text, p_text text) returns void
 language sql
 set search_path = ''
 as $$
+  delete from public.product_alias a where a.chain = p_chain and a.raw_text = p_text and not exists (
+    select 1 from public.receipt_name n where n.chain = p_chain and n.raw_text = p_text and n.shared);
   insert into public.product_alias (chain, raw_text, product_id, pack_amount, pack_unit)
   select p_chain, p_text, most.product_id, pack.pack_amount, pack.pack_unit
   from (
@@ -528,7 +530,7 @@ revoke all on function private.agree_on_name(text, text) from public, anon, auth
 -- doesn't have all of the receipt's, so the match is never everyone's.
 -- What everyone gets comes from the photo. `request_id` is its reading (ai_request), which counts for one receipt, and
 -- each of its lines for one line. A name needs the chain and the text as read; a price also the day and all its amounts.
--- A new product is everyone's when it is food with the name that was read. Everything else stays with the household.
+-- A new product is everyone's when it is food with the name that was read, and no other allergens. Everything else stays with the household.
 -- Returns {"result": "saved" | "same" (this id is saved already) | "deleted" (and was deleted) | "exists", "id": …}:
 -- "exists" is another receipt from the same chain, day and time with the same total, unless save_anyway.
 create function public.save_receipt(p_household_id uuid, p_id uuid, sent jsonb) returns jsonb
@@ -560,7 +562,10 @@ declare
   line public.receipt_line;
   purchase uuid;
   shared_lines integer[] := '{}';
-  shared_names text[] := '{}';
+  is_hiding boolean;
+  had_vote boolean;
+  has_vote boolean;
+  voted_names text[] := '{}';
   a_name text;
 begin
   if p_household_id is null
@@ -644,8 +649,10 @@ begin
     product := null;
     -- The line of the reading it was, of those with this text the one with the same amounts.
     select r.n::integer as n, r.value ->> 'name' as name, (r.value ->> 'is_food')::boolean as is_food,
+      array(select jsonb_array_elements_text(coalesce(r.value -> 'allergens', '[]'))) as allergens,
       case when item.pack_amount is null then jsonb_typeof(r.value -> 'pack') is distinct from 'object' else exists (
-        select 1 from jsonb_array_elements(jsonb_build_array(r.value -> 'pack') || coalesce(r.value -> 'packs', '[]')) k
+        -- Not one that only this household said before: that comes back in its next readings.
+        select 1 from jsonb_array_elements(coalesce(r.value -> 'shared_packs', '[]')) k
         where (k ->> 'amount')::numeric = item.pack_amount and k ->> 'unit' = item.pack_unit::text) end as has_pack,
       coalesce((r.value ->> 'paid')::bigint = item.paid and (r.value ->> 'discount')::bigint = item.discount
         and (r.value ->> 'loyalty_card')::boolean = item.loyalty_card and r.value ->> 'kind' = item.kind
@@ -682,8 +689,10 @@ begin
           insert into public.product (canonical_name, default_unit, category, allergens, household_id)
           values (btrim(item.name), coalesce(item.pack_unit, item.unit), case when not item.is_food then 'non_food' end,
             coalesce(item.allergens, '{}'),
-            -- A name for everyone is of food, short and plain, and one the photo gave.
+            -- One for everyone is of food, with a short and plain name that the photo gave, and no allergen that it didn't:
+            -- nobody could take that away again.
             case when is_read and item.is_food and read_line.is_food and item.name = read_line.name
+                and item.allergens <@ read_line.allergens
                 and item.name ~ '[[:alpha:]]{2}' and item.name ~ '^[A-Za-z0-9\u00c0-\u024f\u0370-\u03ff\u0400-\u052f][A-Za-z0-9\u00c0-\u024f\u0370-\u03ff\u0400-\u052f %.,''’&()/+-]{1,59}$'
                 and array_length(string_to_array(item.name, ' '), 1) <= 8
               then null else p_household_id end)
@@ -704,13 +713,16 @@ begin
 
     -- What everyone gets: read from a photo, food that everyone has, and hiding none of the allergens it names.
     -- The program compares them for a product_id, where the product's name counts too.
-    select is_read and is_same_chain and item.is_food and p.household_id is null
-      and case when item.product_id is not null then not item.hides_allergen else item.allergens <@ p.allergens end
-    into is_common from public.product p where p.id = product;
+    select case when item.product_id is not null then item.hides_allergen else not item.allergens <@ p.allergens end,
+      is_read and is_same_chain and item.is_food and p.household_id is null
+    into is_hiding, is_common from public.product p where p.id = product;
+    is_common := is_common and not is_hiding;
     if is_common and is_same_receipt and read_line.has_amounts and read_line.has_pack then
       shared_lines := shared_lines || item.n;
     end if;
     if chain_key <> '' and item.key <> '' then
+      select n.shared into had_vote from public.receipt_name n
+      where n.household_id = p_household_id and n.chain = chain_key and n.raw_text = item.key;
       insert into public.receipt_name as known
         (household_id, chain, raw_text, product_id, pack_amount, pack_unit, shared, pack_is_read, updated_at)
       values (p_household_id, chain_key, item.key, product, item.pack_amount, item.pack_unit, is_common,
@@ -720,13 +732,14 @@ begin
         pack_amount = case when known.product_id = excluded.product_id then coalesce(excluded.pack_amount, known.pack_amount) else excluded.pack_amount end,
         pack_unit = case when known.product_id = excluded.product_id then coalesce(excluded.pack_unit, known.pack_unit) else excluded.pack_unit end,
         -- Saying the same again without a photo doesn't take the vote back, unless it hides an allergen now.
-        shared = excluded.shared or known.shared and known.product_id = excluded.product_id and not item.hides_allergen,
+        shared = excluded.shared or known.shared and known.product_id = excluded.product_id and not is_hiding,
         pack_is_read = case when known.product_id = excluded.product_id and (excluded.pack_amount is null
             or (excluded.pack_amount, excluded.pack_unit) = (known.pack_amount, known.pack_unit))
           then excluded.pack_is_read or known.pack_is_read else excluded.pack_is_read end,
-        updated_at = excluded.updated_at;
-      if is_common then
-        shared_names := shared_names || item.key;
+        updated_at = excluded.updated_at
+      returning known.shared into has_vote;
+      if is_common or had_vote and not has_vote then -- given, or taken back
+        voted_names := voted_names || item.key;
       end if;
     end if;
 
@@ -738,8 +751,7 @@ begin
   end loop;
 
   perform private.count_ticked_food(p_id);
-  -- A household that changed its mind takes its vote back only by giving another: the last answer stays.
-  foreach a_name in array shared_names loop
+  foreach a_name in array voted_names loop
     perform private.agree_on_name(chain_key, a_name);
   end loop;
   perform private.share_prices(p_id, shared_lines);

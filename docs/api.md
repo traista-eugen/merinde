@@ -265,7 +265,8 @@ Scan, check, save. **All money is whole bani or cents:** `1029` is 10,29. Never 
 | `product` | `id`, `name`; null: saving makes a new one called `name` |
 | `name` | The product's, or for a new one |
 | `quantity`, `unit` | `pc` for pieces, else the weight or volume |
-| `pack` | What one piece holds, `amount` and `unit`. **Null with `pc`: not known.** Ask "Pack size?" with `packs`, sizes others had, and "other". `{"amount": 1, "unit": "pc"}` means sold by the piece. Left null, it is saved without a price per kg |
+| `pack` | What one piece holds, `amount` and `unit`. **Null with `pc`: not known.** Ask "Pack size?" with `packs`, sizes you or others had, and "other". `{"amount": 1, "unit": "pc"}` means sold by the piece. Left null, it is saved without a price per kg |
+| `shared_packs` | For the server only: which of these sizes the photo or others gave. Don't show or send it |
 | `paid`, `discount`, `discount_label`, `loyalty_card` | `paid` is for the whole line, after `discount` |
 | `uncertain` | Belongs under "Check these": the AI isn't sure, the amounts don't fit each other, or the line may be there twice where two photos meet |
 | `allergens` | Codes of all that the receipt names, in its text or written out. **Send them back**, whatever product is chosen: the food keeps them |
@@ -292,7 +293,7 @@ A text this household or others matched before is matched the same way again. Wh
 - **Needed:** `date`, `currency`, `total`, and for a line `paid` and, for an item, `product_id` or `name`. Without them: `kind` item, `quantity` 1, `unit` `pc`, `is_food` and `pantry` true. `country` can be left out with RON.
 - **`request_id`** is the reading's. Without it, after a day, or for a second receipt, this one is saved but teaches others nothing. Nor does what somebody changed: a price is shared only with the chain, day, quantity, pack and amounts as read.
 - **`allergens`** as the reading gave them, also for another product. `hidden_allergens` may come along.
-- **To correct a line,** send another `product_id` (from `GET /v1/products`), or no `product_id` and a new `name`. A name somebody typed is only this household's. Take `packs`, `ticked_id` and `allergens` from the product found.
+- **To correct a line,** send another `product_id` (from `GET /v1/products`), or no `product_id` and a new `name`. A name somebody typed is only this household's. Take `packs` and `ticked_id` from the product found. **The line's own `allergens` never change:** the product's are only for working out which of them are now `hidden_allergens`.
 - **`pantry: false`** keeps a line out of the pantry. Leave it true for what has a `ticked_id`: the server only adds the amount, never the food twice. Food of the same product or name is found without it; to link another, send its `id` from `ticked`. Returned food isn't taken out.
 - **`receipt_exists`:** ask "It looks like this one is saved already", with `error.id`. "Save anyway" sends the same body with `save_anyway: true`.
 - **No connection:** keep it and send it later with the same `id`.
