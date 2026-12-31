@@ -99,6 +99,39 @@ final class PricesModelTests: XCTestCase {
         XCTAssertNil(model.list)
     }
 
+    func testAFailureAfterSigningOutIsDropped() async {
+        service.error = URLError(.timedOut)
+        service.meanwhile = { [model] in await model.reset() }
+        await model.load()
+        XCTAssertEqual(model.state, .loading)
+    }
+
+    func testAnEarlierFailureSaysNothingAboutALaterAnswer() async {
+        service.meanwhile = { [model, service] in
+            await model.load()
+            service.error = URLError(.timedOut)
+        }
+        await model.load()
+        XCTAssertEqual(model.state, .loaded)
+        XCTAssertFalse(model.isOld)
+    }
+
+    func testLeavingTheTabIsNotAFailure() async {
+        let gate = Gate()
+        var isWaiting = false
+        service.meanwhile = {
+            await MainActor.run { isWaiting = true }
+            await gate.wait()
+        }
+        let load = Task { await model.load() }
+        await until { isWaiting }
+        load.cancel()
+        service.error = CancellationError()
+        gate.open()
+        await load.value
+        XCTAssertEqual(model.state, .loading)
+    }
+
     // MARK: The list
 
     func testAnEmptyListAsksNothing() async {
@@ -122,11 +155,46 @@ final class PricesModelTests: XCTestCase {
 
     func testOfflineOnlyTheSumsForThisListStay() async {
         await model.loadList(for: [milk, soap])
-        await model.loadList(for: [soap, milk], canAsk: false)
+        await model.loadList(for: [soap, milk], isOffline: true)
         XCTAssertNotNil(model.list)
-        await model.loadList(for: [milk], canAsk: false)
+        await model.loadList(for: [milk], isOffline: true)
         XCTAssertNil(model.list)
         XCTAssertEqual(service.listCalls, 1)
+    }
+
+    func testNothingIsAskedWhileTicksAreOnTheirWay() async {
+        await model.loadList(for: [milk], isSent: false)
+        XCTAssertEqual(service.listCalls, 0)
+        await model.loadList(for: [milk, soap])
+        await model.loadList(for: [milk], isSent: false, isOffline: true)
+        XCTAssertNil(model.list, "Offline the ticks stay on the phone, and the old sums are wrong")
+    }
+
+    func testAnEarlierFailureDoesNotHideALaterAnswer() async {
+        service.meanwhile = { [model, service, soap] in
+            await model.loadList(for: [soap])
+            service.listError = URLError(.timedOut)
+        }
+        await model.loadList(for: [milk])
+        XCTAssertNotNil(model.list)
+    }
+
+    func testLeavingTheTabKeepsTheSums() async {
+        await model.loadList(for: [milk])
+        let calls = service.listCalls
+        let waiting = Task { await model.loadList(for: [milk, soap]) }
+        waiting.cancel()
+        await waiting.value
+        XCTAssertEqual(service.listCalls, calls, "It wasn't asked for any more")
+        let gate = Gate()
+        service.meanwhile = { await gate.wait() }
+        let asked = Task { await model.loadList(for: [milk, soap]) }
+        await until { service.listCalls == calls + 1 }
+        asked.cancel()
+        service.listError = CancellationError()
+        gate.open()
+        await asked.value
+        XCTAssertNotNil(model.list)
     }
 
     func testAnAnswerForAListThatIsEmptyNowIsDropped() async {

@@ -17,7 +17,7 @@ final class PricesModel {
     private(set) var changes: PriceChanges?
     /// A refresh failed: what shows is from before.
     private(set) var isOld = false
-    /// Nil while it isn't known for the list as it is now.
+    /// Nil when it isn't known. For a moment after a tick it is still the one from before.
     private(set) var list: ListPrices?
 
     /// What was still to buy when `list` was asked for.
@@ -53,19 +53,21 @@ final class PricesModel {
         }
     }
 
-    /// Asks again after a change of the list. `items` is what is still to buy, once the backend has all ticks. Offline
-    /// (`canAsk` is false) only the sums for these very items stay.
-    func loadList(for items: [ListItem], canAsk: Bool = true) async {
+    /// Asks again after a change of the list. `items` is what is still to buy. The backend only counts what it knows, so
+    /// while ticks are on their way (`isSent` is false) this waits for the next call. Offline only the sums for these very
+    /// items stay.
+    func loadList(for items: [ListItem], isSent: Bool = true, isOffline: Bool = false) async {
         let generation = resetCount
         guard !items.isEmpty else {
             // An answer on its way is for a list that is gone.
             listOrder.show(listOrder.next())
             return (list, listed) = (nil, [])
         }
-        guard canAsk else {
+        if isOffline {
             if !Self.isSame(items, listed) { list = nil }
             return
         }
+        guard isSent else { return }
         // Several ticks in a row ask once.
         if list != nil { try? await Task.sleep(for: waitTime) }
         guard !Task.isCancelled, generation == resetCount else { return }
@@ -76,7 +78,7 @@ final class PricesModel {
             listOrder.show(number)
             (list, listed) = (latest, items)
         } catch {
-            guard generation == resetCount, !listOrder.isOld(number), !Task.isCancelled else { return }
+            guard !listOrder.isOld(number), !Task.isCancelled else { return }
             // Sums for another list would be wrong.
             if !Self.isSame(items, listed) { list = nil }
         }

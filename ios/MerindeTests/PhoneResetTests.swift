@@ -136,6 +136,7 @@ final class PhoneResetTests: XCTestCase {
             XCTAssertFalse(prices.spending.isEmpty)
             XCTAssertNotNil(prices.list)
             leave()
+            XCTAssertEqual(prices.state, .loading)
             XCTAssertTrue(prices.spending.isEmpty)
             XCTAssertNil(prices.list)
         }

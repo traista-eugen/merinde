@@ -87,9 +87,9 @@ struct SpendingSummary: View {
     private func row(_ shop: Spending.Shop, of total: Int) -> some View {
         let share = total > 0 ? min(1, max(0, Double(shop.total) / Double(total))) : 0
         return VStack(spacing: 6) {
-            HStack {
+            PriceRow {
                 Text(shop.chain ?? String(localized: "Unknown shop"))
-                Spacer(minLength: 8)
+            } sum: {
                 Text(Money.text(shop.total, spending.currency)).monospacedDigit()
             }
             .foregroundStyle(Color.ink)

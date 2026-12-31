@@ -20,6 +20,9 @@ struct PreviewPriceService: PriceService {
     private static let cream = ReceiptProduct(id: UUID(uuidString: "77777777-0000-0000-0000-000000000001")!, name: name("Sour cream 20%", "Smântână 20%"))
     private static let eggs = ReceiptProduct(id: UUID(uuidString: "77777777-0000-0000-0000-000000000002")!, name: name("Eggs", "Ouă"))
 
+    /// The product of a sample in the pantry or on the list, so that its prices open from there.
+    static func product(_ name: String) -> UUID? { [cream, eggs].first { $0.name == name }?.id }
+
     func spending(by period: SpendingPeriod, today: Day) async throws -> [Spending] {
         try await answer()
         if mode == "none" { return [] }
@@ -60,6 +63,7 @@ struct PreviewPriceService: PriceService {
         guard mode != "none" else {
             return ProductPrices(product: Self.cream, currency: "RON", unit: nil, cheapest: nil, sinceLast: nil, shops: [])
         }
+        let isEggs = product == Self.eggs.id
         func shop(_ chain: String, _ prices: [Int?], pack: Double, now: Bool = true, card: Bool = false) -> ProductPrices.Shop {
             let points = prices.enumerated().compactMap { index, price in
                 price.map { ProductPrices.Point(week: today.adding(days: (index - prices.count) * 14), price: $0) }
@@ -67,12 +71,21 @@ struct PreviewPriceService: PriceService {
             return ProductPrices.Shop(
                 chain: chain, now: now ? points.last!.price : nil,
                 latest: ProductPrices.Latest(
-                    week: points.last!.week, unitPrice: points.last!.price, paid: Int(Double(points.last!.price) * pack / 1000), regular: nil,
-                    usesLoyaltyCard: card, pack: Pack(amount: pack, unit: .g)),
+                    week: points.last!.week, unitPrice: points.last!.price, paid: Int(Double(points.last!.price) * (isEggs ? pack : pack / 1000)), regular: nil,
+                    usesLoyaltyCard: card, pack: Pack(amount: pack, unit: isEggs ? .pc : .g)),
                 points: points)
         }
+        if isEggs {
+            return ProductPrices(
+                product: Self.eggs, currency: "RON", unit: .pc, cheapest: "Kaufland",
+                sinceLast: PriceChange(
+                    chain: "Kaufland", boughtOn: today.adding(days: -30), unit: .pc, was: 140, now: 125, percent: -11, seenIn: today.adding(days: -5)),
+                shops: [
+                    shop("Kaufland", [145, 145, 140, 140, 130, 125], pack: 10), shop("Lidl", [139, nil, 139, 139, 135, 135], pack: 10, card: true),
+                ])
+        }
         return ProductPrices(
-            product: product == Self.eggs.id ? Self.eggs : Self.cream, currency: "RON", unit: .kg, cheapest: "Kaufland", sinceLast: Self.change(today),
+            product: Self.cream, currency: "RON", unit: .kg, cheapest: "Kaufland", sinceLast: Self.change(today),
             shops: [
                 shop("Kaufland", [3795, 3795, nil, 3695, 3595, 3475], pack: 400, card: true),
                 shop("Lidl", [3745, 3745, 3745, 3745, 4145, 4145], pack: 200),

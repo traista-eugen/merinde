@@ -8,6 +8,7 @@ struct ShoppingListView: View {
     @Environment(PantryModel.self) private var pantry
     @Environment(ReceiptsModel.self) private var receipts
     @Environment(PricesModel.self) private var prices
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(ToastCenter.self) private var toasts
     @Environment(Connectivity.self) private var connectivity
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -35,9 +36,9 @@ struct ShoppingListView: View {
     /// What the prices of the list depend on.
     private struct PriceKey: Equatable {
         let open: [ListItem]
-        let isLoaded: Bool
         let isSent: Bool
         let isOffline: Bool
+        let isActive: Bool
         let receipts: Int
     }
 
@@ -58,11 +59,11 @@ struct ShoppingListView: View {
         }) { DoneShoppingSheet(items: $0.items) { scansReceipt = true } }
         .task { await list.load() }
         .task(id: PriceKey(
-            open: list.open, isLoaded: list.state == .loaded, isSent: list.unsent.isEmpty, isOffline: isOffline, receipts: receipts.revision)
+            open: list.open, isSent: list.unsent.isEmpty, isOffline: isOffline,
+            isActive: scenePhase == .active, receipts: receipts.revision)
         ) {
-            // The backend only counts what it knows is still to buy.
-            guard list.state == .loaded, list.unsent.isEmpty || isOffline else { return }
-            await prices.loadList(for: list.open, canAsk: !isOffline)
+            guard scenePhase == .active else { return }
+            await prices.loadList(for: list.open, isSent: list.unsent.isEmpty, isOffline: isOffline)
         }
         .sheet(isPresented: $isComparing) { CompareShopsSheet() }
         .sheet(item: $priced) { priced in

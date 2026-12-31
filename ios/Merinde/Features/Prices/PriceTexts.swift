@@ -88,3 +88,27 @@ extension PriceChange {
             : String(localized: "\(PriceText.size(percent)) cheaper at \(chain)")
     }
 }
+
+/// A name and what it costs: side by side, or below each other with the largest text. A sum never breaks in two.
+struct PriceRow<Name: View, Sum: View>: View {
+    @ViewBuilder let name: Name
+    @ViewBuilder let sum: Sum
+
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        if textSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) {
+                name
+                sum
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            HStack(spacing: 12) {
+                name
+                Spacer(minLength: 0)
+                sum.fixedSize()
+            }
+        }
+    }
+}

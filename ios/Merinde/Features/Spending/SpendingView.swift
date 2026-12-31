@@ -5,11 +5,17 @@ import SwiftUI
 struct SpendingView: View {
     @Environment(ReceiptsModel.self) private var receipts
     @Environment(PricesModel.self) private var prices
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(HouseholdModel.self) private var household
     @Environment(ToastCenter.self) private var toasts
 
     @State private var throwingAway: ReceiptDraft?
     @SceneStorage("spending.period") private var period = SpendingPeriod.month
+
+    private struct LoadKey: Equatable {
+        let revision: Int
+        let isActive: Bool
+    }
 
     var body: some View {
         @Bindable var receipts = receipts
@@ -27,8 +33,10 @@ struct SpendingView: View {
                     }
                 }
         }
-        // Also when a receipt came or went.
-        .task(id: receipts.revision) { await prices.load() }
+        // Also when a receipt came or went, and on coming back to the app: it may be another week.
+        .task(id: LoadKey(revision: receipts.revision, isActive: scenePhase == .active)) {
+            if scenePhase == .active { await prices.load() }
+        }
         .confirmationDialog(
             "Throw this receipt away?", isPresented: Binding(get: { throwingAway != nil }, set: { if !$0 { throwingAway = nil } }),
             titleVisibility: .visible, presenting: throwingAway

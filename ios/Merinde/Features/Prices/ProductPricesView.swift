@@ -101,9 +101,9 @@ struct ProductPricesView: View {
                     Text("\(Money.text(abs(change.now - change.was), prices.currency)) (\(PriceText.percent(change.percent)))")
                 }
                 .foregroundStyle(change.percent > 0 ? Color.beet : Color.herb)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(change.spoken)
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: "\(String(localized: "Since you last bought it")), \(change.spoken)"))
         }
     }
 
@@ -121,20 +121,11 @@ struct ProductPricesView: View {
     }
 
     private func row(_ shop: ProductPrices.Shop, _ currency: String, _ unit: PantryUnit) -> some View {
-        let isOld = shop.now == nil
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) {
-                texts(shop)
-                Spacer(minLength: 0)
-                price(shop, currency, unit)
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                texts(shop)
-                price(shop, currency, unit)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        PriceRow {
+            texts(shop)
+        } sum: {
+            price(shop, currency, unit)
         }
-        .opacity(isOld ? 0.75 : 1)
         .accessibilityElement(children: .combine)
     }
 
@@ -148,7 +139,8 @@ struct ProductPricesView: View {
     }
 
     private func price(_ shop: ProductPrices.Shop, _ currency: String, _ unit: PantryUnit) -> some View {
-        Text(Money.text(shop.now ?? shop.latest.unitPrice, currency)).monospacedDigit().foregroundStyle(Color.ink)
+        Text(Money.text(shop.now ?? shop.latest.unitPrice, currency)).monospacedDigit()
+            .foregroundStyle(shop.now == nil ? Color.inkSecondary : Color.ink)
             .accessibilityLabel(PriceText.perUnit(shop.now ?? shop.latest.unitPrice, currency, unit))
     }
 }
@@ -205,6 +197,8 @@ private struct PriceChart: View {
                     LineMark(x: .value("Week", point.week.date), y: .value("Price", Double(point.price) / 100), series: .value("Shop", shop.chain))
                         .foregroundStyle(Self.colors[index])
                         .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round, dash: Self.dashes[index]))
+                        // The dots say the prices.
+                        .accessibilityHidden(true)
                     PointMark(x: .value("Week", point.week.date), y: .value("Price", Double(point.price) / 100))
                         .foregroundStyle(Self.colors[index])
                         .symbol(Self.symbols[index])

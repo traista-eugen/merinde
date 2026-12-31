@@ -30,7 +30,12 @@ Asset catalog colour sets with Any and Dark appearances. With asset symbol gener
 | `Saffron` | Not enough, expires within 2 days | `#94600A` | `#E5AE4A` |
 | `Beet` | Missing, expired, destructive | `#A3264F` | `#EE7BA3` |
 | `Highlight` | Background of text changed by the AI | `#F6D58E` | `#5A4310` |
+| `BarFill` | Bars that aren't the chosen one (`Fill` is too faint on `Paper`) | `#CDB894` | `#5E4E41` |
+| `Chart2` | Second line of a chart | `#1F7BB0` | `#4C97D4` |
+| `Chart3` | Third line | `#A87414` | `#C08C2C` |
+| `Chart4` | Fourth line | `#7A4FA3` | `#A77BD1` |
 
+- **Charts** ([#19](https://github.com/traista-eugen/merinde/issues/19), [#20](https://github.com/traista-eugen/merinde/issues/20)): the shops of a price chart take `AccentColor`, `Chart2`, `Chart3`, `Chart4`, in this order (table above). Checked for colour blindness on `Card` in both modes, and each has its own dashes and symbol. No fifth colour: more shops are only in the list.
 - Text colours pass 4.5:1 on `Paper` and `Card` in both modes. White labels on `AccentColor` buttons are 17 pt semibold (large text, ≥ 3:1 in dark).
 - Tinted backgrounds (pills, status cards) mix the status colour into `Card`: 14% for pills, 10% for cards (the recipe's "1 missing" card is Beet-tinted, the "Updated" line Herb-tinted).
 - Paprika is for actions and brand only; warnings use `Saffron` and `Beet`, so "tap me" never looks like "something's wrong".

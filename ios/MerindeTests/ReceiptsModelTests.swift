@@ -414,15 +414,16 @@ final class ReceiptsModelTests: XCTestCase {
         await model.load()
         await model.load()
         XCTAssertEqual(model.revision, 0, "Nothing happened")
-        service.saved = [FakeReceiptService.receipt(day: Day("2026-10-02")!), first]
+        let newer = FakeReceiptService.receipt(day: Day("2026-10-02")!)
+        service.saved = [newer, first]
         await model.load()
         XCTAssertEqual(model.revision, 1, "Someone else saved one")
-        service.saved = [first]
+        service.saved = [newer]
         await model.load()
-        XCTAssertEqual(model.revision, 2, "And deleted it")
+        XCTAssertEqual(model.revision, 2, "And deleted the oldest")
         await model.save(await read())
         XCTAssertEqual(model.revision, 3)
-        _ = await model.delete(first.info.id, undoPantry: false)
+        _ = await model.delete(newer.info.id, undoPantry: false)
         XCTAssertEqual(model.revision, 4)
     }
 

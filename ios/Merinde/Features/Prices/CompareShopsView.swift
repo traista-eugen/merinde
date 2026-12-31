@@ -5,15 +5,22 @@ struct CheapestShopCard: View {
     let prices: ListPrices
     let cheapest: ListPrices.Shop
 
+    /// With the largest text the card keeps to what matters most, so that the list still shows under it.
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "storefront").font(.title3).foregroundStyle(Color.herb).accessibilityHidden(true)
+            if !textSize.isAccessibilitySize {
+                Image(systemName: "storefront").font(.title3).foregroundStyle(Color.herb).accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(cheapest.chain) ≈ \(Money.text(cheapest.total, prices.currency))").font(.headline).monospacedDigit().foregroundStyle(Color.ink)
-                Text(details).font(.footnote).foregroundStyle(Color.inkSecondary)
+                Text(textSize.isAccessibilitySize ? short : details).font(.footnote).foregroundStyle(Color.inkSecondary)
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.inkSecondary).accessibilityHidden(true)
+            if !textSize.isAccessibilitySize {
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.inkSecondary).accessibilityHidden(true)
+            }
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())
@@ -22,9 +29,11 @@ struct CheapestShopCard: View {
         .accessibilityAddTraits(.isButton)
     }
 
+    private var known: String { String(localized: "\(cheapest.priced) of \(prices.items) priced") }
+    private var short: String { String(localized: "Cheapest · \(known)") }
+
     private var details: String {
-        let known = String(localized: "\(cheapest.priced) of \(prices.items) priced")
-        guard let split = prices.split else { return String(localized: "Cheapest · \(known)") }
+        guard let split = prices.split else { return short }
         let shops = split.parts.map(\.chain).formatted(.list(type: .and))
         return String(localized: "Cheapest · \(known) · \(shops) together save \(Money.text(split.saves, prices.currency))")
     }
@@ -90,9 +99,9 @@ struct CompareShopsSheet: View {
             .accessibilityElement(children: .combine)
             ForEach(split.parts) { part in
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack {
+                    PriceRow {
                         Text(part.chain).font(.subheadline.weight(.semibold))
-                        Spacer(minLength: 8)
+                    } sum: {
                         Text(Money.text(part.total, prices.currency)).font(.subheadline).monospacedDigit()
                     }
                     .foregroundStyle(Color.ink)
@@ -111,24 +120,17 @@ struct CompareShopsSheet: View {
     }
 
     private func row(_ shop: ListPrices.Shop, _ prices: ListPrices) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) {
-                texts(shop, prices)
-                Spacer(minLength: 0)
-                total(shop, prices)
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                texts(shop, prices)
-                total(shop, prices)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        PriceRow {
+            texts(shop, prices)
+        } sum: {
+            total(shop, prices)
         }
         .accessibilityElement(children: .combine)
     }
 
     private func texts(_ shop: ListPrices.Shop, _ prices: ListPrices) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 8) {
+            FlowLayout(spacing: 8) {
                 Text(shop.chain).font(shop.chain == prices.cheapest ? .headline : .body).foregroundStyle(Color.ink)
                 if shop.chain == prices.cheapest { Pill(text: String(localized: "Cheapest"), color: .herb) }
             }
