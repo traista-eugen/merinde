@@ -57,7 +57,7 @@ Cameras are the system ones; we only design what comes after them. Photos are se
 | Title | "Spending", large serif |
 | Toolbar | Household button, `+` → receipt camera |
 | Period | Segmented `Picker`: Week, Month |
-| Total | Big figure (Display serif, Figures) "1.284 RON", "this month", change vs the previous period ("8% more than September") |
+| Total | Big figure (Display serif, Figures) "1.284 RON", "this month", change vs the previous period until the same day ("8% more than September by now") |
 | Chart | Swift Charts `BarMark`, last 6 weeks or months, current one in accent, others in `Fill` |
 | By shop | Rows: shop, total, share bar ([#19](https://github.com/traista-eugen/merinde/issues/19)) |
 | Food waste card | Beet-tinted: "46 RON thrown away", "7 items this month · most often yogurt" → Food waste ([#34](https://github.com/traista-eugen/merinde/issues/34)) |

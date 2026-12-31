@@ -139,6 +139,10 @@ func handlerFor(s *api) http.Handler {
 	signedIn("PUT /v1/receipts/{id}", s.saveReceipt)
 	signedIn("DELETE /v1/receipts/{id}", s.deleteReceipt)
 	signedIn("GET /v1/products", s.products)
+	signedIn("GET /v1/products/{id}/prices", s.productPrices)
+	signedIn("GET /v1/spending", s.spending)
+	signedIn("GET /v1/price-changes", s.priceChanges)
+	signedIn("GET /v1/list/shops", s.listShops)
 
 	// These wait for a provider, so they have their own limits (ai.go).
 	slow := func(pattern string, h userHandler) { mux.Handle(pattern, s.answer(s.needsUser(h), aiWait)) }

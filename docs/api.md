@@ -305,6 +305,46 @@ A text this household or others matched before is matched the same way again. Wh
 - **`pantry`**: `added`, `from_list` (it was there already) or null.
 - **Deleting** leaves the pantry as it is. With `?pantry=undo` what is left of what the receipt added goes too, but not what was ticked on the list, before or after, nor what was bought since. Ask. The prices it gave everyone stay.
 
+## Spending and prices
+
+Money is whole bani or cents, as with [receipts](#receipts). The rules: [architecture.md](architecture.md#prices). `today` is the phone's date, always needed.
+
+| Address | Gets | Codes |
+|---------|------|-------|
+| `GET /v1/spending?period=month&today=2026-10-30` (or `week`, from Monday) | `currencies` | |
+| `GET /v1/price-changes?today=` | `currency`, `changes`: up to 20 | |
+| `GET /v1/products/{id}/prices?today=` | `ProductPrices` | `gone` |
+| `GET /v1/list/shops?today=` | `ListShops` | |
+
+**Spending:** one entry in `currencies` for each, never add them up. Empty: no receipts in these six periods.
+
+- `currency`, `periods` (always 6, the oldest first, the last one is now), `previous_so_far`.
+- A period: `from`, `to`, `total`, `receipts` (how many), `shops` (`chain`, null when the receipt named none, and `total`; the most first).
+- **"8% more than September":** compare the last `total` with `previous_so_far`, which is September until the same day. With 0 there, say nothing.
+
+**Price changes:** products that cost something else than when the household last bought them (in the last 6 months), at the same chain, seen in a later week. What rose most comes first, what fell most last. A change: `product` (`id`, `name`), `chain`, `bought_on`, `price_unit` (`kg`, `l`, `pc`), `was` and `now` per unit, `percent` (below 0: cheaper), `seen_in` (a Monday). Prices before discounts, so the end of an offer isn't a rise.
+
+**`ProductPrices`** = `product`, `currency`, `price_unit`, `cheapest` (a chain), `since_last` (a change as above, without `product`), `shops`, the cheapest first. No prices: `shops` is empty and the others are null.
+
+| Of a shop | |
+|-----------|-|
+| `chain` | |
+| `now` | Per unit, today. An offer counts for two weeks, then the price before the discount. Null: last seen over 60 days ago |
+| `latest` | `week`, `unit_price`, `paid` (one piece, or a kilo or litre of what is weighed), `regular` (before a discount, or null), `loyalty_card`, `pack` (or null) |
+| `points` | `week`, `unit_price`: 3 months for the chart, the oldest first. Weeks nobody saw it aren't there |
+
+**`ListShops`**, for what isn't ticked: `currency`, `items` (how many), `priced` (how many have a price anywhere), `cheapest` (a chain), `shops`, `split`.
+
+- **`shops`**, the cheapest first: `chain`, `total`, `priced`, `missing` (ids of list items). Show "≈", and "5 of 6 priced".
+- **`total` stands for the same things at every shop:** what a shop has no price for counts at the middle price of the others (half way between the two in the middle). They use **prices with a loyalty card** where that is what was paid: say so.
+- **`cheapest: null`**: fewer than two shops know at least half of the prices. Hide the card.
+- **`split`**: `saves`, `total`, two `shops` with `chain`, `total`, `items` (ids), and `left_out` (ids). Null when it isn't worth it, under 5 RON (1 EUR) or 5%, or when no two shops have a price for all that the cheapest one has.
+  - The two totals add up to `total`. **"Instead of" is `total` + `saves`**, not the cheapest shop's `total`: that one also counts what is in `left_out`, which it has no price for. Say "without soap".
+- **The same amount at every shop.** Without one on the list it is one pack, of the size most prices are for, or one kilo or litre of what is weighed. "2" are two of those.
+- **A name can stand for several kinds:** "smântână" is also "Smântână 12%" and "Smântână 20%", and each shop counts with its cheapest. So the totals are about what is on the list, not the very same product.
+
+Read them again when `receipt` or, for the list, `shopping_list_item` [changes](#live-updates). Other households' prices change without telling.
+
 ## AI
 
 Every address answers within 165 seconds, so let the phone wait a little longer. No answer says which provider or model it came from.
