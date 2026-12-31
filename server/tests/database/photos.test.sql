@@ -1,7 +1,7 @@
 -- Photos (#116): only the household has them, nobody learns of another household's, and which of them go by themselves.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(29);
+select plan(27);
 
 -- Ana is in household A, Bogdan in household B. Both have a photo with the same id.
 insert into auth.users (id, email) values
@@ -66,12 +66,8 @@ select results_eq('select bytes from public.photo where household_id = ''bbbbbbb
   'B''s photos are all still there, unchanged');
 
 ---------------------------------------------------------------------------------------------------
--- The clean-up. Today nobody can say what is used, so nothing goes.
+-- The clean-up: which photos of recipes are used is in recipe_photos.test.sql.
 update public.photo set created_at = now() - interval '1 year';
-set local role service_role;
-select is(public.delete_unused_photos(), 0, 'Nothing goes while nobody can say what is used');
-reset role;
-select is((select count(*)::int from public.photo), 4, 'All are there');
 
 -- How a table that shows photos joins in, as in docs/recipe-photos.md.
 create table public.album (

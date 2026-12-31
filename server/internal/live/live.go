@@ -16,7 +16,7 @@ import (
 	"github.com/traista-eugen/merinde/server/internal/db"
 )
 
-// Tables are the ones phones hear of. Triggers send their names (migrations 20261228160000 and 20261231180000). "recipe" stands for
+// Tables are the ones phones hear of. Triggers send their names (migrations 20261228160000 and 20270101000000). "recipe" stands for
 // its variants and versions too, and "household" only for the usual meal times (migration 20261229140000).
 var Tables = []string{"shopping_list_item", "pantry_item", "meal_plan_entry", "member", "recipe", "household", "receipt"}
 

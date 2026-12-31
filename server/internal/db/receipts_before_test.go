@@ -15,7 +15,7 @@ import (
 // Rows from before receipts (#16): two branches of a chain, a price on a Tuesday and one that can't be.
 func TestShopsAndPricesFromBefore(t *testing.T) {
 	t.Parallel()
-	const last = "20261231180000_receipts.sql"
+	const last = "20270101000000_receipts.sql"
 	names, err := fs.Glob(migrations.Files, "*.sql")
 	if err != nil {
 		t.Fatal(err)

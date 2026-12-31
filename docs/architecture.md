@@ -312,7 +312,8 @@ Migrations live in `server/migrations/`; the tests that prove the access rules a
 | `food_estimate` | food (its name without case and accents), values per 100 g, how much of it is eaten, what 1 ml, a piece, a clove, a slice and a bunch weigh, and which of these a recipe needed when the AI was asked; no values: the answer couldn't be true ([nutrition.md](nutrition.md)) |
 | `category_shelf_life` | product category → typical shelf life in days, for expiry estimates; read-only for members |
 | `pantry_event` | item, product, change, amount before, reason (bought, cooked, used, thrown away, corrected), batch (for Undo), list item it was ticked as, receipt line, member, time; feeds waste stats |
-| `recipe` → `recipe_variant` → `recipe_version` | recipe title, cover colour; variant name ("Original", "No eggs") and favourite flag; version content (servings, ingredients, steps), step times (null in older ones) and change note |
+| `recipe` → `recipe_variant` → `recipe_version` | recipe title, cover colour, cover photo; variant name ("Original", "No eggs"), favourite flag and its own cover photo; version content (servings, ingredients, steps), step times (null in older ones), change note, and which old step each one was |
+| `recipe_photo` → `recipe_photo_place` | caption; the step a photo is on, in every version that has it ([recipe-photos.md](recipe-photos.md)) |
 | `meal_plan_entry` | date, meal, `dish` (0 the shared one, 1 and 2 someone's own), recipe variant, servings (null: worked out), `cooked_amount` with `cooked_unit`, `cooked_servings`, `to_cook` and `cooked_parts` (kept once cooked), `left_out` (members left out of the shared dish by name) or `for_people` (who an own dish is for), `named_at`, cooked_at, `ready_at` or `no_ready_time`, `cook_id` |
 | `meal_portion` | person, date, meal, recipe variant, `part`: how much someone takes at that meal, only when they changed it. Members read all of them and write their own |
 | `shopping_list_item` | name, product (once matched), category, whether it is food (when someone said), quantity, checked, checked_by, checked_at, when the tick last changed (by our clock, and by which phone's clock and session), the pantry item the tick made |
@@ -328,7 +329,7 @@ Migrations live in `server/migrations/`; the tests that prove the access rules a
 
 - **Units:** `g`, `kg`, `ml`, `l`, `pc`. Money columns sit next to a currency code.
 - **Photos:** a row in `photo` per picture, the files on the server's disk ([backend.md](backend.md#photos)). Of recipes so far; receipts keep none ([0014](decisions/0014-what-receipts-share.md)).
-- **Live updates:** changes to `pantry_item`, `shopping_list_item`, `meal_plan_entry`, `receipt`, `member` and `recipe` (with its variants and versions), deletes included, and to a household's meal times send a `NOTIFY` with the table and the household. `meal_portion` and a member's calorie goal say `meal_plan_entry` ([backend.md](backend.md#live-updates)).
+- **Live updates:** changes to `pantry_item`, `shopping_list_item`, `meal_plan_entry`, `receipt`, `member` and `recipe` (with its variants, versions and photos), deletes included, and to a household's meal times send a `NOTIFY` with the table and the household. `meal_portion` and a member's calorie goal say `meal_plan_entry` ([backend.md](backend.md#live-updates)).
 
 **Price comparison** is a query over `price_observation`: the latest unit price per product per shop, in the same currency, summed over the current shopping list. Money is always stored with its currency (RON first, EUR later).
 
@@ -352,7 +353,7 @@ Migrations live in `server/migrations/`; the tests that prove the access rules a
 
 ## Receipts
 
-[#16](https://github.com/traista-eugen/merinde/issues/16), [#40](https://github.com/traista-eugen/merinde/issues/40), [#41](https://github.com/traista-eugen/merinde/issues/41). Addresses: [api.md](api.md#receipts). Code: `server/internal/api/receipts.go`, migration `20261231180000`.
+[#16](https://github.com/traista-eugen/merinde/issues/16), [#40](https://github.com/traista-eugen/merinde/issues/40), [#41](https://github.com/traista-eugen/merinde/issues/41). Addresses: [api.md](api.md#receipts). Code: `server/internal/api/receipts.go`, migration `20270101000000`.
 
 1. **Read:** the photos lose their metadata, go to the AI and are forgotten. Personal data is taken out of the answer (`tasks/personal.go`). It is matched, and the total is compared with the lines.
 2. **Check:** on the phone.

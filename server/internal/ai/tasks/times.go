@@ -65,7 +65,9 @@ type modelTime struct {
 }
 
 type modelStep struct {
-	Text string `json:"text"`
+	// FromStep is the step of the version before that this one is. Only asked for in edits.
+	FromStep *string `json:"from_step"`
+	Text     string  `json:"text"`
 	modelTime
 }
 

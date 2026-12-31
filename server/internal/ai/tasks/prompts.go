@@ -43,6 +43,10 @@ const sameFood = `
 - from_ref: the ref of the ingredient in the current version that this one is, also when you rename it, translate it or change its amount. Null when it is new or a different food, such as a version without an allergen ("gluten-free pasta" for "pasta", "lapte de cocos" for "lapte"): then the old one is removed.
 - removed: the refs of all ingredients of the current version that are no longer used. Every ref is in one of the two.`
 
+// sameSteps is how photos stay with their step (docs/recipe-photos.md).
+const sameSteps = `
+- from_step: the ref of the step in the current version that this one is (s1, s2), also when you reword it, move it or change an amount in it. When one step becomes several, the first of them has its ref. Null when it is new, and when it is now done another way, such as fried instead of baked: it no longer looks the same.`
+
 // sameTimes keeps a change from guessing anew.
 const sameTimes = `
 - A step that stays the same keeps its name, minutes and the rest, when the current version has them.
@@ -64,7 +68,7 @@ const generateSystem = `You write home-cooking recipes for Merinde, a household 
 
 const editSystem = `You edit recipes for Merinde, a household food app in Romania. You get the current version of a recipe and a change the cook asked for. Return the next version of the same recipe: apply the change, and keep everything the change doesn't touch exactly as it was.
 
-` + recipeRules + sameFood + sameTimes + `
+` + recipeRules + sameFood + sameSteps + sameTimes + `
 - change_note: one short sentence saying what changed, e.g. "Cooked in a pan instead of the oven".`
 
 const variantSystem = `You make recipe variants for Merinde, a household food app in Romania. You get the current version of a recipe and what the cook wants different, such as an ingredient they don't have or a swap. Return a variant of the same dish with that difference, changing only what it needs.

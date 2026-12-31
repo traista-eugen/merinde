@@ -146,6 +146,22 @@ func (c modelContent) texts() []string {
 	return list
 }
 
+// fromSteps are the numbers of the old steps, as the model says it. What makes no sense is sorted out where it is saved,
+// next to the texts (private.steps_from in the database).
+func (c modelContent) fromSteps() []*int16 {
+	list := make([]*int16, len(c.Steps))
+	for i, step := range c.Steps {
+		if step.FromStep == nil {
+			continue
+		}
+		if n, err := strconv.ParseInt(strings.TrimPrefix(*step.FromStep, "s"), 10, 16); err == nil {
+			number := int16(n)
+			list[i] = &number
+		}
+	}
+	return list
+}
+
 func (c modelContent) times() []StepTime {
 	return storedTimes(timesOf(c.Steps), c.texts(), len(c.Ingredients))
 }
@@ -286,16 +302,18 @@ func (c modelContent) stored() Content {
 
 // recipeSchema is the recipe content after some more fields.
 func recipeSchema(extra ...ai.Property) *ai.Schema {
-	return ai.Object(append(extra, contentFields()...)...)
+	return ai.Object(append(extra, contentFields(nil)...)...)
 }
 
 // nextSchema is recipeSchema for a recipe made from another. It says what became of each ingredient of that one.
-func nextSchema(extra ...ai.Property) *ai.Schema {
+func nextSchema(extra ...ai.Property) *ai.Schema { return nextSchemaWith(nil, extra...) }
+
+func nextSchemaWith(ofStep []ai.Property, extra ...ai.Property) *ai.Schema {
 	ref := ai.Pattern("^i[0-9]+$")
-	return ai.Object(slices.Concat(extra, contentFields(ai.Prop("from_ref", ref.OrNull())), []ai.Property{ai.Prop("removed", ai.Array(ref, 0, 0))})...)
+	return ai.Object(slices.Concat(extra, contentFields(ofStep, ai.Prop("from_ref", ref.OrNull())), []ai.Property{ai.Prop("removed", ai.Array(ref, 0, 0))})...)
 }
 
-func contentFields(ofIngredient ...ai.Property) []ai.Property {
+func contentFields(ofStep []ai.Property, ofIngredient ...ai.Property) []ai.Property {
 	return []ai.Property{
 		ai.Prop("servings", ai.Integer(1, 20)),
 		ai.Prop("ingredients", ai.Array(ai.Object(append(ofIngredient,
@@ -305,7 +323,7 @@ func contentFields(ofIngredient ...ai.Property) []ai.Property {
 			ai.Prop("pantry_ref", ai.Pattern("^p[0-9]+$").OrNull()),
 			ai.Prop("allergens", ai.Array(ai.Enum(allergy.All...), 0, 0)),
 		)...), 1, 40)),
-		ai.Prop("steps", ai.Array(ai.Object(append([]ai.Property{ai.Prop("text", ai.String(1, 400))}, timeFields()...)...), 1, 15)),
+		ai.Prop("steps", ai.Array(ai.Object(slices.Concat(ofStep, []ai.Property{ai.Prop("text", ai.String(1, 400))}, timeFields())...), 1, 15)),
 	}
 }
 
@@ -321,7 +339,7 @@ var (
 	}
 	editTask = ai.Task{
 		Name: "recipe-edit", Effort: ai.Low, MaxTokens: 8_000, System: editSystem,
-		Schema: nextSchema(ai.Prop("change_note", noteSchema)),
+		Schema: nextSchemaWith([]ai.Property{ai.Prop("from_step", ai.Pattern("^s[0-9]+$").OrNull())}, ai.Prop("change_note", noteSchema)),
 	}
 	variantTask = ai.Task{
 		Name: "recipe-variant", Effort: ai.Low, MaxTokens: 8_000, System: variantSystem,
@@ -464,7 +482,8 @@ func eatersText(eaters []allergy.Eater) string {
 // the allergens it is known to have and a reference for each ingredient. With
 // step times, the steps look like those of the answer. What a step uses is left
 // out: those are places in this list of ingredients, and the answer has its own.
-func contentText(c Content, times []StepTime) string {
+// stepRefs gives the steps references too, for a prompt that asks for them.
+func contentText(c Content, times []StepTime, stepRefs bool) string {
 	total := c.TotalMinutes
 	if len(times) > 0 {
 		total, _ = Schedule(times)
@@ -485,14 +504,32 @@ func contentText(c Content, times []StepTime) string {
 		TotalMinutes int          `json:"total_minutes"`
 		Ingredients  []ingredient `json:"ingredients"`
 		Steps        any          `json:"steps"`
-	}{c.Servings, total, ingredients, stepsForPrompt(c.Steps, times)})
+	}{c.Servings, total, ingredients, stepsForPrompt(c.Steps, times, stepRefs)})
 }
 
-func stepsForPrompt(texts []string, times []StepTime) any {
+func stepsForPrompt(texts []string, times []StepTime, refs bool) any {
+	ref := func(i int) string {
+		if !refs {
+			return ""
+		}
+		return "s" + strconv.Itoa(i+1)
+	}
 	if len(times) != len(texts) {
-		return texts
+		if !refs {
+			return texts
+		}
+		type step struct {
+			Ref  string `json:"ref"`
+			Text string `json:"text"`
+		}
+		list := make([]step, len(texts))
+		for i, text := range texts {
+			list[i] = step{ref(i), text}
+		}
+		return list
 	}
 	type step struct {
+		Ref         string `json:"ref,omitempty"`
 		Text        string `json:"text"`
 		Name        string `json:"name"`
 		Minutes     int    `json:"minutes"`
@@ -502,7 +539,7 @@ func stepsForPrompt(texts []string, times []StepTime) any {
 	}
 	list := make([]step, len(texts))
 	for i, t := range times {
-		list[i] = step{texts[i], t.Name, t.Minutes, t.HandsOff, t.During, t.CookThrough}
+		list[i] = step{ref(i), texts[i], t.Name, t.Minutes, t.HandsOff, t.During, t.CookThrough}
 	}
 	return list
 }
@@ -577,8 +614,8 @@ type Source struct {
 	Times []StepTime
 }
 
-func (s Source) text() string {
-	return "Recipe: " + s.Title + ` (variant "` + s.VariantName + "\")\n\nCurrent version: " + contentText(s.Content, s.Times)
+func (s Source) text(stepRefs bool) string {
+	return "Recipe: " + s.Title + ` (variant "` + s.VariantName + "\")\n\nCurrent version: " + contentText(s.Content, s.Times, stepRefs)
 }
 
 // Edit is what a change to a recipe is asked with.
@@ -591,8 +628,10 @@ type Edit struct {
 
 // Edited is the variant's next version. With conflicts, it must not be saved.
 type Edited struct {
-	Content    Content
-	Times      []StepTime
+	Content Content
+	Times   []StepTime
+	// FromSteps says for each step which one of the version before it was, from 1, or nil. Not checked yet.
+	FromSteps  []*int16
 	ChangeNote string
 	Allergy    allergy.Result
 }
@@ -606,7 +645,7 @@ func (in Edit) prompt() (ai.Call, map[string]PantryItem, error) {
 		return ai.Call{}, nil, err
 	}
 	pantry, refs := pantryText(in.Pantry, in.Today)
-	return in.call(in.Recipe.text(), "Change: "+change, eatersText(in.Eaters), pantry), refs, nil
+	return in.call(in.Recipe.text(true), "Change: "+change, eatersText(in.Eaters), pantry), refs, nil
 }
 
 // Run applies the change.
@@ -625,7 +664,7 @@ func (in Edit) Run(ctx context.Context, g *ai.Gateway) (Edited, error) {
 	out := result.Data
 	out.settle(refs, in.Recipe.Content)
 	return Edited{
-		Content: out.stored(), Times: out.times(), ChangeNote: out.ChangeNote,
+		Content: out.stored(), Times: out.times(), FromSteps: out.fromSteps(), ChangeNote: out.ChangeNote,
 		Allergy: allergy.Check(out.dish(), in.Eaters),
 	}, nil
 }
@@ -693,7 +732,7 @@ func (in Vary) prompt() (ai.Call, map[string]PantryItem, error) {
 		return ai.Call{}, nil, err
 	}
 	pantry, refs := pantryText(in.Pantry, in.Today)
-	parts := []string{in.Recipe.text(), strings.Join(wanted, "\n")}
+	parts := []string{in.Recipe.text(false), strings.Join(wanted, "\n")}
 	if in.Beside != nil {
 		parts = append(parts, in.Beside.text())
 	}
