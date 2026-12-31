@@ -53,12 +53,19 @@ struct CoverTarget {
     let own: UUID?
     /// What shows now.
     let shown: UUID?
+    /// What a new photo replaces, on the recipe and on the variant: a photo that comes later stays, and the person is asked.
+    private let ofRecipe, ofVariant: SeenCover
 
     init(_ recipe: Recipe, _ variant: RecipeVariant, _ photos: PhotosModel) {
         (self.recipe, self.variant) = (recipe, variant)
-        own = photos.waitingCover(at: .variant(variant.id, of: recipe.id))?.id ?? variant.coverPhoto
+        let place = CoverPlace.variant(variant.id, of: recipe.id)
+        own = photos.cover(at: place, variant.coverPhoto)
         shown = photos.cover(of: recipe, variant)
+        ofVariant = photos.seenCover(at: place, variant.coverPhoto)
+        ofRecipe = photos.seenCover(at: .recipe(recipe.id), recipe.coverPhoto)
     }
+
+    func seen(at place: CoverPlace) -> SeenCover { place == variantPlace ? ofVariant : ofRecipe }
 
     var variantPlace: CoverPlace { .variant(variant.id, of: recipe.id) }
     /// Where the photo is that shows now.
@@ -81,13 +88,14 @@ struct CoverSheet: View {
     @Environment(Connectivity.self) private var connectivity
     @Environment(ToastCenter.self) private var toasts
 
-    let target: CoverTarget
+    /// As it was when this opened. Someone may change the photo meanwhile, and nobody here saw that one.
+    @State private var target: CoverTarget
     @State private var place: CoverPlace
     @State private var taking: PhotoSource?
     @State private var isRemoving = false
 
     init(target: CoverTarget) {
-        self.target = target
+        _target = State(initialValue: target)
         _place = State(initialValue: target.usual)
     }
 
@@ -143,7 +151,7 @@ struct CoverSheet: View {
         }
         .fullScreenCover(item: $taking) { source in
             PhotoTaking(source: source) { jpeg in
-                if let problem = await photos.addCover(jpeg, at: place, in: recipes) { return problem }
+                if let problem = await photos.addCover(jpeg, at: place, target.seen(at: place)) { return problem }
                 dismiss()
                 return nil
             }
@@ -159,9 +167,9 @@ struct CoverSheet: View {
 
 extension PhotosModel {
     /// Nil when that worked, else what to say.
-    func addCover(_ jpeg: Data, at place: CoverPlace, in recipes: RecipesModel) async -> String? {
+    func addCover(_ jpeg: Data, at place: CoverPlace, _ seen: SeenCover) async -> String? {
         do {
-            try await addCover(jpeg, at: place, replaces: recipes.coverPhoto(at: place))
+            try await addCover(jpeg, at: place, seen: seen)
             return nil
         } catch {
             return String(localized: "Couldn't keep the photo. Your iPhone may be full.")
@@ -283,17 +291,25 @@ struct DishPhotoRow: View {
 
     let recipe: Recipe
     let variant: RecipeVariant
-    /// The one taken here.
-    @State private var taken: UUID?
-    @State private var taking: PhotoSource?
+    private struct Taking: Identifiable {
+        let place: CoverPlace
+        /// Before the camera opened.
+        let seen: SeenCover
+        var id: CoverPlace { place }
+    }
+
+    /// The one taken here, and where it shows.
+    @State private var taken: (id: UUID, place: CoverPlace)?
+    @State private var taking: Taking?
+    @State private var isChoosing = false
 
     var body: some View {
-        let target = CoverTarget(recipe, variant, photos), isTaken = taken != nil && taken == target.shown
-        Button { taking = .camera } label: {
+        let target = CoverTarget(recipe, variant, photos), isTaken = taken != nil && taken?.id == target.shown
+        Button { if target.isChoice, taken == nil { isChoosing = true } else { open(taken?.place ?? target.usual) } } label: {
             HStack(spacing: 12) {
                 Group {
                     if let taken, isTaken {
-                        PhotoView(id: taken, size: .small)
+                        PhotoView(id: taken.id, size: .small)
                     } else {
                         Image(systemName: "camera").foregroundStyle(Color.accentColor).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.fill)
                     }
@@ -310,24 +326,36 @@ struct DishPhotoRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .fullScreenCover(item: $taking) { source in
-            PhotoTaking(source: source) { jpeg in
-                let place = CoverTarget(recipe, variant, photos).usual
-                if let problem = await photos.addCover(jpeg, at: place, in: recipes) { return problem }
-                taken = photos.waitingCover(at: place)?.id
+        // The same choice as in the sheet of the recipe.
+        .confirmationDialog("Show it on", isPresented: $isChoosing, titleVisibility: .visible) {
+            Button("All variants") { open(.recipe(recipe.id)) }
+            Button("Only “\(variant.name)”") { open(target.variantPlace) }
+        } message: {
+            if CoverText.replacing(at: .recipe(recipe.id), in: recipes) != nil {
+                Text("With “All variants”, the photo that is there now is deleted within a day, as nothing else shows it.")
+            }
+        }
+        .fullScreenCover(item: $taking) { taking in
+            PhotoTaking(source: .camera) { jpeg in
+                if let problem = await photos.addCover(jpeg, at: taking.place, taking.seen) { return problem }
+                taken = photos.waitingCover(at: taking.place).map { ($0.id, taking.place) }
                 return nil
             }
         }
     }
 
+    private func open(_ place: CoverPlace) { taking = Taking(place: place, seen: CoverTarget(recipe, variant, photos).seen(at: place)) }
+
     private func note(_ target: CoverTarget) -> String {
         if taken != nil { return String(localized: "Tap to take another one.") }
+        if target.isChoice { return String(localized: "For all variants, or only for “\(variant.name)”.") }
         let ofVariant = if case .variant = target.usual { true } else { false }
-        return switch (target.shown == nil, ofVariant) {
+        let place = switch (target.shown == nil, ofVariant) {
         case (true, _): String(localized: "It becomes the photo of this recipe.")
         case (false, false): String(localized: "It replaces the photo of this recipe.")
         case (false, true): String(localized: "It becomes the photo of “\(variant.name)”.")
         }
+        return [place, CoverText.replacing(at: target.usual, in: recipes)].compactMap(\.self).joined(separator: " ")
     }
 }
 

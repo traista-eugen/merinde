@@ -113,6 +113,8 @@ final class CropView: UIScrollView, UIScrollViewDelegate {
     override func layoutSubviews() {
         super.layoutSubviews()
         guard let picture, bounds.width > 0, bounds.height > 0, placed != bounds.size else { return }
+        // A call or a turned phone changes the room: the same part stays in the frame.
+        let before = placed == .zero ? nil : (part: crop(in: placed), zoom: zoomScale / minimumZoomScale)
         placed = bounds.size
         let frame = Self.frame(in: bounds.size, aspect: aspect)
         contentInset = UIEdgeInsets(top: frame.minY, left: frame.minX, bottom: bounds.height - frame.maxY, right: bounds.width - frame.maxX)
@@ -120,15 +122,21 @@ final class CropView: UIScrollView, UIScrollViewDelegate {
         let fill = max(frame.width / CGFloat(picture.width), frame.height / CGFloat(picture.height))
         minimumZoomScale = fill
         maximumZoomScale = fill * 5
-        zoomScale = fill
-        contentOffset = CGPoint(x: contentSize.width / 2 - bounds.width / 2, y: contentSize.height / 2 - bounds.height / 2)
+        zoomScale = fill * (before?.zoom ?? 1)
+        contentOffset = if let part = before?.part {
+            CGPoint(x: part.minX * contentSize.width - frame.minX, y: part.minY * contentSize.height - frame.minY)
+        } else {
+            CGPoint(x: contentSize.width / 2 - bounds.width / 2, y: contentSize.height / 2 - bounds.height / 2)
+        }
     }
 
     func viewForZooming(in scrollView: UIScrollView) -> UIView? { image }
 
-    var crop: CGRect {
+    var crop: CGRect { crop(in: bounds.size) }
+
+    private func crop(in size: CGSize) -> CGRect {
         guard contentSize.width > 0, contentSize.height > 0 else { return CGRect(x: 0, y: 0, width: 1, height: 1) }
-        let frame = Self.frame(in: bounds.size, aspect: aspect)
+        let frame = Self.frame(in: size, aspect: aspect)
         let share = CGRect(
             x: (contentOffset.x + frame.minX) / contentSize.width, y: (contentOffset.y + frame.minY) / contentSize.height,
             width: frame.width / contentSize.width, height: frame.height / contentSize.height)

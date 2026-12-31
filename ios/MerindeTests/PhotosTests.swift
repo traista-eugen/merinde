@@ -20,6 +20,12 @@ final class FakePhotoService: PhotoService, @unchecked Sendable {
     var whileSending: (@Sendable () async -> Void)?
     var whilePlacing: (@Sendable () async -> Void)?
     var whileLoading: (@Sendable () async -> Void)?
+    /// With it, covers go by the server's rules: only the one that is named is replaced.
+    var shown: [CoverPlace: UUID]?
+    /// Photos and places that aren't there.
+    var gone: Set<UUID> = []
+    /// How many of the next changes are made without the phone hearing of it.
+    var lostAnswers = 0
     private(set) var atOnce = 0
     private(set) var mostAtOnce = 0
 
@@ -38,14 +44,35 @@ final class FakePhotoService: PhotoService, @unchecked Sendable {
         calls.append(.cover(photo, place, replaces: replaces))
         await whilePlacing?()
         if !placing.isEmpty, let error = placing.removeFirst() { throw error }
+        guard let now = shown else { return }
+        if let photo, gone.contains(photo) { throw APIError.refused(.gone) }
+        guard now[place] == replaces || now[place] == photo else { throw APIError.refused(.changed) }
+        shown?[place] = photo
+        if lostAnswers > 0 {
+            lostAnswers -= 1
+            throw URLError(.networkConnectionLost)
+        }
     }
+
+    private(set) var loadsAtOnce = 0
+    private(set) var mostLoadsAtOnce = 0
 
     func photo(_ id: UUID, _ size: PhotoSize) async throws -> Data {
         calls.append(.picture(id, size))
+        loadsAtOnce += 1
+        mostLoadsAtOnce = max(mostLoadsAtOnce, loadsAtOnce)
+        defer { loadsAtOnce -= 1 }
         await whileLoading?()
         if let pictureError { throw pictureError }
         guard let data = pictures[id] else { throw APIError.refused(.gone) }
         return data
+    }
+}
+
+extension PhotosModel {
+    /// As someone does who sees what is there now. `replaces` is what the server had when it was last read.
+    func addCover(_ jpeg: Data, at place: CoverPlace, replaces: UUID?) async throws {
+        try await addCover(jpeg, at: place, seen: seenCover(at: place, replaces))
     }
 }
 
@@ -241,7 +268,7 @@ final class PhotosModelTests: XCTestCase {
         service.sending = [offline]
         service.placing = [APIError.refused(.gone), APIError.refused(.gone)]
         var dropped = 0
-        photos.onDropped = { dropped += 1 }
+        photos.onDropped = { _ in dropped += 1 }
         photos.start(for: owner)
         try await photos.addCover(TestPicture.small, at: .recipe(UUID()), replaces: nil)
         await photos.waitForSending()
@@ -314,21 +341,20 @@ final class PhotosModelTests: XCTestCase {
         XCTAssertEqual(service.calls.last, .cover(last, soup, replaces: before))
     }
 
-    /// The first one is the server's when the second arrives.
     func testOneThatIsOnItsWayIsReplacedByTheNext() async throws {
         let gate = Gate()
         service.whileSending = { await gate.wait() }
         photos.start(for: owner)
         try await photos.addCover(TestPicture.small, at: soup, replaces: nil)
         await until { photos.sending != nil && !service.sent.isEmpty }
+        let first = photos.waiting[0].id
         try await photos.addCover(TestPicture.small, at: soup, replaces: nil)
-        let ids = photos.waiting.map(\.id)
-        XCTAssertEqual(ids.count, 2)
-        XCTAssertEqual(photos.waitingCover(at: soup)?.id, ids[1])
+        let second = photos.waiting[0].id
+        XCTAssertEqual(photos.waiting.count, 1)
         gate.open()
         await photos.waitForSending()
-        XCTAssertEqual(service.calls.last, .cover(ids[1], soup, replaces: ids[0]))
-        XCTAssertEqual(covers, [soup: ids[1]])
+        XCTAssertEqual(service.calls, [.send(first), .send(second), .cover(second, soup, replaces: nil)])
+        XCTAssertEqual(covers, [soup: second])
     }
 
     func testOneTakenBackWhileItIsOnItsWayNeverShows() async throws {
@@ -345,37 +371,174 @@ final class PhotosModelTests: XCTestCase {
         XCTAssertTrue(files.isEmpty)
     }
 
-    /// Too late to stop it, so it is taken off again.
-    func testOneTakenBackWhileItIsPutInItsPlaceIsTakenOff() async throws {
-        let gate = Gate()
+    // MARK: Nobody's photo goes by mistake
+
+    /// Too late to stop it. The family's photo from before would be deleted within a day.
+    func testOneTakenBackWhileItIsPutInItsPlaceBringsTheOneBeforeBack() async throws {
+        let gate = Gate(), before = UUID()
+        service.shown = [soup: before]
         service.whilePlacing = { await gate.wait() }
         photos.start(for: owner)
-        try await photos.addCover(TestPicture.small, at: soup, replaces: nil)
-        let id = photos.waiting[0].id
+        try await photos.addCover(TestPicture.small, at: soup, replaces: before)
         await until { service.calls.count == 2 }
-        photos.remove(id)
+        photos.remove(photos.waiting[0].id)
         gate.open()
         await photos.waitForSending()
-        XCTAssertEqual(service.calls.last, .cover(nil, soup, replaces: id))
-        XCTAssertEqual(covers, [soup: nil])
+        XCTAssertEqual(service.shown, [soup: before])
+        XCTAssertEqual(covers, [soup: before])
+        XCTAssertTrue(photos.takenBack.isEmpty)
         await until { files.isEmpty }
     }
 
-    /// The second one was to replace the first, which never got there.
-    func testTheNextOneReplacesWhatIsThereWhenTheOneBeforeIsGivenUp() async throws {
-        let gate = Gate(), before = UUID()
-        service.whileSending = { await gate.wait() }
+    func testWhenTheOneBeforeWasDeletedThereIsNone() async throws {
+        let before = UUID()
+        service.shown = [soup: before]
+        service.lostAnswers = 1
+        photos.start(for: owner)
+        try await photos.addCover(TestPicture.small, at: soup, replaces: before)
+        await photos.waitForSending()
+        service.gone = [before]
+        photos.remove(photos.waiting[0].id)
+        await photos.waitForSending()
+        XCTAssertEqual(service.shown, [:])
+        XCTAssertEqual(covers, [soup: nil])
+    }
+
+    /// The server shows it, and the phone doesn't know.
+    func testOneWhoseAnswerGotLostIsTakenBackOnTheServerTooAlsoAfterARestart() async throws {
+        let before = UUID()
+        service.shown = [soup: before]
+        service.lostAnswers = 1
+        photos.start(for: owner)
+        try await photos.addCover(TestPicture.small, at: soup, replaces: before)
+        await photos.waitForSending()
+        let id = photos.waiting[0].id
+        XCTAssertEqual(service.shown, [soup: id])
+        service.placing = [offline]
+        photos.remove(id)
+        await photos.waitForSending()
+        XCTAssertEqual(photos.cover(at: soup, id), before, "Also when the list is read meanwhile")
+        XCTAssertEqual(photos.waiting(at: soup), 0)
+
+        photos = model()
+        photos.start(for: owner)
+        await photos.waitForSending()
+        XCTAssertEqual(service.shown, [soup: before])
+        XCTAssertTrue(photos.takenBack.isEmpty)
+    }
+
+    func testTheNextOneReplacesOneWhoseAnswerGotLost() async throws {
+        let before = UUID()
+        service.shown = [soup: before]
+        service.lostAnswers = 1
+        photos.start(for: owner)
+        try await photos.addCover(TestPicture.small, at: soup, replaces: before)
+        await photos.waitForSending()
+        // The list was read again: it says that theirs is there.
+        try await photos.addCover(TestPicture.small, at: soup, replaces: photos.waiting[0].id)
+        let last = photos.waiting[0].id
+        await photos.waitForSending()
+        XCTAssertEqual(service.shown, [soup: last])
+        XCTAssertTrue(photos.waiting.isEmpty, "Nobody else changed it")
+    }
+
+    /// The server was asked, but never got it.
+    func testTheNextOneReplacesTheOneBeforeWhenTheFirstNeverArrived() async throws {
+        let before = UUID()
+        service.shown = [soup: before]
+        service.placing = [offline]
+        photos.start(for: owner)
+        try await photos.addCover(TestPicture.small, at: soup, replaces: before)
+        await photos.waitForSending()
+        try await photos.addCover(TestPicture.small, at: soup, replaces: before)
+        let last = photos.waiting[0].id
+        await photos.waitForSending()
+        XCTAssertEqual(service.shown, [soup: last])
+        XCTAssertTrue(photos.waiting.isEmpty)
+    }
+
+    func testGivingUpTheSecondOneBringsBackTheOneBeforeBoth() async throws {
+        let before = UUID()
+        service.shown = [soup: before]
+        service.lostAnswers = 1
+        photos.start(for: owner)
+        try await photos.addCover(TestPicture.small, at: soup, replaces: before)
+        await photos.waitForSending()
         service.sending = [offline]
+        try await photos.addCover(TestPicture.small, at: soup, replaces: before)
+        await photos.waitForSending()
+        photos.remove(photos.waiting[0].id)
+        await photos.waitForSending()
+        XCTAssertEqual(service.shown, [soup: before])
+    }
+
+    func testANewOneWhileTheLastIsTakenBackStillFindsItsPlace() async throws {
+        let before = UUID()
+        service.shown = [soup: before]
+        service.lostAnswers = 1
+        photos.start(for: owner)
+        try await photos.addCover(TestPicture.small, at: soup, replaces: before)
+        await photos.waitForSending()
+        service.placing = [offline]
+        photos.remove(photos.waiting[0].id)
+        await photos.waitForSending()
+        XCTAssertEqual(photos.takenBack.count, 1)
+        try await photos.addCover(TestPicture.small, at: soup, replaces: before)
+        let last = photos.waiting[0].id
+        await photos.waitForSending()
+        XCTAssertEqual(service.shown, [soup: last])
+        XCTAssertTrue(photos.waiting.isEmpty && photos.takenBack.isEmpty)
+    }
+
+    /// Mihai's photo arrives while Ana's camera is open.
+    func testOneThatCameWhileTheCameraWasOpenStaysUntilThePersonSaysOtherwise() async throws {
+        let before = UUID(), theirs = UUID()
+        service.shown = [soup: before]
+        photos.start(for: owner)
+        let seen = photos.seenCover(at: soup, before)
+        service.shown = [soup: theirs]
+        try await photos.addCover(TestPicture.small, at: soup, seen: seen)
+        await photos.waitForSending()
+        XCTAssertEqual(service.shown, [soup: theirs])
+        XCTAssertNotNil(photos.unwanted(at: [soup]))
+        // Leaving theirs takes nothing off.
+        photos.remove(photos.waiting[0].id)
+        XCTAssertTrue(photos.takenBack.isEmpty)
+        await photos.waitForSending()
+        XCTAssertEqual(service.shown, [soup: theirs])
+    }
+
+    /// Their own arrives on the server while they take the next one.
+    func testTheirOwnThatArrivesWhileTheCameraIsOpenIsReplaced() async throws {
+        let before = UUID()
+        service.shown = [soup: before]
+        service.sending = [offline]
+        photos.start(for: owner)
+        try await photos.addCover(TestPicture.small, at: soup, replaces: before)
+        await photos.waitForSending()
+        let seen = photos.seenCover(at: soup, before)
+        await photos.send()
+        try await photos.addCover(TestPicture.small, at: soup, seen: seen)
+        let last = photos.waiting[0].id
+        await photos.waitForSending()
+        XCTAssertEqual(service.shown, [soup: last])
+    }
+
+    /// The first one is refused while the second waits: that is no change by someone else.
+    func testOneRefusedWhileTheNextWaitsDoesntCount() async throws {
+        let gate = Gate(), before = UUID()
+        service.shown = [soup: before]
+        service.whileSending = { await gate.wait() }
+        service.sending = [APIError.tooLarge]
         photos.start(for: owner)
         try await photos.addCover(TestPicture.small, at: soup, replaces: before)
         await until { !service.sent.isEmpty }
         try await photos.addCover(TestPicture.small, at: soup, replaces: before)
-        let ids = photos.waiting.map(\.id)
+        let last = photos.waiting[0].id
         gate.open()
         await photos.waitForSending()
-        photos.remove(ids[0])
-        await photos.send()
-        XCTAssertEqual(service.calls.last, .cover(ids[1], soup, replaces: before))
+        XCTAssertEqual(service.shown, [soup: last])
+        XCTAssertTrue(photos.waiting.isEmpty)
     }
 
     func testRemovingACoverComesBackWhenItCantBeSaved() async {
@@ -391,6 +554,147 @@ final class PhotosModelTests: XCTestCase {
         XCTAssertEqual(result, .done)
         XCTAssertEqual(service.calls.last, .cover(nil, soup, replaces: photo))
         XCTAssertEqual(covers, [soup: nil])
+    }
+
+    // MARK: What can't be sent
+
+    func testOneThatAlwaysFailsHoldsUpNoOtherAndWaitsLongerEachTime() async throws {
+        let bad = CoverPlace.recipe(UUID())
+        service.sending = [APIError.later(nil), nil, APIError.later(nil), APIError.later(nil)]
+        photos = PhotosModel(service: service, store: store, retryTime: .milliseconds(100), fullTime: .seconds(60))
+        photos.onCover = { [weak self] in self?.covers[$1] = $0 }
+        photos.start(for: owner)
+        try await photos.addCover(TestPicture.small, at: bad, replaces: nil)
+        try await photos.addCover(TestPicture.small, at: soup, replaces: nil)
+        await photos.waitForSending()
+        XCTAssertEqual(Array(covers.keys), [soup])
+        XCTAssertNil(photos.waiting[0].problem)
+        let start = ContinuousClock.now
+        // After 100, 200 and 400 ms.
+        while !photos.waiting.isEmpty, start.duration(to: .now) < .seconds(10) { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertGreaterThan(start.duration(to: .now), .milliseconds(650))
+        XCTAssertEqual(service.sent.count, 5)
+    }
+
+    func testTheServerSaysHowLongToWait() async throws {
+        service.sending = [APIError.later(nil, after: .seconds(300)), APIError.later(nil)]
+        photos.start(for: owner)
+        try await photos.addCover(TestPicture.small, at: soup, replaces: nil)
+        await photos.waitForSending()
+        await photos.sendNow()
+        XCTAssertEqual(service.sent.count, 1, "Opening the app doesn't make it shorter")
+        try await photos.addCover(TestPicture.small, at: .recipe(UUID()), replaces: nil)
+        await photos.waitForSending()
+        await photos.send()
+        XCTAssertEqual(service.sent.count, 2)
+        await photos.sendNow()
+        XCTAssertEqual(service.sent.count, 3, "The other one only waited for us")
+    }
+
+    func testItWaitsAsLongAsTheServerSaysByItselfToo() async throws {
+        service.sending = [APIError.later(nil, after: .seconds(60))]
+        photos = PhotosModel(service: service, store: store, retryTime: .milliseconds(1))
+        photos.start(for: owner)
+        try await photos.addCover(TestPicture.small, at: soup, replaces: nil)
+        await photos.waitForSending()
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(service.sent.count, 1)
+    }
+
+    func testWithoutRoomForItsListAPhotoIsntKept() async throws {
+        photos.start(for: owner)
+        await photos.waitForSending()
+        // Nothing can be written over a folder.
+        store.erase(PhotosModel.file)
+        try FileManager.default.createDirectory(at: store.folder.appending(path: PhotosModel.file + "/in"), withIntermediateDirectories: true)
+        let error = await thrown { try await self.photos.addCover(TestPicture.small, at: self.soup, replaces: nil) }
+        XCTAssertNotNil(error)
+        XCTAssertTrue(photos.waiting.isEmpty)
+        XCTAssertTrue(files.isEmpty)
+    }
+
+    func testThoseOfADeletedRecipeArentCountedAsUnsent() async throws {
+        service.sending = [offline]
+        photos.start(for: owner)
+        try await photos.addCover(TestPicture.small, at: soup, replaces: nil)
+        await photos.waitForSending()
+        XCTAssertEqual(photos.unsent(of: owner.user), 1)
+        photos.isThere = { [soup] in $0 != soup }
+        XCTAssertEqual(photos.unsent(of: owner.user), 0)
+    }
+
+    // MARK: The list on the phone
+
+    private let picture = UUID(uuidString: "0A000000-0000-4000-8000-000000000001")!
+
+    /// Written by hand, as the first version does it.
+    private func write(_ photos: String, owner: String? = nil) throws {
+        let mine = #"{"user": "\#(self.owner.user)", "household": "\#(self.owner.household)"}"#
+        try store.save(Data(#"{"owner": \#(owner ?? mine), "photos": \#(photos)}"#.utf8), as: PhotosModel.file)
+        try PhoneStore(folder: store.folder.appending(path: PhotoFiles.waitingFolder)).save(TestPicture.small, as: "\(picture).jpg")
+    }
+
+    private let first = #"{"id": "0A000000-0000-4000-8000-000000000001", "place": {"recipe": {"_0": "0A000000-0000-4000-8000-000000000002"}}, "replaces": "0A000000-0000-4000-8000-000000000003", "isSent": true, "problem": "otherChosen"}"#
+
+    func testTheListOfTheFirstVersionIsRead() async throws {
+        let recipe = UUID(uuidString: "0A000000-0000-4000-8000-000000000002")!, before = UUID(uuidString: "0A000000-0000-4000-8000-000000000003")!
+        try write("[\(first), \(#"{"id": "0A000000-0000-4000-8000-000000000004", "place": {"variant": {"_0": "0A000000-0000-4000-8000-000000000005", "of": "0A000000-0000-4000-8000-000000000002"}}, "isSent": false}"#)]")
+        service.sending = [offline]
+        photos.start(for: owner)
+        XCTAssertEqual(photos.waiting.map(\.place), [.recipe(recipe), .variant(UUID(uuidString: "0A000000-0000-4000-8000-000000000005")!, of: recipe)])
+        XCTAssertEqual(photos.waiting[0], WaitingPhoto(id: picture, place: .recipe(recipe), replaces: before, isSent: true, problem: .otherChosen))
+        await photos.waitForSending()
+        XCTAssertFalse(store.has(PhotosModel.unreadFile))
+    }
+
+    /// Such as after going back to an older version: what it can't read is there for the next one.
+    func testAListThatCantBeReadNeverErasesThePictures() async throws {
+        for (list, whose) in [("[\(first), {\"id\": 7}]", nil), ("7", nil), ("[]", "7")] {
+            try write(list, owner: whose)
+            photos = model()
+            photos.start(for: owner)
+            await photos.waitForSending()
+            XCTAssertEqual(files, ["Waiting/\(picture).jpg"], list)
+            XCTAssertTrue(store.has(PhotosModel.unreadFile))
+            photos.reset()
+            await until { files.isEmpty }
+            XCTAssertFalse(store.has(PhotosModel.unreadFile), "Signing out erases it")
+        }
+    }
+
+    func testWhatCouldntBeReadComesBackOnceItCan() async throws {
+        try write("[\(first)]")
+        store.setAside(PhotosModel.file, as: PhotosModel.unreadFile)
+        try store.save(Data(#"{"owner": {"user": "\#(owner.user)", "household": "\#(owner.household)"}, "photos": []}"#.utf8), as: PhotosModel.file)
+        photos.start(for: owner)
+        await photos.waitForSending()
+        XCTAssertEqual(photos.waiting.map(\.id), [picture])
+        XCTAssertFalse(store.has(PhotosModel.unreadFile))
+        // It was sent since, so its picture is gone.
+        photos.remove(picture)
+        await until { files.isEmpty }
+        try store.save(Data(#"{"owner": {"user": "\#(owner.user)", "household": "\#(owner.household)"}, "photos": [\#(first)]}"#.utf8), as: PhotosModel.unreadFile)
+        photos = model()
+        photos.start(for: owner)
+        await photos.waitForSending()
+        XCTAssertTrue(photos.waiting.isEmpty)
+    }
+
+    func testWhatCouldntBeReadOfSomeoneElseGoes() async throws {
+        try write("[\(first), 7]", owner: #"{"user": "\#(UUID())", "household": "\#(self.owner.household)"}"#)
+        store.setAside(PhotosModel.file, as: PhotosModel.unreadFile)
+        photos.start(for: owner)
+        await photos.waitForSending()
+        XCTAssertTrue(files.isEmpty)
+        XCTAssertFalse(store.has(PhotosModel.unreadFile))
+    }
+
+    /// The app ended between the picture and its list.
+    func testPicturesThatNoListNamesAreErased() async throws {
+        try write("[]")
+        photos.start(for: owner)
+        await photos.waitForSending()
+        XCTAssertTrue(files.isEmpty)
     }
 
     // MARK: Whose they are
@@ -485,6 +789,54 @@ final class PhotosModelTests: XCTestCase {
         XCTAssertNil(never)
     }
 
+    func testOnlySomeAreLoadedAtOnceAndThoseThatScrolledAwayNotAtAll() async throws {
+        let gate = Gate(), ids = (0..<5).map { _ in UUID() }
+        service.whileLoading = { await gate.wait() }
+        service.pictures = Dictionary(uniqueKeysWithValues: ids.map { ($0, TestPicture.small) })
+        photos = PhotosModel(service: service, store: store, loadsAtOnce: 2)
+        photos.start(for: owner)
+        let loads = Dictionary(uniqueKeysWithValues: ids.map { id in (id, Task { await photos.picture(id, .small) }) })
+        await until { service.calls.count == 2 }
+        for _ in 0..<50 { await Task.yield() }
+        // Which two are first isn't certain.
+        let rest = ids.filter { !service.calls.contains(.picture($0, .small)) }
+        guard rest.count == 3 else {
+            gate.open()
+            return XCTFail("\(5 - rest.count) at once")
+        }
+        // Two views show the second one of the rest, and only one of them goes.
+        let other = Task { await photos.picture(rest[1], .small) }
+        for _ in 0..<50 { await Task.yield() }
+        loads[rest[0]]?.cancel()
+        loads[rest[1]]?.cancel()
+        // The one that nobody waits for any more is given up before there is a place for it.
+        var isGivenUp = false
+        Task { isGivenUp = await loads[rest[0]]?.value == nil }
+        await until { isGivenUp }
+        XCTAssertEqual(service.calls.count, 2)
+        gate.open()
+        let shown = await other.value, last = await loads[rest[2]]?.value
+        XCTAssertNotNil(shown)
+        XCTAssertNotNil(last ?? nil)
+        XCTAssertEqual(service.mostLoadsAtOnce, 2)
+        XCTAssertFalse(service.calls.contains(.picture(rest[0], .small)))
+        // It can be loaded again.
+        let again = await photos.picture(rest[0], .small)
+        XCTAssertNotNil(again)
+    }
+
+    func testAPictureThatFailedIsTriedAgainWhileItShows() async {
+        let id = UUID()
+        service.pictureError = APIError.later(nil)
+        photos.start(for: owner)
+        let loading = Task { await photos.picture(id, .small, waits: [.milliseconds(20), .milliseconds(20)]) }
+        await until { service.calls.count == 1 }
+        service.pictures = [id: TestPicture.small]
+        service.pictureError = nil
+        let picture = await loading.value
+        XCTAssertNotNil(picture)
+    }
+
     func testThoseSeenLongestAgoMakeRoom() async throws {
         let ids = (0..<3).map { _ in UUID() }
         service.pictures = Dictionary(uniqueKeysWithValues: ids.map { ($0, TestPicture.small) })
@@ -533,6 +885,39 @@ final class CoverTests: XCTestCase {
         XCTAssertEqual(CoverTarget(recipe, recipe.variants[1], photos).shownPlace, .variant(recipe.variants[1].id, of: recipe.id))
         XCTAssertFalse(CoverTarget(recipe, recipe.variants[1], photos).isChoice)
         XCTAssertTrue(CoverTarget(recipe, recipe.variants[0], photos).isChoice)
+    }
+
+    /// What someone changes while the camera is open isn't what this person saw.
+    func testATargetRemembersWhatWasThere() async {
+        let recipe = await loaded(), variant = recipe.variants[1]
+        let target = CoverTarget(recipe, variant, photos)
+        XCTAssertEqual(target.seen(at: .recipe(recipe.id)), SeenCover(replaces: cover))
+        XCTAssertEqual(target.seen(at: target.variantPlace), SeenCover(replaces: own))
+    }
+
+    func testARecipeOrVariantThatIsThere() async {
+        let recipe = await loaded()
+        XCTAssertTrue(recipes.has(.recipe(recipe.id)))
+        XCTAssertTrue(recipes.has(.variant(recipe.variants[1].id, of: recipe.id)))
+        XCTAssertFalse(recipes.has(.variant(UUID(), of: recipe.id)))
+        XCTAssertFalse(recipes.has(.recipe(UUID())))
+    }
+
+    /// Turning the phone or a call makes the screen another size.
+    func testTheSamePartStaysInTheFrame() {
+        let view = CropView(aspect: 4 / 3)
+        view.frame = CGRect(x: 0, y: 0, width: 400, height: 600)
+        view.show(TestPicture.draw(800, 600))
+        view.layoutIfNeeded()
+        view.zoomScale = view.minimumZoomScale * 2
+        view.contentOffset = CGPoint(x: view.contentOffset.x + 40, y: view.contentOffset.y + 30)
+        let before = view.crop
+        XCTAssertEqual(before.width, 0.5, accuracy: 0.01)
+        view.frame = CGRect(x: 0, y: 0, width: 600, height: 400)
+        view.layoutIfNeeded()
+        for (now, was) in [(view.crop.minX, before.minX), (view.crop.minY, before.minY), (view.crop.width, before.width)] {
+            XCTAssertEqual(now, was, accuracy: 0.01)
+        }
     }
 
     func testItSaysWhenAPhotoIsDeletedOnceReplaced() async {

@@ -47,7 +47,10 @@ An AI change can reword, add, remove or reorder steps, so a step's number isn't 
 ### On the phone
 
 - **Before sending:** turned upright, at most 2048 px on the long side, JPEG in sRGB, without metadata (place, time, phone). About 0.6 MB each (estimate).
-- **Without internet:** the photo is shown at once with "Waiting to be sent" and goes when there is a connection, also after a restart. The phone keeps its copy until the photo is in its place on the server, and sends it again if it's gone by then. It tries again after 20 seconds, when the connection comes back and when the app opens; after `no_space` in an hour, or at "Try again".
+- **Without internet:** the photo is shown at once with "Waiting to be sent" and goes when there is a connection, also after a restart. The phone keeps its copy until the photo is in its place on the server, and sends it again if it's gone by then. It tries again after 20 seconds, then twice as long each time up to an hour, and when the connection comes back or the app opens; never before the server's `Retry-After`. A photo that keeps failing holds up no other. After `no_space` in an hour, or at "Try again".
+- **Which cover a new one replaces** is what was there when the person began to choose, not when they tapped "Use photo".
+- **The answer got lost:** the phone notes before it asks that the photo may be on the server. Taking it back then puts the one before back there too, and the next photo replaces either.
+- **The list of waiting photos** outlives updates: new fields are optional. A list that can't be read is put aside, and no picture is erased until a version can read it, or the person signs out.
 - **Waiting photos** belong to one person and household, like unsent ticks. They lie in the app's own folder, not in the cache, and stay when the session ends by itself. Signing out by choice first says how many aren't sent.
 - **Photos already seen** are kept on the phone (up to 200 MB, those seen longest ago go first), as long as a recipe shows them, and erased at sign-out and when leaving the household. Answers are `no-store`, so iOS keeps no second copy.
 
@@ -115,7 +118,8 @@ Recipes do it in `20261231230000_recipe_photos.sql`. All in the migration that a
 | A photo sent late finds its step full, or the variant at 60 | It goes to Other photos, also above the limit; it is never dropped |
 | A new cover sent late, and meanwhile someone chose another | Theirs stays (`changed`): it would be deleted a day later. The app asks |
 | "Only from this variant", and no other variant and no other cover shows it | Refused (`changed`), also when someone takes it off the other one at the same moment: it would be deleted a day later |
-| The recipe is deleted before the photo is sent | The photo is dropped, and the app says so |
+| A new cover is taken back while it is being sent | The one before comes back, on the server too. None only if someone deleted it meanwhile |
+| The recipe or variant is deleted before the photo is sent | The photo is dropped, and the app says so. The delete question counts it, "Sign out" no longer does |
 | No access to the camera | The library still works; it needs no permission |
 | HEIC, screenshots, panoramas | Turned into JPEG on the phone; very long ones are scaled down |
 | Someone leaves the household | Their photos stay with the recipe, as the recipe itself does |
