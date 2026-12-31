@@ -156,6 +156,95 @@ final class CalorieGoalTests: XCTestCase {
         XCTAssertFalse(model.isDeleting)
     }
 
+    /// Saves 2,050, and does the work while the plan is read again.
+    private func whileThePlanIsRead(_ work: () async -> Void) async {
+        let gate = Gate(), reads = Counter()
+        model.onChanged = { if reads.next() == 1 { await gate.wait() } }
+        let first = Task { await model.save(goal(2_050)) }
+        await until { reads.count == 1 }
+        XCTAssertFalse(model.isSaving)
+        await work()
+        gate.open()
+        let isSaved = await first.value
+        XCTAssertTrue(isSaved)
+        XCTAssertEqual(reads.count, 2, "The parts are others again")
+    }
+
+    func testATapWhileThePlanIsReadIsSentToo() async {
+        await whileThePlanIsRead {
+            // A task, so that one which waits too makes the test fail and not hang.
+            let second = Task { await model.save(goal(2_100)) }
+            await until { self.fake.sent.count == 2 }
+            XCTAssertEqual(fake.sent.map { $0?.kcal }, [2_050, 2_100])
+            guard fake.sent.count == 2 else { return }
+            let isSaved = await second.value
+            XCTAssertTrue(isSaved)
+        }
+        XCTAssertEqual(fake.saved?.kcal, 2_100)
+        XCTAssertEqual(model.goal?.kcal, 2_100)
+    }
+
+    func testADeletionWhileThePlanIsReadIsSentToo() async {
+        await whileThePlanIsRead {
+            let deletion = Task { await model.delete() }
+            await until { self.fake.sent.count == 2 }
+            XCTAssertEqual(fake.sent.map { $0?.kcal }, [2_050, nil])
+            guard fake.sent.count == 2 else { return }
+            let isDeleted = await deletion.value
+            XCTAssertTrue(isDeleted)
+        }
+        XCTAssertNil(fake.saved)
+        XCTAssertNil(model.goal)
+        XCTAssertFalse(model.isDeleting)
+    }
+
+    func testADeletionThatFailsWhileThePlanIsReadSaysSo() async {
+        let gate = Gate(), reads = Counter()
+        model.onChanged = { if reads.next() == 1 { await gate.wait() } }
+        let first = Task { await model.save(goal(2_050)) }
+        await until { reads.count == 1 }
+        fake.error = APIError.later(nil)
+        let deletion = Task { await model.delete() }
+        await until { self.model.errorMessage != nil }
+        gate.open()
+        _ = await first.value
+        let isDeleted = await deletion.value
+        XCTAssertFalse(isDeleted)
+        XCTAssertEqual(model.goal?.kcal, 2_050)
+        XCTAssertNotNil(model.errorMessage)
+    }
+
+    /// Nobody knows then whether it is gone, so nothing may say it is.
+    func testADeletionIsntDoneWhenTheySignOutMeanwhile() async {
+        let gate = Gate()
+        fake.whileWaiting = { await gate.wait() }
+        let first = Task { await model.save(goal(2_000)) }
+        await until { self.fake.sent.count == 1 }
+        let deletion = Task { await model.delete() }
+        await until { self.model.isDeleting }
+        model.reset()
+        gate.open()
+        _ = await first.value
+        let isDeleted = await deletion.value
+        XCTAssertFalse(isDeleted)
+        XCTAssertEqual(fake.sent.map { $0?.kcal }, [2_000])
+    }
+
+    func testThePlanIsReadWhenOnlyTheFirstChangeWasSaved() async {
+        let gate = Gate(), reads = Counter()
+        model.onChanged = { _ = reads.next() }
+        fake.whileWaiting = { await gate.wait() }
+        let first = Task { await model.save(goal(2_000)) }
+        await until { self.fake.sent.count == 1 }
+        let second = Task { await model.save(goal(2_050)) }
+        await until { self.model.goal?.kcal == 2_050 }
+        fake.whileWaiting = { @MainActor [fake] in fake.error = APIError.later(nil) }
+        gate.open()
+        _ = await (first.value, second.value)
+        XCTAssertEqual(model.goal?.kcal, 2_000)
+        XCTAssertEqual(reads.count, 1)
+    }
+
     func testAnAnswerDoesntReplaceWhatIsBeingTyped() {
         var field = CalorieField()
         field.show(goal(2_000))

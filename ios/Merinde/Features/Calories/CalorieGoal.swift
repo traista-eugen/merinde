@@ -199,7 +199,7 @@ final class CalorieGoalModel {
         return await store(goal)
     }
 
-    /// Off, and gone from the server. It stays when that fails, and can be changed again.
+    /// Off, and gone from the server: true only then. It stays when that fails, and can be changed again.
     func delete() async -> Bool {
         isDeleting = true
         return await store(nil)
@@ -215,15 +215,22 @@ final class CalorieGoalModel {
         if let next { goal = next }
         if let saving { return await saving.value }
         isSaving = true
-        let task = Task { await self.send(before, generation) }
+        let task = Task {
+            let (isDone, hasChanged) = await self.send(before, generation)
+            // Only now that it doesn't count as saving any more: this waits for the plan, and what is tapped or deleted
+            // meanwhile has to be sent by itself.
+            if hasChanged { await self.onChanged() }
+            return isDone
+        }
         saving = task
         return await task.value
     }
 
-    /// What is wanted, until nothing else is.
-    private func send(_ before: CalorieGoal?, _ generation: Int) async -> Bool {
+    /// What is wanted, until nothing else is. `hasChanged` is also true when only an earlier change could be saved. After
+    /// signing out nobody knows what became of it, so it isn't done.
+    private func send(_ before: CalorieGoal?, _ generation: Int) async -> (isDone: Bool, hasChanged: Bool) {
         defer { if generation == resetCount { (saving, isSaving, isDeleting) = (nil, false, false) } }
-        var stored = before
+        var stored = before, hasChanged = false
         while generation == resetCount, case .some(let next) = wanted {
             wanted = nil
             do {
@@ -231,22 +238,21 @@ final class CalorieGoalModel {
                     try await service.delete()
                     stored = nil
                 }
-                guard generation == resetCount else { return true }
-                changeCount += 1
+                guard generation == resetCount else { return (false, false) }
+                (changeCount, hasChanged) = (changeCount + 1, true)
                 if case .none = wanted { (goal, isKnown) = (stored, true) }
             } catch {
-                guard generation == resetCount else { return true }
+                guard generation == resetCount else { return (false, false) }
                 // Its answer may only be lost, so the goal still has to go.
                 if next != nil, isDeleting { continue }
                 wanted = nil
                 changeCount += 1
                 goal = stored
                 errorMessage = Self.message(error, deleting: next == nil)
-                return false
+                return (false, hasChanged)
             }
         }
-        await onChanged()
-        return true
+        return (generation == resetCount, hasChanged)
     }
 
     private static func message(_ error: Error, deleting: Bool) -> String {

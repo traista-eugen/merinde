@@ -72,7 +72,7 @@ _Rules: [portions.md](../portions.md#set-by-hand) ([#60](https://github.com/trai
 |-|-|
 | Under the servings | Only for a dish in the plan, when two or more eat it: "Ana 1½ · Mihai 1 · Ioana ¾", and "¾ serving left" when there is. Tap → the sheet. It goes by the number on the page |
 | Too little cooked | "4 servings would be enough for everyone. With 3, each gets a bit less." |
-| Sheet, medium | A row per person with their portion and "about 350 g", and the last one what is left. Below: "The grams are approximate, from the ingredients in the recipe. No need to weigh anything." Nobody weighs the cooked dish |
+| Sheet, medium | A row per person with their portion and "about 350 g", and the last one what is left. Below: "The grams are approximate, and of the raw ingredients in the recipe. No need to weigh anything." Nobody weighs the cooked dish |
 | Grams can't be told | Only the portions, and no line about grams |
 | Offline | The same: nothing is typed here |
 

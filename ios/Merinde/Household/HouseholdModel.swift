@@ -325,17 +325,27 @@ final class HouseholdModel {
         // The save that is running picks this one up.
         guard savingPortions != generation else { return }
         savingPortions = generation
+        let (hasSaved, isGone) = await sendPortions(before, generation)
+        // Only now that it doesn't count as saving any more: these wait for the network, and what is tapped meanwhile has to
+        // be sent by itself.
+        if isGone { await load() }
+        if hasSaved, generation == resetCount { await onPortionsSaved() }
+    }
+
+    /// What isn't saved yet, until nothing else is. `isGone`: they left, and this phone didn't know yet.
+    private func sendPortions(_ before: HouseholdInfo, _ generation: Int) async -> (hasSaved: Bool, isGone: Bool) {
         defer { if savingPortions == generation { savingPortions = nil } }
-        var stored = before
+        var stored = before, hasSaved = false
         while let (member, next) = unsavedPortions.first {
             do {
                 try await service.setPortion(next, of: member)
-                guard generation == resetCount else { return }
+                guard generation == resetCount else { return (false, false) }
                 stored = stored.with(portion: next, of: member)
+                hasSaved = true
                 needsChanges += 1
                 if unsavedPortions[member] == .some(next) { unsavedPortions[member] = nil }
             } catch {
-                guard generation == resetCount else { return }
+                guard generation == resetCount else { return (false, false) }
                 let lost = unsavedPortions.keys
                 unsavedPortions = [:]
                 needsChanges += 1
@@ -347,12 +357,10 @@ final class HouseholdModel {
                 }
                 fail(.portion, error)
                 AccessibilityNotification.Announcement(errorMessage ?? "").post()
-                // They left, and this phone didn't know yet.
-                if error.isRefusal { await load() }
-                return
+                return (hasSaved, error.isRefusal)
             }
         }
-        await onPortionsSaved()
+        return (hasSaved, false)
     }
 
     /// Called when the app is opened from an invite link. People already in a household have nothing to join.

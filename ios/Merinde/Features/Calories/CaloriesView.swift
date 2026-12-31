@@ -53,7 +53,7 @@ private struct CalorieConsent: View {
                 point("lock", "Only you see your goal",
                     "The others see how many servings you take, to fill the plates. Over several meals they can work the goal out fairly closely.")
                 point("sparkles", "The AI doesn't get the number", "It's only told whether a dish should be light, medium or hearty.")
-                point("trash", "Delete it any time", "It's deleted from the app at once, without a history. Encrypted backups keep it for up to 90 days.")
+                point("trash", "Delete it any time", "It's deleted from the app at once, without a history. Encrypted backups usually keep it for about 3 months more.")
                 Text("For adults only. Not for pregnancy, breastfeeding or eating disorders; ask a doctor then.")
                     .font(.subheadline)
                     .foregroundStyle(Color.ink)
@@ -160,7 +160,7 @@ private struct CalorieGoalPage: View {
                     .confirmationDialog("Delete your calorie goal?", isPresented: $asksDelete, titleVisibility: .visible) {
                         Button("Turn off and delete", role: .destructive) { Task { if await calories.delete(), calories.goal == nil { onDeleted() } } }
                     } message: {
-                        Text("It's deleted from the app at once. Encrypted backups keep it for up to 90 days. In the plan, your usual portion counts again.")
+                        Text("It's deleted from the app at once. Encrypted backups usually keep it for about 3 months more. In the plan, your usual portion counts again.")
                     }
                 }
                 .listRowBackground(Color.card)

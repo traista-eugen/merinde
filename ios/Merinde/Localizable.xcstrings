@@ -9768,6 +9768,16 @@
         }
       }
     },
+    "%@ of raw ingredients": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ de ingrediente crude"
+          }
+        }
+      }
+    },
     "%@ would be enough for everyone. With %lld, each gets a bit less.": {
       "localizations": {
         "ro": {
@@ -9894,32 +9904,32 @@
         }
       }
     },
-    "It's deleted from the app at once, without a history. Encrypted backups keep it for up to 90 days.": {
+    "It's deleted from the app at once, without a history. Encrypted backups usually keep it for about 3 months more.": {
       "localizations": {
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se șterge imediat din aplicație, fără istoric. Copiile de siguranță criptate îl mai păstrează cel mult 90 de zile."
+            "value": "Se șterge imediat din aplicație, fără istoric. Copiile de siguranță criptate îl mai păstrează, de obicei, cam 3 luni."
           }
         }
       }
     },
-    "It's deleted from the app at once. Encrypted backups keep it for up to 90 days. In the plan, your usual portion counts again.": {
+    "It's deleted from the app at once. Encrypted backups usually keep it for about 3 months more. In the plan, your usual portion counts again.": {
       "localizations": {
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se șterge imediat din aplicație. Copiile de siguranță criptate îl mai păstrează cel mult 90 de zile. În plan contează din nou porția ta obișnuită."
+            "value": "Se șterge imediat din aplicație. Copiile de siguranță criptate îl mai păstrează, de obicei, cam 3 luni. În plan contează din nou porția ta obișnuită."
           }
         }
       }
     },
-    "The grams are approximate, from the ingredients in the recipe. No need to weigh anything.": {
+    "The grams are approximate, and of the raw ingredients in the recipe. No need to weigh anything.": {
       "localizations": {
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gramele sunt aproximative, după ingredientele din rețetă. Nu trebuie să cântărești nimic."
+            "value": "Gramele sunt aproximative, pentru ingredientele crude din rețetă. Nu trebuie să cântărești nimic."
           }
         }
       }

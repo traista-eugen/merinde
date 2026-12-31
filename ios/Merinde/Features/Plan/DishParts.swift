@@ -16,7 +16,7 @@ struct DishParts: View {
         let me = household.household?.currentUserID
         // Not for another variant than the planned one: nobody takes a part of that.
         if let dish = plan.dish(of: open, showing: variant.id, for: me) {
-            let shares = DishShares(dish, cooking: open.servings(of: variant), of: variant.current.content)
+            let shares = DishShares(dish, cooking: open.servings(of: variant), of: variant.current.content, title: title)
             let own = me.flatMap { me in dish.parts.first { $0.person == me } }
             VStack(alignment: .leading, spacing: 16) {
                 if dish.parts.count > 1 { together(shares) }
@@ -80,7 +80,7 @@ private struct OwnPartCard: View {
             PortionStepper(size: part.size) { set($0 == workedOut?.size ? nil : $0, shown: $0) }
                 .disabled(!connectivity.isOnline)
             if let weight = shares.weight(part.size) {
-                Text(verbatim: PortionText.weight(weight)).monospacedDigit().accessibilityLabel(Text(verbatim: PortionText.spokenWeight(weight)))
+                Text(verbatim: PortionText.rawWeight(weight)).monospacedDigit().accessibilityLabel(Text(verbatim: PortionText.spokenRawWeight(weight)))
             }
             if let kcal = own?.kcal {
                 let shown = NutritionText.number(kcal, to: 10)
@@ -147,7 +147,7 @@ struct WhoTakesSheet: View {
         NavigationStack {
             Group {
                 if let dish = plan.meals.first(where: { $0.id == id }) {
-                    list(dish, DishShares(dish, cooking: picked, of: content))
+                    list(dish, DishShares(dish, cooking: picked, of: content, title: title))
                 } else {
                     ContentUnavailableView("It isn't in the plan any more", systemImage: "calendar")
                 }
@@ -172,7 +172,9 @@ struct WhoTakesSheet: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     if shares.isTooLittle, let rest = PortionText.rest(shares) { Text(verbatim: rest) }
-                    if shares.grams != nil { Text("The grams are approximate, from the ingredients in the recipe. No need to weigh anything.") }
+                    if shares.parts.contains(where: { shares.weight($0.size) != nil }) {
+                        Text("The grams are approximate, and of the raw ingredients in the recipe. No need to weigh anything.")
+                    }
                 }
             }
             .listRowBackground(Color.card)

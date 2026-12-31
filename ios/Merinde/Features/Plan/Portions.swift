@@ -19,11 +19,11 @@ struct DishShares: Equatable, Sendable {
     let grams: Double?
 
     /// `cooked` is another number to cook than planned, picked on the recipe. A dish that is cooked is what it is.
-    init(_ dish: PlannedMeal, cooking picked: Int? = nil, of content: RecipeContent? = nil) {
+    init(_ dish: PlannedMeal, cooking picked: Int? = nil, of content: RecipeContent? = nil, title: String = "") {
         parts = dish.parts
         let planned = dish.cookedServings ?? dish.planned ?? Portions.servings(dish.parts.map(\.size))
         servings = dish.isCooked ? planned : picked ?? planned
-        grams = content?.gramsPerServing
+        grams = content?.gramsPerServing(title: title)
     }
 
     private var together: Double { parts.map(\.size).reduce(0, +) }
@@ -36,8 +36,11 @@ struct DishShares: Equatable, Sendable {
     func served(_ size: Double) -> Double { isTooLittle ? size * Double(servings) / together : size }
 
     /// Of the ingredients on that plate.
-    func weight(_ size: Double) -> Double? { grams.map { $0 * served(size) } }
-    var leftWeight: Double? { left > 0 ? grams.map { $0 * left } : nil }
+    func weight(_ size: Double) -> Double? { shown(served(size)) }
+    var leftWeight: Double? { shown(left) }
+
+    /// Nil for next to nothing: "about 0 g" says nothing.
+    private func shown(_ servings: Double) -> Double? { grams.map { $0 * servings }.flatMap { $0 >= 10 ? $0 : nil } }
 }
 
 enum PortionText {
@@ -76,6 +79,10 @@ enum PortionText {
         let step = step(grams), spoken = Amount.spoken((grams / step).rounded() * step, "g") ?? ""
         return String(localized: "about \(spoken)")
     }
+
+    /// "about 600 g of raw ingredients", where nothing else says so: rice weighs more on the plate.
+    static func rawWeight(_ grams: Double) -> String { String(localized: "\(weight(grams)) of raw ingredients") }
+    static func spokenRawWeight(_ grams: Double) -> String { String(localized: "\(spokenWeight(grams)) of raw ingredients") }
 
     private static func step(_ grams: Double) -> Double { grams < 100 ? 10 : 50 }
 

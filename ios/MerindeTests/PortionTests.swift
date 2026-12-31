@@ -74,41 +74,150 @@ final class PortionTests: XCTestCase {
             ingredients: ingredients.map { Ingredient(name: $0.2, quantity: $0.0, unit: $0.1, allergens: [], productID: nil) }, steps: [])
     }
 
+    /// Grams of a serving, to the whole gram.
+    private func grams(_ ingredients: [(Double?, String?, String)], servings: Int = 4, steps: [String] = [], title: String = "") -> Double? {
+        let content = food(ingredients, servings: servings)
+        return RecipeContent(servings: servings, totalMinutes: 30, ingredients: content.ingredients, steps: steps).gramsPerServing(title: title)?.rounded()
+    }
+
     func testAServingWeighsWhatIsInIt() {
         // 600 + 2 × 110 + 500 + 2 × 5 g, and what is to taste doesn't count.
         let dinner = food([(0.6, "kg", "chicken"), (2, "pc", "onions"), (500, "ml", "stock"), (2, "clove", "garlic"), (nil, nil, "pepper")])
-        XCTAssertEqual(dinner.gramsPerServing ?? 0, 332.5, accuracy: 0.001)
-        XCTAssertEqual(food([(300, "g", "orez")], servings: 2).gramsPerServing, 150)
+        XCTAssertEqual(dinner.gramsPerServing(title: "") ?? 0, 332.5, accuracy: 0.001)
+        XCTAssertEqual(grams([(300, "g", "orez")], servings: 2), 150)
         XCTAssertEqual(DishShares(dish([2, 1], toCook: 3), of: dinner).weight(2) ?? 0, 665, accuracy: 0.001, "It goes by the serving, not by how many are cooked")
     }
 
     /// Without the chicken the number would be far too small.
     func testNoGramsWhenSomethingHeavyCantBeWeighed() {
         let dinner = food([(500, "g", "rice"), (1, "pc", "chicken")])
-        XCTAssertNil(dinner.gramsPerServing)
+        XCTAssertNil(dinner.gramsPerServing(title: ""))
         XCTAssertNil(DishShares(dish([1, 1], toCook: 2), of: dinner).weight(1))
-        XCTAssertNil(food([]).gramsPerServing)
-        XCTAssertNil(food([(nil, nil, "salt")]).gramsPerServing)
+        XCTAssertNil(grams([]))
+        XCTAssertNil(grams([(nil, nil, "salt")]))
         XCTAssertNil(DishShares(dish([1, 1], toCook: 2)).weight(1))
+        for heavy in ["file de macrou cu piper", "chicken with basil", "peppers", "stuffed red peppers", "sare de lămâie cu pui"] {
+            XCTAssertNil(grams([(400, "g", "rice"), (2, "pc", heavy)]), heavy)
+        }
+    }
+
+    func testNoGramsWhenSomethingHeavyHasNoAmount() {
+        for heavy in ["Chicken thighs", "pulpe de pui", "water", "pui cu cimbru", "peppers", "sweet pepper", "red pepper", "ardei gras", "pepper, chopped"] {
+            XCTAssertNil(grams([(nil, nil, heavy), (400, "g", "rice")]), heavy)
+        }
+        for light in ["salt and pepper", "sare și piper negru proaspăt măcinat", "parsley, finely chopped", "pătrunjel pentru decor", "salt to taste", "ulei", "oil for frying", "freshly ground black pepper", "piper boabe", "ardei iute", "boia de ardei dulce", "red chilli"] {
+            XCTAssertEqual(grams([(nil, nil, light), (400, "g", "rice")]), 100, light)
+        }
+    }
+
+    func testABellPepperWeighsAndAChilliDoesnt() {
+        for bell in ["ardei", "ardei gras", "ardei gras roșu", "ardei grași", "ardei capia", "red pepper", "red peppers", "sweet pepper", "bell pepper"] {
+            XCTAssertEqual(grams([(300, "g", "rice"), (2, "pc", bell)]), 150, bell)
+        }
+        for spice in ["ardei iute", "ardei iuți roșii", "red chilli", "chili peppers", "piper", "piper negru"] {
+            XCTAssertEqual(grams([(400, "g", "rice"), (2, "pc", spice)]), 100, spice)
+        }
+        XCTAssertEqual(grams([(400, "g", "rice"), (5, "g", "black pepper"), (nil, nil, "pepper")]), 101)
+        XCTAssertNil(grams([(400, "g", "rice"), (2, "pc", "pepper")]), "Counted, it is no spice")
+        XCTAssertEqual(grams([(400, "g", "rice"), (2, "pc", "limes")]), 135)
+    }
+
+    func testNextToNothingIsNoNumber() {
+        let salt = food([(5, "g", "salt"), (nil, nil, "pepper")])
+        XCTAssertNil(DishShares(dish([1, 1], toCook: 3), of: salt).weight(1))
+        XCTAssertNil(DishShares(dish([1, 1], toCook: 3), of: salt).leftWeight)
+        XCTAssertEqual(DishShares(dish([1, 1], toCook: 3), of: food([(40, "g", "nuts")])).weight(1), 10)
     }
 
     func testAFewLeavesDontTakeTheGramsAway() {
-        for light in ["bay leaves", "foi de dafin", "mint leaves"] {
-            XCTAssertEqual(food([(400, "g", "beans"), (2, "pc", light)]).gramsPerServing, 100, light)
+        for light in ["bay leaves", "foi de dafin", "mint leaves", "crenguțe de cimbru"] {
+            XCTAssertEqual(grams([(400, "g", "beans"), (2, "pc", light)]), 100, light)
         }
     }
 
     func testOilForFryingStaysInThePan() {
-        XCTAssertEqual(food([(800, "g", "potatoes"), (1_000, "g", "sunflower oil")]).gramsPerServing, 227)
-        XCTAssertEqual(food([(800, "g", "cartofi"), (1_000, "g", "ulei de floarea-soarelui")]).gramsPerServing, 227)
-        XCTAssertEqual(food([(800, "g", "potatoes"), (40, "g", "olive oil")]).gramsPerServing, 210)
-        XCTAssertEqual(food([(800, "g", "tuna in oil")]).gramsPerServing, 200)
+        for (oil, unit) in [
+            ("sunflower oil", "g"), ("ulei de floarea-soarelui", "g"), ("oil for frying", "l"), ("sunflower oil, for frying", "l"), ("lard", "g"),
+            ("untură", "g"), ("restul de ulei", "l"), ("Lard for frying", "g"),
+        ] {
+            XCTAssertEqual(grams([(800, "g", "potatoes"), (unit == "l" ? 1 : 500, unit, oil)]), 227, oil)
+        }
+        XCTAssertEqual(grams([(800, "g", "potatoes"), (40, "g", "olive oil")]), 210)
+        XCTAssertEqual(grams([(800, "g", "potatoes"), (0.5, "cup", "oil")]), 227)
+        for food in ["tuna in oil", "oil-packed tuna", "sardines with oil"] { XCTAssertEqual(grams([(800, "g", food)]), 200, food) }
+    }
+
+    /// A cup of leaves is no 250 g.
+    func testACupCountsOnlyOfAFoodThatIsKnown() {
+        for unknown in ["baby spinach", "sugar snap peas", "rice noodles", "powdered sugar", "orez expandat"] {
+            XCTAssertNil(grams([(6, "cup", unknown), (100, "g", "feta")], servings: 2), unknown)
+        }
+        for (known, weight) in [
+            ("chicken stock", 250.0), ("supă de pui", 250), ("oat milk", 250), ("basmati rice", 213), ("făină de grâu", 133), ("cocoa powder", 100),
+            ("flour, sifted", 133), ("fulgi de ovăz", 100),
+        ] {
+            XCTAssertEqual(grams([(1, "cup", known)], servings: 1, title: "Soup"), weight, known)
+        }
+        XCTAssertNil(grams([(0.2, "cup", "baby spinach"), (100, "g", "feta")]), "However little")
+        // A spoon each of something unknown is a few grams more or less.
+        XCTAssertEqual(grams([(400, "g", "beans"), (4, "tbsp", "pesto")]), 115)
+        XCTAssertNil(grams([(400, "g", "beans"), (5, "tbsp", "pesto")]))
+    }
+
+    func testABunchCountsOnlyOfHerbs() {
+        for heavy in ["asparagus", "ridichi", "spring onions", "spanac"] { XCTAssertNil(grams([(2, "bunch", heavy), (2, "pc", "eggs")], servings: 2), heavy) }
+        for herbs in ["parsley", "mărar proaspăt", "fresh basil"] { XCTAssertEqual(grams([(2, "pc", "eggs"), (1, "bunch", herbs)], servings: 1), 160, herbs) }
+    }
+
+    func testWaterCountsOnlyWhenItStaysInTheDish() {
+        func with(_ water: Double, _ name: String = "water", _ other: String = "spaghetti", steps: [String] = [], title: String = "") -> Double? {
+            grams([(400, "g", other), (water, "l", name)], steps: steps, title: title)
+        }
+        XCTAssertNil(with(4))
+        XCTAssertNil(with(4, "apă"))
+        XCTAssertNil(with(1.5))
+        for name in ["water for boiling", "water, to boil the pasta", "apă pentru fiert pastele"] { XCTAssertNil(with(0.4, name, title: "Soup"), name) }
+        XCTAssertEqual(with(0.4), 200, "A glass each stays")
+        XCTAssertEqual(with(0.4, "water", "beans", steps: ["Drain the beans."]), 200, "Something else is drained")
+        // Soup keeps it, up to a deep plate.
+        XCTAssertEqual(with(2, "apă", "linte", title: "Supă cremă de linte"), 600)
+        XCTAssertEqual(with(2, "water", "carrots", title: "Carrot soup"), 600)
+        XCTAssertNil(with(3.2, "water", "carrots", title: "Carrot soup"))
+        XCTAssertNil(with(2, "water", "potatoes", title: "Mashed potatoes"))
+        // What takes it up, unless it is poured away.
+        XCTAssertEqual(with(0.8, "water", "basmati rice"), 300)
+        XCTAssertEqual(with(1.6, "apă", "mălai"), 500)
+        XCTAssertEqual(with(0.6, "boiling water", "couscous"), 250)
+        XCTAssertNil(with(1.6, "water", "rice noodles"))
+        XCTAssertNil(with(1.7, "water", "rice"))
+        for step in ["Drain the rice.", "Scurge orezul.", "Strecoară."] { XCTAssertNil(with(0.8, "water", "rice", steps: [step]), step) }
+        XCTAssertNil(grams([(400, "g", "beans"), (2, "l", "water"), (2, "l", "water")], title: "Soup"), "All of it together")
+        XCTAssertNil(with(2, "water", "beans", steps: ["Drain the beans."], title: "Bean soup"), "Another water may be poured away")
+    }
+
+    func testStockCountsLikeWater() {
+        func with(_ stock: Double, _ name: String = "chicken stock", _ other: String = "chicken breast", steps: [String] = [], title: String = "") -> Double? {
+            grams([(600, "g", other), (stock, "l", name)], steps: steps, title: title)
+        }
+        XCTAssertNil(with(2))
+        XCTAssertNil(with(2, "supă de pui", "piept de pui"))
+        for name in ["stock for poaching", "chicken stock, for boiling", "supă pentru fiert"] { XCTAssertNil(with(0.4, name, title: "Soup"), name) }
+        XCTAssertEqual(with(0.6), 300, "A sauce keeps it")
+        XCTAssertNil(with(0.7))
+        XCTAssertNil(with(0.6, "water"))
+        XCTAssertNil(with(0.6, steps: ["Drain."]))
+        XCTAssertEqual(with(1.4, "vegetable broth", "rice"), 500)
+        XCTAssertEqual(with(2, title: "Supă de pui"), 650)
+        let ramen = [(200.0, "g", "noodles"), (1.5, "l", "water"), (1, "l", "stock")] as [(Double?, String?, String)]
+        XCTAssertNil(grams(ramen, servings: 2, steps: ["Boil the noodles and drain them."], title: "Ramen"))
+        XCTAssertNil(grams([(400, "g", "carrots"), (1.8, "l", "water"), (1.8, "l", "stock")], title: "Soup"), "Both together")
     }
 
     func testTheWords() {
         XCTAssertEqual([0.5, 0.75, 1, 1.25, 2].map(PortionText.servings), ["½ serving", "¾ serving", "1 serving", "1¼ servings", "2 servings"])
         XCTAssertEqual([nil, 1, 0.75, 1.5].map(PortionText.named), [nil, nil, "Small portion, ¾", "Large portion, 1½"])
         XCTAssertEqual([42, 332.5, 604].map(PortionText.weight), ["about 40\u{a0}g", "about 350\u{a0}g", "about 600\u{a0}g"])
+        XCTAssertEqual(PortionText.rawWeight(204), "about 200\u{a0}g of raw ingredients")
         let home = HouseholdInfo(
             id: UUID(), name: "", members: [
                 HouseholdMember(userID: ana, displayName: "Ana", role: .owner), HouseholdMember(userID: mihai, displayName: "Mihai", role: .member),
@@ -334,6 +443,68 @@ final class PortionTests: XCTestCase {
         XCTAssertEqual(household.household?.members.map(\.portion), [0.75, 1.5])
     }
 
+    /// The plan takes a while to be read, and nobody waits for it with the next tap.
+    func testATapWhileThePlanIsReadIsSentToo() async {
+        fakeHome.household = home(nil, nil)
+        await household.load()
+        let gate = Gate(), reads = Counter()
+        household.onPortionsSaved = { if reads.next() == 1 { await gate.wait() } }
+        let first = Task { await household.setPortion(1.25, of: mihai) }
+        await until { reads.count == 1 }
+        let second = Task { await household.setPortion(1.5, of: mihai) }
+        await until { self.fakeHome.savedPortions.count == 2 }
+        XCTAssertEqual(fakeHome.savedPortions.map(\.portion), [1.25, 1.5])
+        gate.open()
+        _ = await (first.value, second.value)
+        XCTAssertEqual(fakeHome.household?.members.map(\.portion), [nil, 1.5])
+        XCTAssertEqual(reads.count, 2, "The plan has other parts again")
+        // Nothing is kept as unsaved: someone else's change shows.
+        fakeHome.household = home(nil, 0.75)
+        await household.load()
+        XCTAssertEqual(household.household?.members.map(\.portion), [nil, 0.75])
+    }
+
+    /// The end of the first save mustn't let a third one run next to the second.
+    func testPortionsStayOneAtATimeAfterThePlanIsRead() async {
+        fakeHome.household = home(nil, nil)
+        await household.load()
+        let plan = Gate(), saving = Gate(), reads = Counter()
+        household.onPortionsSaved = { if reads.next() == 1 { await plan.wait() } }
+        let first = Task { await household.setPortion(1.25, of: mihai) }
+        await until { reads.count == 1 }
+        fakeHome.whileWaiting = { await saving.wait() }
+        let second = Task { await household.setPortion(1.5, of: mihai) }
+        await until { self.fakeHome.savedPortions.count == 2 }
+        plan.open()
+        await first.value
+        let third = Task { await household.setPortion(1.75, of: mihai) }
+        await until { self.household.household?.members.last?.portion == 1.75 }
+        for _ in 0..<100 { await Task.yield() }
+        XCTAssertEqual(fakeHome.savedPortions.count, 2)
+        saving.open()
+        _ = await (second.value, third.value)
+        XCTAssertEqual(fakeHome.savedPortions.map(\.portion), [1.25, 1.5, 1.75])
+    }
+
+    /// The first was saved, so the plan has other parts, although the second wasn't.
+    func testThePlanIsReadWhenOnlyTheFirstPortionWasSaved() async {
+        fakeHome.household = home(nil, nil)
+        await household.load()
+        let gate = Gate(), reads = Counter()
+        household.onPortionsSaved = { _ = reads.next() }
+        fakeHome.whileWaiting = { await gate.wait() }
+        let first = Task { await household.setPortion(1.25, of: mihai) }
+        await until { self.fakeHome.savedPortions.count == 1 }
+        let second = Task { await household.setPortion(1.5, of: mihai) }
+        await until { self.household.household?.members.last?.portion == 1.5 }
+        fakeHome.whileWaiting = { @MainActor [fakeHome] in fakeHome.portionError = APIError.later(nil) }
+        gate.open()
+        _ = await (first.value, second.value)
+        XCTAssertEqual(household.household?.members.map(\.portion), [nil, 1.25])
+        XCTAssertEqual(household.failure?.action, .portion)
+        XCTAssertEqual(reads.count, 1)
+    }
+
     func testAPortionThatCouldntBeSavedIsAsBefore() async {
         fakeHome.household = home(nil, 1.5)
         await household.load()
@@ -350,6 +521,25 @@ final class PortionTests: XCTestCase {
         fakeHome.portionError = APIError.refused(.gone)
         await household.setPortion(2, of: mihai)
         XCTAssertEqual(household.household?.members.count, 1)
+    }
+
+    /// Someone left, and the household is read again: a tap meanwhile is for somebody else.
+    func testATapWhileTheHouseholdIsReadIsSentToo() async {
+        fakeHome.household = home(nil, 1.5)
+        await household.load()
+        let gate = Gate()
+        fakeHome.portionError = APIError.refused(.gone)
+        let calls = Counter()
+        fakeHome.whileWaiting = { if calls.next() == 2 { await gate.wait() } }
+        let first = Task { await household.setPortion(2, of: mihai) }
+        await until { calls.count == 2 }
+        fakeHome.portionError = nil
+        let second = Task { await household.setPortion(0.75, of: ana) }
+        await until { self.fakeHome.savedPortions.count == 2 }
+        XCTAssertEqual(fakeHome.savedPortions.map(\.member), [mihai, ana])
+        gate.open()
+        _ = await (first.value, second.value)
+        XCTAssertEqual(fakeHome.household?.members.first?.portion, 0.75)
     }
 
     func testThePlanIsReadWhenPeopleOrRecipesChange() {
