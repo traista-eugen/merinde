@@ -1,12 +1,13 @@
 import Foundation
 
-/// What one person eats on a day who takes one serving of each of their dishes
+/// What one person eats on a day: one serving of each of their dishes, or on their own phone the parts they take
 /// ([rules](../../../../docs/nutrition.md#per-day)). A day has no single number for everyone.
 struct DayNutrition: Equatable, Sendable {
     struct Dish: Equatable, Sendable {
         let meal: Meal
         /// Nil for a recipe that was deleted or couldn't be loaded, or that the server says nothing about.
         let nutrition: RecipeNutrition?
+        var servings = 1.0
     }
 
     private(set) var values = RecipeNutrition.Values()
@@ -25,11 +26,11 @@ struct DayNutrition: Equatable, Sendable {
                 continue
             }
             isEmpty = false
-            values.kcal += one.kcal
-            values.protein += one.protein
-            values.carbs += one.carbs
-            values.fat += one.fat
-            values.saturated += one.saturated
+            values.kcal += one.kcal * dish.servings
+            values.protein += one.protein * dish.servings
+            values.carbs += one.carbs * dish.servings
+            values.fat += one.fat * dish.servings
+            values.saturated += one.saturated * dish.servings
             isEstimated = isEstimated || nutrition.isEstimated
             isIncomplete = isIncomplete || nutrition.isIncomplete
         }
@@ -98,9 +99,9 @@ extension NutritionText {
         String(localized: "\(calories(day.values.kcal, isEstimated: day.isEstimated)) · \(grams(day.values.protein)) protein")
     }
 
-    /// "without lunch · some ingredients aren't counted". Nil when nothing is missing.
+    /// "lunch: calories not known · some ingredients aren't counted". Nil when nothing is missing.
     static func missing(_ day: DayNutrition) -> String? {
-        let meals = day.without.isEmpty ? nil : String(localized: "without \(PlanText.meals(Set(day.without)))")
+        let meals = day.without.isEmpty ? nil : String(localized: "\(PlanText.meals(Set(day.without))): calories not known")
         let lines = [meals, day.isIncomplete ? someMissing : nil].compactMap(\.self)
         return lines.isEmpty ? nil : lines.joined(separator: " · ")
     }
@@ -111,7 +112,7 @@ extension NutritionText {
         return (household?.members.count ?? 0) > 1 ? String(localized: "\(total) per person") : total
     }
 
-    /// "One serving of each dish: For Ioana and you: about 1,850 kilocalories, protein: 86 grams, without lunch"
+    /// "One serving of each dish: For Ioana and you: about 1,850 kilocalories, protein: 86 grams, lunch: calories not known"
     static func spoken(_ group: DayNutrition.Group, in household: HouseholdInfo?) -> String {
         let day = group.total
         let total = "\(spokenCalories(day.values.kcal, isEstimated: day.isEstimated)), \(String(localized: "protein: \(spokenGrams(day.values.protein))"))"

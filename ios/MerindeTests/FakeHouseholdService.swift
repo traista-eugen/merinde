@@ -72,6 +72,16 @@ final class FakeHouseholdService: HouseholdService, @unchecked Sendable {
         for (meal, time) in times { household?.mealTimes[meal] = time }
     }
 
+    var portionError: Error?
+    private(set) var savedPortions: [(member: UUID, portion: Double?)] = []
+
+    func setPortion(_ portion: Double?, of member: UUID) async throws {
+        savedPortions.append((member, portion))
+        await whileWaiting?()
+        if let portionError { throw portionError }
+        household = household?.with(portion: portion, of: member)
+    }
+
     func newInvite() async throws -> InviteInfo {
         calls.append("newInvite")
         await whileWaiting?()

@@ -61,7 +61,7 @@ struct RecipeScreen: View {
             }
         }
         .sheet(item: $editing) { job in
-            NewRecipeSheet(request: job.request) { recipes.retry(job.id, with: $0) }
+            NewRecipeSheet(asked: job.request) { recipes.retry(job.id, with: $0) }
         }
         .modifier(VariantDialogs(renaming: $renaming, deleting: $deleting))
     }
@@ -164,7 +164,7 @@ struct RecipeScreen: View {
             if let old, let new { meal?.planChanged(from: old, to: new) }
         }
         // The dish of the variant on screen, so that "Cooked it" starts from its servings.
-        .onChange(of: shown.flatMap(planned)?.id, initial: true) {
+        .onChange(of: shown.flatMap { shown in meal.flatMap { plan.servings(of: $0, showing: shown) } }, initial: true) {
             if let variant, let open = meal { meal?.show(variant, planned: plan.servings(of: open, showing: variant.id)) }
         }
         .onChange(of: shown) {
@@ -336,7 +336,10 @@ struct RecipePage<Cards: View, Bar: View>: View {
                     VStack(alignment: .leading, spacing: 24) {
                         if let recipe, let actions { VariantChips(recipe: recipe, actions: actions) }
                         cards(check, shown, stock)
-                        if let variant { servings(variant) }
+                        if let variant {
+                            servings(variant)
+                            if let meal { DishParts(open: meal, title: title, variant: variant) }
+                        }
                         RecipeBody(
                             content: shown, times: variant?.current.times ?? unsavedTimes, variant: variant, stock: stock, check: check,
                             written: content.servings, highlights: variant.map(highlights) ?? RecipeHighlights(),

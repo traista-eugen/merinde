@@ -95,7 +95,7 @@ final class CookedModel {
         guard let meal = marking ?? plan.nextToCook(variant, opened: opened)?.id else { return nil }
         marking = meal
         do {
-            try await plan.setCooked(true, meal)
+            try await plan.setCooked(true, servings: servings, meal)
             marking = nil
             return meal
         } catch {

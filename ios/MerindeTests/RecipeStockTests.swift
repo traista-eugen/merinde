@@ -80,10 +80,10 @@ final class RecipeStockTests: XCTestCase {
     }
 
     func testPieceWeightsAreOnlyForTheFoodItself() {
-        for food in ["roșii la conservă", "varză roșie", "linte roșie", "cherry tomatoes", "ardei iute", "canned tomatoes", "sweet potato"] {
+        for food in ["roșii la conservă", "varză roșie", "linte roșie", "cherry tomatoes", "ardei iute", "black pepper", "red pepper flakes", "canned tomatoes", "sweet potato"] {
             XCTAssertNil(KitchenMeasure.convert(1, "pc", of: food, to: .g), food)
         }
-        for (food, grams) in [("roșii", 120), ("roșii mari", 120), ("tomate", 120), ("mere roșii", 180), ("măr roșu", 180), ("large eggs", 55), ("ceapă roșie", 110), ("Ardei roșu", 150), ("green onions", 15)] as [(String, Double)] {
+        for (food, grams) in [("roșii", 120), ("roșii mari", 120), ("tomate", 120), ("mere roșii", 180), ("măr roșu", 180), ("large eggs", 55), ("ceapă roșie", 110), ("Ardei roșu", 150), ("ardei gras", 150), ("ardei grași roșii", 150), ("ardei capia", 150), ("red peppers", 150), ("lime", 70), ("lămâie verde", 70), ("lămâi", 100), ("green onions", 15)] as [(String, Double)] {
             XCTAssertEqual(KitchenMeasure.convert(1, "pc", of: food, to: .g), grams, food)
         }
     }

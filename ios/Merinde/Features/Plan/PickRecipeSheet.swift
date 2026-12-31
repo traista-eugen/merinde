@@ -53,7 +53,8 @@ struct PickRecipeSheet: View {
         }
     }
 
-    private var servings: Int { max(eaters?.count ?? household.household?.members.count ?? 1, 1) }
+    /// What everyone's portions come to. The server works it out again, with what only it knows.
+    private var servings: Int { household.household?.servings(for: eaters) ?? max(eaters?.count ?? 1, 1) }
 
     private var options: [Option] { options(recipes.search(search)) }
 
@@ -144,13 +145,13 @@ struct PickRecipeSheet: View {
                 isThere: { table in
                     switch target {
                     case .dish(let dish):
-                        table.dishes.contains { $0.isShared == dish.isShared && $0.forPeople == dish.forPeople && $0.variantID == option.variant.id && $0.servings == servings }
+                        table.dishes.contains { $0.isShared == dish.isShared && $0.forPeople == dish.forPeople && $0.variantID == option.variant.id && $0.servings == nil }
                     case .person(let person): table.dish(of: person)?.variantID == option.variant.id
                     }
                 }
             ) { table in
                 switch target {
-                case .dish(let dish): table.replacing(dish.id, with: option.variant.id, servings: servings)
+                case .dish(let dish): table.replacing(dish.id, with: option.variant.id)
                 case .person(let person): table.giving(.recipe(option.variant.id), to: person)
                 }
             }

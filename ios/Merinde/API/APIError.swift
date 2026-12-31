@@ -38,6 +38,7 @@ enum APIError: Error, Equatable {
         static let invalidOutput = Code(rawValue: "invalid_output")
         static let stopped = Code(rawValue: "stopped")
         static let timeout = Code(rawValue: "timeout")
+        static let goalTooLow = Code(rawValue: "goal_too_low")
     }
 
     private struct Body: Decodable {

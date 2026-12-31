@@ -3,6 +3,8 @@ import Foundation
 extension HouseholdModel {
     /// Tells the recipes and the plan who is in the household, so that both ask for the same people.
     func connect(_ recipes: RecipesModel, _ plan: PlanModel) {
+        recipes.portions = { self.household?.servings(for: $0) }
+        onPortionsSaved = { await plan.load() }
         recipes.members = { self.household?.memberIDs ?? [] }
         recipes.allergies = { self.storedAllergies }
         onMembersChanged = { left, joined in

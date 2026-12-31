@@ -10,6 +10,7 @@ struct MerindeApp: App {
     @State private var pantry: PantryModel?
     @State private var plan: PlanModel?
     @State private var list: ShoppingListModel?
+    @State private var calories: CalorieGoalModel?
     @State private var connectivity = Connectivity()
     @State private var toasts = ToastCenter()
     private var live: (any LiveUpdates)?
@@ -19,14 +20,16 @@ struct MerindeApp: App {
         if let sample = SampleMode.current {
             let store = PhoneStore(name: "Sample")
             _auth = State(initialValue: AuthModel(service: PreviewAuthService(signedIn: sample != .signedOut)))
-            _household = State(initialValue: HouseholdModel(service: PreviewHouseholdService(hasHousehold: sample != .noHousehold), store: store))
+            let samplesHousehold = PreviewHouseholdService(hasHousehold: sample != .noHousehold), samplesGoal = PreviewCalorieGoalService()
+            _household = State(initialValue: HouseholdModel(service: samplesHousehold, store: store))
+            _calories = State(initialValue: CalorieGoalModel(service: samplesGoal))
             // `-sampleOffline YES` opens what the last start kept on the phone.
             _connectivity = State(initialValue: Connectivity(fixed: !UserDefaults.standard.bool(forKey: "sampleOffline")))
             let samplesPantry = PreviewPantryService(empty: sample == .noHousehold)
             let samplesList = PreviewShoppingListService(empty: sample == .noHousehold, pantry: samplesPantry)
             let samples = PreviewRecipeService(empty: sample == .noHousehold)
             _recipes = State(initialValue: RecipesModel(service: samples))
-            _plan = State(initialValue: PlanModel(service: PreviewPlanService(recipes: samples)))
+            _plan = State(initialValue: PlanModel(service: PreviewPlanService(recipes: samples, household: samplesHousehold, goal: samplesGoal)))
             _pantry = State(initialValue: PantryModel(service: samplesPantry))
             _list = State(initialValue: ShoppingListModel(service: samplesList, store: store))
             live = PreviewLiveUpdates(list: samplesList)
@@ -44,13 +47,14 @@ struct MerindeApp: App {
             _pantry = State(initialValue: PantryModel(service: APIPantryService(client: api)))
             _plan = State(initialValue: PlanModel(service: APIPlanService(client: api)))
             _list = State(initialValue: ShoppingListModel(service: APIShoppingListService(client: api), store: PhoneStore()))
+            _calories = State(initialValue: CalorieGoalModel(service: APICalorieGoalService(client: api)))
             live = EventStream(client: api)
         }
     }
 
     var body: some Scene {
         WindowGroup {
-            if let auth, let household, let recipes, let pantry, let plan, let list {
+            if let auth, let household, let recipes, let pantry, let plan, let list, let calories {
                 RootView()
                     .environment(auth)
                     .environment(household)
@@ -58,6 +62,7 @@ struct MerindeApp: App {
                     .environment(pantry)
                     .environment(plan)
                     .environment(list)
+                    .environment(calories)
                     .environment(appDelegate.reminders)
                     .environment(connectivity)
                     .environment(toasts)

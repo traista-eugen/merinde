@@ -21,10 +21,15 @@ enum KitchenMeasure {
         Rule(names: ["potato", "potatoes", "cartof"], piece: 150),
         Rule(names: ["tomato", "tomatoes", "roșie"], piece: 120),
         Rule(names: ["carrot", "morcov"], piece: 80),
-        Rule(names: ["bell pepper", "ardei"], piece: 150),
+        Rule(
+            names: [
+                "bell pepper", "red pepper", "green pepper", "yellow pepper", "orange pepper", "sweet pepper", "ardei", "ardei gras", "ardei grași",
+                "ardei capia", "ardei kapia",
+            ], piece: 150),
         Rule(names: ["cucumber", "castravete"], piece: 300),
         Rule(names: ["courgette", "zucchini", "dovlecel"], piece: 250),
         Rule(names: ["aubergine", "eggplant", "vânătă", "vinete"], piece: 300),
+        Rule(names: ["lime", "limetă", "lămâie verde"], piece: 70),
         Rule(names: ["lemon", "lămâie"], piece: 100),
         Rule(names: ["orange", "portocală"], piece: 200),
         Rule(names: ["apple", "măr", "mere"], piece: 180),
@@ -77,7 +82,7 @@ enum KitchenMeasure {
         }
     }
 
-    private static func millilitres(_ quantity: Double, _ unit: String) -> Double? {
+    static func millilitres(_ quantity: Double, _ unit: String) -> Double? {
         switch unit {
         case "tsp": quantity * 5
         case "tbsp": quantity * 15

@@ -171,7 +171,11 @@ struct ReadyBySheet: View {
         Text(verbatim: text).font(.title2.bold()).fontDesign(.serif).foregroundStyle(Color.ink)
     }
 
-    private func servings(_ variant: RecipeVariant) -> Int? { meal == nil ? recipes.servings(of: variant) : meal?.servings }
+    private func servings(_ variant: RecipeVariant) -> Int? { meal == nil ? chosen ?? portions : meal?.planned }
+
+    /// Only a number that someone picked on the recipe's page goes with it.
+    private var chosen: Int? { PlanServings().chosen(picked: recipes.pickedServings(of: current), portions: portions) }
+    private var portions: Int { recipes.portions(recipes.knownPeople.subtracting(recipes.leftOut(of: recipe.id))) ?? 1 }
 
     private var cooks: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -193,7 +197,7 @@ struct ReadyBySheet: View {
     }
 
     private func save() {
-        let timing = MealTiming(ready: ready, cook: pickedCook), place = place, servings = recipes.servings(of: current)
+        let timing = MealTiming(ready: ready, cook: pickedCook), place = place, servings = chosen
         let replaced = plan.dishes(at: place).map(\.id)
         // What the button said when it was tapped.
         let seen = recipes.check(current, of: recipe.id, in: household.household).planQuestion
@@ -220,7 +224,7 @@ struct ReadyBySheet: View {
     }
 
     /// True when the sheet has nothing more to say.
-    private func add(_ timing: MealTiming, at place: MealPlace, replacing: [PlannedMeal.ID], servings: Int, seen: String?) async -> Bool {
+    private func add(_ timing: MealTiming, at place: MealPlace, replacing: [PlannedMeal.ID], servings: Int?, seen: String?) async -> Bool {
         switch await plan.add(
             recipe.id, variant, servings: servings, at: place, replacing: replacing, timing: timing, seen: seen, recipes, household) {
         case .failed: didFail = true

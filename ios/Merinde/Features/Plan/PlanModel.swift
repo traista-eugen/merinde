@@ -17,6 +17,12 @@ struct PlanJob: Equatable, Identifiable {
         var isOpen = false
         /// The AI won't do this one, so it isn't asked for again.
         var isRefused = false
+        /// Of these the plan has other dishes by now: they were saved and only the answer got lost, or someone else planned
+        /// them. The request itself stays as it was, so asked again it gives the answer that got lost.
+        fileprivate(set) var settled: Set<MealPlace> = []
+
+        /// What is still to be planned.
+        var slots: [MealSlot] { request.slots.filter { !settled.contains($0.place) } }
 
         /// Other words need another call.
         fileprivate func with(_ slots: [MealSlot]) -> Ask {
@@ -99,7 +105,7 @@ struct PlanJob: Equatable, Identifiable {
 
     private static func countEveryone(_ asks: inout [Ask]) -> [AICall] {
         change(&asks) { ask in
-            ask.request.leftOut.isEmpty ? ask.request.slots : ask.request.slots.map { MealSlot($0.place, replaces: $0.replaces, own: $0.own) }
+            ask.request.leftOut.isEmpty ? ask.slots : ask.slots.map { MealSlot($0.place, replaces: $0.replaces, own: $0.own) }
         }
     }
 
@@ -109,7 +115,7 @@ struct PlanJob: Equatable, Identifiable {
         guard case .failed(let failure) = failed.status else { return [] }
         let places = places
         var asks = failed.asks
-        let calls = Self.change(&asks) { $0.request.slots.filter { !places.contains($0.place) } }
+        let calls = Self.change(&asks) { $0.slots.filter { !places.contains($0.place) } }
         guard !asks.isEmpty else { return calls }
         waiting = Waiting(asks: asks, failure: failure)
         (mayHaveSaved, hasPlanned) = (failed.mayHaveSaved, failed.hasPlanned)
@@ -121,9 +127,31 @@ struct PlanJob: Equatable, Identifiable {
         var calls: [AICall] = []
         asks = asks.compactMap { ask in
             let slots = slots(ask)
-            if slots == ask.request.slots { return ask }
+            if slots == ask.slots { return ask }
             if ask.isOpen { calls.append(ask.call) }
             return slots.isEmpty ? nil : ask.with(slots)
+        }
+        return calls
+    }
+
+    /// Without the meals that hold other dishes by now than when they were asked for: those of one that failed, and those
+    /// that wait. Returns the calls that aren't needed any more.
+    mutating func settle(_ dishes: (MealPlace) -> [PlannedMeal.ID]) -> [AICall] {
+        func settle(_ asks: inout [Ask]) -> [AICall] {
+            for index in asks.indices {
+                let there = asks[index].slots.filter { $0.isSettled(by: dishes($0.place)) }.map(\.place)
+                // Not nothing any more, for the card and the message.
+                if !there.isEmpty { hasPlanned = true }
+                asks[index].settled.formUnion(there)
+            }
+            let over = asks.filter(\.slots.isEmpty)
+            asks.removeAll(where: \.slots.isEmpty)
+            return over.filter(\.isOpen).map(\.call)
+        }
+        var calls = isRunning ? [] : settle(&asks)
+        if var left = waiting {
+            calls += settle(&left.asks)
+            waiting = left.asks.isEmpty ? nil : left
         }
         return calls
     }
@@ -148,14 +176,14 @@ struct PlanJob: Equatable, Identifiable {
     /// Then only the others can be.
     var isRefused: Bool { asks.contains(where: \.isRefused) }
 
-    var slots: [MealSlot] { asks.flatMap(\.request.slots) }
+    var slots: [MealSlot] { asks.flatMap(\.slots) }
 
     var places: Set<MealPlace> { Set(slots.map(\.place)) }
     var isRunning: Bool { status == .running }
 }
 
 private extension PlanJob.Ask {
-    var firstDay: Day { request.slots.map(\.place.day).min()! }
+    var firstDay: Day { slots.map(\.place.day).min()! }
 }
 
 extension UnplannedMeals {
@@ -166,6 +194,8 @@ extension UnplannedMeals {
 struct PlanOutcome: Equatable {
     var result = PlanResult()
     var failure: AIFailure?
+    /// Meals the person changed themselves: what isn't planned besides has nothing to do with it.
+    var isByHand = false
 }
 
 /// Owns the household's plan and the meals being planned. It lives as long as the app, so leaving the tab
@@ -259,6 +289,8 @@ final class PlanModel {
     }
 
     @ObservationIgnored private var removals: [PlannedMeal.ID: Removal] = [:]
+    /// Parts that show but aren't saved yet.
+    @ObservationIgnored private var openParts: [PlannedMeal.ID: OpenPart] = [:]
 
     private static let setupKey = "plan.setup"
     private static let separateKey = "plan.separate"
@@ -296,7 +328,7 @@ final class PlanModel {
     }
     /// Its variant, opened as planned.
     func route(to recipe: Recipe.ID, _ variant: RecipeVariant, for meal: PlannedMeal) -> RecipeRoute {
-        .planned(recipe, OpenMeal(servings: meal.servings, of: variant, id: meal.id, place: meal.place))
+        .planned(recipe, OpenMeal(planned: meal.cookedServings ?? meal.planned, of: variant, id: meal.id, place: meal.place))
     }
     /// Also those who have another dish of the same meal.
     func notEating(_ dish: PlannedMeal) -> Set<UUID> {
@@ -359,7 +391,9 @@ final class PlanModel {
             guard changes == changeCount else { return await load(today: today) }
             order.show(number)
             meals = Self.inOrder(latest)
+            for (id, part) in openParts { showPart(part, id) }
             state = .loaded
+            settleJob()
             errorMessage = nil
             if opensSetup { openSetup() }
             forgetMealToOpen()
@@ -370,6 +404,18 @@ final class PlanModel {
                 : String(localized: "Couldn't load the plan. Try again.")
             if state == .loaded { errorMessage = message } else { state = .failed(message) }
         }
+    }
+
+    /// Meals that were planned after all, or by someone else, don't wait any more, and need no card.
+    private func settleJob() {
+        for index in unplanned.indices {
+            unplanned[index].slots.removeAll { slot in slot.isSettled(by: dishes(at: slot.place).map(\.id)) }
+        }
+        unplanned.removeAll(where: \.slots.isEmpty)
+        guard var job else { return }
+        let calls = job.settle { place in dishes(at: place).map(\.id) }
+        self.job = job.isRunning || !job.asks.isEmpty ? job : job.next
+        giveUp(calls)
     }
 
     private static func inOrder(_ meals: [PlannedMeal]) -> [PlannedMeal] { meals.sorted { ($0.place, $0.dish) < ($1.place, $1.dish) } }
@@ -457,6 +503,8 @@ final class PlanModel {
     /// After a lost answer: exactly the same request, so that nothing is planned or paid for twice.
     func retry() {
         guard var failed = job, !failed.isRunning, failed.canGoOn else { return }
+        // Those stay without a plan, and have to say so once the rest is there.
+        for ask in failed.asks where ask.isRefused { leave(UnplannedMeals(reason: .refused, slots: ask.slots, foods: ask.foods)) }
         failed.asks.removeAll(where: \.isRefused)
         // Meals that others planned since stay: the server compares.
         start(failed)
@@ -530,7 +578,9 @@ final class PlanModel {
                 guard !isOver() else { return }
                 job!.fail(failure)
                 if leaves != leaveCount { giveUp(job!.countEveryone()) }
-                outcome.failure = failure
+                settleJob()
+                // Else all of it was saved, and only the answer got lost.
+                if job?.isRunning == false { outcome.failure = failure }
                 return onFinished(outcome)
             }
         }
@@ -550,12 +600,17 @@ final class PlanModel {
         for (reason, places) in [(UnplannedMeals.Reason.failed, result.failed), (.tooMany, result.tooMany)] where !places.isEmpty {
             var meals = UnplannedMeals(reason: reason, slots: ask.request.slots.filter { places.contains($0.place) }, foods: ask.foods)
             if hasLeft { meals.countEveryone() }
-            if let index = unplanned.firstIndex(where: { $0.reason == reason }) {
-                unplanned[index].slots = (unplanned[index].slots + meals.slots).sorted { $0.place < $1.place }
-                unplanned[index].foods = (unplanned[index].foods + meals.foods).uniqued()
-            } else {
-                unplanned.append(meals)
-            }
+            leave(meals)
+        }
+    }
+
+    /// One card for each reason.
+    private func leave(_ meals: UnplannedMeals) {
+        if let index = unplanned.firstIndex(where: { $0.reason == meals.reason }) {
+            unplanned[index].slots = (unplanned[index].slots + meals.slots).sorted { $0.place < $1.place }
+            unplanned[index].foods = (unplanned[index].foods + meals.foods).uniqued()
+        } else {
+            unplanned.append(meals)
         }
     }
 
@@ -592,7 +647,7 @@ final class PlanModel {
             return .all
         }
         let isCooked = dishes(at: place).contains(where: \.isCooked)
-        onFinished(PlanOutcome(result: isCooked ? PlanResult(cooked: [place]) : PlanResult(kept: [place])))
+        onFinished(PlanOutcome(result: isCooked ? PlanResult(cooked: [place]) : PlanResult(kept: [place]), isByHand: true))
         return .notAll
     }
 
@@ -636,7 +691,10 @@ final class PlanModel {
             case .stays(let id):
                 seat.dish.id == id || seat.dish.variantID != nil && seat.dish.variantID == before.first { $0.id == id }?.variantID
             }
-            return isFood && (wanted.servings == nil || wanted.servings == seat.dish.servings)
+            // Nil says that a recipe is worked out, and that one that stays keeps what it has.
+            var stays = false
+            if case .stays = wanted.food { stays = true }
+            return isFood && (wanted.servings == seat.dish.servings || stays && wanted.servings == nil)
                 && (wanted.people == nil || wanted.people == seat.eaters) && (choice.ready == nil || choice.ready == seat.dish.timing.ready)
         }
         var own = table.seats.filter { !$0.dish.isShared }
@@ -656,7 +714,7 @@ final class PlanModel {
         let left = open.map(\.slot.place).filter { !there.contains($0) }
         guard !left.isEmpty else { return false }
         onFinished(PlanOutcome(result: PlanResult(
-            kept: left.filter { !done.cooked.contains($0) }, cooked: left.filter { done.cooked.contains($0) })))
+            kept: left.filter { !done.cooked.contains($0) }, cooked: left.filter { done.cooked.contains($0) }), isByHand: true))
         return true
     }
 
@@ -741,9 +799,11 @@ final class PlanModel {
                 done.dishes.merge(saved.dishes) { $1 }
                 done.cooked = saved.cooked
             }
-            for old in gone where old.isCooked {
+            for old in gone.map(\.place).uniqued().flatMap({ place in before(gone.filter { $0.place == place }) }) {
                 let there = (done.dishes[old.place] ?? []).filter { $0.variantID == old.variantID }
-                if let dish = there.first(where: { ($0.dish == 0) == old.isShared }) ?? there.first { try await service.setCooked(true, dish.id) }
+                guard let dish = there.first(where: { ($0.dish == 0) == old.isShared }) ?? there.first, dish.id != old.id else { continue }
+                // How many were cooked belongs to a dish, and this is a new one.
+                if old.isCooked { _ = try await service.setCooked(true, servings: old.cookedServings, dish.id) }
             }
             guard generation == resetCount else { return true }
             changeCount += 1
@@ -786,7 +846,7 @@ final class PlanModel {
                 return DishChoice(food: .stays(dish.id), people: dish.isShared || dish.isCooked ? nil : people(of: dish))
             }
             return DishChoice(
-                food: .recipe(variant), servings: dish.servings ?? 1, people: dish.isShared ? nil : people(of: dish), cook: .some(dish.timing.cook))
+                food: .recipe(variant), servings: dish.servings, people: dish.isShared ? nil : people(of: dish), cook: .some(dish.timing.cook))
         }
         let left = wanted.map(\.id).filter { !removed.contains($0) }
         let own = wanted.dropFirst().filter { !people(of: $0).isEmpty }
@@ -833,8 +893,9 @@ final class PlanModel {
         return next.first { $0.id == opened } ?? next.first
     }
 
-    /// The food of a cooked meal isn't needed again. When this throws, the meal shows as it was.
-    func setCooked(_ isCooked: Bool, _ id: PlannedMeal.ID) async throws {
+    /// The food of a cooked meal isn't needed again. `servings` is how many were really cooked. When this
+    /// throws, the meal shows as it was.
+    func setCooked(_ isCooked: Bool, servings: Int? = nil, _ id: PlannedMeal.ID) async throws {
         let generation = resetCount, before = meals.first { $0.id == id }?.isCooked
         let show = { (isCooked: Bool) in
             self.changeCount += 1
@@ -847,10 +908,12 @@ final class PlanModel {
         let isAlone = meals.first { $0.id == id }.map { dishes(at: $0.place).count < 2 } ?? true
         show(isCooked)
         do {
-            try await service.setCooked(isCooked, id)
+            let answer = try await service.setCooked(isCooked, servings: isCooked ? servings : nil, id)
+            guard generation == resetCount else { return }
             // Again: a refresh may have read the old one meanwhile.
-            if generation == resetCount { show(isCooked) }
-            if generation == resetCount, !isCooked, !isAlone { await load() }
+            show(isCooked)
+            take(answer)
+            if !isCooked, !isAlone { await load() }
         } catch {
             guard generation == resetCount else { return }
             if let before { show(before) }
@@ -858,9 +921,68 @@ final class PlanModel {
         }
     }
 
+    /// The dish as the server has it now.
+    private func take(_ answer: PlannedMeal) {
+        changeCount += 1
+        guard let index = meals.firstIndex(where: { $0.id == answer.id }) else { return }
+        meals[index] = answer
+        if let part = openParts[answer.id] { showPart(part, answer.id) }
+    }
+
+    // MARK: Who takes how much
+
+    /// What this person takes of a dish. Shows at once; quick taps are saved one after the other, the latest last. A nil
+    /// `size` goes back to what is worked out for them, and `shown` is what that is. False when it couldn't be saved; it is
+    /// as before then.
+    func setPart(_ size: Double?, shown: Double, _ id: PlannedMeal.ID, of person: UUID) async -> Bool {
+        guard let before = meals.first(where: { $0.id == id }) else { return false }
+        let generation = resetCount, isSaving = openParts[id] != nil
+        openParts[id] = OpenPart(size: size, shown: shown, person: person)
+        changeCount += 1
+        showPart(openParts[id]!, id)
+        // The save that is running picks this one up.
+        guard !isSaving else { return true }
+        var stored = before
+        while let next = openParts[id] {
+            do {
+                let answer = try await service.setPart(next.size, id)
+                guard generation == resetCount else { return true }
+                stored = answer
+                if openParts[id] == next { openParts[id] = nil }
+                take(answer)
+            } catch {
+                guard generation == resetCount else { return true }
+                openParts[id] = nil
+                changeCount += 1
+                if let index = meals.firstIndex(where: { $0.id == id }) {
+                    (meals[index].parts, meals[index].toCook) = (stored.parts, stored.toCook)
+                }
+                // Someone removed it meanwhile, or gave them something else.
+                if error.isRefusal { await load() }
+                return false
+            }
+        }
+        return true
+    }
+
+    private struct OpenPart: Equatable {
+        let size: Double?
+        let shown: Double
+        let person: UUID
+    }
+
+    private func showPart(_ part: OpenPart, _ id: PlannedMeal.ID) {
+        guard let index = meals.firstIndex(where: { $0.id == id }), let own = meals[index].parts.firstIndex(where: { $0.person == part.person })
+        else { return }
+        meals[index].parts[own].size = part.shown
+        // As the server does, until it answers. What was cooked doesn't move.
+        if !meals[index].isCooked, meals[index].servings == nil { meals[index].toCook = Portions.servings(meals[index].parts.map(\.size)) }
+    }
+
     /// Back to the start when the person signs out.
     func reset() {
         resetCount += 1
+        openParts = [:]
         job = nil
         stop()
         state = .loading

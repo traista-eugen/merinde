@@ -4,10 +4,13 @@ import SwiftUI
 struct HouseholdSetupView: View {
     @Environment(AuthModel.self) private var auth
     @Environment(HouseholdModel.self) private var household
+    @Environment(CalorieGoalModel.self) private var calories
 
     @State private var yourName = ""
     @State private var householdName = ""
     @State private var code = ""
+    /// Nobody could tell whether they have a calorie goal, so it was said just in case.
+    @State private var isGoalUnknown = false
     @FocusState private var isTyping: Bool
 
     var body: some View {
@@ -49,9 +52,16 @@ struct HouseholdSetupView: View {
                         .font(.body.monospaced())
                         .focused($isTyping)
                         .listRowBackground(Color.card)
+                    if let goalNote {
+                        Label { Text(goalNote) } icon: { Image(systemName: "lock") }
+                            .font(.subheadline)
+                            .foregroundStyle(Color.ink)
+                            .listRowBackground(Color.card)
+                        NavigationLink("Daily calories") { CaloriesView() }.listRowBackground(Color.card)
+                    }
                     Button("Join household") {
                         isTyping = false
-                        Task { await household.join(code: code, yourName: yourName) }
+                        Task { await join() }
                     }
                     .disabled(household.isWorking || code.trimmingCharacters(in: .whitespaces).isEmpty)
                     .listRowBackground(Color.card)
@@ -78,7 +88,27 @@ struct HouseholdSetupView: View {
             household.clearError()
             fillCodeFromLink()
         }
+        .task { await calories.load() }
         .onChange(of: household.pendingInviteCode) { _, _ in fillCodeFromLink() }
+    }
+
+    /// Before joining: the people there will see how much they take.
+    private var goalNote: LocalizedStringKey? {
+        if calories.goal != nil {
+            return "Your calorie goal stays on. The people there will see how many servings you take, and over several meals they can work the goal out fairly closely. You can turn it off first."
+        }
+        return isGoalUnknown && !calories.isKnown
+            ? "If you have a calorie goal, it stays on. The people there will see how many servings you take, and over several meals they can work the goal out fairly closely." : nil
+    }
+
+    private func join() async {
+        // What wasn't said yet is said first. The next tap joins.
+        if goalNote == nil, !calories.isKnown {
+            await calories.load()
+            isGoalUnknown = !calories.isKnown
+            guard goalNote == nil else { return }
+        }
+        await household.join(code: code, yourName: yourName)
     }
 
     /// Under the button that was tapped.

@@ -43,12 +43,23 @@ struct APIPlanService: PlanService {
             .patch, "v1/plan/\(id)", query: showsDishes, body: TimingBody(ready: change.ready, cook: change.cook, sendsCook: change.cook != nil))
     }
 
-    func setCooked(_ isCooked: Bool, _ id: PlannedMeal.ID) async throws {
-        let _: PlannedMealRow = try await client.call(.patch, "v1/plan/\(id)", query: showsDishes, body: ["cooked": isCooked])
+    func setCooked(_ isCooked: Bool, servings: Int?, _ id: PlannedMeal.ID) async throws -> PlannedMeal {
+        let row: PlannedMealRow = try await client.call(.patch, "v1/plan/\(id)", query: showsDishes, body: CookedBody(cooked: isCooked, cooked_servings: servings))
+        return row.planned
+    }
+
+    func setPart(_ size: Double?, _ id: PlannedMeal.ID) async throws -> PlannedMeal {
+        let row: PlannedMealRow = try await client.call(.put, "v1/plan/\(id)/part", body: ["part": size])
+        return row.planned
     }
 }
 
 struct PlannedMealRow: Decodable {
+    struct Part: Decodable {
+        let user_id: UUID
+        let part: Double
+    }
+
     let id: UUID
     let planned_on: Day
     let meal: Meal
@@ -57,6 +68,8 @@ struct PlannedMealRow: Decodable {
     /// Nil when nobody chose a number; `to_cook` is then worked out from who eats how much.
     let servings: Int?
     let to_cook: Int?
+    let parts: [Part]?
+    let cooked_servings: Int?
     let left_out: [UUID]
     /// Nil for the shared dish.
     let for_people: [UUID]?
@@ -76,7 +89,7 @@ struct PlannedMealRow: Decodable {
     var planned: PlannedMeal {
         PlannedMeal(
             id: id, place: MealPlace(day: planned_on, meal: meal), dish: dish, forPeople: for_people.map(Set.init), variantID: variant_id,
-            servings: to_cook ?? servings, leftOut: Set(left_out), eaters: eaters.map(Set.init), isCooked: cooked_at != nil, timing: timing)
+            servings: servings, toCook: to_cook, parts: (parts ?? []).map { EaterPart(person: $0.user_id, size: $0.part) }, cookedServings: cooked_servings, leftOut: Set(left_out), eaters: eaters.map(Set.init), isCooked: cooked_at != nil, timing: timing)
     }
 }
 
@@ -110,6 +123,12 @@ private struct TimingBody: Encodable {
         }
         if sendsCook { try container.encode(cook, forKey: .cook_id) }
     }
+}
+
+/// The servings are only sent when they are known.
+private struct CookedBody: Encodable {
+    let cooked: Bool
+    let cooked_servings: Int?
 }
 
 struct MealChoiceBody: Encodable {

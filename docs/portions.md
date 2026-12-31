@@ -1,6 +1,6 @@
 # Portions and cook-once meals
 
-_2026-12-27, sections 5 and 6 added 2026-12-29. In the MVP: cook once ([#57](https://github.com/traista-eugen/merinde/issues/57)), adapting ([#58](https://github.com/traista-eugen/merinde/issues/58)), portion size by hand ([#60](https://github.com/traista-eugen/merinde/issues/60)), calorie goal ([#132](https://github.com/traista-eugen/merinde/issues/132)) and separate food ([#133](https://github.com/traista-eugen/merinde/issues/133)). The rest comes after it. Built so far: separate food, by hand and with the AI ([section 6](#6-separate-food-for-some-of-you)), and in the server portions by hand ([section 3](#set-by-hand)) and the calorie goal ([section 5](#5-your-calorie-goal))._
+_2026-12-27, sections 5 and 6 added 2026-12-29. In the MVP: cook once ([#57](https://github.com/traista-eugen/merinde/issues/57)), adapting ([#58](https://github.com/traista-eugen/merinde/issues/58)), portion size by hand ([#60](https://github.com/traista-eugen/merinde/issues/60)), calorie goal ([#132](https://github.com/traista-eugen/merinde/issues/132)) and separate food ([#133](https://github.com/traista-eugen/merinde/issues/133)). The rest comes after it. Built so far: separate food, by hand and with the AI ([section 6](#6-separate-food-for-some-of-you)), portions by hand ([section 3](#set-by-hand)) and the calorie goal ([section 5](#5-your-calorie-goal))._
 
 Five features around one question, **how much to cook this time, and for whom**:
 
@@ -146,16 +146,26 @@ When a bought amount differs by more than 10%, the planned meal shows a card: "Y
 
 **Which portion counts:** changed for this meal → else from the calorie goal ([section 5](#5-your-calorie-goal)) → else set by hand → else suggested (step 4) → else 1.
 
-**Pot size** = sum of portions × meals, rounded up to a whole serving.
+**Pot size** = sum of portions × meals, rounded up to a whole serving. One meal per pot until cook once ([#57](https://github.com/traista-eugen/merinde/issues/57)).
 
 ### Set by hand
 
-Members only until [#59](https://github.com/traista-eugen/merinde/issues/59). The server has it ([#60](https://github.com/traista-eugen/merinde/issues/60)); the app doesn't yet.
+Members only until [#59](https://github.com/traista-eugen/merinde/issues/59). Built ([#60](https://github.com/traista-eugen/merinde/issues/60)). Screens: [member page](design/navigation.md#household-sheet), [who takes how much](design/recipes.md#who-takes-how-much).
 
 - **Anyone in the household sets anyone's portion:** whoever cooks knows who wants seconds. Diets and allergies stay each person's own. It is a serving size, not body data.
-- **It counts when a dish is planned** or a recipe written: servings start at the portions of who eats it. A portion changed later changes what is planned too, until the dish is cooked, as in [section 5](#rules-1): plans, those of the AI too, store servings only when someone chose them.
+- **It counts when a dish is planned** or a recipe written: servings start at the portions of who eats it. A portion changed later changes what is planned too, until the dish is cooked, as in [section 5](#rules-1): plans, those of the AI too, store servings only when someone chose them. So does the app: it sends a number only when someone picked one, also with Undo and when a dish gets other people.
 - **Splitting a dish:** each person takes their portion, and the rest is left over. When fewer servings are cooked than the portions add up to, everyone gets less in the same proportion.
-- **Grams or millilitres** only after someone types what the cooked dish came to, without the pot: amount × portion ÷ servings cooked, or ÷ everyone's portions together when that is more, rounded to 10. Kept on the planned dish with the servings really cooked, so the whole household sees it.
+- **Grams are approximate, and nobody weighs anything:** what the ingredients of one serving weigh, raw as in the list, × the part, to the nearest 50 (10 under 100 g). On the recipe's card "about 350 g of raw ingredients"; the sheet with everyone's parts says it in a line below.
+  - The app works it out itself, also offline, with the [weights of common foods](architecture.md#ingredient-matching). Water that boils off or soaks in isn't known, so rice and pasta weigh more on the plate.
+  - Oil and lard count up to 27 g per serving, [as for calories](nutrition.md#simple-rules).
+  - Seasonings (herbs, spices, salt) and oil may be without an amount, and a few leaves or a clove don't matter. The whole name has to be a seasoning: "macrou cu piper" isn't one, nor are "peppers". "Ardei iute" is, like a chilli.
+  - **No grams, only portions,** when something that may be heavy can't be weighed:
+    - a piece ("1 chicken"), or no amount at all ("Chicken thighs");
+    - a cup of a food whose weight per ml the app doesn't know ("6 cups baby spinach"). Of a spoon it takes 1 g per ml, up to one tablespoon per serving. The same for ml, which are for liquids;
+    - a bunch of anything but herbs;
+    - water or stock that may be poured away. Together they count up to 100 ml per serving. Unless a step drains something, also up to 150 ml with stock, up to 750 ml in a soup or stew (by the title), and up to four times the rice, flour or lentils that take them up. "Water for boiling" and "stock for poaching" never count.
+  - Under 10 g nothing shows.
+- **Servings really cooked** are kept on the planned dish. Undo of a removal brings them back.
 
 ## 4. Suggested portion
 
@@ -191,7 +201,7 @@ Invented people, moderate activity, ciorbă for dinner on 3 days:
 
 Pot: 3.25 × 3 = 9.75 → **10 servings**.
 
-**Splitting the dish:** shown in portions by default. Grams or millilitres appear only if the cook enters the cooked amount, because water boils off and raw ingredients don't tell the final weight.
+**Splitting the dish:** in portions, with about how many grams that is [from the ingredients](#set-by-hand).
 
 ### Limits
 
@@ -208,7 +218,7 @@ Pot: 3.25 × 3 = 9.75 → **10 servings**.
 
 ## 5. Your calorie goal
 
-Decision: [0013](decisions/0013-calorie-goal.md). Everyone eats the same dish; the app says how much of it is yours. The server has it ([#132](https://github.com/traista-eugen/merinde/issues/132)); the app doesn't yet.
+Decision: [0013](decisions/0013-calorie-goal.md). Everyone eats the same dish; the app says how much of it is yours. Built ([#132](https://github.com/traista-eugen/merinde/issues/132)). Screens: [your part of a dish](design/pantry-plan-list.md#your-part-of-a-dish).
 
 ### Rules
 
@@ -234,7 +244,7 @@ Invented people. Roast chicken with salad, about 480 kcal per serving, at dinner
 | Ioana | 1,600 | 480 | 1 | ~480 kcal |
 | **Together** | | | **3¼** | 4 servings to cook, ¾ left |
 
-**In grams:** weigh the cooked dish once. 1,600 g for 4 servings is 400 g each, so Ana takes 500 g.
+**In grams:** 1,600 g of ingredients for 4 servings are about 400 g each, so Ana takes about 500 g. Nobody weighs the cooked dish.
 
 ### What the AI gets
 
@@ -257,10 +267,10 @@ Invented people. Roast chicken with salad, about 480 kcal per serving, at dinner
 
 ### Data
 
-- **`calorie_goal`:** `user_id`, `kcal`, the share of each meal, `consented_at`, `consent_version`. Only that person reads it. No history. Turning it off or deleting the account deletes the row; backups as under [Privacy](#privacy). It belongs to the person, so it stays when they leave the household, and their parts show in the next one they join: the app says so on joining.
+- **`calorie_goal`:** `user_id`, `kcal`, the share of each meal, `consented_at`, `consent_version`. Only that person reads it. No history. Turning it off or deleting the account deletes the row. Encrypted backups usually keep it for about 3 months more, and the consent page and the delete question say so without promising a limit: copies on a Mac go after 90 days only when `fetch-backup.sh` runs, the newest one always stays, and a server that makes no new backups keeps its last ones. It belongs to the person, so it stays when they leave the household, and their parts show in the next one they join: the app says so before joining. On the phone it is only in memory: never stored, in a notification or in a log, and gone on signing out.
 - **`meal_portion`:** one row per person and meal, with the recipe, only when they changed their part. The household reads it; each person writes only their own, of a dish they eat. It names the recipe and not the planned dish, which gets a new id whenever its servings or people change, or with Undo. While they eat something else it doesn't count. It goes when they leave the household.
 - **`to_cook`, `cooked_parts`** on a cooked dish: what was worked out when it was cooked. Turning the goal off puts your portion set by hand in `cooked_parts` instead (`to_cook` is what was cooked, so it stays), and leaving the household takes you out.
-- **`cooked_amount`**, `cooked_unit` and `cooked_servings` on the planned dish, from [section 3](#set-by-hand) (on `cooking` once section 1 is in).
+- **`cooked_servings`** on the planned dish, from [section 3](#set-by-hand) (on `cooking` once section 1 is in). `cooked_amount` and `cooked_unit` are there too, but the app doesn't use them: nobody weighs the cooked dish.
 - **A function in Postgres** (`private.worked_out_parts`) returns `person → part`, only for a dish in the caller's plan, and no calories for others. A second one (`private.dish_size`) returns the word for the AI. Nothing else reads a goal, not even the server's own role. Someone who really wants to can still work out a goal by planning dishes and watching the parts; this is a household, and the consent line says it.
 
 ### Limits
