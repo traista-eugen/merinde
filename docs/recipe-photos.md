@@ -53,7 +53,8 @@ An AI change can reword, add, remove or reorder steps, so a step's number isn't 
 
 - **`POST /v1/photos`:** one JPEG, at most 4 MB, with an id made on the phone, so sending it again makes no second one. The server reads the size in pixels before decoding, refuses anything that isn't a JPEG or is larger than 2048 px, writes it anew without metadata, and makes a 400 px copy for lists. Details: [api.md](api.md#photos).
 - **Refused too:** a picture that only its metadata turns (the phone sends it upright), and progressive JPEG, which takes four times the memory and can take minutes to decode.
-- **Limits:** uploads get 2 minutes to arrive, instead of the 15 seconds of other requests. Only one is decoded at a time, once it has arrived, because of the memory.
+- **Limits:** uploads get 2 minutes to arrive, instead of the 15 seconds of other requests. Only one is decoded at a time, once it has arrived, because of the memory. One person can send 2 at once.
+- **No limit on the number of photos** per person or household yet. That is accepted while only invited people use the app: someone could fill the disk up to the last 3 GB. **It needs one before anyone outside does.**
 - **`GET /v1/photos/{id}`** and `?size=small`: only with a signed-in session. Another household's photo and an unknown id get the same answer, `gone`. There are no public links.
 - **On disk:** `photos/<household>/<id>.jpg` ([backend.md](backend.md#photos)). The file is there before its row. The container is read-only, so it gets this one folder, also for half-written files.
 
@@ -93,8 +94,8 @@ For [#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://
 - **Which photos a backup needs:** the server can't read its own backups, so a plain list of photos lies next to each `merinde-…` and `aside-…` file. A photo leaves the backup when no list names it any more.
 - **The photos have a key of their own,** which stays the same on a server and is inside every backup. So a new backup key, by `new-key` or a restore, changes nothing for them ([0012](decisions/0012-one-server-installed-by-a-script.md)). The file's name says which key it needs.
 - **Files are removed only by `merinde backup`,** after the new backup is made, and not before they are a day old. Never while an update or restore is under way, or while an older database isn't saved yet: going back would find its photos gone. Saving an `aside-…` file saves its photos too.
-- **`fetch-backup.sh`** first looks which backups there are, then copies the photos they name that the Mac doesn't have yet, and those database files last, each with its list. So a backup made meanwhile waits for the next time, and one the server deletes meanwhile is skipped. It deletes a photo there only when no list there names it.
-- **Restore** takes the photos from the folder next to the backup file, and from the server's own backups and photo folder. For a new server they have to be copied too ([server.md](server.md#restore-a-backup)). It checks that there is room, and puts them in place before the databases are swapped. It says how many are missing and asks before it goes on; their rows stay, so they can be added later.
+- **`fetch-backup.sh`** first looks which backups there are, then copies the photos they name that the Mac doesn't have yet, and those database files last, each with its list. So a backup made meanwhile waits for the next time, and one the server deletes meanwhile is skipped. It deletes a photo there only when no list there names it, and none at all while a list is lost.
+- **Restore** takes the photos from the folder next to the backup file, and from the server's own backups and photo folder. For a new server they have to be copied too ([server.md](server.md#restore-a-backup)). It checks that there is room, and puts them in place before the databases are swapped. It says how many are missing and asks before it goes on; their rows stay. To add them later the same backup has to be restored again, and what was entered since goes aside.
 
 ## Privacy
 

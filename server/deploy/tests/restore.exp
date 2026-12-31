@@ -1,6 +1,8 @@
 # Types the keys of an old backup. Usage: restore.exp <file> <backup key> <master keys, separated by commas> <command...>
-# When it is asked to confirm a new key, it closes the window.
+# GO_ON is the answer when photos are missing. When it is asked to confirm a new key, it closes the window.
 set timeout 900
+set go_on "go on"
+if {[info exists env(GO_ON)]} { set go_on $env(GO_ON) }
 lassign $argv file key masters
 set masters [split $masters ,]
 spawn {*}[lrange $argv 3 end]
@@ -10,7 +12,7 @@ expect {
   -re {Backup key: $} { send "$key\r"; exp_continue }
   "only press Enter): " { send "[lindex $masters 0]\r"; set masters [lrange $masters 1 end]; exp_continue }
   "to go on: " { send "replace\r"; exp_continue }
-  "type \"go on\": " { send "go on\r"; exp_continue }
+  "type \"go on\": " { send "$go_on\r"; exp_continue }
   "stays hidden" { close; wait; exit 98 }
   timeout { exit 99 }
   eof

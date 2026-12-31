@@ -206,9 +206,9 @@ delete_photo() { api "$token" "/v1/photos/$(photo_id "$1")" --request DELETE; }
 opens_photo() { echo "$(code_of api "$token" "/v1/photos/$(photo_id "$1")") $(code_of api "$token" "/v1/photos/$(photo_id "$1")?size=small")"; }
 # Which photos have files in the program's folder, and which copies are next to the backups. Each number once.
 pictures() { on "$server" sh -c 'ls /var/lib/merinde/photos/*/ 2>/dev/null' | sed -n 's/.*-0*\([0-9]*\)\.jpg$/\1/p' | sort -u | paste -s -d ' ' -; }
-copies() { on "$server" sh -c 'ls /var/backups/merinde/photos 2>/dev/null' | sed -n 's/.*-0*\([0-9]*\)\.age$/\1/p' | sort -u | paste -s -d ' ' -; }
+copies() { on "$server" sh -c 'ls /var/backups/merinde/photos 2>/dev/null' | sed -n 's/.*-0*\([0-9]*\)\.[0-9]*\.age$/\1/p' | sort -u | paste -s -d ' ' -; }
 # listed <backup>: the photos it needs
-listed() { on "$server" cat "${1%.tar.age}.photos" | sed -n 's/.*-0*\([0-9]*\)\.age$/\1/p' | sort -u | paste -s -d ' ' -; }
+listed() { on "$server" cat "${1%.tar.age}.photos" | sed -n 's/.*-0*\([0-9]*\)\.[0-9]*\.age$/\1/p' | sort -u | paste -s -d ' ' -; }
 # Sent two days ago, so files without a row may go.
 pictures_are_old() { on "$server" find /var/lib/merinde/photos -type f -exec touch --date '2 days ago' {} +; }
 photos= # the numbers all_right looks for
@@ -289,6 +289,8 @@ trust bogdan
 # --- Using it ---
 
 part_install() {
+  title "Fetching backups with this computer's own rsync"
+  server/deploy/tests/fetch.sh
   title "Installing, with everything in the way"
   same "a name with https:// is refused" "$(fails on one $command install https://api.merinde.test admin.merinde.test)" yes
   # SSH on another port, as systemd sets it. sshd's own settings still say 22.
@@ -364,14 +366,15 @@ part_install() {
   lab exec -T one sh -c 'mkdir -p -m 700 /root/.ssh && cat > /root/.ssh/authorized_keys' < "$work/key.pub"
   lab cp server/deploy/fetch-backup.sh ana:/fetch-backup.sh
   lab cp server/deploy/tests/hook.sh ana:/hook.sh
-  on one cp "$file" /var/backups/merinde/aside-1.tar.age
+  on one cp "$file" /var/backups/merinde/aside-20260102t000000z.tar.age
   must on ana /fetch-backup.sh root@api.merinde.test /copies
   has "another computer fetches it" "$work/out" "All right."
-  same "and what was put aside" "$(on ana sh -c 'ls /copies | grep -c aside-1')" 1
-  on one rm /var/backups/merinde/aside-1.tar.age
+  same "and what was put aside" "$(on ana sh -c 'ls /copies | grep -c aside-2026')" 1
+  on one rm /var/backups/merinde/aside-20260102t000000z.tar.age
+  on ana rm /copies/aside-20260102t000000z.tar.age # it has no list, so no photo would ever be deleted there
 
   title "Photos in the backups"
-  fetched() { on ana sh -c "ls /copies/photos" | sed -n 's/.*-0*\([0-9]*\)\.age$/\1/p' | paste -s -d ' ' -; }
+  fetched() { on ana sh -c "ls /copies/photos" | sed -n 's/.*-0*\([0-9]*\)\.[0-9]*\.age$/\1/p' | paste -s -d ' ' -; }
   stamp() { on one sh -c 'stat --format "%n %i %Y" /var/backups/merinde/photos/*'; }
   local before
   same "the list names it" "$(listed "$file")" 1
@@ -384,8 +387,17 @@ part_install() {
   at 'save:copy_photos' 'age() { [ "${FUNCNAME[1]}" != copy_photos ] && command age "$@"; }' backup
   has "only the photo can't be encrypted: there is no new backup" "$work/out" "there is no new backup"
   same "  that is so" "$(newest merinde)" "$file"
+  at 'save:copy_photos' 'free_mb() { echo 1023; }' backup
+  has "too little room for another photo: it says so" "$work/out" "1 photos aren't in it"
+  has "  and that something is wrong" "$work/out" "not all photos"
+  same "  the data is saved all the same" "$(opens "$backup_key" "$(newest merinde)" ana@example.test), $([ "$(newest merinde)" = "$file" ] || echo new)" "yes, new"
+  same "  its list has what there is" "$(listed "$(newest merinde)")" 1
+  at 'cmd_status:photos_there' 'free_mb() { echo 1023; }' status
+  has "  status says so too" "$work/out" "PROBLEM: less than 1 GB of the disk is free"
+  local without
+  without=$(newest merinde)
   at 'save:mv "$file.part"*' "$cut" backup
-  same "a power cut after the list: no new backup" "$(newest merinde)" "$file"
+  same "a power cut after the list: no new backup" "$(newest merinde)" "$without"
   must merinde backup
   all_right "the next one works" "Acasă"
   same "it has both" "$(listed "$(newest merinde)")" "1 2"
@@ -403,6 +415,14 @@ part_install() {
     at "forget_photos:$question" 'docker stop merinde-postgres-1 >/dev/null' backup
     same "  no answer: every picture stays" "$(pictures)" "1 2"
   done
+  # Whatever says that an older database could come back is enough, each on its own.
+  local older
+  for older in 'mkdir "$CHANGE"' 'mkdir "$DONE"' 'sql postgres "create database merinde_aside_x"' 'uncopied=1'; do
+    at 'cmd_backup:forget_photos' "$older" backup
+    same "  $older: every picture stays" "$(pictures)" "1 2"
+    on one sh -c 'rm -rf /var/lib/merinde/change*'
+    in_database "drop database if exists merinde_aside_x" postgres >/dev/null
+  done
   must merinde backup
   all_right "after a new backup" "Acasă"
   same "its picture goes" "$(pictures)" 2
@@ -419,14 +439,12 @@ part_install() {
     /fetch-backup.sh root@api.merinde.test /copies
   same "a backup that goes while it is fetched is no mistake" "$(on ana sh -c 'test -e /tmp/did && ls /copies | grep -c 20260101' || true)" 0
   same "the older photo is still there" "$(fetched)" "1 2"
+  must merinde backup # the two newest there never go
+  must on ana /fetch-backup.sh root@api.merinde.test /copies
   on ana sh -c 'touch --date "100 days ago" "/copies/$(basename '"$file"')"'
   must on ana /fetch-backup.sh root@api.merinde.test /copies
   same "until its last backup goes there" "$(fetched)" 2
-  # The newest one there is, and one before it.
-  on ana sh -c 'cd /copies && for one in merinde-*.tar.age; do :; done && echo "$one" > /newest &&
-    cp "$one" merinde-20260102T000000Z.tar.age && cp "$one" aside-20260102t000000z.tar.age && touch --date "91 days ago" *.tar.age'
   same "the server is gone: fetching fails" "$(fails on ana /fetch-backup.sh root@nobody.merinde.test /copies)" yes
-  same "copies older than 90 days go all the same, but never the newest" "$(on ana sh -c 'cd /copies && ls *.tar.age')" "$(on ana cat /newest)"
 
   title "A new backup key"
   local old_key=$backup_key
@@ -802,14 +820,19 @@ part_restore() {
   # shellcheck disable=SC2329 # must calls it
   again() { on one sh -c 'merinde restore /origin/backup.tar.age < /root/keys'; }
   local copy
-  copy=$(on one sh -c "ls /var/backups/merinde/photos/*$(photo_id 1).age")
+  copy=$(on one sh -c "ls /var/backups/merinde/photos/*$(photo_id 1).*.age")
   on one sh -c "rm /var/lib/merinde/photos/*/$(photo_id 1).* && cp $copy /root/whole.age && head -c 600 /root/whole.age > $copy"
+  same "somebody doesn't want to go on without them" \
+    "$(fails on one env GO_ON=no expect /origin/restore.exp "" "$backup_key" "" merinde restore /origin/backup.tar.age)" yes
+  has "  it had asked" "$work/out" "1 of the 2 photos in this backup can't be found"
+  has "  and stops" "$work/out" "nothing was changed"
+  same "  that is so" "$(home), $(all_databases)" "Now, merinde "
   must again
   has "a damaged copy is named" "$work/out" "This copy of a photo is damaged: $copy"
   has "it says how many are missing" "$work/out" "1 photos are missing"
   same "the photo is gone, the others are there" "$(opens_photo 1), $(opens_photo 2)" "404 404, 200 200"
   merinde status > "$work/status"
-  has "status counts it" "$work/status" "photos: 2, and the files of 1 of them are missing"
+  has "status counts it" "$work/status" "PROBLEM: the files of 1 photos are missing or damaged"
   on one rm "$copy"
   must merinde backup
   has "a backup is made all the same, and says so" "$work/out" "The files of 1 photos are missing"
@@ -820,6 +843,33 @@ part_restore() {
   photos="1 2"
   all_right "restored again" "Acasă"
   same "only the program can read them" "$(on one sh -c 'stat --format "%a %u" /var/lib/merinde/photos/*/* | sort -u')" "600 65532"
+
+  title "Damaged pictures, and too little room"
+  # Here the backup has a good copy of 1, and none of 3.
+  call_home "Now"
+  same "a third photo" "$(send_photo 3)" 200
+  on one sh -c "for f in /var/lib/merinde/photos/*/$(photo_id 1).jpg /var/lib/merinde/photos/*/$(photo_id 3).jpg; do truncate --size 600 \$f; done"
+  merinde status > "$work/status"
+  has "status finds them" "$work/status" "PROBLEM: the files of 2 photos are missing or damaged"
+  must merinde backup
+  has "the backup says so" "$work/out" "The files of 1 photos are missing or damaged"
+  same "  a damaged one isn't in it, a good copy from before is" "$(listed "$(newest merinde)")" "1 2"
+  must again
+  has "a restore takes the good copy" "$work/out" "This picture is damaged, and comes from the backup"
+  all_right "  and all is well" "Acasă"
+
+  same "another photo, which no backup has" "$(send_photo 4)" 200
+  on one env BASH_ENV=/origin/hook.sh 'AT=open_photos:photos_in*' 'DO=stat() { echo 99999999999999; }' \
+    sh -c 'rm -f /tmp/did; merinde restore /origin/backup.tar.age < /root/keys' > "$work/out" 2>&1 || true
+  has "no room for the photos of a backup" "$work/out" "The disk is too full"
+  has "  nothing was changed" "$work/out" "nothing was changed"
+  on one env BASH_ENV=/origin/hook.sh 'AT=save:copy_photos' 'DO=free_mb() { echo 1023; }' \
+    sh -c 'rm -f /tmp/did; merinde restore /origin/backup.tar.age < /root/keys' > "$work/out" 2>&1 || true
+  has "no room for those of the data from before" "$work/out" "is kept in Postgres"
+  same "  so it stays there" "$(all_databases | grep -c merinde_aside_)" 1
+  must merinde backup
+  same "  until all of it is saved" "$(listed "$(newest aside)"), $(all_databases)" "1 2 4, merinde "
+  all_right "  and nothing is left" "Acasă"
   # Its pictures are older than what is here, and must not go because of that.
   pictures_are_old
   must merinde backup
@@ -888,6 +938,9 @@ part_moving() {
   same "installing again shows it again" "$master_key" "$(on two sed -n 's/^MERINDE_MASTER_KEY=//p' /etc/merinde/settings)"
   same "and only that one" "$backup_key" ""
   has "for a new entry with a date" "$work/out" "\"Merinde server, $(on two date +%F)\""
+  merinde status > "$work/status" 2>&1 || true
+  has "status names the missing photo" "$work/status" "PROBLEM: the files of 1 photos are missing or damaged"
+  delete_photo 1
   all_right "restored" "Acasă"
   # shellcheck disable=SC2119
   same "the AI is off" "$(shopping | json error.code)" ai_unavailable
