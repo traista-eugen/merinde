@@ -13,6 +13,7 @@ struct MerindeApp: App {
     @State private var calories: CalorieGoalModel?
     @State private var kitchen: CookingModel?
     @State private var receipts: ReceiptsModel?
+    @State private var photos: PhotosModel?
     @State private var connectivity = Connectivity()
     @State private var toasts = ToastCenter()
     private var live: (any LiveUpdates)?
@@ -36,6 +37,7 @@ struct MerindeApp: App {
             _list = State(initialValue: ShoppingListModel(service: samplesList, store: store))
             _kitchen = State(initialValue: CookingModel(store: store))
             _receipts = State(initialValue: ReceiptsModel(service: PreviewReceiptService(empty: sample == .noHousehold), store: store))
+            _photos = State(initialValue: PhotosModel(service: PreviewPhotoService(recipes: samples), store: PreviewPhotoService.store()))
             live = PreviewLiveUpdates(list: samplesList)
             return
         }
@@ -54,13 +56,14 @@ struct MerindeApp: App {
             _calories = State(initialValue: CalorieGoalModel(service: APICalorieGoalService(client: api)))
             _kitchen = State(initialValue: CookingModel(store: PhoneStore()))
             _receipts = State(initialValue: ReceiptsModel(service: APIReceiptService(client: api), store: PhoneStore()))
+            _photos = State(initialValue: PhotosModel(service: APIPhotoService(client: api), store: PhoneStore(name: "Photos")))
             live = EventStream(client: api)
         }
     }
 
     var body: some Scene {
         WindowGroup {
-            if let auth, let household, let recipes, let pantry, let plan, let list, let calories, let kitchen, let receipts {
+            if let auth, let household, let recipes, let pantry, let plan, let list, let calories, let kitchen, let receipts, let photos {
                 RootView()
                     .environment(auth)
                     .environment(household)
@@ -71,6 +74,7 @@ struct MerindeApp: App {
                     .environment(calories)
                     .environment(kitchen)
                     .environment(receipts)
+                    .environment(photos)
                     .environment(appDelegate.reminders)
                     .environment(connectivity)
                     .environment(toasts)

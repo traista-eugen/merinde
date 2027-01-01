@@ -49,6 +49,8 @@ Any photo is read as the same receipt from Lidl (`PreviewReceiptService`). `-sam
 
 Planning works too. `-samplePlan` picks how it ends: `fail`, `nuts` (one meal breaks an allergy), `someone` (changed a meal meanwhile), `half` (two meals aren't planned), `rest` (one meal is left out, and a long plan stops after its first part, once), `refused` (the first part is refused, once) or `separate` (Ioana has her own dish at a dinner that is planned already). Mihai has a large portion there. `-sampleGoal 2000` starts with that daily calorie goal, also with `no-household`; `-sampleGoal fail` can't read it.
 
+Photos work too: the simulator has no camera, so a drawn dish stands in for it. `-samplePhotos` picks how sending ends: `waiting` (no internet), `full` (the server has no room, once per photo), `refused` or `someone` (chose another cover meanwhile, once).
+
 The microphone is made up too. `-speech-file <path to an audio file>` plays a recording into the real recogniser instead. The simulator has no speech models, so there it ends in "This iPhone can't turn your language into text"; real dictation needs a device.
 
 Run the unit tests and the check for missing Romanian texts (and post `local/ios` on the pushed commit) with `scripts/check-ios.sh [--post]`.
@@ -96,6 +98,7 @@ Run the unit tests and the check for missing Romanian texts (and post `local/ios
 | `Merinde/Features/List/` | `ShoppingListModel` (rows, unsent ticks, adding), `ShoppingListService` (protocol) with its real and sample implementations, the list |
 | `Merinde/Features/Receipts/` | `ReceiptsModel` (one scan, receipts that aren't saved yet, the saved ones), `ReceiptDraft` and `ReceiptLine` (what correcting does), `ReceiptPhoto` (a photo as the backend takes it), `ReceiptService` (protocol) with its real and sample implementations, the sheet from camera to Save and the saved receipt |
 | `Merinde/Features/Spending/` | The Spending tab |
+| `Merinde/Shared/Photos/` | `PhotosModel` (what waits, sending, pictures), `PhotoService`, `PhotoFiles` (on the phone), `PhotoJPEG` (any picture as the JPEG the server takes), `PhotoTaking` (camera or library, then placing), `PhotoView` |
 | `Merinde/Shared/Dictation/` | Speech to text on the phone: `Dictation` (state), `SpeechListener` (protocol) and the system one, `MicButton` |
 | `Merinde/Shared/` | Pieces every tab uses: `TabRootScaffold`, appearance, pills and initials (`Components`), toasts, `Connectivity`, `LiveUpdates` (what others change), `PhoneStore` (files for offline use), amounts and units (`Amount`), money (`Money`: whole bani or cents), AI failures (`AIFailure`), `Allergen`, dates sent to the backend (`Day`) |
 | `Merinde/AppIcon.icon` | The [app icon](../docs/design/brand.md); open it in Icon Composer |

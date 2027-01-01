@@ -114,7 +114,7 @@ struct PickRecipeSheet: View {
 
     private func row(_ option: Option, _ index: PantryIndex?) -> some View {
         HStack(spacing: 12) {
-            CoverTile(title: option.recipe.title, cover: option.recipe.cover)
+            RecipeTile(recipe: option.recipe, variant: option.variant)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(verbatim: option.recipe.title).font(.headline).fontDesign(.serif).foregroundStyle(Color.ink)

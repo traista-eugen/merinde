@@ -95,6 +95,7 @@ struct VariantActions: View {
             Button("Ready by…", systemImage: "clock") { actions.readyBy(variant) }
             Button("Cooked it", systemImage: "fork.knife") { actions.cooked(variant) }
         }
+        if isInToolbar { Button("Photo of the dish", systemImage: "camera") { actions.photo(variant) } }
         Button("Rename variant", systemImage: "pencil") { actions.rename(variant) }
         if recipe.variants.count > 1 {
             Button("Delete variant", systemImage: "trash", role: .destructive) { actions.delete(variant) }
@@ -113,6 +114,7 @@ struct VariantTarget: Identifiable {
 /// Asks for the new name, or whether to really delete.
 struct VariantDialogs: ViewModifier {
     @Environment(RecipesModel.self) private var recipes
+    @Environment(PhotosModel.self) private var waiting
     @Environment(ToastCenter.self) private var toasts
 
     @Binding var renaming: VariantTarget?
@@ -131,7 +133,13 @@ struct VariantDialogs: ViewModifier {
                 Button("Cancel", role: .cancel) {}
                 Button("Delete", role: .destructive) { delete(target) }
             } message: { target in
-                Text("“\(target.variant.name)” and its history are deleted. The other variants stay.")
+                let photos = recipes.photosOnly(in: target.variant, of: target.recipe) + waiting.waiting(at: .variant(target.variant.id, of: target.recipe))
+                if photos > 0 {
+                    Text("“\(target.variant.name)” and its history are deleted. The other variants stay.") + Text(verbatim: " ")
+                        + Text("\(photos) photos are only there and go with it.")
+                } else {
+                    Text("“\(target.variant.name)” and its history are deleted. The other variants stay.")
+                }
             }
     }
 

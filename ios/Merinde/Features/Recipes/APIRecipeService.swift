@@ -175,8 +175,9 @@ struct RecipeVersionRow: Decodable {
     let checks: [MemberCheck]
     let times: RecipeTimes?
     let nutrition: RecipeNutrition?
+    let photos: [StepPhoto]
 
-    private enum CodingKeys: CodingKey { case id, number, content, change_note, created_by, created_at, checks, times, nutrition }
+    private enum CodingKeys: CodingKey { case id, number, content, change_note, created_by, created_at, checks, times, nutrition, photos }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -189,13 +190,14 @@ struct RecipeVersionRow: Decodable {
         checks = try container.decode([MemberCheck].self, forKey: .checks)
         times = container.times(forKey: .times, of: content)
         nutrition = container.nutrition(forKey: .nutrition, of: content)
+        photos = try container.decodeIfPresent([StepPhoto].self, forKey: .photos) ?? []
     }
 
     var readable: RecipeVersion? {
         content.map {
             RecipeVersion(
                 id: id, number: number, content: $0, createdBy: created_by, createdAt: created_at, changeNote: change_note, checks: checks,
-                times: times, nutrition: nutrition)
+                times: times, nutrition: nutrition, photos: photos)
         }
     }
 }
@@ -205,9 +207,10 @@ struct RecipeVariantRow: Decodable {
     let name: String
     let is_favourite: Bool
     let current: RecipeVersionRow?
+    let cover_photo_id: UUID?
 
     var variant: RecipeVariant? {
-        current?.readable.map { RecipeVariant(id: id, name: name, isFavourite: is_favourite, current: $0) }
+        current?.readable.map { RecipeVariant(id: id, name: name, isFavourite: is_favourite, current: $0, coverPhoto: cover_photo_id) }
     }
 }
 
@@ -215,11 +218,12 @@ struct RecipeRow: Decodable {
     let id: UUID
     let title: String
     let cover_colour: Int
+    let cover_photo_id: UUID?
     let variants: [RecipeVariantRow]
 
     /// Nil for a recipe without any readable version, which there is nothing to show of.
     var recipe: Recipe? {
         let variants = variants.compactMap(\.variant)
-        return variants.isEmpty ? nil : Recipe(id: id, title: title, cover: cover_colour, variants: variants)
+        return variants.isEmpty ? nil : Recipe(id: id, title: title, cover: cover_colour, variants: variants, coverPhoto: cover_photo_id)
     }
 }

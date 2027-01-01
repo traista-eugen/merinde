@@ -4,6 +4,7 @@ import SwiftUI
 /// ([recipe list](../../../../docs/design/recipes.md#recipe-list-recipes-tab-root)).
 struct RecipesView: View {
     @Environment(RecipesModel.self) private var recipes
+    @Environment(PhotosModel.self) private var photos
     @Environment(HouseholdModel.self) private var household
     @Environment(PantryModel.self) private var pantry
     @Environment(ToastCenter.self) private var toasts
@@ -34,7 +35,11 @@ struct RecipesView: View {
         ) { recipe in
             Button("Delete recipe", role: .destructive) { Task { await recipes.delete(recipe) } }
         } message: { recipe in
-            Text("“\(recipe.title)” is deleted for everyone in your household, with all its variants.")
+            if recipe.hasPhotos || photos.waiting(in: recipe.id) > 0 {
+                Text("“\(recipe.title)” is deleted for everyone in your household, with all its variants and photos.")
+            } else {
+                Text("“\(recipe.title)” is deleted for everyone in your household, with all its variants.")
+            }
         }
     }
 
@@ -161,7 +166,7 @@ struct RecipesView: View {
                     let content = recipes.selectedVariant(of: recipe).map { recipes.content(of: $0) }
                     NavigationLink(value: RecipeRoute.recipe(recipe.id)) {
                         RecipeRowView(
-                            recipe: recipe, minutes: recipes.selectedVariant(of: recipe)?.current.totalMinutes, check: check(recipe),
+                            recipe: recipe, variant: recipes.selectedVariant(of: recipe), minutes: recipes.selectedVariant(of: recipe)?.current.totalMinutes, check: check(recipe),
                             stock: index.flatMap { index in content.map { RecipeStock($0.ingredients, in: index) } })
                     }
                         .listRowBackground(Color.card)
@@ -227,7 +232,8 @@ extension Color {
 
 private struct RecipeRowView: View {
     let recipe: Recipe
-    /// For the variant that opens.
+    /// The one that opens.
+    let variant: RecipeVariant?
     let minutes: Int?
     let check: AllergyCheck
     /// Nil until the pantry is loaded.
@@ -235,7 +241,7 @@ private struct RecipeRowView: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            CoverTile(title: recipe.title, cover: recipe.cover)
+            RecipeTile(recipe: recipe, variant: variant)
             VStack(alignment: .leading, spacing: 2) {
                 title
                     .font(.title3.weight(.semibold))

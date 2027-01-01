@@ -30,6 +30,13 @@ struct RecipeContent: Codable, Equatable, Sendable {
     }
 }
 
+/// A photo on a step of a version ([Photos on the steps](../../../../docs/recipe-photos.md#2-photos-on-the-steps)).
+struct StepPhoto: Codable, Equatable, Sendable, Identifiable {
+    let id: UUID
+    /// From 1; nil under Other photos.
+    let step: Int?
+}
+
 struct RecipeVersion: Equatable, Sendable, Identifiable {
     let id: UUID
     let number: Int
@@ -44,6 +51,8 @@ struct RecipeVersion: Equatable, Sendable, Identifiable {
     var times: RecipeTimes?
     /// Nil when the server doesn't say anything about it.
     var nutrition: RecipeNutrition?
+    /// In the order to show them, those without a step last.
+    var photos: [StepPhoto] = []
 
     var totalMinutes: Int { times?.totalMinutes ?? content.totalMinutes }
 }
@@ -57,6 +66,8 @@ struct RecipeVariant: Equatable, Sendable, Identifiable {
     var isFavourite = false
     /// The highest version, which is the one people cook from.
     var current: RecipeVersion
+    /// Its own; without one it shows the recipe's.
+    var coverPhoto: UUID?
 }
 
 /// A saved recipe with its variants, oldest variant ("Original") first.
@@ -66,9 +77,11 @@ struct Recipe: Equatable, Sendable, Identifiable {
     /// 1 to 6, see the design system's recipe covers.
     let cover: Int
     var variants: [RecipeVariant]
+    var coverPhoto: UUID?
 
     var original: RecipeVariant? { variants.first }
     var isFavourite: Bool { variants.contains(where: \.isFavourite) }
+    var hasPhotos: Bool { coverPhoto != nil || variants.contains { $0.coverPhoto != nil || !$0.current.photos.isEmpty } }
     var editedAt: Date { variants.map(\.current.createdAt).max() ?? .distantPast }
 }
 

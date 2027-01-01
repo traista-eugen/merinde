@@ -183,6 +183,14 @@ actor PreviewRecipeService: RecipeService {
         }
     }
 
+    func setCover(_ photo: UUID?, at place: CoverPlace, replaces: UUID?) throws {
+        guard let index = saved.firstIndex(where: { $0.id == place.recipe }) else { throw APIError.refused(.gone) }
+        let variant: Int? = if case .variant(let id, _) = place { saved[index].variants.firstIndex { $0.id == id } } else { nil }
+        let now = variant.map { saved[index].variants[$0].coverPhoto } ?? saved[index].coverPhoto
+        guard now == replaces || now == photo else { throw APIError.refused(.changed) }
+        if let variant { saved[index].variants[variant].coverPhoto = photo } else { saved[index].coverPhoto = photo }
+    }
+
     func setFavourite(_ isFavourite: Bool, variant id: RecipeVariant.ID) async throws {
         for index in saved.indices {
             for place in saved[index].variants.indices where saved[index].variants[place].id == id {
@@ -294,7 +302,7 @@ actor PreviewRecipeService: RecipeService {
         let language = AppLocale.language
         let ro = language == "ro"
         return [
-            recipe(ro ? "Ciorbă de pui" : "Chicken ciorbă", 1, pie(language, servings: 6), pieTimes, hoursAgo: 5, number: 3, note: ro ? "Mai multe porții, pentru duminică" : "More servings, for Sunday"),
+            recipe(ro ? "Ciorbă de pui" : "Chicken ciorbă", 1, pie(language, servings: 6), pieTimes, hoursAgo: 5, number: 3, note: ro ? "Mai multe porții, pentru duminică" : "More servings, for Sunday", photo: SampleDish.ids[0]),
             recipe(ro ? "Iahnie de fasole" : "White bean stew", 3, pie(language, servings: 4), hoursAgo: 30),
             recipe(ro ? "Păstrăv la cuptor cu migdale" : "Baked trout with almonds", 4, trout(language), hoursAgo: 60),
         ]
@@ -316,7 +324,7 @@ actor PreviewRecipeService: RecipeService {
     }
 
     private static func recipe(
-        _ title: String, _ cover: Int, _ content: RecipeContent, _ times: RecipeTimes? = nil, hoursAgo: Double = 0, number: Int = 1, note: String? = nil
+        _ title: String, _ cover: Int, _ content: RecipeContent, _ times: RecipeTimes? = nil, hoursAgo: Double = 0, number: Int = 1, note: String? = nil, photo: UUID? = nil
     ) -> Recipe {
         Recipe(
             id: UUID(), title: title, cover: cover,
@@ -327,7 +335,7 @@ actor PreviewRecipeService: RecipeService {
                         id: UUID(), number: number, content: content, createdBy: PreviewHouseholdService.me,
                         createdAt: Date().addingTimeInterval(-hoursAgo * 3600), changeNote: note, checks: checks(content), times: times,
                         nutrition: nutrition(content, isAsked: number > 1)))
-            ])
+            ], coverPhoto: photo)
     }
 
     private static func item(_ name: String, _ quantity: Double?, _ unit: String?, pantry: Bool = false, _ allergens: String...) -> Ingredient {

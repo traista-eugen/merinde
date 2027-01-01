@@ -61,7 +61,7 @@ Stories added on 28 Oct and where they're designed.
 
 ## Cooking and photos
 
-Approved 29 Dec. Built: [#110](https://github.com/traista-eugen/merinde/issues/110), [#111](https://github.com/traista-eugen/merinde/issues/111) and [#112](https://github.com/traista-eugen/merinde/issues/112), without photos. Each artboard also has an English one ("…En").
+Approved 29 Dec. Built: [#110](https://github.com/traista-eugen/merinde/issues/110), [#111](https://github.com/traista-eugen/merinde/issues/111) and [#112](https://github.com/traista-eugen/merinde/issues/112). The cover photo ([#117](https://github.com/traista-eugen/merinde/issues/117)) too; step photos not yet. Each artboard also has an English one ("…En").
 
 | Story | Where | Artboards |
 |-------|-------|-----------|
