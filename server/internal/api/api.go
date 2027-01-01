@@ -141,6 +141,7 @@ func handlerFor(s *api) http.Handler {
 	signedIn("GET /v1/products", s.products)
 	signedIn("GET /v1/products/{id}/prices", s.productPrices)
 	signedIn("GET /v1/spending", s.spending)
+	signedIn("GET /v1/waste", s.waste)
 	signedIn("GET /v1/price-changes", s.priceChanges)
 	signedIn("GET /v1/list/shops", s.listShops)
 

@@ -314,6 +314,7 @@ Money is whole bani or cents, as with [receipts](#receipts). The rules: [archite
 | Address | Gets | Codes |
 |---------|------|-------|
 | `GET /v1/spending?period=month&today=2026-10-30` (or `week`, from Monday) | `currencies` | |
+| `GET /v1/waste?period=month&today=2026-10-30&zone=Europe/Bucharest` (or `week`) | `Waste` | |
 | `GET /v1/price-changes?today=` | `currency`, `changes`: up to 20 | |
 | `GET /v1/products/{id}/prices?today=` | `ProductPrices` | `gone` |
 | `GET /v1/list/shops?today=` | `ListShops` | |
@@ -323,6 +324,11 @@ Money is whole bani or cents, as with [receipts](#receipts). The rules: [archite
 - `currency`, `periods` (always 6, the oldest first, the last one is now), `previous_so_far`.
 - A period: `from`, `to`, `total`, `receipts` (how many), `shops` (`chain`, null when the receipt named none, and `total`; the most first).
 - **"8% more than September":** compare the last `total` with `previous_so_far`, which is September until the same day. With 0 there, say nothing.
+
+**`Waste`** ([rules](architecture.md#food-waste)): `currency`, `periods` (6, as with spending), `previous_so_far`, `products` (of the last period, up to 20, what was thrown away most often first: `product` and a sum). `zone` is the phone's time zone, always needed.
+
+- **A sum:** `items` (how many times something was thrown away), `value`, `estimated` (some of the value is: show "~"), `unpriced` (of `items`, those nobody knows a price for: they aren't in the value, so say how many).
+- Read it again when `pantry_item` or `receipt` [changes](#live-updates).
 
 **Price changes:** products that cost something else than when the household last bought them (in the last 6 months), at the same chain, seen in a later week. What rose most comes first, what fell most last. A change: `product` (`id`, `name`), `chain`, `bought_on`, `price_unit` (`kg`, `l`, `pc`), `was` and `now` per unit, `percent` (below 0: cheaper), `seen_in` (a Monday). Prices before discounts, so the end of an offer isn't a rise.
 

@@ -384,6 +384,16 @@ Migrations live in `server/migrations/`; the tests that prove the access rules a
 - **A price that a shop doesn't have** counts at the middle one of the others, the average of two when they are even.
 - **Split:** the pair that saves most against the cheapest shop, for what that one has a price for. The two together must have all of it. The rest is left out of the sums and named. Thresholds: [Compare shops](design/pantry-plan-list.md#compare-shops-sheet-medium).
 
+## Food waste
+
+[#34](https://github.com/traista-eugen/merinde/issues/34). Address: [api.md](api.md#spending-and-prices). Code: `server/internal/api/waste.go`.
+
+- **What counts:** each `pantry_event` with the reason `thrown_away`. Food that expired counts once somebody says on Use soon that it was thrown away: many eat it after its date, and most dates are estimates. Undone isn't waste.
+- **When:** by the day on the phone (`zone`), not UTC.
+- **Its value:** what this very food had cost, by the receipt that brought it, for the part thrown away. Without a receipt it is an estimate: what the same food cost in the week nearest to that day, in the middle of what was paid ([whose prices, and what a name stands for](#prices)).
+- **No amount:** food tracked roughly counts as one pack, half of one when it was low. Without a price it counts as an item only.
+- **One currency:** the one the household shops in. Nothing paid in another is added.
+
 ## Ingredient matching
 
 The same food shows up as "2 cloves garlic" (recipe), "GARL 250G" (receipt) and "garlic" (pantry).

@@ -170,6 +170,7 @@ func TestListShops(t *testing.T) {
 	h.exec(`insert into public.food_estimate (household_id, food, piece_grams) values ('` + anasHome + `', 'banane', 150)`)
 	for shop, prices := range map[string][3]float64{lidl: {7, 41.45, 10}, kaufland: {9, 20, 9}} {
 		h.others(shop, milk, "2026-10-26", prices[0], "l")
+		h.others(shop, milk, "2026-10-19", 5, "l") // the newest counts
 		h.others(shop, cream, "2026-10-26", prices[1], "kg", "pack_amount, pack_unit", "400, 'g'")
 		h.others(shop, bananas, "2026-10-26", prices[2], "kg")
 	}

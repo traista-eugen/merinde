@@ -262,6 +262,7 @@ var endpoints = []struct{ route, path, body, bogdan string }{
 	{"GET /v1/products", "?q=miere", "", ""},
 	{"GET /v1/products/{id}/prices", anasHoney + "?today=2026-10-30", "", "gone"},
 	{"GET /v1/spending", "?period=month&today=2026-10-30", "", ""},
+	{"GET /v1/waste", "?period=month&today=2026-10-30&zone=Europe/Bucharest", "", ""},
 	{"GET /v1/price-changes", "?today=2026-10-30", "", ""},
 	{"GET /v1/list/shops", "?today=2026-10-30", "", ""},
 	{"POST /v1/ai/receipts", "", `{"request_id": "` + noEggs + `", "today": "2026-10-28", "photos": ["` + receiptPhoto + `"]}`, "ai_unavailable"},
