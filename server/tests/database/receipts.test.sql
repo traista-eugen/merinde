@@ -2,7 +2,7 @@
 -- internal/api/receipts_test.go has the rest.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(44);
+select plan(50);
 
 insert into auth.users (id, email)
 select ('00000000-0000-0000-0000-00000000000' || n)::uuid, n || '@example.test' from generate_series(1, 4) n;
@@ -173,6 +173,23 @@ select throws_ok($$insert into public.receipt_line (household_id, receipt_id, ra
     (select id from public.pantry_event where household_id = 'aaaaaaaa-0000-0000-0000-000000000001' limit 1))$$, '23503', null, 'whose purchases no line can stand for');
 set local role authenticated;
 select results_eq($$select canonical_name from public.search_products('  LUI  bogd', 5)$$, $$values ('Al lui Bogdan')$$, 'Search finds the household''s own products');
+
+select is((select count(*)::int from public.receipt_line where not_ticked), 0, 'A line isn''t "not ticked" unless somebody says so');
+
+-- Receipts thrown away before they were saved: remembered, but not without end.
+select is((select count(*)::int from generate_series(1, 105) n
+  where public.delete_receipt(('77777777-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid, false)), 0, 'None of these was there');
+select is(public.save_receipt('aaaaaaaa-0000-0000-0000-000000000002', '77777777-0000-0000-0000-000000000105', tests.sent('{"name": "x"}')) ->> 'result',
+  'deleted', 'The last one doesn''t come back');
+reset role;
+select is((select count(*)::int from private.deleted_receipt where never_saved_at is not null and household_id = 'aaaaaaaa-0000-0000-0000-000000000002'),
+  100, 'The last 100 are kept');
+update private.deleted_receipt set never_saved_at = now() - interval '31 days' where never_saved_at is not null;
+set local role authenticated;
+select is(public.delete_receipt(gen_random_uuid(), false), false, 'One more');
+reset role;
+select results_eq($$select never_saved_at is null, count(*)::int from private.deleted_receipt where household_id = 'aaaaaaaa-0000-0000-0000-000000000002' group by 1 order by 1$$,
+  $$values (false, 1), (true, 1)$$, 'and none for longer than 30 days, but always those that were saved');
 
 select * from finish();
 rollback;
