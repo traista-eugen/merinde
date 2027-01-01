@@ -529,7 +529,8 @@ final class PhotosModel {
     /// Sends what waits, one after the other. What it can't send stays for the next time.
     func send() async {
         if let running { return await running.value }
-        guard owner != nil, nextTakenBack != nil || nextDeleted != nil || nextPhoto != nil else { return }
+        // Also with nothing due yet: it works out when that will be.
+        guard owner != nil, !takenBack.isEmpty || !deleted.isEmpty || !waiting.isEmpty else { return }
         let generation = resetCount
         let task = Task {
             // iOS gives the app some seconds more when the person puts the phone away.
@@ -583,7 +584,8 @@ final class PhotosModel {
         guard generation == resetCount else { return }
         let ids = Set(takenBack.map(\.id) + deleted + waiting.filter { $0.problem == nil }.map(\.id))
         paused = paused.filter { ids.contains($0.key) }
-        sendLater(at: (paused.values.map(\.until) + [goesOn ? nil : .now + wait(offlineTries), fullUntil].compactMap(\.self)).min())
+        // When nothing else would work either, no pause that is over makes it sooner.
+        sendLater(at: goesOn ? (paused.values.map(\.until) + [fullUntil].compactMap(\.self)).min() : .now + wait(offlineTries))
     }
 
     private enum Delivery: Error { case recipeIsGone, photoIsDeleted }
