@@ -81,24 +81,52 @@ func periodStart(period string, today time.Time, back int) time.Time {
 	return time.Date(today.Year(), today.Month()-time.Month(back), 1, 0, 0, 0, 0, time.UTC)
 }
 
-func (s *api) spending(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+// periods are the weeks or months that a chart shows, and how far the last one is.
+type periods struct {
+	period     string // week or month
+	today      day
+	first, end day // the first day of all, and the first one after them
+	previous   time.Time
+	soFar      day // the same day in the period before
+}
+
+func toDay(t time.Time) day { return day{pgtype.Date{Time: t, Valid: true}} }
+
+func queryPeriods(r *http.Request) (periods, error) {
 	today, err := queryDay(r)
 	if err != nil {
-		return err
+		return periods{}, err
 	}
 	period := r.URL.Query().Get("period")
 	if period != "week" && period != "month" {
-		return invalid("period must be week or month.")
+		return periods{}, invalid("period must be week or month.")
 	}
-	date := func(t time.Time) day { return day{pgtype.Date{Time: t, Valid: true}} }
-	first, end := date(periodStart(period, today.Time, periodsShown-1)), date(periodStart(period, today.Time, -1))
 	current, previous := periodStart(period, today.Time, 0), periodStart(period, today.Time, 1)
 	// The 31st has no day in a shorter month before: then all of it counts.
-	soFar := date(previous.Add(today.Time.Sub(current)))
+	soFar := toDay(previous.Add(today.Time.Sub(current)))
 	if !soFar.Time.Before(current) {
-		soFar = date(current.AddDate(0, 0, -1))
+		soFar = toDay(current.AddDate(0, 0, -1))
 	}
+	return periods{
+		period, today, toDay(periodStart(period, today.Time, periodsShown-1)), toDay(periodStart(period, today.Time, -1)), previous, soFar,
+	}, nil
+}
 
+type span struct{ from, to day }
+
+// spans are all of them, the oldest first.
+func (p periods) spans() (all []span) {
+	for back := periodsShown - 1; back >= 0; back-- {
+		all = append(all, span{toDay(periodStart(p.period, p.today.Time, back)), toDay(periodStart(p.period, p.today.Time, back-1).AddDate(0, 0, -1))})
+	}
+	return all
+}
+
+func (s *api) spending(w http.ResponseWriter, r *http.Request, session auth.Session) error {
+	at, err := queryPeriods(r)
+	if err != nil {
+		return err
+	}
 	return s.asMember(w, r, session, func(ctx context.Context, tx db.Tx, m member) (any, error) {
 		type sum struct {
 			Currency        string
@@ -114,7 +142,7 @@ func (s *api) spending(w http.ResponseWriter, r *http.Request, session auth.Sess
 			from public.receipt r left join public.shop s on s.id = r.shop_id
 			where r.household_id = $1 and r.purchased_on >= $3 and r.purchased_on < $4 and r.total is not null
 			group by r.currency, 2, private.normalise_name(s.chain)
-			order by 1, 2, sum(r.total) desc, 3`, m.household, period, first, end, soFar)
+			order by 1, 2, sum(r.total) desc, 3`, m.household, at.period, at.first, at.end, at.soFar)
 		if err != nil {
 			return nil, err
 		}
@@ -122,11 +150,8 @@ func (s *api) spending(w http.ResponseWriter, r *http.Request, session auth.Sess
 		for _, one := range found {
 			if len(list) == 0 || list[len(list)-1].Currency != one.Currency {
 				c := currencySpending{Currency: one.Currency}
-				for back := periodsShown - 1; back >= 0; back-- {
-					c.Periods = append(c.Periods, periodSpending{
-						From: date(periodStart(period, today.Time, back)), To: date(periodStart(period, today.Time, back-1).AddDate(0, 0, -1)),
-						Shops: []shopSpending{},
-					})
+				for _, span := range at.spans() {
+					c.Periods = append(c.Periods, periodSpending{From: span.from, To: span.to, Shops: []shopSpending{}})
 				}
 				list = append(list, c)
 			}
@@ -138,7 +163,7 @@ func (s *api) spending(w http.ResponseWriter, r *http.Request, session auth.Sess
 					p.Shops = append(p.Shops, shopSpending{one.Chain, one.Total})
 				}
 			}
-			if one.From.Time.Equal(previous) {
+			if one.From.Time.Equal(at.previous) {
 				c.PreviousSoFar += one.UntilNow
 			}
 		}
@@ -595,51 +620,73 @@ func (s *api) listShops(w http.ResponseWriter, r *http.Request, session auth.Ses
 			return nil, err
 		}
 
-		names, products := make([]string, len(items)), make([]pgtype.UUID, len(items))
-		for i, item := range items {
-			names[i], products[i] = item.Name, item.ProductID
-		}
-		type like struct {
-			Ordinal   int
-			ProductID pgtype.UUID
-			IsSame    bool
-		}
-		foods, err := rows[like](ctx, tx, `select ordinal, product_id, is_same from private.foods_like($1, $2)`, names, products)
+		same, alike, err := pricesOf(ctx, tx, m, where, items, today.minus(priceDays))
 		if err != nil {
 			return nil, err
 		}
-		var ids []pgtype.UUID
-		for _, f := range foods {
-			ids = append(ids, f.ProductID)
-		}
-		prices, err := readPrices(ctx, tx, m, where, ids, today.minus(priceDays))
-		if err != nil {
-			return nil, err
-		}
-		newest := map[pgtype.UUID]map[string]seen{} // product, chain and unit
-		for _, p := range prices {
-			if newest[p.ProductID] == nil {
-				newest[p.ProductID] = map[string]seen{}
-			}
-			newest[p.ProductID][p.ChainKey+"\x00"+p.PriceUnit] = p // the oldest come first
-		}
-
 		costs := make([]map[string]offer, len(items))
-		for _, same := range []bool{true, false} { // "Lapte 3,5%" only when nobody has a price for "lapte"
-			offers := make([][]seen, len(items))
-			for _, f := range foods {
-				if f.IsSame == same {
-					offers[f.Ordinal-1] = slices.AppendSeq(offers[f.Ordinal-1], maps.Values(newest[f.ProductID]))
-				}
-			}
-			for i := range costs {
-				if costs[i] == nil {
-					costs[i] = items[i].costs(offers[i], today)
-				}
+		for i := range costs {
+			costs[i] = items[i].costs(newest(same[i]), today)
+			if costs[i] == nil { // "Lapte 3,5%" only when nobody has a price for "lapte"
+				costs[i] = items[i].costs(newest(alike[i]), today)
 			}
 		}
 		return compareShops(where.Currency, items, costs), nil
 	})
+}
+
+// pricesOf gives, for each item, the prices of its own product since a day, and of those that only add a number to its name.
+func pricesOf(ctx context.Context, tx db.Tx, m member, where market, items []listed, from day) (same, alike [][]seen, err error) {
+	names, products := make([]string, len(items)), make([]pgtype.UUID, len(items))
+	for i, item := range items {
+		names[i], products[i] = item.Name, item.ProductID
+	}
+	type like struct {
+		Ordinal   int
+		ProductID pgtype.UUID
+		IsSame    bool
+	}
+	foods, err := rows[like](ctx, tx, `select ordinal, product_id, is_same from private.foods_like($1, $2)`, names, products)
+	if err != nil {
+		return nil, nil, err
+	}
+	var ids []pgtype.UUID
+	for _, f := range foods {
+		ids = append(ids, f.ProductID)
+	}
+	prices, err := readPrices(ctx, tx, m, where, ids, from)
+	if err != nil {
+		return nil, nil, err
+	}
+	of := map[pgtype.UUID][]seen{}
+	for _, p := range prices {
+		of[p.ProductID] = append(of[p.ProductID], p)
+	}
+	same, alike = make([][]seen, len(items)), make([][]seen, len(items))
+	for _, f := range foods {
+		list := alike
+		if f.IsSame {
+			list = same
+		}
+		list[f.Ordinal-1] = append(list[f.Ordinal-1], of[f.ProductID]...)
+	}
+	return same, alike, nil
+}
+
+// newest keeps the last price of each product, chain and unit.
+func newest(prices []seen) []seen {
+	type key struct {
+		product     pgtype.UUID
+		chain, unit string
+	}
+	last := map[key]seen{}
+	for _, p := range prices {
+		k := key{p.ProductID, p.ChainKey, p.PriceUnit}
+		if known, ok := last[k]; !ok || p.Week.Time.After(known.Week.Time) {
+			last[k] = p
+		}
+	}
+	return slices.Collect(maps.Values(last))
 }
 
 // addPieceWeights is for "3 tomatoes" where tomatoes are sold by the kilo.
