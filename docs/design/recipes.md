@@ -85,7 +85,7 @@ _Approved 2026-12-29 ([#117](https://github.com/traista-eugen/merinde/issues/117
 | Cover | The photo fills the header under a dark gradient; title and meta stay white. A button on the photo: "Add a photo" or "Change", also in the More menu as "Photo of the dish". In lists and the plan it replaces the colour tile; without a photo the colour and initial stay |
 | Adding a cover | Sheet: Take a photo, Choose from library, Use a photo from a step. Changing adds "Remove photo". Footnote: "Only your household sees it. Where you took it is removed from the photo, and the AI never gets it." |
 | Which variants | With more than one: "Show it on": All variants, or Only "No eggs". Not asked when the variant has its own photo |
-| Nothing else shows it | In the sheet: "The photo that is there now is deleted within a day after you change it, as nothing else shows it." Delete questions say when photos go too |
+| Nothing else shows it | In the sheet: "The photo that is there now is deleted within a day after you change it, as nothing else shows it." Delete questions say when photos go too. "Use it as the cover?" on a step's photo: "With “For all variants”, the photo that is there now is deleted within a day…" |
 | Placing | Black full screen, frame 4:3: drag, pinch to zoom, thirds grid; VoiceOver zooms with a swipe up or down and moves with actions; "Use photo", "Another photo". Cancel closes |
 | On a step | 64 pt tiles under the time, then a camera tile until there are 5, or 60 in the variant; without photos only a small camera button. The whole photo is kept, without placing |
 | Full screen | "Step 2 · Roast", "1 of 2 · Ana, 30 Oct"; swipe, zoom, the caption under it; Caption, Move, Cover, Delete. Always dark, also what opens from it |
