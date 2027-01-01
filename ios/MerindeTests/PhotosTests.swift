@@ -576,6 +576,38 @@ final class PhotosModelTests: XCTestCase {
         XCTAssertEqual(service.sent.count, 5)
     }
 
+    func testWithoutInternetItWaitsAlsoAfterAPauseOfItsOwn() async throws {
+        for stops: Error in [offline, APIError.signedOut] {
+            let before = service.sent.count
+            service.sending = [APIError.later(nil)] + Array(repeating: stops, count: 100_000)
+            photos = PhotosModel(service: service, store: store, retryTime: .milliseconds(50), fullTime: .seconds(60))
+            photos.start(for: owner)
+            try await photos.addCover(TestPicture.small, at: soup, replaces: nil)
+            try await Task.sleep(for: .milliseconds(500))
+            let tries = service.sent.count - before
+            // At 0, 50, 100, 200 and 400 ms.
+            XCTAssertGreaterThan(tries, 2)
+            XCTAssertLessThan(tries, 7)
+            photos.reset()
+            await until { files.isEmpty }
+        }
+    }
+
+    func testOneWithAPauseIsntForgottenWhenTheOneWithoutInternetIsRemoved() async throws {
+        service.sending = [APIError.later(nil, after: .milliseconds(400)), offline]
+        photos = PhotosModel(service: service, store: store, retryTime: .milliseconds(50), fullTime: .seconds(60))
+        photos.start(for: owner)
+        try await photos.addCover(TestPicture.small, at: soup, replaces: nil)
+        await photos.waitForSending()
+        try await photos.addCover(TestPicture.small, at: .recipe(UUID()), replaces: nil)
+        await photos.waitForSending()
+        photos.remove(photos.waiting[1].id)
+        let start = ContinuousClock.now
+        while !photos.waiting.isEmpty, start.duration(to: .now) < .seconds(5) { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertTrue(photos.waiting.isEmpty)
+        XCTAssertEqual(service.sent.count, 3)
+    }
+
     func testTheServerSaysHowLongToWait() async throws {
         service.sending = [APIError.later(nil, after: .seconds(300)), APIError.later(nil)]
         photos.start(for: owner)
