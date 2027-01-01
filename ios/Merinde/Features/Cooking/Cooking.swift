@@ -7,7 +7,7 @@ import Foundation
 /// An update of the app reads what the one before wrote, perhaps with a pot on the stove: whatever is added here or in the
 /// types inside has to be optional (`testAFileOfTheFirstVersionIsRead`).
 struct Cooking: Codable, Equatable, Identifiable, Sendable {
-    struct Timer: Codable, Equatable, Sendable {
+    struct Timer: Codable, Hashable, Sendable {
         let step: Int
         fileprivate(set) var endsAt: Date
         /// In seconds, for how full its ring is.
@@ -70,6 +70,8 @@ struct Cooking: Codable, Equatable, Identifiable, Sendable {
     private var begun: [Int: Date] = [:]
     private(set) var finishedAt: Date?
     var saidItIsSilent = false
+    /// Since when it is closed, to use the rest of the app while it goes on. Nil in files from before it could be.
+    var asideSince: Date?
     /// What was picked and sent at the end, until it is known that it was saved.
     var kept: CookedModel.Kept?
 

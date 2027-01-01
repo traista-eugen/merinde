@@ -1,4 +1,3 @@
-import AudioToolbox
 import SwiftUI
 
 /// The recipe that is being cooked, full screen, one step at a time
@@ -13,7 +12,6 @@ struct CookingView: View {
     @Environment(RemindersModel.self) private var reminders
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.openURL) private var openURL
-    @Environment(\.scenePhase) private var scenePhase
 
     @State private var asksToStop = false
     @State private var asksToRing = false
@@ -26,24 +24,9 @@ struct CookingView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.paper.ignoresSafeArea())
-        .alert(
-            wantedTitle, isPresented: Binding { kitchen.wanted != nil && !kitchen.isSaving } set: { if !$0 { kitchen.keepCooking() } }
-        ) {
-            Button("Keep cooking", role: .cancel) { kitchen.keepCooking() }
-            Button("Stop it", role: .destructive) {
-                takeBack()
-                kitchen.stopForWanted()
-            }
-        }
-        .onChange(of: staysOn, initial: true) { UIApplication.shared.isIdleTimerDisabled = staysOn }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .modifier(AsksForAnother(isHere: true))
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemClockDidChange).receive(on: RunLoop.main)) { _ in clockChanges += 1 }
     }
-
-    /// Until the last step is done.
-    private var staysOn: Bool { scenePhase == .active && kitchen.cooking?.isFinished == false }
-
-    private var wantedTitle: Text { Text("You're cooking \(kitchen.cooking?.title ?? ""). Stop that?") }
 
     private func content(_ cooking: Cooking) -> some View {
         // Out here, so not again at every tick.
@@ -59,14 +42,10 @@ struct CookingView: View {
             }
         }
         .id(clockChanges)
-        .task(id: Ringing(timers: cooking.timers, clockChanges: clockChanges)) { await tellAboutTimers() }
-        .onChange(of: recipes.current(of: cooking), initial: true) { kitchen.recipesChanged(recipes) }
-        .onChange(of: recipes.checkedFor) { kitchen.recipesChanged(recipes) }
         .alert("Stop cooking?", isPresented: $asksToStop) {
             Button("Keep cooking", role: .cancel) {}
             Button("Stop cooking", role: .destructive) {
-                takeBack()
-                kitchen.stop()
+                kitchen.giveUp(pantry, plan, toasts)
             }
         } message: {
             Text(cooking.isFinished ? "Nothing is taken from the pantry." : "The timers stop too. Nothing is taken from the pantry.")
@@ -88,37 +67,12 @@ struct CookingView: View {
         }
     }
 
-    /// What may have been saved without anyone knowing.
-    private func takeBack() {
-        guard kitchen.cooking?.isFinished == true else { return }
-        kitchen.cookedModel()?.abandon()?.undo(isKnown: false, pantry, plan, toasts)
-    }
-
     /// The time counts from the tap, whatever is answered.
     private func start(_ step: Int) {
         kitchen.startTimer(step)
         guard let cooking = kitchen.cooking, cooking.timer(of: step) != nil, !cooking.saidItIsSilent, reminders.permission != .allowed else { return }
         kitchen.saidItIsSilent()
         asksToRing = true
-    }
-
-    private struct Ringing: Equatable {
-        let timers: [Cooking.Timer]
-        let clockChanges: Int
-    }
-
-    private func tellAboutTimers() async {
-        var last = kitchen.now
-        while let next = kitchen.cooking?.nextMilestones(after: last), let at = next.first?.at {
-            try? await Task.sleep(for: .seconds(max(0, at.timeIntervalSince(kitchen.now))))
-            guard !Task.isCancelled, let cooking = kitchen.cooking else { return }
-            last = at
-            // The phone was asleep meanwhile, and the notification has rung.
-            guard kitchen.now.timeIntervalSince(at) < 5 else { continue }
-            // Without notifications the app rings itself, as long as it is open.
-            if next.contains(where: { $0.minutesLeft == 0 }), reminders.permission != .allowed { AudioServicesPlayAlertSound(1005) }
-            AccessibilityNotification.Announcement(next.map { CookingText.milestone($0, of: cooking) }.joined(separator: ". ")).post()
-        }
     }
 }
 
@@ -160,9 +114,8 @@ private struct CookingSteps: View {
         .safeAreaInset(edge: .top, spacing: 0) { top }
         .safeAreaInset(edge: .bottom, spacing: 0) { buttons }
         .sensoryFeedback(.success, trigger: cooking.done.count)
-        .sensoryFeedback(.warning, trigger: cooking.ended(at: now).count) { $1 > $0 }
         .onChange(of: shown) { isStepFocused = true }
-        .accessibilityAction(.escape, onStop)
+        .accessibilityAction(.escape) { kitchen.putAside() }
     }
 
     /// The version that is being cooked, to ask for its step times.
@@ -183,9 +136,10 @@ private struct CookingSteps: View {
     private var top: some View {
         VStack(spacing: 12) {
             HStack(spacing: 12) {
-                CloseCooking(action: onStop)
+                CloseCooking()
                 if !typeSize.isAccessibilitySize { place(alignment: .center).frame(maxWidth: .infinity) }
-                Color.clear.frame(width: typeSize.isAccessibilitySize ? nil : 44, height: 44)
+                if typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                MoreCooking(onStop: onStop).disabled(kitchen.isSaving)
             }
             StepBars(count: cooking.count) { $0 <= cooking.step || cooking.done.contains($0) }
             // Not in what scrolls: down at the amounts, nobody would see it. One at a time, the others wait as pills.
@@ -371,21 +325,44 @@ private struct StepActions: ViewModifier {
     }
 }
 
+/// Cooking goes on behind it.
 struct CloseCooking: View {
-    let action: () -> Void
+    @Environment(CookingModel.self) private var kitchen
 
     var body: some View {
-        Button(action: action) {
-            Image(systemName: "xmark")
-                .font(.headline)
-                .foregroundStyle(Color.ink)
-                .frame(width: 44, height: 44)
-                .background(Color.card, in: Circle())
-                .contentShape(Circle())
+        Button { kitchen.putAside() } label: { RoundIcon(name: "xmark") }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close")
+            .accessibilityHint("Cooking and the timers go on")
+    }
+}
+
+/// Stopping is a choice of its own.
+struct MoreCooking: View {
+    let onStop: () -> Void
+
+    var body: some View {
+        Menu {
+            Button("Stop cooking", systemImage: "stop.circle", role: .destructive, action: onStop)
+        } label: {
+            RoundIcon(name: "ellipsis")
         }
         .buttonStyle(.plain)
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .accessibilityLabel("Stop cooking")
+        .accessibilityLabel("More")
+    }
+}
+
+private struct RoundIcon: View {
+    let name: String
+
+    var body: some View {
+        Image(systemName: name)
+            .font(.headline)
+            .foregroundStyle(Color.ink)
+            .frame(width: 44, height: 44)
+            .background(Color.card, in: Circle())
+            .contentShape(Circle())
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 }
 
@@ -467,22 +444,29 @@ private struct TimerRing: View {
 }
 
 /// A timer has ended, whatever step is open.
-private struct EndedCard: View {
+struct EndedCard: View {
     @Environment(CookingModel.self) private var kitchen
 
     let cooking: Cooking
     let step: Int
+    /// Outside the cooking screen: a tap on what it says goes there, and × leaves it for later.
+    var onOpen: (() -> Void)?
+    var onLater: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
-            HStack(spacing: 12) {
-                Image(systemName: "bell.fill").font(.title2).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: CookingText.ended(CookingText.name(step, of: cooking))).font(.title2.bold()).fontDesign(.serif)
-                    if cooking.times?.steps[step].cookThrough == true { Text(verbatim: CookingText.check).font(.headline) }
+            HStack(alignment: .top, spacing: 12) {
+                if let onOpen {
+                    Button(action: onOpen) { text }.buttonStyle(.plain).accessibilityHint("Opens cooking")
+                } else {
+                    text
+                }
+                if let onLater {
+                    Button(action: onLater) { Image(systemName: "xmark").font(.headline).frame(width: 44, height: 44).contentShape(Rectangle()) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Later")
                 }
             }
-            .accessibilityElement(children: .combine)
             // Side by side as long as they fit, so that the step below keeps its room.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { buttons }
@@ -494,6 +478,21 @@ private struct EndedCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    private var text: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "bell.fill").font(.title2).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                if onOpen != nil { Text(verbatim: cooking.title).font(.footnote.weight(.semibold)) }
+                Text(verbatim: CookingText.ended(CookingText.name(step, of: cooking))).font(.title2.bold()).fontDesign(.serif)
+                if cooking.times?.steps[step].cookThrough == true { Text(verbatim: CookingText.check).font(.headline) }
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder
