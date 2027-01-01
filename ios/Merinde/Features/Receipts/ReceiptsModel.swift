@@ -79,6 +79,8 @@ final class ReceiptsModel {
         case needsLook(ReceiptDraft.ID)
         /// Someone has deleted it meanwhile, so it won't be saved.
         case deleted
+        /// It was thrown away here, though the answer got lost then.
+        case thrownAway
     }
 
     @ObservationIgnored let service: any ReceiptService
@@ -349,7 +351,12 @@ final class ReceiptsModel {
         guard generation == resetCount else { return true }
         discarding.remove(id)
         // Its turn may have passed meanwhile.
-        if isGone { remove(id) } else { sendLater() }
+        if isGone {
+            remove(id)
+        } else {
+            set(id) { $0.isThrownAway = true }
+            sendLater()
+        }
         return isGone
     }
 
@@ -440,7 +447,7 @@ final class ReceiptsModel {
         switch error as? APIError {
         case .refused(.gone):
             remove(draft.id)
-            if !discarding.contains(draft.id) { onNews(.deleted) }
+            if !discarding.contains(draft.id) { onNews(draft.isThrownAway ? .thrownAway : .deleted) }
             return true
         case .refused(let code):
             needsLook(draft.id) { draft in

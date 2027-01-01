@@ -195,7 +195,7 @@ struct ReceiptLine: Identifiable, Codable, Equatable, Sendable {
 
     /// "This is that one", or nil: it isn't what was ticked.
     mutating func link(to ticked: UUID?) {
-        if let ticked { rejectedTicks.remove(ticked) } else if let tickedID { rejectedTicks.insert(tickedID) }
+        if ticked == nil, let tickedID { rejectedTicks.insert(tickedID) }
         tickedID = ticked
         // Another product can still be something else that was ticked.
         isLinkedByHand = ticked != nil
@@ -263,6 +263,8 @@ struct ReceiptDraft: Identifiable, Codable, Equatable, Sendable {
     var savesAnyway = false
     /// The backend didn't take it as it is.
     var isRefused = false
+    /// Somebody threw it away here, and nobody knows whether the backend heard.
+    var isThrownAway = false
     /// An old date is the right one.
     private(set) var isDateConfirmed = false
 

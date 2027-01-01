@@ -1,9 +1,10 @@
 import XCTest
 @testable import Merinde
 
-/// Scripted stand-in for the backend's receipts. As the backend, it saves each id once, and remembers as deleted only what
-/// it had: one that it never got can still be saved later.
-final class FakeReceiptService: ReceiptService, @unchecked Sendable {
+/// Scripted stand-in for the backend's receipts. As the backend, it saves each id once, and one that was deleted or thrown
+/// away is never saved again. (Not for ever: nobody should count on it, so the phone doesn't send one it throws away.)
+@MainActor
+final class FakeReceiptService: ReceiptService {
     /// What a photo is read as. Nil: it isn't a receipt.
     var reading: ReceiptDraft? = FakeReceiptService.draft()
     var readError: Error?
@@ -13,6 +14,8 @@ final class FakeReceiptService: ReceiptService, @unchecked Sendable {
     var losesAnswer = false
     var listError: Error?
     var deleteError: Error?
+    /// The backend has thrown it away, and the answer is lost.
+    var losesDeleteAnswer = false
     var hasMore = false
     /// What a search finds, by what was typed.
     var products: [String: [FoundProduct]] = [:]
@@ -77,9 +80,10 @@ final class FakeReceiptService: ReceiptService, @unchecked Sendable {
     func delete(_ id: ReceiptInfo.ID, undoPantry: Bool) async throws {
         await wait()
         if let deleteError { throw deleteError }
-        if saved.contains(where: { $0.info.id == id }) { gone.insert(id) }
+        gone.insert(id)
         saved.removeAll { $0.info.id == id }
         deleted.append((id, undoPantry))
+        if losesDeleteAnswer { throw URLError(.timedOut) }
     }
 
     func products(matching query: String, on date: Day?) async throws -> [FoundProduct] {
@@ -94,19 +98,19 @@ final class FakeReceiptService: ReceiptService, @unchecked Sendable {
         await wait()
     }
 
-    static func draft(_ lines: [ReceiptLine] = [line()]) -> ReceiptDraft {
+    nonisolated static func draft(_ lines: [ReceiptLine] = [line()]) -> ReceiptDraft {
         ReceiptDraft(
             id: UUID(), requestID: UUID(), chain: "Lidl", branch: nil, country: "RO", date: Day(), time: nil, currency: "RON",
             total: lines.reduce(0) { $0 + $1.kind.signed($1.paid ?? 0) }, lines: lines)
     }
 
-    static func line(_ name: String = "Unt", paid: Int = 500, allergens: [String] = [], hidden: [String] = [], ticked: UUID? = nil) -> ReceiptLine {
+    nonisolated static func line(_ name: String = "Unt", paid: Int = 500, allergens: [String] = [], hidden: [String] = [], ticked: UUID? = nil) -> ReceiptLine {
         ReceiptLine(
             rawText: "UNT 200G", product: ReceiptProduct(id: UUID(), name: name), name: name, pack: Pack(amount: 200, unit: .g), paid: paid,
             allergens: allergens, hiddenAllergens: hidden, tickedID: ticked)
     }
 
-    static func receipt(_ id: UUID = UUID(), day: Day = Day()) -> Receipt {
+    nonisolated static func receipt(_ id: UUID = UUID(), day: Day = Day()) -> Receipt {
         Receipt(
             info: ReceiptInfo(
                 id: id, chain: "Lidl", branch: nil, date: day, time: nil, currency: "RON", total: 500, saved: 0, items: 1, createdBy: nil,

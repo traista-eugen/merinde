@@ -496,7 +496,10 @@ struct PlanView: View {
             }
         }
         .contextMenu {
-            if canTime, dish.content?.steps.isEmpty == false { Button("Start cooking", systemImage: "flame") { cook(dish.meal) } }
+            if canTime, dish.content?.steps.isEmpty == false {
+                let goesOn = dish.meal.variantID.map { kitchen.goesOn($0, for: .dish(Cooking.Meal(dish.meal))) } ?? false
+                Button(goesOn ? "Back to cooking" : "Start cooking", systemImage: "flame") { cook(dish.meal) }
+            }
             if !dish.meal.isShared, people?.count == 1, let person = people?.first {
                 Button("Something else for \(PlanText.names([person], in: home))", systemImage: "person.crop.circle.badge.plus") {
                     givesOther = AtMeal(place: dish.meal.place, person: person)

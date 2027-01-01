@@ -88,6 +88,15 @@ struct PantryItem: Codable, Identifiable, Equatable, Sendable {
             id: id, productID: productID, name: name, category: category, allergens: allergens,
             stock: PantryStock(amount: amount, expiresOn: expiresOn, isEstimated: isEstimated))
     }
+
+    /// The phone keeps items with what is being cooked. One that an older version wrote has no allergens.
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try values.decode(UUID.self, forKey: .id), productID: try values.decodeIfPresent(UUID.self, forKey: .productID),
+            name: try values.decode(String.self, forKey: .name), category: try values.decodeIfPresent(String.self, forKey: .category),
+            allergens: try values.decodeIfPresent([String].self, forKey: .allergens) ?? [], stock: try values.decode(PantryStock.self, forKey: .stock))
+    }
 }
 
 /// A catalogue product the backend thinks an item is.

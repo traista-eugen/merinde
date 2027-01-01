@@ -31,6 +31,13 @@ final class HouseholdLinksTests: XCTestCase {
         XCTAssertNil(recipes.allergies())
     }
 
+    func testThePlanKnowsTheUsualTimes() async {
+        XCTAssertEqual(plan.usualTimes(), [:])
+        fake.household?.mealTimes = [.dinner: TimeOfDay(minutes: 17 * 60)]
+        await household.load()
+        XCTAssertEqual(plan.usualTimes(), [.dinner: TimeOfDay(minutes: 17 * 60)])
+    }
+
     func testWhoLeftIsntCountedAnyMoreThoughARecipeStillNamesThem() async {
         var pie = FakeRecipeService.recipe("Pie")
         pie.variants[0].current.checks = [FakeRecipeService.nuts(mihai)]
