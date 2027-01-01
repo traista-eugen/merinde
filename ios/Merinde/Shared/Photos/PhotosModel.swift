@@ -338,12 +338,17 @@ final class PhotosModel {
     /// couldn't keep it.
     func addCover(_ jpeg: Data, at place: CoverPlace, seen: SeenCover) async throws {
         try await add(jpeg) { id, kept in
-            // Those before aren't wanted any more. One that the server was asked to show may be there, or be there soon.
-            let never = kept.photos.filter { $0.cover == place && !$0.mayBePlaced }.map(\.id)
+            // Those before aren't wanted any more.
+            let before = mayBeThere(seen)
             kept.photos.removeAll { $0.cover == place }
             kept.takenBack.removeAll { $0.place == place }
-            kept.photos.append(WaitingPhoto(id: id, place: .cover(place), replaces: seen.replaces, ownBefore: seen.own.filter { !never.contains($0) }))
+            kept.photos.append(WaitingPhoto(id: id, place: .cover(place), replaces: seen.replaces, ownBefore: before))
         }
+    }
+
+    /// Theirs that the server was asked to show: they may be there, or be there soon. The others never were.
+    private func mayBeThere(_ seen: SeenCover) -> [UUID] {
+        seen.own.filter { id in !waiting.contains { $0.id == id && !$0.mayBePlaced } }
     }
 
     private func add(_ jpeg: Data, _ change: (UUID, inout Kept) -> Void) async throws {
@@ -404,7 +409,7 @@ final class PhotosModel {
         let generation = resetCount
         onCover(photo, place)
         do {
-            try await setCover(photo, at: place, inPlaceOf: seen.own.map(Optional.some) + [seen.replaces], generation)
+            try await setCover(photo, at: place, inPlaceOf: mayBeThere(seen).map(Optional.some) + [seen.replaces], generation)
             guard generation == resetCount else { return .done }
             // This one was chosen later.
             for old in waiting where old.cover == place { drop(old.id) }
