@@ -114,6 +114,7 @@ struct PreviewEnvironment: ViewModifier {
             .environment(receipts)
             .environment(reminders)
             .environment(kitchen)
+            .environment(LiveCooking(SystemActivities()))
             .environment(photos)
             .environment(connectivity)
             .environment(toasts)

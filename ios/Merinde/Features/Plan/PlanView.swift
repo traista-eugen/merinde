@@ -72,7 +72,8 @@ struct PlanView: View {
         .sheet(item: $givesOther) { SomethingElseSheet(place: $0.place, person: $0.person!) { _ in } }
         .sheet(item: $changesWish) { EatsSeparatelySheet(away: $0.away) }
         .sheet(item: $timing) { target in
-            ReadyBySheet(recipe: target.recipe, variant: target.variant, meal: target.meal, onCook: { cook(target.meal, readyBy: $0) })
+            ReadyBySheet(
+                recipe: target.recipe, variant: target.variant, meal: target.meal, goesOn: goesOn(target.meal), onCook: { cook(target.meal, readyBy: $0) })
         }
         .sheet(isPresented: $plan.isChangingDays, onDismiss: { if !plan.isPlanning { plan.foods = [] } }) { PlanSetupSheet() }
         .confirmationDialog("Plan everything again?", isPresented: $asksPlanAgain, titleVisibility: .visible) {
@@ -497,8 +498,7 @@ struct PlanView: View {
         }
         .contextMenu {
             if canTime, dish.content?.steps.isEmpty == false {
-                let goesOn = dish.meal.variantID.map { kitchen.goesOn($0, for: .dish(Cooking.Meal(dish.meal))) } ?? false
-                Button(goesOn ? "Back to cooking" : "Start cooking", systemImage: "flame") { cook(dish.meal) }
+                Button(goesOn(dish.meal) ? "Back to cooking" : "Start cooking", systemImage: "flame") { cook(dish.meal) }
             }
             if !dish.meal.isShared, people?.count == 1, let person = people?.first {
                 Button("Something else for \(PlanText.names([person], in: home))", systemImage: "person.crop.circle.badge.plus") {
@@ -541,6 +541,10 @@ struct PlanView: View {
         else { return }
         kitchen.begin(Cooking(
             recipe, variant, for: plan.opened(meal, variant), readyBy: readyBy, recipes, plan, in: home, now: kitchen.now))
+    }
+
+    private func goesOn(_ meal: PlannedMeal) -> Bool {
+        meal.variantID.map { kitchen.goesOn($0, for: .dish(Cooking.Meal(meal))) } ?? false
     }
 
     private func time(_ dish: PlannedDish) {

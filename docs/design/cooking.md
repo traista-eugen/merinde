@@ -1,6 +1,6 @@
 # Cooking screens
 
-_Approved by the user 2026-12-29. Stories: [#110](https://github.com/traista-eugen/merinde/issues/110), [#111](https://github.com/traista-eugen/merinde/issues/111), [#112](https://github.com/traista-eugen/merinde/issues/112), [#115](https://github.com/traista-eugen/merinde/issues/115), [#118](https://github.com/traista-eugen/merinde/issues/118). Rules and data: [cooking-times.md](../cooking-times.md). Built: cooking mode, also put aside, and the reminder, without photos, Lock Screen and Dynamic Island._
+_Approved by the user 2026-12-29. Stories: [#110](https://github.com/traista-eugen/merinde/issues/110), [#111](https://github.com/traista-eugen/merinde/issues/111), [#112](https://github.com/traista-eugen/merinde/issues/112), [#115](https://github.com/traista-eugen/merinde/issues/115), [#118](https://github.com/traista-eugen/merinde/issues/118). Rules and data: [cooking-times.md](../cooking-times.md). Built: cooking mode, also put aside, the reminder, Lock Screen and Dynamic Island, without photos._
 
 Read from across the kitchen, with wet hands: large text, one main button, nothing small to hit.
 
@@ -60,7 +60,7 @@ Opens from Start cooking on the recipe, the plan's meal menu or the reminder. Th
 | Another reminder is tapped | Cooking is put aside, so that what was tapped shows |
 | Cooked it on the recipe | For the dish on the stove, the sheet is the one from the end: "You're cooking this now. Saving ends cooking and its timers." It closes by itself when it was saved at the end meanwhile |
 | Start cooking for the dish on the stove | On the recipe and in the plan the button says "Back to cooking" and goes back to it |
-| Aside since an earlier day, no timer running | "You put Ciorbă de pui aside on Wednesday, December 30." Start cooking: Go on with it / Start again / Cancel. "Cooked it" on the recipe: I cooked that one / I cooked another one / Cancel. With another one, the old one stays aside |
+| Nothing done since an earlier day, no timer running | "You were cooking Ciorbă de pui on Wednesday, December 30." Start cooking: Go on with it / Start again / Cancel. "Cooked it" on the recipe: I cooked that one / I cooked another one / Cancel. With another one, the old one stays aside |
 | While "Cooked it" is being saved | Stop cooking is off |
 | Largest text | The bar and the card stop growing at the second accessibility size |
 | VoiceOver | The bar is one button: "Chicken ciorbă. Oven, 10 minutes left". The card can be left with the escape gesture |
@@ -77,14 +77,15 @@ When the start falls between 22:00 and 7:00, it comes at the 20:00 before: "Star
 
 ## Lock Screen
 
-The recipe's cover colour, white text. At most 160 pt high.
+The recipe's cover colour, white text. At most 160 pt high, so the bar is thin and the buttons are 34 pt high, 44 with large text.
 
 | State | Shows |
 |-------|-------|
 | Timers | Recipe name (serif) and "Ready at 19:00"; the timer that ends next: name, time left (large), bar; a second one, small, on the right; +1 min, Done |
-| Ended | `AccentColor` background, `bell`, "Time's up: Potatoes", +1 min, Done |
-| No timer | "Step 3 of 5", the step's name, Done |
-| Large text | The second timer goes first, then the bar |
+| Ended | Light `AccentColor` as background, also in the dark (white on the dark one is too faint), `bell`, "Time's up: Potatoes", under it "Check that it's cooked through." after meat, fish or eggs, +1 min, Done |
+| All steps done | "All steps are done", until "Cooked it" |
+| No timer | "Step 3 of 5", the step's name, Done. One with a timer that isn't started: Open |
+| Large text | Only the timer that ends next, with two wide buttons |
 | Always On | Same layout on black, no fills; the system dims it |
 
 ## Dynamic Island
@@ -93,6 +94,10 @@ The recipe's cover colour, white text. At most 160 pt high.
 |-------|-------|
 | Compact | Cover tile with the initial; time left in the cover colour, lightened to pass 4.5:1 on black. No timer: "step 3/5". Ended: `bell` instead of the time |
 | Minimal | Ring. No timer: cover tile. Ended: `bell` |
-| Expanded | Tile, recipe name, "Ready at 19:00"; the two timers that end next; "Meanwhile: Salad"; +1 min, Done. Ended: "Time's up: Roast" |
+| Expanded | 160 pt with the camera's part, so four short lines: tile and recipe name; the two timers that end next, name and time side by side; "Meanwhile: Salad" and "Ready at 19:00"; +1 min, Done. Ended: "Time's up: Roast", under it the check or the other timer |
 
 StandBy isn't drawn: a ring at the top (the minimal view); a tap shows the Lock Screen view, full screen.
+
+## Alarm
+
+From iOS 26, once allowed: the system's own full screen over the Lock Screen, or a banner while the phone is in use. Two short lines, iOS cuts the rest: "Time's up: Potatoes" and the recipe. After meat, fish or eggs the first one is "Cooked through? Roast". **+1 min** in the accent colour, and iOS's stop. Stopping only ends the ringing; the step stays open.

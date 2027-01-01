@@ -70,9 +70,15 @@ struct CookingView: View {
     /// The time counts from the tap, whatever is answered.
     private func start(_ step: Int) {
         kitchen.startTimer(step)
-        guard let cooking = kitchen.cooking, cooking.timer(of: step) != nil, !cooking.saidItIsSilent, reminders.permission != .allowed else { return }
-        kitchen.saidItIsSilent()
-        asksToRing = true
+        guard kitchen.cooking?.timer(of: step) != nil else { return }
+        Task {
+            await reminders.askForAlarms()
+            // Now, and not with the next change: only then it is known whether iOS has taken the alarm.
+            await reminders.timersChanged(kitchen.cooking?.reminders ?? [], now: kitchen.now)
+            guard let cooking = kitchen.cooking, !cooking.timers.isEmpty, !cooking.saidItIsSilent, !reminders.ringsTimers else { return }
+            kitchen.saidItIsSilent()
+            asksToRing = true
+        }
     }
 }
 

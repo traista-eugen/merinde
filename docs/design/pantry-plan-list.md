@@ -113,7 +113,7 @@ _Approved 2026-12-29 ([#111](https://github.com/traista-eugen/merinde/issues/111
 | Title | "Ready by…", the recipe and day under it, × |
 | Choice | Segmented: Usual time, Another time, No set time. Another time shows the time wheel, in steps of 5 minutes. Without a usual time for that meal, that choice is missing and Another time is selected |
 | Start | Card: "Start at 17:10", "It takes 1 h 40 min; you work for 25 min of it. Plus 10 minutes to spare." An earlier day is named: "Start Thursday at 21:00". At night: "The reminder comes at 20:00 the evening before." or "…at 20:00 that evening." |
-| Too late | "If you start now, it's ready at 19:40", "You chose 19:00. There won't be a reminder." With another day it says so: "…it's ready Friday at 0:30". Start now opens [cooking mode](cooking.md); it doesn't save the time |
+| Too late | "If you start now, it's ready at 19:40", "You chose 19:00. There won't be a reminder." With another day it says so: "…it's ready Friday at 0:30". Start now opens [cooking mode](cooking.md); it doesn't save the time. For the dish on the stove it says "Back to cooking" |
 | No step times | "Start at about 17:50" and Add step times |
 | Who cooks | Chips with the members, not when there is only one; whoever sets the time until someone is picked. "The cook's phone gets the reminder. If you pick someone else, their phone finds out when they open Merinde." |
 | No set time | "Without a time there's no reminder." |

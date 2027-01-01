@@ -63,7 +63,7 @@ Story [#8](https://github.com/traista-eugen/merinde/issues/8).
 
 ## 5. Cook so it's ready in time
 
-_Approved 2026-12-29. Built, without photos and the Live Activity._ Stories [#110](https://github.com/traista-eugen/merinde/issues/110), [#111](https://github.com/traista-eugen/merinde/issues/111), [#112](https://github.com/traista-eugen/merinde/issues/112), [#115](https://github.com/traista-eugen/merinde/issues/115), [#118](https://github.com/traista-eugen/merinde/issues/118).
+_Approved 2026-12-29. Built, without photos._ Stories [#110](https://github.com/traista-eugen/merinde/issues/110), [#111](https://github.com/traista-eugen/merinde/issues/111), [#112](https://github.com/traista-eugen/merinde/issues/112), [#115](https://github.com/traista-eugen/merinde/issues/115), [#118](https://github.com/traista-eugen/merinde/issues/118).
 
 | # | Where | User | App |
 |---|-------|------|-----|

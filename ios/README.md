@@ -77,6 +77,8 @@ Run the unit tests and the check for missing Romanian texts (and post `local/ios
 - To test against a real backend, sign the build with `CODE_SIGN_IDENTITY=-` in its own `-derivedDataPath`, or the check script's unsigned build replaces it.
 - The first tap after launch or after signing in is sometimes ignored (iOS checks whether to save the password). Look before you tap again.
 - Look at a new screen three ways: English dark, Romanian light, and Romanian at the largest text size (`xcrun simctl ui booted content_size accessibility-extra-extra-extra-large`).
+- **Lock Screen and Dynamic Island:** sign the build with `CODE_SIGN_IDENTITY=-`. iOS starts the app without its launch arguments for a button there, so keep made-up data on with `xcrun simctl spawn booted defaults write app.merinde.ios sample signed-in`. Right after installing, the buttons do nothing for up to a minute, until iOS has read them.
+- **Alarms:** test them on iOS 26: the simulator of iOS 27.0 refuses them without asking. "+1 min" on the alarm itself does nothing in a build without a team; the one on the Lock Screen works.
 - On a 16 GB Mac, don't run a build next to the simulator and the local server.
 
 ## Layout
@@ -93,6 +95,8 @@ Run the unit tests and the check for missing Romanian texts (and post `local/ios
 | `Merinde/Features/Recipes/RecipeStock.swift` | What the pantry has of a recipe, with `KitchenMeasure` (units), `PlateWeight` (about how many grams a serving has), `PantryCard` and the Cooked it sheet |
 | `Merinde/Features/Reminders/` | Reminders as local notifications: `ReminderPlan` (food that expires), `StartReminders` (when to start cooking), `RemindersModel`, the settings and the Use soon screen |
 | `Merinde/Features/Cooking/` | Cooking mode: `Cooking` (the state kept on the phone: recipe, step, timers), `CookingTimer`, `CookingModel` (one recipe at a time, resume, Cooked it), the screen and its end |
+| `Merinde/Features/Cooking/Live/` | Outside the app: `CookingActivity` (what the Lock Screen shows) and `CookingIntents` (its buttons), both also in the extension; `LiveCooking` and `TimerAlarms` with their protocols |
+| `MerindeLive/` | The widget extension: the Lock Screen and Dynamic Island. It has no strings and no logic: the app writes every text |
 | `Merinde/Features/Plan/` | `PlanModel` (the plan, planning with AI, changes and Undo), `MealTable` (who eats what at a meal), `KeepApart` (its warnings), `PlanStock` (missing food per dish), `PlanService` (protocol) with its real and sample implementations, the plan, its setup and sheets |
 | `Merinde/Features/Pantry/` | `PantryModel` (list, edits, corrections, undo) and `QuickAddModel` (one Update pantry sheet), `PantryService` (protocol) with its real and sample implementations, the list, the item page, the Update pantry sheet and the review screen, `PantryMatch` (which food a name means) |
 | `Merinde/Features/List/` | `ShoppingListModel` (rows, unsent ticks, adding), `ShoppingListService` (protocol) with its real and sample implementations, the list |

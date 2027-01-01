@@ -46,10 +46,19 @@ final class RemindersModel {
 
     private(set) var settings = ReminderSettings()
     private(set) var permission = ReminderPermission.notAsked
+    /// Of the alarms for timers. Nil before iOS 26, which has none.
+    private(set) var alarmPermission: ReminderPermission?
+    /// The timers that iOS took no alarm for, as when there are too many. Then only a notification can tell.
+    private(set) var refusedAlarms: Set<String> = []
+    /// Every timer is heard with the app closed.
+    var ringsTimers: Bool { permission == .allowed || (alarmPermission == .allowed && refusedAlarms.isEmpty) }
+    /// This one is. Else the app rings itself, as long as it is open.
+    func rings(_ timer: String) -> Bool { permission == .allowed || (alarmPermission == .allowed && !refusedAlarms.contains(timer)) }
     /// Set by a tap until the tabs have gone there, which may be after the app has started.
     var opened: Destination?
 
     @ObservationIgnored private let scheduler: any NotificationScheduler
+    @ObservationIgnored private let alarms: any TimerAlarms
     @ObservationIgnored private let store: UserDefaults
     @ObservationIgnored private var user: UUID?
     /// Nil until the pantry has loaded, so nothing is unscheduled because of a slow connection.
@@ -73,8 +82,9 @@ final class RemindersModel {
     /// Whose reminders this phone shows, known before anything has loaded.
     private static let userKey = "reminders.user"
 
-    init(scheduler: any NotificationScheduler, store: UserDefaults = .standard) {
+    init(scheduler: any NotificationScheduler, alarms: any TimerAlarms = NoAlarms(), store: UserDefaults = .standard) {
         self.scheduler = scheduler
+        self.alarms = alarms
         self.store = store
     }
 
@@ -89,10 +99,15 @@ final class RemindersModel {
 
     /// The permission may have changed in Settings, and days have passed.
     func refresh(now: Date = Date()) async {
-        permission = await scheduler.permission()
+        await readPermissions()
         await reschedule()
         await rescheduleStarts(now: now)
         await rescheduleTimers(now: now)
+    }
+
+    private func readPermissions() async {
+        permission = await scheduler.permission()
+        alarmPermission = await alarms.permission()
     }
 
     func pantryChanged(_ items: [PantryItem]) async {
@@ -114,6 +129,22 @@ final class RemindersModel {
     func timersChanged(_ timers: [CookingTimer], now: Date = Date()) async {
         self.timers = timers
         await rescheduleTimers(now: now)
+    }
+
+    /// After a button outside the app, for which iOS may have started it unseen: nothing has loaded, and it is still the same
+    /// person's phone.
+    func timersChangedUnseen(_ timers: [CookingTimer], now: Date = Date()) async {
+        if user == nil { user = store.string(forKey: Self.userKey).flatMap(UUID.init) }
+        await readPermissions()
+        await timersChanged(timers, now: now)
+    }
+
+    /// With the first timer, on an iOS that has alarms. Afterwards `ringsTimers` says whether anything will ring.
+    func askForAlarms() async {
+        if alarmPermission == nil { await readPermissions() }
+        guard alarmPermission == .notAsked else { return }
+        await alarms.askPermission()
+        await refresh()
     }
 
     func change(_ edit: (inout ReminderSettings) -> Void) async {
@@ -217,7 +248,11 @@ final class RemindersModel {
         store.removeObject(forKey: Self.announcedKey)
         store.removeObject(forKey: Self.snoozeKey)
         store.removeObject(forKey: Self.userKey)
-        await enqueue { [scheduler] in await scheduler.removeAll() }
+        await enqueue { [scheduler, alarms] in
+            await scheduler.removeAll()
+            _ = await alarms.replace(with: [], ended: [])
+            await self.alarmsSet(left: [])
+        }
     }
 
     private func reschedule() async {
@@ -246,14 +281,19 @@ final class RemindersModel {
 
     private func rescheduleTimers(now: Date) async {
         guard let user, let timers else { return }
-        let reminders = permission == .allowed ? CookingTimer.reminders(timers, now: now) : []
-        // What has ended and isn't done stays on the Lock Screen.
-        let current = Set(timers.filter { $0.endsAt <= now.addingTimeInterval(1) }.map { Reminder.timerID($0.id) })
-        await enqueue { [scheduler] in
-            await scheduler.replace([.timer], with: reminders, for: user)
-            await scheduler.clear(.timer, except: current)
+        let running = CookingTimer.running(timers, now: now), hasAlarms = alarmPermission == .allowed, notifies = permission == .allowed
+        // What has ended and isn't done stays on the Lock Screen, and rings on.
+        let ended = timers.filter { $0.endsAt <= now.addingTimeInterval(1) }
+        await enqueue { [scheduler, alarms] in
+            // An alarm takes the notification's place: both would ring.
+            let left = hasAlarms ? await alarms.replace(with: running, ended: ended) : running
+            await self.alarmsSet(left: hasAlarms ? left : [])
+            await scheduler.replace([.timer], with: notifies ? left.map(\.reminder) : [], for: user)
+            await scheduler.clear(.timer, except: Set(ended.map { Reminder.timerID($0.id) }))
         }
     }
+
+    private func alarmsSet(left: [CookingTimer]) { refusedAlarms = Set(left.map(\.id)) }
 
     private func enqueue(_ work: @escaping @Sendable () async -> Void) async {
         let task = Task { [previous = scheduling] in

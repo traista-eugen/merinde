@@ -23,6 +23,8 @@ struct ReadyBySheet: View {
     private let onUndo: (Set<UUID>) -> Void
     /// "Start now", for the time that is picked.
     private let onCook: (Date) -> Void
+    /// It is on the stove already, so "Start now" goes back to it.
+    private let goesOn: Bool
 
     @State private var place: MealPlace
     @State private var draft = TimingDraft()
@@ -33,9 +35,9 @@ struct ReadyBySheet: View {
     /// `place` is where to start for a recipe that isn't planned yet.
     init(
         recipe: Recipe, variant: RecipeVariant, meal: PlannedMeal?, place: MealPlace? = nil, onUndo: @escaping (Set<UUID>) -> Void = { _ in },
-        onCook: @escaping (Date) -> Void
+        goesOn: Bool, onCook: @escaping (Date) -> Void
     ) {
-        (self.recipe, self.variant, self.meal, self.onUndo, self.onCook) = (recipe, variant, meal, onUndo, onCook)
+        (self.recipe, self.variant, self.meal, self.onUndo, self.goesOn, self.onCook) = (recipe, variant, meal, onUndo, goesOn, onCook)
         _place = State(initialValue: meal?.place ?? place ?? MealPlace(day: Day(), meal: .dinner))
     }
 
@@ -150,7 +152,7 @@ struct ReadyBySheet: View {
         VStack(alignment: .leading, spacing: 12) {
             startText(variant, now: now)
             if let late, !version.content.steps.isEmpty {
-                Button("Start now") {
+                Button(goesOn ? "Back to cooking" : "Start now") {
                     dismiss()
                     onCook(late.ready)
                 }

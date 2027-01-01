@@ -84,7 +84,7 @@ struct RecipeScreen: View {
                 let dish = planned(target.variant.id), planned = dish?.variantID == target.variant.id && dish?.isCooked == false ? dish : nil
                 ReadyBySheet(
                     recipe: recipe, variant: target.variant, meal: planned, place: meal?.place.flatMap(plan.open), onUndo: { meal?.count($0) },
-                    onCook: { cook(recipe, target.variant, readyBy: $0) })
+                    goesOn: goesOn(target.variant), onCook: { cook(recipe, target.variant, readyBy: $0) })
             }
         }
         .sheet(item: $picturing) { target in
@@ -155,6 +155,8 @@ struct RecipeScreen: View {
         meal.map { plan.target(of: $0, showing: variant) } ?? .recipe(on: Day())
     }
 
+    private func goesOn(_ variant: RecipeVariant) -> Bool { kitchen.goesOn(variant.id, for: target(variant.id)) }
+
     private func cookedIt(_ variant: RecipeVariant) {
         let isOnStove = kitchen.isOnStove(variant.id, for: target(variant.id))
         if isOnStove, let since = kitchen.leftSince, let title = kitchen.cooking?.title {
@@ -178,7 +180,7 @@ struct RecipeScreen: View {
         let actions = RecipePageActions(
             history: { history = HistoryTarget(recipe: recipe.id, variant: $0.id) },
             newVariant: { variantRequests += 1 },
-            goesOn: { kitchen.goesOn($0.id, for: target($0.id)) },
+            goesOn: goesOn,
             cook: { cook(recipe, $0) },
             cooked: { cookedIt($0) },
             plan: { planning = VariantTarget(recipe: recipe.id, variant: $0) },

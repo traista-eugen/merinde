@@ -17,6 +17,10 @@
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Merinde rings when a timer of your cooking ends, also in silent mode.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Merinde uses the camera when you take a photo of a dish or a receipt. It sees nothing until you open it.</string>
 	<key>NSMicrophoneUsageDescription</key>

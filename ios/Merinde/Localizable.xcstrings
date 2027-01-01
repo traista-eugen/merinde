@@ -10004,6 +10004,16 @@
         }
       }
     },
+    "Cooked through? %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E pătruns? %@"
+          }
+        }
+      }
+    },
     "Check that it's cooked through.": {
       "localizations": {
         "ro": {
@@ -12372,18 +12382,114 @@
         }
       }
     },
-    "You put %@ aside on %@.": {
+    "You were cooking %@ on %@.": {
       "localizations": {
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ai pus deoparte %1$@ %2$@."
+            "value": "Găteai %1$@ %2$@."
           }
         },
         "en": {
           "stringUnit": {
             "state": "new",
-            "value": "You put %1$@ aside on %2$@."
+            "value": "You were cooking %1$@ on %2$@."
+          }
+        }
+      }
+    },
+    "Meanwhile: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meanwhile: %@"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Între timp: %@"
+          }
+        }
+      }
+    },
+    "step %lld/%lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "step %1$lld/%2$lld"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pasul %1$lld/%2$lld"
+          }
+        }
+      }
+    },
+    "One more minute for %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One more minute for %@"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Încă un minut pentru %@"
+          }
+        }
+      }
+    },
+    "%@ is done": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is done"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ e gata"
+          }
+        }
+      }
+    },
+    "Recipe": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recipe"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rețetă"
+          }
+        }
+      }
+    },
+    "Step": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pas"
           }
         }
       }

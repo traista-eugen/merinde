@@ -7,6 +7,8 @@ enum CookingText {
     static func name(_ step: Int, of cooking: Cooking) -> String { cooking.name(of: step) ?? self.step(step) }
     static func step(_ step: Int) -> String { String(localized: "Step \(step + 1)") }
     static func ended(_ name: String) -> String { String(localized: "Time's up: \(name)") }
+    /// "Cooked through? Roast", where there is no room for the sentence.
+    static func isCookedThrough(_ name: String) -> String { String(localized: "Cooked through? \(name)") }
     static var check: String { String(localized: "Check that it's cooked through.") }
 
     /// "Ready at 19:00", with the day when that is another one, or "Ready at about 18:40" without a time to keep. "Ready at
@@ -17,6 +19,13 @@ enum CookingText {
         guard cooking.readyBy != nil else { return String(localized: "Ready at about \(time)") }
         let text = String(localized: "Ready at \(time)")
         return cooking.minutesLate(at: now).map { String(localized: "\(text) · \(duration($0)) late") } ?? text
+    }
+
+    /// "Ready at 19:00", also when that is late.
+    static func readyAt(_ cooking: Cooking, at now: Date) -> String? {
+        guard !cooking.isFinished, let ready = cooking.ready(at: now) else { return nil }
+        let time = time(ready, from: now)
+        return cooking.readyBy == nil ? String(localized: "Ready at about \(time)") : String(localized: "Ready at \(time)")
     }
 
     /// "19:00", or "Fri 10:00" on another day.
@@ -46,9 +55,9 @@ enum CookingText {
         return cooking.name(of: cooking.step).map { "\(place) · \($0)" } ?? place
     }
 
-    /// "You put Chicken ciorbă aside on Wednesday, December 30."
+    /// "You were cooking Chicken ciorbă on Wednesday, December 30."
     static func leftSince(_ title: String, _ since: Date) -> String {
-        String(localized: "You put \(title) aside on \(since.formatted(.dateTime.weekday(.wide).day().month(.wide))).")
+        String(localized: "You were cooking \(title) on \(since.formatted(.dateTime.weekday(.wide).day().month(.wide))).")
     }
 
     static func milestone(_ milestone: Cooking.Milestone, of cooking: Cooking) -> String {
