@@ -62,26 +62,6 @@
         }
       }
     },
-    "No spending yet": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nicio cheltuială încă"
-          }
-        }
-      }
-    },
-    "Receipts and prices will show up here.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bonurile și prețurile vor apărea aici."
-          }
-        }
-      }
-    },
     "Food packed for the road": {
       "localizations": {
         "ro": {
@@ -6458,16 +6438,6 @@
         }
       }
     },
-    "Open the pantry": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deschide cămara"
-          }
-        }
-      }
-    },
     "Their expiry dates are estimates. You can change them in the pantry.": {
       "localizations": {
         "ro": {
@@ -6709,7 +6679,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Modifică"
+            "value": "Schimbă"
           }
         }
       }
@@ -10466,6 +10436,1832 @@
         }
       }
     },
+    "How prices are shared": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce prețuri văd și ceilalți"
+          }
+        }
+      }
+    },
+    "Add to pantry": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adaugă în cămară"
+          }
+        }
+      }
+    },
+    "Already added from the list": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deja adăugat de pe listă"
+          }
+        }
+      }
+    },
+    "Already added from the list: %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deja adăugat de pe listă: %@"
+          }
+        }
+      }
+    },
+    "Choose what it is": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alege ce este"
+          }
+        }
+      }
+    },
+    "Couldn't search. Try again": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu am putut căuta. Încearcă din nou"
+          }
+        }
+      }
+    },
+    "Country": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Țara"
+          }
+        }
+      }
+    },
+    "Currency": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moneda"
+          }
+        }
+      }
+    },
+    "Date": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data"
+          }
+        }
+      }
+    },
+    "Fix match": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corectează produsul"
+          }
+        }
+      }
+    },
+    "For a line that is there twice, or isn't on the receipt.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pentru un rând care apare de două ori sau care nu e pe bon."
+          }
+        }
+      }
+    },
+    "Given back to you, so it is taken off the total.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bani primiți înapoi, deci se scad din total."
+          }
+        }
+      }
+    },
+    "It isn't that one": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu e acela"
+          }
+        }
+      }
+    },
+    "Leave this line out": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scoate rândul"
+          }
+        }
+      }
+    },
+    "New line": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rând nou"
+          }
+        }
+      }
+    },
+    "New product “%@”": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Produs nou „%@”"
+          }
+        }
+      }
+    },
+    "Nothing found": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu am găsit nimic"
+          }
+        }
+      }
+    },
+    "On the receipt": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pe bon"
+          }
+        }
+      }
+    },
+    "One pack holds": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un ambalaj are"
+          }
+        }
+      }
+    },
+    "Other size": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altă mărime"
+          }
+        }
+      }
+    },
+    "Paid": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plătit"
+          }
+        }
+      }
+    },
+    "Pick the date": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alege data"
+          }
+        }
+      }
+    },
+    "Price of the line": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prețul rândului"
+          }
+        }
+      }
+    },
+    "Product": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Produs"
+          }
+        }
+      }
+    },
+    "Search products": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caută produse"
+          }
+        }
+      }
+    },
+    "Searching needs internet. You can still give it a new name.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Căutarea are nevoie de internet. Poți totuși să‑i dai un nume nou."
+          }
+        }
+      }
+    },
+    "Shop": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Magazin"
+          }
+        }
+      }
+    },
+    "Shop, date and total": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Magazin, dată și total"
+          }
+        }
+      }
+    },
+    "Shop, such as Lidl": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Magazin, de exemplu Lidl"
+          }
+        }
+      }
+    },
+    "Street or branch": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strada sau filiala"
+          }
+        }
+      }
+    },
+    "This is that one": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acesta e cel bifat"
+          }
+        }
+      }
+    },
+    "Total": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total"
+          }
+        }
+      }
+    },
+    "Unit of the pack": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unitatea ambalajului"
+          }
+        }
+      }
+    },
+    "What you paid, after the discount.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cât ai plătit, după reducere."
+          }
+        }
+      }
+    },
+    "With a loyalty card": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cu card de fidelitate"
+          }
+        }
+      }
+    },
+    "With the size of one pack, Merinde can compare the price per kilo or litre. Leave it out if you don't know it.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cu mărimea unui ambalaj, Merinde poate compara prețul pe kilogram sau pe litru. Las‑o necompletată dacă nu o știi."
+          }
+        }
+      }
+    },
+    "You ticked these on the list around that day. Tap the one that is this line, so it isn't in the pantry twice.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pe acestea le‑ai bifat pe listă în jurul acelei zile. Atinge‑l pe cel de pe rândul acesta, ca să nu fie de două ori în cămară."
+          }
+        }
+      }
+    },
+    "A receipt isn't saved yet": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un bon nu e încă salvat"
+          }
+        }
+      }
+    },
+    "Continue": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuă"
+          }
+        }
+      }
+    },
+    "Couldn't read the receipt": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu am putut citi bonul"
+          }
+        }
+      }
+    },
+    "Everyone gets": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Primesc toți"
+          }
+        }
+      }
+    },
+    "Good to know": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bine de știut"
+          }
+        }
+      }
+    },
+    "Only your household sees": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vede doar gospodăria ta"
+          }
+        }
+      }
+    },
+    "Saved · %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvat · %@"
+          }
+        }
+      }
+    },
+    "Saved · %@ at %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvat · %1$@ la %2$@"
+          }
+        }
+      }
+    },
+    "That receipt was deleted, so it wasn't saved again": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bonul acela a fost șters, așa că nu l‑am salvat din nou"
+          }
+        }
+      }
+    },
+    "The photos": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotografiile"
+          }
+        }
+      }
+    },
+    "The receipt is ready to check": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bonul e gata de verificat"
+          }
+        }
+      }
+    },
+    "The receipt itself, with the day, the address of the shop and the total. Shops Merinde doesn't know, names you type and what isn't food stay with you too.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bonul în sine, cu ziua, adresa magazinului și totalul. La voi rămân și magazinele pe care Merinde nu le cunoaște, numele scrise de voi și ce nu e mâncare."
+          }
+        }
+      }
+    },
+    "Your prices help everyone, without your name": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prețurile tale îi ajută pe toți, fără numele tău"
+          }
+        }
+      }
+    },
+    "%@ given back": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ înapoi"
+          }
+        }
+      }
+    },
+    "%@ instead of %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ în loc de %2$@"
+          }
+        }
+      }
+    },
+    "Discount": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reducere"
+          }
+        }
+      }
+    },
+    "It looks like a receipt saved on %@.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seamănă cu un bon salvat pe %@."
+          }
+        }
+      }
+    },
+    "It looks like the receipt %@ saved on %@.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seamănă cu bonul salvat de %1$@ pe %2$@."
+          }
+        }
+      }
+    },
+    "It looks like the receipt you saved on %@.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seamănă cu bonul salvat de tine pe %@."
+          }
+        }
+      }
+    },
+    "It looks like this receipt is saved already.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se pare că bonul acesta e deja salvat."
+          }
+        }
+      }
+    },
+    "The receipt says %@.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pe bon scrie: %@."
+          }
+        }
+      }
+    },
+    "The total is %@ less than the lines": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Totalul e cu %@ mai mic decât suma rândurilor"
+          }
+        }
+      }
+    },
+    "The total is %@ more than the lines": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Totalul e cu %@ mai mare decât suma rândurilor"
+          }
+        }
+      }
+    },
+    "Unknown shop": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Magazin necunoscut"
+          }
+        }
+      }
+    },
+    "Couldn't load the receipts. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu am putut încărca bonurile. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "%@. Is the year right?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@. E corect anul?"
+          }
+        }
+      }
+    },
+    "%@?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@?"
+          }
+        }
+      }
+    },
+    "A line may be missing. You can save it like this.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poate lipsește un rând. Îl poți salva și așa."
+          }
+        }
+      }
+    },
+    "Add %@ to the pantry": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adaugă %@ în cămară"
+          }
+        }
+      }
+    },
+    "Add a line": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adaugă un rând"
+          }
+        }
+      }
+    },
+    "Already added from the list · %lld": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deja adăugate de pe listă · %lld"
+          }
+        }
+      }
+    },
+    "Amounts": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cantitate și preț"
+          }
+        }
+      }
+    },
+    "By the piece": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La bucată"
+          }
+        }
+      }
+    },
+    "Check again": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mai verific"
+          }
+        }
+      }
+    },
+    "Check the date, the shop and the amounts, and try again. Nothing is lost.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifică data, magazinul și sumele, apoi încearcă din nou. Nu s‑a pierdut nimic."
+          }
+        }
+      }
+    },
+    "Check these · %lld": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De verificat · %lld"
+          }
+        }
+      }
+    },
+    "Check this before saving": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifică înainte de salvare"
+          }
+        }
+      }
+    },
+    "Corrects the shop, the date and the total": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corectează magazinul, data și totalul"
+          }
+        }
+      }
+    },
+    "Corrects this line": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corectează rândul"
+          }
+        }
+      }
+    },
+    "Couldn't throw it away": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu l‑am putut arunca"
+          }
+        }
+      }
+    },
+    "Fill in what's missing at the top first.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completează întâi ce lipsește sus."
+          }
+        }
+      }
+    },
+    "How much was it?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cât a costat?"
+          }
+        }
+      }
+    },
+    "It may be a discount for the whole receipt, or a line that is there twice. You can save it like this.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poate fi o reducere pentru tot bonul sau un rând care apare de două ori. Îl poți salva și așa."
+          }
+        }
+      }
+    },
+    "It may be saved already, and that needs internet to undo. Try again later.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poate e deja salvat, iar ca să anulezi ai nevoie de internet. Încearcă mai târziu."
+          }
+        }
+      }
+    },
+    "It may be saved already, so it can't be changed now. Merinde sends it again by itself.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poate e deja salvat, așa că acum nu se poate schimba. Merinde îl trimite singură din nou."
+          }
+        }
+      }
+    },
+    "It's another one": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E alt bon"
+          }
+        }
+      }
+    },
+    "It's right": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E corect"
+          }
+        }
+      }
+    },
+    "Matched · %lld": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recunoscute · %lld"
+          }
+        }
+      }
+    },
+    "Merinde couldn't save this receipt": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu a putut salva bonul"
+          }
+        }
+      }
+    },
+    "No internet: it waits on this phone and is sent later.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fără internet: așteaptă pe telefon și se trimite mai târziu."
+          }
+        }
+      }
+    },
+    "No name yet": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Încă fără nume"
+          }
+        }
+      }
+    },
+    "One of the lines isn't complete yet.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un rând nu e încă complet."
+          }
+        }
+      }
+    },
+    "Pack size?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mărimea ambalajului?"
+          }
+        }
+      }
+    },
+    "Picks the right product": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alege produsul potrivit"
+          }
+        }
+      }
+    },
+    "Receipt": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bon"
+          }
+        }
+      }
+    },
+    "Save anyway": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvează oricum"
+          }
+        }
+      }
+    },
+    "Save receipt": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvează bonul"
+          }
+        }
+      }
+    },
+    "Saved already?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deja salvat?"
+          }
+        }
+      }
+    },
+    "See it": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vezi‑l"
+          }
+        }
+      }
+    },
+    "Send now": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trimite acum"
+          }
+        }
+      }
+    },
+    "Something else": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altceva"
+          }
+        }
+      }
+    },
+    "Spending only": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doar la cheltuieli"
+          }
+        }
+      }
+    },
+    "That's right": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Așa e"
+          }
+        }
+      }
+    },
+    "The food keeps the warning.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alimentul păstrează avertizarea."
+          }
+        }
+      }
+    },
+    "The receipt says %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pe bon scrie %@"
+          }
+        }
+      }
+    },
+    "The receipt waits on this phone and is sent later": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bonul așteaptă pe telefon și se trimite mai târziu"
+          }
+        }
+      }
+    },
+    "They are in the pantry since you ticked them, so they aren't added twice.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sunt în cămară de când le‑ai bifat, așa că nu se adaugă de două ori."
+          }
+        }
+      }
+    },
+    "This product isn't there any more. Choose another.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Produsul acesta nu mai există. Alege altul."
+          }
+        }
+      }
+    },
+    "Throw this away": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aruncă‑l pe acesta"
+          }
+        }
+      }
+    },
+    "Throw this receipt away": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aruncă bonul"
+          }
+        }
+      }
+    },
+    "Ticked on the list, but not found here: %@. If one is on the receipt, open its line and say so, or it's in the pantry twice.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bifate pe listă, dar negăsite aici: %@. Dacă vreunul e pe bon, deschide rândul lui și spune asta, altfel ajunge de două ori în cămară."
+          }
+        }
+      }
+    },
+    "What is ticked here goes to the pantry.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce e bifat aici ajunge în cămară."
+          }
+        }
+      }
+    },
+    "When was it?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Când a fost?"
+          }
+        }
+      }
+    },
+    "Which currency and country?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce monedă și ce țară?"
+          }
+        }
+      }
+    },
+    "Years are easy to misread.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anii se citesc ușor greșit."
+          }
+        }
+      }
+    },
+    "saved %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "economisit %@"
+          }
+        }
+      }
+    },
+    "Couldn't delete the receipt": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu am putut șterge bonul"
+          }
+        }
+      }
+    },
+    "Couldn't load the receipt. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu am putut încărca bonul. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "Delete it and its food": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Șterge‑l cu tot cu alimente"
+          }
+        }
+      }
+    },
+    "Delete it, keep the food": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Șterge‑l, păstrează alimentele"
+          }
+        }
+      }
+    },
+    "Delete receipt": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Șterge bonul"
+          }
+        }
+      }
+    },
+    "Delete this receipt?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ștergi bonul?"
+          }
+        }
+      }
+    },
+    "In the pantry since you ticked it": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "În cămară de când l‑ai bifat"
+          }
+        }
+      }
+    },
+    "It goes for everyone in your household. With its food, what is left of what it put in the pantry goes too, but not what you ticked on the list. The prices it shared stay, without your name.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dispare pentru toată gospodăria. Cu tot cu alimente, pleacă și ce a mai rămas din ce a pus el în cămară, dar nu ce ai bifat pe listă. Prețurile pe care le‑a împărțit rămân, fără numele tău."
+          }
+        }
+      }
+    },
+    "Receipt deleted": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bon șters"
+          }
+        }
+      }
+    },
+    "Saved by %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvat de %@"
+          }
+        }
+      }
+    },
+    "This receipt was deleted.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bonul acesta a fost șters."
+          }
+        }
+      }
+    },
+    "Went to the pantry": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A ajuns în cămară"
+          }
+        }
+      }
+    },
+    "piece": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "buc."
+          }
+        }
+      }
+    },
+    "A receipt can have at most 4 photos. Remove some, or take it again from a little farther away.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un bon poate avea cel mult 4 fotografii. Scoate din ele sau fotografiază‑l din nou de puțin mai departe."
+          }
+        }
+      }
+    },
+    "Choose photos": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alege fotografii"
+          }
+        }
+      }
+    },
+    "Couldn't open that photo. Try another one.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu am putut deschide fotografia. Încearcă alta."
+          }
+        }
+      }
+    },
+    "Couldn't read this receipt": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu am putut citi bonul acesta"
+          }
+        }
+      }
+    },
+    "From top to bottom?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De sus în jos?"
+          }
+        }
+      }
+    },
+    "Merinde can't use the camera.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu poate folosi camera."
+          }
+        }
+      }
+    },
+    "Merinde couldn't use these photos. Take new ones.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu a putut folosi fotografiile acestea. Fă altele."
+          }
+        }
+      }
+    },
+    "Nothing is saved, and the photos are still here.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s‑a salvat nimic, iar fotografiile sunt încă aici."
+          }
+        }
+      }
+    },
+    "Open the camera": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deschide camera"
+          }
+        }
+      }
+    },
+    "Preparing the photos…": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pregătesc fotografiile…"
+          }
+        }
+      }
+    },
+    "Read receipt": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Citește bonul"
+          }
+        }
+      }
+    },
+    "Remove photo %lld": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scoate fotografia %lld"
+          }
+        }
+      }
+    },
+    "Scan the receipt": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanează bonul"
+          }
+        }
+      }
+    },
+    "Take a long receipt in 2 to 4 photos, from top to bottom. Let them overlap a little, so no line is missing.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotografiază un bon lung în 2 până la 4 poze, de sus în jos. Lasă‑le să se suprapună puțin, ca să nu lipsească niciun rând."
+          }
+        }
+      }
+    },
+    "Take it flat and in good light, with the shop's name and the total in the picture.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Întinde‑l și fotografiază‑l la lumină bună, cu numele magazinului și totalul în poză."
+          }
+        }
+      }
+    },
+    "Take new photos": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fă alte fotografii"
+          }
+        }
+      }
+    },
+    "The camera stopped. Try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Camera s‑a oprit. Încearcă din nou."
+          }
+        }
+      }
+    },
+    "This can take a minute. You can close this and go on; Merinde tells you when it's ready.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poate dura un minut. Poți închide și continua; Merinde îți spune când e gata."
+          }
+        }
+      }
+    },
+    "This doesn't look like a receipt": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asta nu pare a fi un bon"
+          }
+        }
+      }
+    },
+    "Scan receipt": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanează bonul"
+          }
+        }
+      }
+    },
+    "It may be saved already. Throwing it away needs internet.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poate e deja salvat. Ca să‑l arunci ai nevoie de internet."
+          }
+        }
+      }
+    },
+    "No receipts yet": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Încă niciun bon"
+          }
+        }
+      }
+    },
+    "Not saved yet": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Încă nesalvate"
+          }
+        }
+      }
+    },
+    "Nothing of it is saved.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu se salvează nimic din el."
+          }
+        }
+      }
+    },
+    "Reading the receipt…": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Citesc bonul…"
+          }
+        }
+      }
+    },
+    "Receipts": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bonuri"
+          }
+        }
+      }
+    },
+    "Scan one after shopping to see where the money goes.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanează unul după cumpărături ca să vezi unde se duc banii."
+          }
+        }
+      }
+    },
+    "Throw away": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aruncă"
+          }
+        }
+      }
+    },
+    "Throw this receipt away?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arunci bonul?"
+          }
+        }
+      }
+    },
+    "To check": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De verificat"
+          }
+        }
+      }
+    },
+    "Waiting to be sent": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Așteaptă trimiterea"
+          }
+        }
+      }
+    },
+    "Or scan a receipt": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sau scanează un bon"
+          }
+        }
+      }
+    },
+    "While few people use Merinde, someone could still guess whose a price is. And prices stay when you delete a receipt, as they are kept without it.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cât timp puțini oameni folosesc Merinde, cineva ar putea totuși ghici al cui e un preț. Iar prețurile rămân când ștergi un bon, fiindcă sunt păstrate fără el."
+          }
+        }
+      }
+    },
+    "Saved by you": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvat de tine"
+          }
+        }
+      }
+    },
+    "Scan the receipt to record what you paid.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanează bonul ca să notezi cât ai plătit."
+          }
+        }
+      }
+    },
+    "The product, the shop chain, the week, the pack size, what you paid, the price before a discount and whether it took a loyalty card. That's how Merinde finds the cheapest shop. Also what a line on a receipt means, and new foods that Merinde read.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Produsul, lanțul de magazine, săptămâna, mărimea ambalajului, cât ai plătit, prețul dinaintea reducerii și dacă a fost nevoie de card de fidelitate. Așa găsește Merinde cel mai ieftin magazin. Și ce înseamnă un rând de pe bon, și alimentele noi pe care le‑a citit Merinde."
+          }
+        }
+      }
+    },
+    "They are sent to be read by AI. Merinde doesn't keep them, but the AI company may for a limited time. Merinde never saves card numbers, loyalty numbers or names.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sunt trimise ca să fie citite de AI. Merinde nu le păstrează, dar compania de AI poate să le țină o perioadă limitată. Merinde nu salvează niciodată numere de card, de fidelitate sau nume."
+          }
+        }
+      }
+    },
+    "Merinde never saves card numbers, loyalty numbers or names.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu salvează niciodată numere de card, de fidelitate sau nume."
+          }
+        }
+      }
+    },
+    "Merinde sends it by itself when there is internet.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde îl trimite singură când e internet."
+          }
+        }
+      }
+    },
+    "Which currency?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce monedă?"
+          }
+        }
+      }
+    },
+    "Which country?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce țară?"
+          }
+        }
+      }
+    },
+    "This phone has no room to keep the receipt. Leave Merinde open until it's sent.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telefonul nu are loc să păstreze bonul. Lasă Merinde deschisă până e trimis."
+          }
+        }
+      }
+    },
+    "An amount is missing": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lipsește o cantitate sau un preț"
+          }
+        }
+      }
+    },
+    "%@: that's right": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: așa e"
+          }
+        }
+      }
+    },
+    "%@: something else": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: altceva"
+          }
+        }
+      }
+    },
+    "%@: amounts": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: cantitate și preț"
+          }
+        }
+      }
+    },
+    "It may be saved already. Then it goes for everyone in your household, with what is left of the food it put in the pantry. The prices it shared stay, without your name.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poate e deja salvat. Atunci dispare pentru toată gospodăria, cu ce a rămas din mâncarea pe care a pus‑o în cămară. Prețurile trimise rămân, fără numele tău."
+          }
+        }
+      }
+    },
+    "Photos of a receipt, not read yet": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotografiile unui bon, încă necitite"
+          }
+        }
+      }
+    },
+    "Another line has it too": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Îl are și alt rând"
+          }
+        }
+      }
+    },
+    "You'll see this name from now on. If Merinde knows the shop and you pick a product it found, others there see it too once most say so.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De acum vei vedea numele acesta. Dacă Merinde cunoaște magazinul și alegi un produs găsit de ea, îl văd și ceilalți când cei mai mulți spun la fel."
+          }
+        }
+      }
+    },
+    "Sign out?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te deconectezi?"
+          }
+        }
+      }
+    },
+    "%lld receipts aren't saved yet. Signing out deletes them.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld receipt isn't saved yet. Signing out deletes it."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld receipts aren't saved yet. Signing out deletes them."
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bon nu e salvat încă. Dacă te deconectezi, se șterge."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bonuri nu sunt salvate încă. Dacă te deconectezi, se șterg."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de bonuri nu sunt salvate încă. Dacă te deconectezi, se șterg."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "The receipt is thrown away": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bonul e aruncat"
+          }
+        }
+      }
+    },
     "All steps are done": {
       "localizations": {
         "ro": {
@@ -10588,6 +12384,16 @@
           "stringUnit": {
             "state": "new",
             "value": "You put %1$@ aside on %2$@."
+          }
+        }
+      }
+    },
+    "This number doesn't look right.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Numărul nu pare corect."
           }
         }
       }
@@ -10862,16 +12668,6 @@
         }
       }
     },
-    "Waiting to be sent": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Așteaptă să fie trimisă"
-          }
-        }
-      }
-    },
     "Yours was still waiting to be sent. Do you want to use it?": {
       "localizations": {
         "ro": {
@@ -10958,16 +12754,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Devine poza variantei „%@”."
-          }
-        }
-      }
-    },
-    "Sign out?": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Te deconectezi?"
           }
         }
       }
@@ -11250,6 +13036,108 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pentru toate variantele sau doar pentru „%@”."
+          }
+        }
+      }
+    },
+    "%@ and %@ aren't saved yet. Signing out deletes them.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ și %2$@ nu sunt salvate încă. Dacă te deconectezi, se șterg."
+          }
+        }
+      }
+    },
+    "%lld photos": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld photo"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld photos"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld poză"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld poze"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de poze"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld receipts": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld receipt"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld receipts"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bon"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bonuri"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de bonuri"
+                }
+              }
+            }
           }
         }
       }

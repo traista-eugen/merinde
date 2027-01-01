@@ -29,6 +29,12 @@ enum Allergen: String, CaseIterable, Sendable {
 extension Allergen {
     /// A stored allergy as the person reads it: a code by its name, their own words as they are.
     static func shown(_ allergy: String) -> String { Allergen(rawValue: allergy)?.name ?? allergy }
+
+    /// "Contains peanuts and milk", or nil.
+    static func contained(_ allergens: [String]) -> String? {
+        guard !allergens.isEmpty else { return nil }
+        return String(localized: "Contains \(allergens.map(shown).formatted(.list(type: .and)))")
+    }
 }
 
 extension AllergyConflict {

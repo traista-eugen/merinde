@@ -6,6 +6,7 @@ struct ShoppingListView: View {
     @Environment(ShoppingListModel.self) private var list
     @Environment(HouseholdModel.self) private var household
     @Environment(PantryModel.self) private var pantry
+    @Environment(ReceiptsModel.self) private var receipts
     @Environment(ToastCenter.self) private var toasts
     @Environment(Connectivity.self) private var connectivity
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -15,6 +16,8 @@ struct ShoppingListView: View {
     /// What was bought, for the sheet after shopping.
     @State private var bought: Bought?
     @State private var isFinishing = false
+    /// The sheet after shopping goes first, then the one for the receipt can come.
+    @State private var scansReceipt = false
     /// The first tick says where it goes.
     @AppStorage("list.explainedTicks") private var hasExplainedTicks = false
     /// Counts own ticks, for the haptic.
@@ -31,7 +34,10 @@ struct ShoppingListView: View {
                 .toolbar { toolbar }
                 .safeAreaInset(edge: .bottom) { if !list.ticked.isEmpty { doneButton } }
         }
-        .sheet(item: $bought) { DoneShoppingSheet(items: $0.items) }
+        .sheet(item: $bought, onDismiss: {
+            if scansReceipt { receipts.startScan() }
+            scansReceipt = false
+        }) { DoneShoppingSheet(items: $0.items) { scansReceipt = true } }
         .task { await list.load() }
         .sheet(item: $editing) { item in
             ListAmountSheet(item: item) { quantity, unit in
@@ -239,9 +245,10 @@ struct ShoppingListView: View {
 /// After shopping: what went to the pantry.
 struct DoneShoppingSheet: View {
     let items: [ListItem]
+    /// The person wants to scan the receipt. The sheet closes by itself.
+    let onScan: () -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.selectedTab) private var selectedTab
 
     private var foods: [ListItem] { items.filter(\.isFood) }
 
@@ -266,6 +273,10 @@ struct DoneShoppingSheet: View {
                         .foregroundStyle(Color.inkSecondary)
                         .multilineTextAlignment(.center)
                 }
+                Text("Scan the receipt to record what you paid.")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.inkSecondary)
+                    .multilineTextAlignment(.center)
             }
             .padding(.horizontal, 24)
             .padding(.top, 32)
@@ -275,12 +286,12 @@ struct DoneShoppingSheet: View {
         .background(Color.paper)
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 8) {
-                Button { dismiss() } label: { Text("Done").frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderedProminent)
                 Button {
+                    onScan()
                     dismiss()
-                    selectedTab.wrappedValue = .pantry
-                } label: { Text("Open the pantry").frame(maxWidth: .infinity) }
+                } label: { Label("Scan receipt", systemImage: "doc.text.viewfinder").frame(maxWidth: .infinity) }
+                    .buttonStyle(.borderedProminent)
+                Button { dismiss() } label: { Text("Not now").frame(maxWidth: .infinity) }
                     .buttonStyle(.bordered)
             }
             .controlSize(.large)

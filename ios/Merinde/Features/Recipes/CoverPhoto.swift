@@ -358,27 +358,3 @@ struct DishPhotoRow: View {
         return [place, CoverText.replacing(at: target.usual, in: recipes)].compactMap(\.self).joined(separator: " ")
     }
 }
-
-/// Says first how many photos would be lost.
-struct SignOutButton: View {
-    @Environment(AuthModel.self) private var auth
-    @Environment(PhotosModel.self) private var photos
-    var onSignOut: () -> Void = {}
-    @State private var isAsking = false
-
-    private var unsent: Int { photos.unsent(of: auth.user?.id) }
-
-    var body: some View {
-        Button("Sign out", role: .destructive) { if unsent > 0 { isAsking = true } else { signOut() } }
-            .confirmationDialog("Sign out?", isPresented: $isAsking, titleVisibility: .visible) {
-                Button("Sign out", role: .destructive, action: signOut)
-            } message: {
-                Text("\(unsent) photos aren't sent yet. Signing out deletes them.")
-            }
-    }
-
-    private func signOut() {
-        auth.signOut()
-        onSignOut()
-    }
-}

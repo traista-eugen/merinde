@@ -248,7 +248,7 @@ Scan, check, save. **All money is whole bani or cents:** `1029` is 10,29. Never 
 
 ### Reading
 
-- **`photos`**: 1 to 4 JPEGs of one receipt as base64, from top to bottom, 6 MB together, at most 2048 px on a side, upright. They have 1 minute to arrive, and one person sends one receipt at a time. `unavailable`: they were too slow or cut off, or you or too many others are sending; send them again. **They can overlap**: tell people to let them, rather than miss a line. They aren't kept, so the phone keeps them until the receipt is saved.
+- **`photos`**: 1 to 4 JPEGs of one receipt as base64, from top to bottom, 6 MB together, at most 2048 px on a side, upright. They have 1 minute to arrive, and one person sends one receipt at a time. `unavailable`: they were too slow or cut off, or you or too many others are sending; send them again. **They can overlap**: tell people to let them, rather than miss a line. We don't keep them (the AI company [may](ai-models.md), for a limited time), so the phone holds them until the receipt is read.
 - **Nothing is saved** by reading. Show it for checking.
 
 `Reading` = `is_receipt` (false: "This doesn't look like a receipt", the rest is empty), `shop` (`chain`, `branch`, `country`), `date`, `is_old` (more than a year ago: ask whether the year is right), `time` (`18:42`), `currency`, `total`, `difference`, `saved` (all discounts together), `already_saved` (a `ReceiptInList`, or null), `ticked`, `lines`.

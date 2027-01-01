@@ -20,6 +20,15 @@ enum APIError: Error, Equatable {
     /// Never changes its meaning, so the app decides by it.
     struct Code: RawRepresentable, Hashable, Sendable {
         let rawValue: String
+        /// What it is about, such as the receipt that is saved already. Not part of which code it is.
+        private(set) var about: UUID?
+
+        init(rawValue: String) { self.rawValue = rawValue }
+
+        init(rawValue: String, about: UUID?) { (self.rawValue, self.about) = (rawValue, about) }
+
+        static func == (a: Code, b: Code) -> Bool { a.rawValue == b.rawValue }
+        func hash(into hasher: inout Hasher) { hasher.combine(rawValue) }
 
         static let wrongCredentials = Code(rawValue: "wrong_credentials")
         static let appleRefused = Code(rawValue: "apple_refused")
@@ -40,15 +49,21 @@ enum APIError: Error, Equatable {
         static let timeout = Code(rawValue: "timeout")
         static let noSpace = Code(rawValue: "no_space")
         static let goalTooLow = Code(rawValue: "goal_too_low")
+        static let receiptExists = Code(rawValue: "receipt_exists")
+        static let unknownProduct = Code(rawValue: "unknown_product")
     }
 
     private struct Body: Decodable {
-        struct Problem: Decodable { let code: String }
+        struct Problem: Decodable {
+            let code: String
+            let id: String?
+        }
         let error: Problem
     }
 
     init(status: Int, body: Data, retryAfter: String? = nil) {
-        let code = (try? JSONDecoder().decode(Body.self, from: body)).map { Code(rawValue: $0.error.code) }
+        let code = (try? JSONDecoder().decode(Body.self, from: body))
+            .map { Code(rawValue: $0.error.code, about: $0.error.id.flatMap(UUID.init)) }
         switch (status, code?.rawValue) {
         case (413, _): self = .tooLarge
         case (401, "not_signed_in"): self = .signedOut
