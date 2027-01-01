@@ -195,7 +195,7 @@ struct ReceiptLine: Identifiable, Codable, Equatable, Sendable {
 
     /// "This is that one", or nil: it isn't what was ticked.
     mutating func link(to ticked: UUID?) {
-        if let ticked { rejectedTicks.remove(ticked) } else if let tickedID { rejectedTicks.insert(tickedID) }
+        if ticked == nil, let tickedID { rejectedTicks.insert(tickedID) }
         tickedID = ticked
         // Another product can still be something else that was ticked.
         isLinkedByHand = ticked != nil
