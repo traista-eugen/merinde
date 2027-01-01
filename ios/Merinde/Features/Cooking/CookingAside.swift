@@ -215,7 +215,7 @@ private struct EndedOverAll: View {
 
     var body: some View {
         if let cooking = kitchen.cooking {
-            EndedCard(cooking: cooking, step: timer.step, onOpen: open) { kitchen.answerLater(timer) }
+            EndedCard(cooking: cooking, step: timer.step, onOpen: kitchen.isAside ? open : nil) { kitchen.answerLater(timer) }
                 .shadow(color: .black.opacity(0.25), radius: 14, y: 5)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                 .padding(12)

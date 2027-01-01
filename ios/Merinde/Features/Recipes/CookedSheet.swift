@@ -315,7 +315,8 @@ struct CookedSheet: View {
                 if endsCooking { Text("You're cooking this now. Saving ends cooking and its timers.") }
             }
             .listRowBackground(Color.card)
-            if let recipe = recipes.recipe(ofVariant: variant), let shown = recipe.variants.first(where: { $0.id == variant }) {
+            // The end of cooking mode has one of its own.
+            if onSaved == nil || endsCooking, let recipe = recipes.recipe(ofVariant: variant), let shown = recipe.variants.first(where: { $0.id == variant }) {
                 Section { DishPhotoRow(recipe: recipe, variant: shown) }.listRowBackground(Color.card)
             }
             Section {

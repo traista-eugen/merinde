@@ -65,6 +65,8 @@ struct CookingView: View {
                 Text("Allow notifications to hear the timers with the phone locked too. This one is running already.")
             }
         }
+        // Out here, where it stays when the last step is finished.
+        .takesStepPhotos()
     }
 
     /// The time counts from the tap, whatever is answered.
@@ -81,6 +83,7 @@ struct CookingView: View {
 private struct CookingSteps: View {
     @Environment(CookingModel.self) private var kitchen
     @Environment(RecipesModel.self) private var recipes
+    @Environment(PhotosModel.self) private var photos
     @Environment(\.dynamicTypeSize) private var typeSize
     @AccessibilityFocusState private var isStepFocused: Bool
 
@@ -93,15 +96,18 @@ private struct CookingSteps: View {
     private var shown: Int { min(kitchen.shown, cooking.count - 1) }
     private var isDone: Bool { cooking.done.contains(shown) }
     private var timer: Cooking.Timer? { cooking.timer(of: shown) }
+    private var ofStep: CookingPhotos? { CookingPhotos(cooking, step: shown, recipes) }
 
     var body: some View {
+        let ofStep = ofStep, pictures = ofStep?.items(photos) ?? []
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 if typeSize.isAccessibilitySize { place(alignment: .leading) }
                 if warnings.isNew { warnings.cards } else { warnings.pills }
                 OutdatedAllergiesCard()
                 step(warnings.check)
-                if !isDone { clock }
+                if let ofStep, !pictures.isEmpty { CookingPhotoRow(photos: ofStep, items: pictures) }
+                if !isDone { clock(besidePhotos: !pictures.isEmpty) }
                 amounts(warnings.check)
                 if cooking.times == nil, let variant { StepTimesCard(variant: variant) }
             }
@@ -139,6 +145,7 @@ private struct CookingSteps: View {
                 CloseCooking()
                 if !typeSize.isAccessibilitySize { place(alignment: .center).frame(maxWidth: .infinity) }
                 if typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                if let place = ofStep?.free(photos) { AddStepPhoto(place: place) { RoundIcon(name: "camera") }.buttonStyle(.plain) }
                 MoreCooking(onStop: onStop).disabled(kitchen.isSaving)
             }
             StepBars(count: cooking.count) { $0 <= cooking.step || cooking.done.contains($0) }
@@ -212,20 +219,25 @@ private struct CookingSteps: View {
     }
 
     @ViewBuilder
-    private var clock: some View {
+    private func clock(besidePhotos: Bool) -> some View {
         if let timer, !timer.hasEnded(at: now) {
-            VStack(spacing: 14) {
-                TimerRing(name: CookingText.name(shown, of: cooking), timer: timer, now: now)
-                FlowLayout(isCentered: true) {
-                    Button("+1 min") { kitchen.addMinute(shown) }.accessibilityLabel("One more minute")
-                    Button("Stop") { kitchen.stopTimer(shown) }.accessibilityLabel("Stop the timer")
+            let name = CookingText.name(shown, of: cooking)
+            Group {
+                // Very large text has no ring anyway.
+                if besidePhotos, !typeSize.isAccessibilitySize {
+                    TimerCard(name: name, timer: timer, now: now) { timerButtons }
+                } else {
+                    VStack(spacing: 14) {
+                        TimerRing(name: name, timer: timer, now: now)
+                        FlowLayout(isCentered: true) { timerButtons }
+                    }
+                    .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
-                .controlSize(.large)
-                .font(.headline)
             }
-            .frame(maxWidth: .infinity)
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
+            .font(.headline)
         }
         if let next = cooking.meanwhile(shown), let times = cooking.times {
             let minutes = times.steps[next.step].minutes
@@ -248,6 +260,12 @@ private struct CookingSteps: View {
             }
             .modifier(CookingCard())
         }
+    }
+
+    @ViewBuilder
+    private var timerButtons: some View {
+        Button("+1 min") { kitchen.addMinute(shown) }.accessibilityLabel("One more minute")
+        Button("Stop") { kitchen.stopTimer(shown) }.accessibilityLabel("Stop the timer")
     }
 
     // MARK: Amounts

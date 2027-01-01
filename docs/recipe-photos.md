@@ -1,6 +1,6 @@
 # Recipe photos
 
-_2026-12-29. In the MVP ([#116](https://github.com/traista-eugen/merinde/issues/116), [#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://github.com/traista-eugen/merinde/issues/118)). Built on the server: storage (2026-12-30), and covers and step photos (2026-12-31). In the app: covers and step photos (2026-12-31); photos in cooking mode not yet._
+_2026-12-29. In the MVP ([#116](https://github.com/traista-eugen/merinde/issues/116), [#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://github.com/traista-eugen/merinde/issues/118)). Built on the server: storage (2026-12-30), and covers and step photos (2026-12-31). In the app: covers and step photos (2026-12-31), and photos in cooking mode (2027-01-01)._
 
 Your own photos: one on the recipe, and as many as you need on its steps, to see next time how it should look at each stage.
 

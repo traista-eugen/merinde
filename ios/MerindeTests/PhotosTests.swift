@@ -1415,6 +1415,69 @@ final class StepPhotoTests: XCTestCase {
         XCTAssertNil(place.step(in: version(["Bake.", "Bake."], [])), "Nobody can say which")
     }
 
+    private func cook(_ recipe: Recipe, variant: Int = 0) -> Cooking {
+        let version = recipe.variants[variant].current
+        return Cooking(
+            user: UUID(), household: UUID(), recipe: recipe.id, variant: recipe.variants[variant].id, version: version.id, title: recipe.title,
+            content: version.content, times: nil, servings: 2, now: Date())
+    }
+
+    func testCookingShowsThePhotosOfItsStep() async throws {
+        let recipe = await loaded(), cooking = cook(recipe)
+        XCTAssertEqual(CookingPhotos(cooking, step: 0, recipes)?.items(photos).map(\.id), [one])
+        let second = try XCTUnwrap(CookingPhotos(cooking, step: 1, recipes))
+        XCTAssertTrue(second.items(photos).isEmpty)
+        XCTAssertEqual(second.free(photos), StepPlace(2, of: recipe.variants[0], in: recipe.id))
+        XCTAssertNil(CookingPhotos(cooking, step: 2, recipes))
+    }
+
+    func testCookingShowsThePhotosOfItsVariant() async {
+        var recipe = await loaded()
+        recipe.variants[1].current = version(["Mix.", "Bake."], [StepPhoto(id: two, step: 1)])
+        service.saved = [recipe]
+        await recipes.load()
+        XCTAssertEqual(CookingPhotos(cook(recipe, variant: 1), step: 0, recipes)?.items(photos).map(\.id), [two])
+    }
+
+    /// Someone changes the recipe while it is being cooked.
+    func testCookingFindsItsStepInANewerVersion() async throws {
+        var recipe = await loaded()
+        let cooking = cook(recipe)
+        recipe.variants[0].current = version(["Heat.", "Mix."], [StepPhoto(id: two, step: 1), StepPhoto(id: one, step: 2)], number: 2)
+        service.saved = [recipe]
+        await recipes.load()
+        let mix = try XCTUnwrap(CookingPhotos(cooking, step: 0, recipes))
+        XCTAssertEqual(mix.items(photos).map(\.id), [one])
+        // The server follows the step from the version that is being cooked.
+        XCTAssertEqual(mix.free(photos)?.version, cooking.version)
+        XCTAssertEqual(mix.free(photos)?.step, 1)
+        XCTAssertNil(CookingPhotos(cooking, step: 1, recipes), "Nobody bakes any more")
+
+        // One taken now shows at that step at once.
+        photoService.sending = [URLError(.notConnectedToInternet)]
+        photos.start(for: PhotosModel.Owner(user: UUID(), household: UUID()))
+        try await photos.add(TestPicture.small, to: mix.place)
+        await photos.waitForSending()
+        XCTAssertEqual(mix.items(photos).count, 2)
+
+        recipe.variants.removeFirst()
+        service.saved = [recipe]
+        await recipes.load()
+        XCTAssertNil(CookingPhotos(cooking, step: 0, recipes), "The variant was deleted")
+    }
+
+    func testAFullStepHasNoCameraInCookingMode() async throws {
+        var recipe = await loaded()
+        let cooking = cook(recipe)
+        recipe.variants[0].current.photos = (0..<5).map { _ in StepPhoto(id: UUID(), step: 1) }
+        service.saved = [recipe]
+        await recipes.load()
+        let full = try XCTUnwrap(CookingPhotos(cooking, step: 0, recipes))
+        XCTAssertEqual(full.items(photos).count, 5)
+        XCTAssertNil(full.free(photos))
+        XCTAssertNotNil(CookingPhotos(cooking, step: 1, recipes)?.free(photos))
+    }
+
     /// Ana's question is open, and Mihai deletes or moves that photo.
     func testAQuestionStaysAboutItsPhoto() {
         var viewing = PhotoViewing(shown: one)

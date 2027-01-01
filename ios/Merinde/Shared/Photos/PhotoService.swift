@@ -31,6 +31,12 @@ struct StepPlace: Codable, Hashable, Sendable {
         text = step.flatMap { variant.current.content.steps.indices.contains($0 - 1) ? variant.current.content.steps[$0 - 1] : nil }
     }
 
+    /// For a step of the version that is being cooked, which may not be the newest any more.
+    init(_ step: Int, of cooking: Cooking) {
+        (recipe, variant, version, self.step) = (cooking.recipe, cooking.variant, cooking.version, step + 1)
+        text = cooking.content.steps[step]
+    }
+
     /// Where it belongs in this version. Nil under Other photos.
     func step(in version: RecipeVersion) -> Int? {
         if version.id == self.version { return step }

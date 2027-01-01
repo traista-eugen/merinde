@@ -665,6 +665,32 @@ final class CookingModelTests: XCTestCase {
         XCTAssertNotNil(reopened().unanswered(at: now), "Nobody knows by now who saw it")
     }
 
+    func testATimerThatEndsUnderTheCameraShowsOverIt() {
+        model.resume(for: me)
+        model.begin(cooking([step(10, free: true), step(5, free: true, during: 1), step(5)]))
+        wait()
+        model.startTimer(0)
+        wait()
+        model.show(1)
+        wait()
+        model.startTimer(1)
+        now += 6 * 60
+        model.covered(true)
+        XCTAssertNil(model.unanswered(at: now), "They saw that one on the cooking screen")
+        now += 5 * 60
+        XCTAssertEqual(model.unanswered(at: now)?.step, 0)
+        model.answerLater(model.unanswered(at: now)!)
+        XCTAssertNil(model.unanswered(at: now))
+        model.addMinute(0)
+        now += 61
+        XCTAssertEqual(model.unanswered(at: now)?.step, 0, "It rang again")
+        model.covered(false)
+        XCTAssertNil(model.unanswered(at: now), "The cooking screen shows it")
+        model.addMinute(0)
+        now += 61
+        XCTAssertNil(model.unanswered(at: now), "Also one that ends after that")
+    }
+
     func testWhatTheBarSays() {
         model.resume(for: me)
         model.begin(cooking())

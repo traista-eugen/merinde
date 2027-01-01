@@ -6,6 +6,7 @@ struct CookingEnd: View {
     @Environment(CookingModel.self) private var kitchen
     @Environment(PlanModel.self) private var plan
     @Environment(PantryModel.self) private var pantry
+    @Environment(RecipesModel.self) private var recipes
     @Environment(Connectivity.self) private var connectivity
     @Environment(ToastCenter.self) private var toasts
 
@@ -31,6 +32,9 @@ struct CookingEnd: View {
                 // Now it is served.
                 if warnings.isNew { warnings.cards } else { warnings.pills }
                 OutdatedAllergiesCard()
+                if let recipe = recipes.recipe(ofVariant: cooking.variant), let variant = recipe.variants.first(where: { $0.id == cooking.variant }) {
+                    DishPhotoRow(recipe: recipe, variant: variant).modifier(CookingCard())
+                }
                 food(model)
             }
             .padding(20)
