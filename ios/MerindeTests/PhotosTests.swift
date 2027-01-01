@@ -606,6 +606,30 @@ final class PhotosModelTests: XCTestCase {
         }
     }
 
+    /// The new one was on its way when the other was chosen, so it still named the one before.
+    func testACoverOnItsWayWhileAnotherIsChosenIsTriedAgain() async throws {
+        let before = UUID(), chosen = UUID(), choosing = Gate(), placing = Gate()
+        service.shown = [soup: before]
+        photos.start(for: owner)
+        let seen = photos.seenCover(at: soup, before)
+        service.whilePlacing = { await choosing.wait() }
+        let choice = Task { await photos.setCover(chosen, at: soup, seen: seen) }
+        await until { service.calls.count == 1 }
+        service.whilePlacing = { await placing.wait() }
+        try await photos.addCover(TestPicture.small, at: soup, seen: photos.seenCover(at: soup, before))
+        let new = photos.waiting[0].id
+        await until { service.calls.last == .cover(new, soup, replaces: before) }
+        choosing.open()
+        let result = await choice.value
+        XCTAssertEqual(result, .done)
+        service.whilePlacing = nil
+        placing.open()
+        await photos.waitForSending()
+        XCTAssertEqual(service.shown, [soup: new])
+        XCTAssertEqual(service.calls.last, .cover(new, soup, replaces: chosen))
+        XCTAssertTrue(photos.waiting.isEmpty)
+    }
+
     func testRemovingACoverComesBackWhenItCantBeSaved() async {
         let photo = UUID()
         photos.start(for: owner)

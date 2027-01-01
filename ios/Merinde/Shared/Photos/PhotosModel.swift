@@ -592,10 +592,10 @@ final class PhotosModel {
     /// The server deletes what nothing shows a day after it was sent. Somewhat less, for a clock that isn't right.
     private static let staysUnplaced: TimeInterval = 20 * 3600
 
-    /// Whether `gone` says that someone deleted it, everywhere: it may have been there, and it isn't gone by itself. A cover is
+    /// Whether `gone` says that someone deleted it, everywhere: it was there, or it can't be gone by itself yet. A cover is
     /// only ever replaced, and then the person is asked.
     private func isDeletedBySomeone(_ photo: WaitingPhoto) -> Bool {
-        photo.step != nil && photo.mayBePlaced && (photo.wasSeen || photo.sentAt.map { Date().timeIntervalSince($0) < Self.staysUnplaced } ?? false)
+        photo.step != nil && (photo.wasSeen || photo.sentAt.map { Date().timeIntervalSince($0) < Self.staysUnplaced } ?? false)
     }
 
     private func deliver(_ photo: WaitingPhoto, _ generation: Int) async throws {
