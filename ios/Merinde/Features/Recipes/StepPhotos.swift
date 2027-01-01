@@ -100,7 +100,7 @@ struct StepPhotoTiles: View {
                     if item.waiting != nil {
                         Image(systemName: problem == nil ? "icloud.and.arrow.up" : "exclamationmark.icloud")
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(problem == nil ? Color.white : .paper)
                             .padding(4)
                             .background(problem == nil ? Color.black.opacity(0.55) : Color.beet, in: Circle())
                             .padding(3)

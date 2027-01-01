@@ -194,6 +194,8 @@ private struct StepPhotoPicker: View {
                                 if photo.id == isShown { Image(systemName: "checkmark.circle.fill").foregroundStyle(.white, Color.accentColor).padding(6) }
                             }
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            // The picture is wider than its tile.
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .disabled(photo.id == isShown)
