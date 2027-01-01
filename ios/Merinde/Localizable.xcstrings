@@ -12251,6 +12251,16 @@
           }
         }
       }
+    },
+    "The receipt is thrown away": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bonul e aruncat"
+          }
+        }
+      }
     }
   }
 }

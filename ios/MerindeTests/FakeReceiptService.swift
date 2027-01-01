@@ -1,8 +1,8 @@
 import XCTest
 @testable import Merinde
 
-/// Scripted stand-in for the backend's receipts. As the backend, it saves each id once, and remembers as deleted only what
-/// it had: one that it never got can still be saved later.
+/// Scripted stand-in for the backend's receipts. As the backend, it saves each id once, and one that was deleted or thrown
+/// away is never saved again. (Not for ever: nobody should count on it, so the phone doesn't send one it throws away.)
 final class FakeReceiptService: ReceiptService, @unchecked Sendable {
     /// What a photo is read as. Nil: it isn't a receipt.
     var reading: ReceiptDraft? = FakeReceiptService.draft()
@@ -13,6 +13,8 @@ final class FakeReceiptService: ReceiptService, @unchecked Sendable {
     var losesAnswer = false
     var listError: Error?
     var deleteError: Error?
+    /// The backend has thrown it away, and the answer is lost.
+    var losesDeleteAnswer = false
     var hasMore = false
     /// What a search finds, by what was typed.
     var products: [String: [FoundProduct]] = [:]
@@ -77,9 +79,10 @@ final class FakeReceiptService: ReceiptService, @unchecked Sendable {
     func delete(_ id: ReceiptInfo.ID, undoPantry: Bool) async throws {
         await wait()
         if let deleteError { throw deleteError }
-        if saved.contains(where: { $0.info.id == id }) { gone.insert(id) }
+        gone.insert(id)
         saved.removeAll { $0.info.id == id }
         deleted.append((id, undoPantry))
+        if losesDeleteAnswer { throw URLError(.timedOut) }
     }
 
     func products(matching query: String, on date: Day?) async throws -> [FoundProduct] {

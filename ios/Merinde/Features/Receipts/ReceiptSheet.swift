@@ -161,6 +161,8 @@ private struct ReceiptsOnTabs: ViewModifier {
         case .needsLook(let id): offer(String(localized: "A receipt isn't saved yet")) { receipts.open(id) }
         case .deleted:
             toasts.show(String(localized: "That receipt was deleted, so it wasn't saved again"), actionTitle: String(localized: "OK")) {}
+        case .thrownAway:
+            toasts.show(String(localized: "The receipt is thrown away"), actionTitle: String(localized: "OK")) {}
         }
     }
 }

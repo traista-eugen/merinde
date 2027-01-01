@@ -263,6 +263,8 @@ struct ReceiptDraft: Identifiable, Codable, Equatable, Sendable {
     var savesAnyway = false
     /// The backend didn't take it as it is.
     var isRefused = false
+    /// Somebody threw it away here, and nobody knows whether the backend heard.
+    var isThrownAway = false
     /// An old date is the right one.
     private(set) var isDateConfirmed = false
 

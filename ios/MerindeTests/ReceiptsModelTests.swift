@@ -405,12 +405,15 @@ final class ReceiptsModelTests: XCTestCase {
 
     func testItIsSentAgainByItself() async {
         model = make(retryTime: .milliseconds(5))
-        let id = await read()
-        service.saveErrors = [APIError.later(nil, after: nil)]
-        await model.save(id)
-        XCTAssertEqual(model.drafts.count, 1)
-        for _ in 0..<200 where !model.drafts.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
-        XCTAssertEqual(service.saved.map(\.info.id), [id])
+        // The shop's signal is weak: the phone thinks it has internet, so no new connection wakes the app.
+        for error in [APIError.later(nil, after: nil), URLError(.notConnectedToInternet), URLError(.timedOut)] as [Error] {
+            let id = await read(FakeReceiptService.draft())
+            service.saveErrors = [error]
+            await model.save(id)
+            XCTAssertEqual(model.drafts.count, 1)
+            for _ in 0..<200 where !model.drafts.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
+            XCTAssertEqual(service.saved.last?.info.id, id, "\(error)")
+        }
     }
 
     func testOneThatCantBeSavedDoesNotStopTheOthers() async {
@@ -617,6 +620,19 @@ final class ReceiptsModelTests: XCTestCase {
         XCTAssertFalse(isGone)
         for _ in 0..<200 where !model.drafts.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
         XCTAssertEqual(service.saved.map(\.info.id), [id])
+    }
+
+    func testALostAnswerToThrowingAwayIsToldAsThrownAway() async {
+        let id = await read()
+        service.losesAnswer = true
+        await model.save(id)
+        service.losesDeleteAnswer = true
+        let isGone = await model.discard(id)
+        XCTAssertFalse(isGone)
+        await model.send()
+        XCTAssertEqual(news, [.thrownAway], "Nobody else deleted it")
+        XCTAssertTrue(model.drafts.isEmpty)
+        XCTAssertTrue(service.saved.isEmpty)
     }
 
     func testSavedWhileItIsThrownAwayIsNotToldAsSaved() async {
