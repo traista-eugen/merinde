@@ -33,7 +33,7 @@ struct CookingActivity: ActivityAttributes {
         let timers: [Timer]
         /// When the next of them ends.
         let staleAt: Date?
-        /// The step that is open, from 0. Nil once all are done.
+        /// The open step, from 0, for Done. Nil once all are done, and for one whose timer hasn't been started.
         let step: Int?
         /// "Step 3 of 5"
         let place: String
@@ -47,6 +47,8 @@ struct CookingActivity: ActivityAttributes {
         let meanwhile: String?
         let addMinute: String
         let done: String
+        /// "Open", instead of Done for a step whose timer hasn't been started.
+        let open: String?
     }
 
     /// A tap that isn't on a button.

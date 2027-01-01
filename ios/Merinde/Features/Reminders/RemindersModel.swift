@@ -48,8 +48,10 @@ final class RemindersModel {
     private(set) var permission = ReminderPermission.notAsked
     /// Of the alarms for timers. Nil before iOS 26, which has none.
     private(set) var alarmPermission: ReminderPermission?
-    /// A timer is heard with the app closed.
-    var ringsTimers: Bool { permission == .allowed || alarmPermission == .allowed }
+    /// iOS took no alarm for a timer that runs, as when there are too many. Then only a notification can tell.
+    private(set) var refusesAlarm = false
+    /// Every timer is heard with the app closed.
+    var ringsTimers: Bool { permission == .allowed || (alarmPermission == .allowed && !refusesAlarm) }
     /// Set by a tap until the tabs have gone there, which may be after the app has started.
     var opened: Destination?
 
@@ -247,6 +249,7 @@ final class RemindersModel {
         await enqueue { [scheduler, alarms] in
             await scheduler.removeAll()
             _ = await alarms.replace(with: [], ended: [])
+            await self.alarmsSet(left: [])
         }
     }
 
@@ -282,10 +285,13 @@ final class RemindersModel {
         await enqueue { [scheduler, alarms] in
             // An alarm takes the notification's place: both would ring.
             let left = hasAlarms ? await alarms.replace(with: running, ended: ended) : running
+            await self.alarmsSet(left: hasAlarms ? left : [])
             await scheduler.replace([.timer], with: notifies ? left.map(\.reminder) : [], for: user)
             await scheduler.clear(.timer, except: Set(ended.map { Reminder.timerID($0.id) }))
         }
     }
+
+    private func alarmsSet(left: [CookingTimer]) { refusesAlarm = !left.isEmpty }
 
     private func enqueue(_ work: @escaping @Sendable () async -> Void) async {
         let task = Task { [previous = scheduling] in

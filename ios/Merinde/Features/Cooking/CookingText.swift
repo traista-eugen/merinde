@@ -7,6 +7,8 @@ enum CookingText {
     static func name(_ step: Int, of cooking: Cooking) -> String { cooking.name(of: step) ?? self.step(step) }
     static func step(_ step: Int) -> String { String(localized: "Step \(step + 1)") }
     static func ended(_ name: String) -> String { String(localized: "Time's up: \(name)") }
+    /// "Cooked through? Roast", where there is no room for the sentence.
+    static func isCookedThrough(_ name: String) -> String { String(localized: "Cooked through? \(name)") }
     static var check: String { String(localized: "Check that it's cooked through.") }
 
     /// "Ready at 19:00", with the day when that is another one, or "Ready at about 18:40" without a time to keep. "Ready at

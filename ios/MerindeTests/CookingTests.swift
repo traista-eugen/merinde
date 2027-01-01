@@ -552,6 +552,19 @@ final class CookingModelTests: XCTestCase {
         XCTAssertNil(model.leftSince)
     }
 
+    func testATimerOverMidnightIsStillThisPot() {
+        model.resume(for: me)
+        now = TimeOfDay(minutes: 23 * 60).on(Day(start))
+        let soup = again(cooking([step(180, free: true), step(5)]), for: nil)
+        model.begin(soup)
+        wait()
+        model.startTimer(0)
+        model.putAside()
+        now += 2 * 3600
+        XCTAssertNil(model.leftSince)
+        XCTAssertTrue(model.goesOn(soup.variant, for: soup.target))
+    }
+
     /// A pot from Monday stays Monday's when someone only opens it on Wednesday.
     func testLookingAtAnOldPotDoesntMakeItTodays() {
         model.resume(for: me)
@@ -1103,6 +1116,7 @@ final class CookingModelTests: XCTestCase {
         }
         let seven = TimeOfDay(minutes: 19 * 60).on(dinner.day)
         XCTAssertEqual(cooking(at: seven).readyBy, seven)
+        XCTAssertEqual(CookingActivity(cooking(at: seven)).cover, 2, "The recipe's colour goes along to the Lock Screen")
         XCTAssertEqual(cooking(at: seven.addingTimeInterval(3600)).readyBy, seven, "Late")
         XCTAssertNil(cooking(at: seven.addingTimeInterval(20 * 3600)).readyBy, "The next day")
         XCTAssertNil(cooking(at: seven, readyBy: seven.addingTimeInterval(-13 * 3600)).readyBy, "Long gone")

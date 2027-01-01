@@ -12,6 +12,8 @@ struct CookingTimer: Equatable, Sendable {
     let endsAt: Date
     let title: String
     let body: String
+    /// An alarm has one text, and iOS cuts it after two short lines. So what to check comes first, then the recipe.
+    let alarmText: String
 
     /// Of those that still run, the next ones first.
     static func running(_ timers: [CookingTimer], now: Date) -> [CookingTimer] {
@@ -33,10 +35,11 @@ struct CookingTimer: Equatable, Sendable {
 extension Cooking {
     var reminders: [CookingTimer] {
         timers.map { timer in
-            let check = times?.steps[timer.step].cookThrough == true ? [CookingText.check] : []
+            let name = CookingText.name(timer.step, of: self), cookThrough = times?.steps[timer.step].cookThrough == true
             return CookingTimer(
-                id: "\(id.uuidString)-\(timer.step)", cooking: id, step: timer.step, endsAt: timer.endsAt, title: CookingText.ended(CookingText.name(timer.step, of: self)),
-                body: ([title] + check).joined(separator: ". "))
+                id: "\(id.uuidString)-\(timer.step)", cooking: id, step: timer.step, endsAt: timer.endsAt, title: CookingText.ended(name),
+                body: ([title] + (cookThrough ? [CookingText.check] : [])).joined(separator: ". "),
+                alarmText: "\(cookThrough ? CookingText.isCookedThrough(name) : CookingText.ended(name))\n\(title)")
         }
     }
 }

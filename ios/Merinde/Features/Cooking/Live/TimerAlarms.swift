@@ -37,8 +37,8 @@ struct SystemAlarms: TimerAlarms {
         var failed: [CookingTimer] = []
         for timer in timers {
             let id = timer.alarmID, known = old.first { $0.id == id }
-            // Set anew it could miss a timer that ends right now.
-            if let known, known.state == .scheduled, known.schedule == .fixed(timer.endsAt) { continue }
+            // Set anew it could miss a timer that ends right now, or silence one that has just begun to ring.
+            if let known, known.schedule == .fixed(timer.endsAt) { continue }
             if known != nil { remove(id) }
             do { _ = try await manager.schedule(id: id, configuration: Self.alarm(timer)) } catch { failed.append(timer) }
         }
@@ -54,7 +54,7 @@ struct SystemAlarms: TimerAlarms {
 
     @available(iOS 26, *)
     private static func alarm(_ timer: CookingTimer) -> AlarmManager.AlarmConfiguration<NoMetadata> {
-        let title = LocalizedStringResource(stringLiteral: timer.title)
+        let title = LocalizedStringResource(stringLiteral: timer.alarmText)
         let more = AlarmButton(text: "+1 min", textColor: .black, systemImageName: "plus")
         let alert = if #available(iOS 26.1, *) {
             AlarmPresentation.Alert(title: title, secondaryButton: more, secondaryButtonBehavior: .custom)

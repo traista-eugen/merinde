@@ -155,10 +155,11 @@ extension Cooking {
         if begun[step] == nil { (begun[step], touchedAt) = (now, now) }
     }
 
-    /// The last thing that happened to it: a step opened or finished, something done to a timer, or one that ended. Looking isn't one.
-    func lastTouched(at now: Date) -> Date {
-        ([touchedAt, finishedAt].compactMap { $0 } + begun.values + ended(at: now).map(\.endsAt)).max() ?? now
-    }
+    /// The last thing the cook did: a step opened or finished, or something with a timer. Looking isn't one.
+    var lastDone: Date { ([touchedAt, finishedAt].compactMap { $0 } + begun.values).max() ?? .distantPast }
+
+    /// The last thing that happened to it. A timer that ended is one too.
+    func lastTouched(at now: Date) -> Date { ended(at: now).map(\.endsAt).reduce(lastDone, max) }
 
     /// The cook says that it is the one on the stove.
     mutating func goOn(at now: Date) { touchedAt = now }
@@ -166,7 +167,8 @@ extension Cooking {
     /// Ends its timer too. After a step done alongside comes the next one alongside, else the one whose timer runs. When
     /// another step is open, that one stays.
     mutating func finish(_ step: Int, at now: Date) {
-        guard isOpen(step) else { return }
+        // One whose timer runs was open, even if the step it is alongside has been stopped since.
+        guard isOpen(step) || timer(of: step) != nil else { return }
         touchedAt = now
         done.insert(step)
         timers.removeAll { $0.step == step }

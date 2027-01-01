@@ -137,7 +137,7 @@ _Built ([#115](https://github.com/traista-eugen/merinde/issues/115))._ One Live 
 | Dynamic Island, minimal (another app is there too) | A countdown ring |
 | Dynamic Island, expanded (touch and hold) | The two timers that end next, "Meanwhile: Salad", when the food is ready, the same buttons |
 | StandBy | The ring at the top; a tap shows the Lock Screen view, full screen |
-| No timer running | "Step 3 of 4", its name, and when the food is ready |
+| No timer running | "Step 3 of 4", its name, when the food is ready, and **Done**. For a step whose timer hasn't been started **Open** instead, which opens the app: one tap mustn't finish a roast |
 
 - **Look:** the app's own colours, serif title and symbols from the [design system](design/design-system.md); system materials and animations. The bar and ring are the system's, because only those move by themselves.
 - **Runs by itself:** the system draws the countdown from the end time, so it's right with the app closed. No server or push.
@@ -145,15 +145,16 @@ _Built ([#115](https://github.com/traista-eugen/merinde/issues/115))._ One Live 
 - **A timer ends:** the activity's `staleDate` is the end of the next timer, so it changes to "Time's up: Roast" without the app. Two limits of iOS, only push gets around them. A timer that runs up to them stops at 0:00 and rings on time; only the text is late:
   - It works once. For a later timer the text catches up when the app or one of our buttons runs, including Stop on the alarm.
   - Never sooner than 2 minutes after the last change, so after +1 min the text comes a minute late.
-- **Rings in silent mode on iOS 26 and later:** AlarmKit, after asking once with the first timer. Scheduled for a fixed time, never as an AlarmKit countdown, which would bring a second activity. It replaces the timer's notification: both would ring. Refused, impossible, or iOS 17–25: the notification.
+- **Rings in silent mode on iOS 26 and later:** AlarmKit, after asking once with the first timer. Scheduled for a fixed time, never as an AlarmKit countdown, which would bring a second activity. It replaces the timer's notification: both would ring. Its text names the recipe too, and after meat, fish or eggs asks "Cooked through? Roast" first. Refused, or iOS 17–25: the notification. The same when iOS takes no alarm for one timer, as with too many; with notifications off the app then warns, rings itself and keeps the screen on.
 - **Buttons** are `LiveActivityIntent`s: they run in the app's process without opening it; iOS starts the app unseen when it's closed, which takes a few seconds. The app then reads what is being cooked from its file. On a locked iPhone they first ask to unlock. A tap anywhere else opens the current step.
 - **Done there doesn't mark warnings as seen:** the cooking screen still shows them in full.
-- **Each button carries the cooking and step it is shown with.** Is that step done, or something else being cooked, nothing changes. +1 min counts from now if that timer has ended, and moves the alarm or notification and `staleDate` too. Done ends that timer and finishes its step; with none running it finishes the current step.
+- **Each button carries the cooking and step it is shown with.** Is that step done, or something else being cooked, nothing changes. +1 min counts from now if that timer has ended, and moves the alarm or notification and `staleDate` too. Done ends that timer and finishes its step; with none running it finishes the current step, but never one whose timer hasn't been started or was stopped since.
 - **Start:** iOS lets an app start one only while it's open (or from such an intent), so it begins with Start cooking. From the notification, that action opens the app.
 - **End:** "Cooked it" or Stop cooking, with `.immediate`; otherwise it stays on the Lock Screen for up to 4 hours.
-- **After 8 hours** iOS ends an activity and may leave it on the Lock Screen for 4 more. The timer still rings. Starting the next step in the app removes the old one and begins a new one.
-- **One start per cooking:** whoever swipes it away doesn't get it back, also after the app was closed.
-- **Optional:** swiped away, or turned off in Settings, the timers still ring. If the alarm and notifications are both off, nothing rings with the app closed; the app says so before the first timer.
+- **After 8 hours** iOS ends an activity and may leave it on the Lock Screen for 4 more. The timer still rings. While the old one is still there, opening the app replaces it with a new one.
+- **Swiped away it stays away,** also after the app was closed. A new one only comes once something is done in the cooking after iOS must have taken the old one away: after those 8 hours, or a restart of the iPhone. Turned off in Settings and on again, it's back as soon as the app is opened. Only if iOS closed the app in between, nothing tells the two apart any more: then it counts as swiped.
+- **None for a forgotten pot:** left since an earlier day, no new one begins, until something is done.
+- **Optional:** swiped away, or turned off in Settings, the timers still ring. If alarms and notifications are both off, nothing rings with the app closed; the app says so before the first timer.
 - **Needs:** a widget extension, `NSSupportsLiveActivities`, `NSAlarmKitUsageDescription`, and code shared between app and extension. The state stays under 4 KB: only the steps on show, not the whole recipe. For a real iPhone the extension has its own App ID, `app.merinde.ios.live`; no capability, no push key.
 
 Sources: [Live Activities][live], [AlarmKit][alarm], [LiveActivityIntent][intent].

@@ -250,6 +250,9 @@ final class CookingModel {
         edit { $0.liveSince = now }
     }
 
+    /// Live Activities are off in Settings, so iOS has taken it away and not the person. Allowed again, it may come back.
+    func liveTurnedOff() { edit { $0.liveSince = nil } }
+
     // MARK: The recipe meanwhile
 
     /// The checks and step times of the very version that is being cooked can get newer. A newer version, or a recipe that is

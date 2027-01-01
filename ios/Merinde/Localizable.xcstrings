@@ -10034,6 +10034,16 @@
         }
       }
     },
+    "Cooked through? %@": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E pătruns? %@"
+          }
+        }
+      }
+    },
     "Check that it's cooked through.": {
       "localizations": {
         "ro": {

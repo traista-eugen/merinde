@@ -7,6 +7,10 @@ import Observation
 protocol CookingActivities {
     /// Those that iOS still shows. One that someone swiped away is gone.
     var shown: [ShownActivity] { get }
+    /// False when they are turned off in Settings.
+    var areAllowed: Bool { get }
+    /// When the iPhone was started. None of before is left then.
+    var phoneStarted: Date? { get }
     /// False when iOS refuses: turned off in Settings, too many, or the app isn't open.
     func start(_ activity: CookingActivity, _ state: CookingActivity.ContentState) -> Bool
     func update(_ id: String, _ state: CookingActivity.ContentState) async
@@ -52,8 +56,9 @@ final class LiveCooking {
         if kitchen.cooking?.id == cooking {
             switch button {
             case .addMinute(let step): kitchen.addMinute(step)
-            // The warnings on the cooking screen weren't seen: they show in full the next time.
-            case .done(let step): kitchen.finish(step)
+            // Not one whose timer hasn't been started, or was stopped since: a tap would skip the whole roast. The warnings on the
+            // cooking screen weren't seen: they show in full the next time.
+            case .done(let step): if kitchen.cooking?.canStartTimer(step) == false { kitchen.finish(step) }
             case .catchUp: break
             }
         }
@@ -72,23 +77,40 @@ final class LiveCooking {
     }
 
     private func bringUpToDate(_ kitchen: CookingModel) async {
-        let cooking = kitchen.cooking, now = kitchen.now
+        if !activities.areAllowed { kitchen.liveTurnedOff() }
+        let cooking = kitchen.cooking, now = kitchen.now, shown = activities.shown
         var mine: ShownActivity?
-        for activity in activities.shown {
+        for activity in shown {
             if activity.cooking == cooking?.id, !activity.isOver, mine == nil { mine = activity } else { await activities.end(activity.id) }
         }
         guard let cooking else { return }
         let state = CookingActivity.ContentState(cooking, at: now)
         if let mine {
             if mine.state != state { await activities.update(mine.id, state) }
-        } else if cooking.liveSince.map({ now.timeIntervalSince($0) >= Self.limit }) ?? true {
-            // Someone who swiped it away doesn't want it back.
+        } else if kitchen.leftSince == nil, shown.contains(where: { $0.cooking == cooking.id }) || mayBegin(cooking) {
             if activities.start(CookingActivity(cooking), state) { kitchen.liveBegan(cooking.id, at: now) }
         }
+    }
+
+    /// None is there. Someone who swiped it away doesn't want it back, and nobody wants one for a pot that is forgotten. So only
+    /// once something was done after iOS itself must have taken it away: when its time was over, or the iPhone started again.
+    private func mayBegin(_ cooking: Cooking) -> Bool {
+        guard let since = cooking.liveSince else { return true }
+        var gone = since.addingTimeInterval(Self.limit)
+        if let started = activities.phoneStarted, started > since { gone = min(gone, started) }
+        return cooking.lastDone >= gone
     }
 }
 
 struct SystemActivities: CookingActivities {
+    var areAllowed: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
+
+    var phoneStarted: Date? {
+        var time = timeval(), size = MemoryLayout<timeval>.size
+        guard sysctlbyname("kern.boottime", &time, &size, nil, 0) == 0, time.tv_sec > 0 else { return nil }
+        return Date(timeIntervalSince1970: TimeInterval(time.tv_sec))
+    }
+
     var shown: [ShownActivity] {
         Activity<CookingActivity>.activities.filter { $0.activityState != .dismissed }.map {
             ShownActivity(id: $0.id, cooking: $0.attributes.cooking, isOver: $0.activityState == .ended, state: $0.content.state)
@@ -123,19 +145,20 @@ extension CookingActivity {
 extension CookingActivity.ContentState {
     init(_ cooking: Cooking, at now: Date) {
         let all = cooking.isFinished ? [] : cooking.ended(at: now) + cooking.running(at: now)
-        let step = cooking.step, number = step + 1, count = cooking.count
+        // Done would skip one that runs on its own and hasn't been started.
+        let step = cooking.step, waits = cooking.canStartTimer(step), number = step + 1, count = cooking.count
         // What to do while the timer that ends last runs, as its step says in the app.
         let alongside = all.lazy.compactMap { cooking.meanwhile($0.step)?.step }.first { cooking.timer(of: $0) == nil }
         self.init(
             timers: all.prefix(2).map { Timer($0, of: cooking) },
             staleAt: cooking.running(at: now).first?.endsAt,
-            step: cooking.isFinished ? nil : step,
+            step: cooking.isFinished || waits ? nil : step,
             place: cooking.isFinished ? String(localized: "All steps are done") : String(localized: "Step \(number) of \(count)"),
             shortPlace: cooking.isFinished ? "✓" : String(localized: "step \(number)/\(count)"),
             name: cooking.isFinished ? nil : cooking.name(of: step),
             ready: CookingText.readyAt(cooking, at: now),
             meanwhile: alongside.map { String(localized: "Meanwhile: \(CookingText.name($0, of: cooking))") },
-            addMinute: String(localized: "+1 min"), done: String(localized: "Done"))
+            addMinute: String(localized: "+1 min"), done: String(localized: "Done"), open: waits ? String(localized: "Open") : nil)
     }
 }
 

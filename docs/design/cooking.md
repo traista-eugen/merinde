@@ -84,7 +84,7 @@ The recipe's cover colour, white text. At most 160 pt high, so the bar is thin a
 | Timers | Recipe name (serif) and "Ready at 19:00"; the timer that ends next: name, time left (large), bar; a second one, small, on the right; +1 min, Done |
 | Ended | Light `AccentColor` as background, also in the dark (white on the dark one is too faint), `bell`, "Time's up: Potatoes", under it "Check that it's cooked through." after meat, fish or eggs, +1 min, Done |
 | All steps done | "All steps are done", until "Cooked it" |
-| No timer | "Step 3 of 5", the step's name, Done |
+| No timer | "Step 3 of 5", the step's name, Done. One with a timer that isn't started: Open |
 | Large text | Only the timer that ends next, with two wide buttons |
 | Always On | Same layout on black, no fills; the system dims it |
 
@@ -100,4 +100,4 @@ StandBy isn't drawn: a ring at the top (the minimal view); a tap shows the Lock 
 
 ## Alarm
 
-From iOS 26, once allowed: the system's own full screen over the Lock Screen, or a banner while the phone is in use. "Time's up: Roast", **+1 min** in the accent colour, and iOS's stop. Stopping only ends the ringing; the step stays open.
+From iOS 26, once allowed: the system's own full screen over the Lock Screen, or a banner while the phone is in use. Two short lines, iOS cuts the rest: "Time's up: Potatoes" and the recipe. After meat, fish or eggs the first one is "Cooked through? Roast". **+1 min** in the accent colour, and iOS's stop. Stopping only ends the ringing; the step stays open.

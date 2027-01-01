@@ -115,8 +115,11 @@ private struct LockScreen: View {
         .padding(.vertical, 12)
         // Above this iOS cuts off what doesn't fit in 160 points.
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .frame(maxWidth: .infinity)
+        // Not as the tint: iOS has one for both, and the card would stay black when the phone wakes up.
+        .background(isDimmed ? .black : .clear)
         // Cover 1 is the light accent. `.accentColor` is blue here, and white on the dark accent is too faint.
-        .activityBackgroundTint(isDimmed ? .black : show.hasEnded ? .cover1 : show.cover)
+        .activityBackgroundTint(show.hasEnded ? .cover1 : show.cover)
         .activitySystemActionForegroundColor(.white)
         .widgetURL(CookingActivity.link)
     }
@@ -240,7 +243,7 @@ private struct Buttons: View {
     }
 }
 
-/// Ends the timer that is shown first. Without one it finishes the step that is open.
+/// Ends the timer that is shown first. Without one it finishes the step that is open, or opens the app for one that needs its timer.
 private struct DoneButton: View {
     let show: Show
     let isWide: Bool
@@ -253,6 +256,8 @@ private struct DoneButton: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text(verbatim: show.first?.done ?? show.state.done))
+        } else if let open = show.state.open {
+            Link(destination: CookingActivity.link) { ButtonLabel(text: open, isMain: true, isWide: isWide, height: height) }
         }
     }
 }

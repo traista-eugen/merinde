@@ -6,7 +6,7 @@ private let start = Date(timeIntervalSinceReferenceDate: 800_000_000 - 800_000_0
 private func at(_ minutes: Double) -> Date { start.addingTimeInterval(minutes * 60) }
 
 /// 0 Season, 1 Roast (hands-off, cook through), 2 Eggs alongside it (hands-off too), 3 Rest (hands-off).
-private func chicken(_ owner: CookingModel.Owner = .init(user: UUID(), household: UUID()), title: String = "Chicken", name: String? = nil) -> Cooking {
+private func chicken(_ owner: CookingModel.Owner = .init(user: UUID(), household: UUID()), title: String = "Chicken", name: String? = nil, begun: Date = start) -> Cooking {
     func step(_ minutes: Int, _ own: String, free: Bool = false, during: Int? = nil, cookThrough: Bool = false) -> RecipeTimes.Step {
         RecipeTimes.Step(name: name ?? own, minutes: minutes, handsOff: free, during: during, uses: [], cookThrough: cookThrough)
     }
@@ -15,7 +15,7 @@ private func chicken(_ owner: CookingModel.Owner = .init(user: UUID(), household
         content: RecipeContent(servings: 4, totalMinutes: 100, ingredients: [], steps: ["Season it.", "Roast it.", "Boil the eggs.", "Let it rest."]),
         times: RecipeTimes(totalMinutes: 100, handsOnMinutes: 25, steps: [
             step(10, "Season"), step(80, "Roast", free: true, cookThrough: true), step(15, "Eggs", free: true, during: 2), step(10, "Rest", free: true),
-        ]), servings: 4, readyBy: nil, now: start)
+        ]), servings: 4, readyBy: nil, now: begun)
 }
 
 @MainActor
@@ -23,6 +23,8 @@ final class FakeActivities: CookingActivities {
     var shown: [ShownActivity] = []
     /// What iOS says when they are turned off.
     var refuses = false
+    var areAllowed = true
+    var phoneStarted: Date?
     private(set) var started: [CookingActivity] = []
     private(set) var updates = 0
     private(set) var ended: [String] = []
@@ -83,6 +85,21 @@ final class CookingActivityTests: XCTestCase {
         XCTAssertEqual(now.name, "Season")
         XCTAssertNotNil(now.ready)
         XCTAssertNil(now.meanwhile)
+        XCTAssertNil(now.open)
+    }
+
+    /// One tap mustn't finish a roast that isn't in the oven.
+    func testNoDoneForAStepWhoseTimerHasntBeenStarted() {
+        var cooking = chicken()
+        cooking.finish(0, at: at(10))
+        var now = state(cooking, 10)
+        XCTAssertNil(now.step)
+        XCTAssertNotNil(now.open)
+        XCTAssertEqual(now.name, "Roast")
+        cooking.startTimer(1, at: at(10))
+        now = state(cooking, 10)
+        XCTAssertNil(now.open)
+        XCTAssertEqual(now.timers.map(\.step), [1])
     }
 
     func testARunningTimerAndWhatToDoMeanwhile() throws {
@@ -155,6 +172,9 @@ final class CookingActivityTests: XCTestCase {
         let now = state(cooking, 101)
         XCTAssertNil(now.step, "Nothing for Done to finish")
         XCTAssertNil(now.name)
+        XCTAssertNil(now.open)
+        XCTAssertNil(now.ready, "It is ready")
+        XCTAssertNotNil(state(chicken(), 0).ready)
         XCTAssertEqual(now.place, String(localized: "All steps are done"))
         XCTAssertEqual(now.timers, [])
     }
@@ -172,10 +192,26 @@ final class CookingActivityTests: XCTestCase {
         XCTAssertLessThan(size, 4096)
     }
 
+    /// An alarm says all that the notification did, as it is written.
+    func testAnAlarmSaysTheRecipeAndToCheckTheMeat() throws {
+        var cooking = chicken(title: "Chicken 3.5% @ home")
+        cooking.finish(0, at: at(10))
+        cooking.startTimer(1, at: at(10))
+        cooking.open(2, at: at(20))
+        cooking.startTimer(2, at: at(20))
+        let roast = try XCTUnwrap(cooking.reminders.first { $0.step == 1 }), eggs = try XCTUnwrap(cooking.reminders.first { $0.step == 2 })
+        for timer in [roast, eggs] {
+            XCTAssertTrue(timer.alarmText.hasSuffix("\nChicken 3.5% @ home"))
+            XCTAssertEqual(String(localized: LocalizedStringResource(stringLiteral: timer.alarmText)), timer.alarmText)
+        }
+        XCTAssertTrue(roast.alarmText.hasPrefix(CookingText.isCookedThrough("Roast")), "First, so iOS doesn't cut it")
+        XCTAssertTrue(eggs.alarmText.hasPrefix(CookingText.ended("Eggs")))
+    }
+
     func testAnAlarmIsTheSameForTheSameStep() {
         let cooking = UUID()
         func timer(_ step: Int, of id: UUID) -> CookingTimer {
-            CookingTimer(id: "", cooking: id, step: step, endsAt: start, title: "", body: "")
+            CookingTimer(id: "", cooking: id, step: step, endsAt: start, title: "", body: "", alarmText: "")
         }
         XCTAssertEqual(timer(1, of: cooking).alarmID, timer(1, of: cooking).alarmID)
         XCTAssertEqual(Set((0..<40).map { timer($0, of: cooking).alarmID }).count, 40)
@@ -193,7 +229,8 @@ final class LiveCookingTests: XCTestCase {
     private let me = CookingModel.Owner(user: UUID(), household: UUID())
     private let activities = FakeActivities(), scheduler = FakeScheduler()
     private var alarms = FakeAlarms(nil)
-    private var now = Date(timeIntervalSinceReferenceDate: (Date().timeIntervalSinceReferenceDate / 60).rounded(.down) * 60)
+    /// Tomorrow at 8:00, so 12 hours later is the same day, at whatever time the tests run.
+    private var now = TimeOfDay(minutes: 8 * 60).on(Day().adding(days: 1))
     private lazy var live = LiveCooking(activities)
     private lazy var kitchen = model()
     private lazy var reminders = RemindersModel(scheduler: scheduler, alarms: alarms, store: defaults)
@@ -211,7 +248,7 @@ final class LiveCookingTests: XCTestCase {
     /// The roast is in the oven and the eggs still to boil.
     private func roast() async {
         kitchen.resume(for: me)
-        kitchen.begin(chicken(me))
+        kitchen.begin(chicken(me, begun: now))
         await reminders.start(for: me.user)
         wait(minutes: 10)
         kitchen.finish(0)
@@ -225,7 +262,7 @@ final class LiveCookingTests: XCTestCase {
         kitchen.resume(for: me)
         await live.show(kitchen)
         XCTAssertTrue(activities.started.isEmpty)
-        kitchen.begin(chicken(me))
+        kitchen.begin(chicken(me, begun: now))
         await live.show(kitchen)
         await live.show(kitchen)
         XCTAssertEqual(activities.started.map(\.title), ["Chicken"])
@@ -242,7 +279,7 @@ final class LiveCookingTests: XCTestCase {
 
     func testAnotherRecipeTakesItsPlace() async {
         await roast()
-        kitchen.begin(chicken(me, title: "Soup"))
+        kitchen.begin(chicken(me, title: "Soup", begun: now))
         await live.show(kitchen)
         XCTAssertEqual(activities.shown.map(\.cooking), [kitchen.cooking?.id], "Not before the question is answered")
         kitchen.stopForWanted()
@@ -272,6 +309,64 @@ final class LiveCookingTests: XCTestCase {
         XCTAssertEqual(activities.started.count, 2)
         XCTAssertEqual(activities.ended, ["1"])
         XCTAssertEqual(activities.shown.map(\.isOver), [false])
+    }
+
+    /// iOS has taken it off the Lock Screen after 12 hours. Only looking brings none back: it may have been swiped away.
+    func testGoneForGoodItComesWithTheNextThingDone() async {
+        await roast()
+        activities.shown = []
+        wait(minutes: 7 * 60)
+        kitchen.addMinute(1)
+        await live.show(kitchen)
+        XCTAssertEqual(activities.shown, [], "iOS would still show it: they swiped it away")
+        wait(minutes: 5 * 60)
+        XCTAssertNil(kitchen.leftSince)
+        await live.show(kitchen)
+        XCTAssertEqual(activities.shown, [])
+        kitchen.finish(1)
+        await live.show(kitchen)
+        XCTAssertEqual(activities.shown.count, 1)
+    }
+
+    func testAForgottenPotGetsNone() async {
+        await roast()
+        activities.shown = activities.shown.map { ShownActivity(id: $0.id, cooking: $0.cooking, isOver: true, state: $0.state) }
+        for _ in 0..<3 {
+            wait(minutes: 24 * 60)
+            await live.show(kitchen)
+            XCTAssertEqual(activities.shown, [])
+        }
+        XCTAssertEqual(activities.started.count, 1)
+        kitchen.finish(1)
+        await live.show(kitchen)
+        XCTAssertEqual(activities.shown.count, 1, "It goes on after all")
+    }
+
+    func testAfterARestartItComesWithTheNextThingDone() async {
+        activities.phoneStarted = now - 3600
+        await roast()
+        activities.shown = []
+        wait(minutes: 10)
+        kitchen.addMinute(1)
+        await live.show(kitchen)
+        XCTAssertEqual(activities.shown, [], "Started before it began: they swiped it away")
+        activities.phoneStarted = now + 60
+        wait(minutes: 5)
+        await live.show(kitchen)
+        XCTAssertEqual(activities.shown, [])
+        kitchen.addMinute(1)
+        await live.show(kitchen)
+        XCTAssertEqual(activities.shown.count, 1)
+    }
+
+    func testSwitchedOffAndOnItComesBack() async {
+        await roast()
+        (activities.areAllowed, activities.refuses, activities.shown) = (false, true, [])
+        await live.show(kitchen)
+        XCTAssertEqual(activities.shown, [])
+        (activities.areAllowed, activities.refuses) = (true, false)
+        await live.show(kitchen)
+        XCTAssertEqual(activities.shown.count, 1)
     }
 
     func testTurnedOffItComesOnceItIsAllowed() async {
@@ -342,6 +437,38 @@ final class LiveCookingTests: XCTestCase {
         XCTAssertEqual(state?.timers, [])
         XCTAssertEqual(notified, [])
         XCTAssertEqual(kitchen.cooking?.safety.seen, [], "Nobody saw the warnings on the cooking screen")
+    }
+
+    /// Its timer was stopped in the app, and the Lock Screen still shows it.
+    func testDoneDoesntSkipAStepWhoseTimerWasStopped() async throws {
+        await roast()
+        let id = try XCTUnwrap(kitchen.cooking).id
+        kitchen.stopTimer(1)
+        wait(minutes: 1)
+        await live.press(.done(1), id, kitchen, reminders)
+        XCTAssertEqual(kitchen.cooking?.done, [0])
+        XCTAssertNotNil(state?.open)
+    }
+
+    /// The eggs boil on when the oven's timer is stopped.
+    func testDoneNextToAStoppedTimer() async throws {
+        await roast()
+        let id = try XCTUnwrap(kitchen.cooking).id
+        kitchen.show(2)
+        wait(minutes: 1)
+        kitchen.startTimer(2)
+        wait(minutes: 1)
+        kitchen.stopTimer(1)
+        wait(minutes: 1)
+        await live.press(.done(2), id, kitchen, reminders)
+        XCTAssertEqual(kitchen.cooking?.done, [0, 2])
+        XCTAssertEqual(kitchen.cooking?.timers, [])
+        XCTAssertEqual(kitchen.cooking?.step, 1)
+        wait(minutes: 1)
+        kitchen.startTimer(1)
+        wait(minutes: 80)
+        kitchen.finish(1)
+        XCTAssertEqual(kitchen.cooking?.step, 3, "And the rest as ever")
     }
 
     /// The Lock Screen can lag behind what was done in the app.
@@ -421,6 +548,30 @@ final class LiveCookingTests: XCTestCase {
         alarms.current = .denied
         await reminders.refresh(now: now)
         XCTAssertFalse(reminders.ringsTimers)
+    }
+
+    /// iOS takes only so many alarms. Without notifications nothing else rings, so the app has to say so and ring itself.
+    func testOneThatNothingRingsForIsSaid() async {
+        alarms = FakeAlarms(.allowed)
+        alarms.fails = [1]
+        scheduler.current = .denied
+        await roast()
+        XCTAssertEqual(alarms.set, [])
+        XCTAssertEqual(notified, [])
+        XCTAssertFalse(reminders.ringsTimers)
+        scheduler.current = .allowed
+        await reminders.refresh(now: now)
+        XCTAssertTrue(reminders.ringsTimers)
+        XCTAssertEqual(notified.count, 1)
+        scheduler.current = .denied
+        await reminders.refresh(now: now)
+        XCTAssertFalse(reminders.ringsTimers)
+        await reminders.reset()
+        XCTAssertFalse(reminders.refusesAlarm)
+        kitchen.stop()
+        alarms.fails = []
+        await roast()
+        XCTAssertTrue(reminders.ringsTimers, "This one has its alarm")
     }
 
     func testItAsksOnceAndMovesWhatRuns() async {
