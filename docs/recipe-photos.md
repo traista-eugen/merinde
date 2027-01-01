@@ -1,6 +1,6 @@
 # Recipe photos
 
-_2026-12-29. In the MVP ([#116](https://github.com/traista-eugen/merinde/issues/116), [#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://github.com/traista-eugen/merinde/issues/118)). Built on the server: storage (2026-12-30), and covers and step photos (2026-12-31). In the app: covers (2026-12-31); step photos not yet._
+_2026-12-29. In the MVP ([#116](https://github.com/traista-eugen/merinde/issues/116), [#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://github.com/traista-eugen/merinde/issues/118)). Built on the server: storage (2026-12-30), and covers and step photos (2026-12-31). In the app: covers and step photos (2026-12-31); photos in cooking mode not yet._
 
 Your own photos: one on the recipe, and as many as you need on its steps, to see next time how it should look at each stage.
 
@@ -24,6 +24,7 @@ Your own photos: one on the recipe, and as many as you need on its steps, to see
 - **Adding:** a camera button on each step, on the recipe page and in cooking mode. Up to 5 per step and 60 per variant, each with an optional caption ("this brown, not darker").
 - **Looking:** small tiles under the step; a tap opens them full screen, with zoom and swiping.
 - **Moving and deleting:** from the full-screen view. Deleting removes the photo from every version and variant, for everyone; the question says so ("Also in Original"). "Only from this variant" takes it off here, also as this variant's own cover, and keeps it there.
+- **Needs internet:** moving, making it the cover, and deleting. A photo that still waits can get a caption or be deleted; the rest comes once it is sent.
 
 ### When the recipe changes
 
@@ -49,7 +50,7 @@ An AI change can reword, add, remove or reorder steps, so a step's number isn't 
 - **Before sending:** turned upright, at most 2048 px on the long side, JPEG in sRGB, without metadata (place, time, phone). About 0.6 MB each (estimate).
 - **Without internet:** the photo is shown at once with "Waiting to be sent" and goes when there is a connection, also after a restart. The phone keeps its copy until the photo is in its place on the server, and sends it again if it's gone by then. It tries again after 20 seconds, then twice as long each time up to an hour, and when the connection comes back or the app opens; never before the server's `Retry-After`. A photo that keeps failing holds up no other. After `no_space` in an hour, or at "Try again".
 - **Which cover a new one replaces** is what was there when the person began to choose, not when they tapped "Use photo".
-- **The answer got lost:** the phone notes before it asks that the photo may be on the server. Taking it back then puts the one before back there too, and the next photo replaces either.
+- **The answer got lost:** the phone notes before it asks that the photo may be on the server. Taking it back then puts the one before back there too, and the next photo replaces either. A step photo taken back is deleted there.
 - **The list of waiting photos** outlives updates: new fields are optional. A list that can't be read is put aside, and no picture is erased until a version can read it, or the person signs out.
 - **Waiting photos** belong to one person and household, like unsent ticks. They lie in the app's own folder, not in the cache, and stay when the session ends by itself. Signing out by choice first says how many aren't sent.
 - **Photos already seen** are kept on the phone (up to 200 MB, those seen longest ago go first), as long as a recipe shows them, and erased at sign-out and when leaving the household. Answers are `no-store`, so iOS keeps no second copy.
@@ -115,6 +116,9 @@ Recipes do it in `20261231230000_recipe_photos.sql`. All in the migration that a
 |------|-----------|
 | Two people add a photo at the same time | Both stay |
 | The recipe is changed while a photo is waiting to be sent | The photo goes to that step if it's still there, else to Other photos |
+| The recipe is changed while the camera is open | The photo is for the step the camera was opened on |
+| Someone deletes or moves a photo while a question about it is open | The question closes. An answer never counts for the photo that shows next |
+| Someone deletes a step photo whose answer got lost on the phone that added it | It isn't sent again, if a recipe showed it or it was sent in the last 20 hours. Later nobody can tell, and it is sent again rather than lost |
 | A photo sent late finds its step full, or the variant at 60 | It goes to Other photos, also above the limit; it is never dropped |
 | A new cover sent late, and meanwhile someone chose another | Theirs stays (`changed`): it would be deleted a day later. The app asks |
 | "Only from this variant", and no other variant and no other cover shows it | Refused (`changed`), also when someone takes it off the other one at the same moment: it would be deleted a day later |

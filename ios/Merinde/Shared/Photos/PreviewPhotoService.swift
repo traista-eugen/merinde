@@ -47,6 +47,28 @@ actor PreviewPhotoService: PhotoService {
         }
         try await recipes.setCover(photo, at: place, replaces: replaces)
     }
+
+    func add(_ photo: UUID, to place: StepPlace, caption: String?) async throws -> VariantPhotos {
+        if outcome == "waiting" { throw URLError(.notConnectedToInternet) }
+        return try await recipes.add(photo, to: place, caption: caption)
+    }
+
+    func move(_ photo: UUID, in variant: UUID, version: UUID, to step: Int?) async throws -> VariantPhotos {
+        try await Task.sleep(for: .milliseconds(400))
+        return try await recipes.move(photo, in: variant, version: version, to: step)
+    }
+
+    func takeOff(_ photo: UUID, from variant: UUID) async throws -> VariantPhotos {
+        try await Task.sleep(for: .milliseconds(400))
+        return try await recipes.takeOff(photo, from: variant)
+    }
+
+    func setCaption(_ caption: String?, of photo: UUID) async throws { await recipes.setCaption(caption, of: photo) }
+
+    func delete(_ photo: UUID) async throws {
+        try await Task.sleep(for: .milliseconds(400))
+        await recipes.deletePhoto(photo)
+    }
 }
 
 /// Drawn, so that no photo has to be in the app.

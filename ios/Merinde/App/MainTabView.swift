@@ -135,6 +135,9 @@ struct MainTabView: View {
             household.connect(recipes, plan)
             calories.onChanged = { await plan.load() }
             photos.onCover = { recipes.show(coverPhoto: $0, at: $1) }
+            photos.onSteps = { photos, variant in if !recipes.show(photos, on: variant) { await recipes.load() } }
+            photos.onCaption = { recipes.show(caption: $0, of: $1) }
+            photos.onDeleted = { recipes.forget(photo: $0) }
             photos.onOutdated = { await recipes.load() }
             photos.onDropped = { place in
                 let isVariant = if case .variant(_, let recipe) = place { recipes.recipe(recipe) != nil } else { false }

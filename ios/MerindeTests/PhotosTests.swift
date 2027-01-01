@@ -8,6 +8,11 @@ final class FakePhotoService: PhotoService, @unchecked Sendable {
         case send(UUID)
         case cover(UUID?, CoverPlace, replaces: UUID?)
         case picture(UUID, PhotoSize)
+        case step(UUID, StepPlace, caption: String?)
+        case move(UUID, to: Int?, version: UUID)
+        case takeOff(UUID, from: UUID)
+        case caption(String?, UUID)
+        case delete(UUID)
     }
 
     private(set) var calls: [Call] = []
@@ -54,6 +59,36 @@ final class FakePhotoService: PhotoService, @unchecked Sendable {
         }
     }
 
+    /// What the server has on the variant after each change.
+    var answer = VariantPhotos(version: UUID(), photos: [], cover: nil)
+    var changing: [Error?] = []
+
+    func add(_ photo: UUID, to place: StepPlace, caption: String?) async throws -> VariantPhotos {
+        calls.append(.step(photo, place, caption: caption))
+        await whilePlacing?()
+        if !placing.isEmpty, let error = placing.removeFirst() { throw error }
+        return VariantPhotos(version: place.version, photos: [StepPhoto(id: photo, step: place.step, caption: caption)], cover: nil)
+    }
+
+    func move(_ photo: UUID, in variant: UUID, version: UUID, to step: Int?) async throws -> VariantPhotos {
+        try change(.move(photo, to: step, version: version))
+        return answer
+    }
+
+    func takeOff(_ photo: UUID, from variant: UUID) async throws -> VariantPhotos {
+        try change(.takeOff(photo, from: variant))
+        return answer
+    }
+
+    func setCaption(_ caption: String?, of photo: UUID) async throws { try change(.caption(caption, photo)) }
+
+    func delete(_ photo: UUID) async throws { try change(.delete(photo)) }
+
+    private func change(_ call: Call) throws {
+        calls.append(call)
+        if !changing.isEmpty, let error = changing.removeFirst() { throw error }
+    }
+
     private(set) var loadsAtOnce = 0
     private(set) var mostLoadsAtOnce = 0
 
@@ -70,6 +105,8 @@ final class FakePhotoService: PhotoService, @unchecked Sendable {
 }
 
 extension PhotosModel {
+    func removeCover(_ photo: UUID, at place: CoverPlace) async -> Removal { await setCover(nil, at: place, seen: SeenCover(replaces: photo)) }
+
     /// As someone does who sees what is there now. `replaces` is what the server had when it was last read.
     func addCover(_ jpeg: Data, at place: CoverPlace, replaces: UUID?) async throws {
         try await addCover(jpeg, at: place, seen: seenCover(at: place, replaces))
@@ -541,6 +578,58 @@ final class PhotosModelTests: XCTestCase {
         XCTAssertTrue(photos.waiting.isEmpty)
     }
 
+    /// Ana picks a photo from a step, and takes another one before the answer comes.
+    func testACoverAddedWhileAnotherIsChosenStaysAndReplacesIt() async throws {
+        for isQuick in [false, true] {
+            let before = UUID(), chosen = UUID(), gate = Gate(), soup = CoverPlace.recipe(UUID())
+            service.shown = [soup: before]
+            photos.start(for: owner)
+            let seen = photos.seenCover(at: soup, before)
+            service.whilePlacing = { await gate.wait() }
+            let calls = service.calls.count
+            let choice = Task { await photos.setCover(chosen, at: soup, seen: seen) }
+            await until { service.calls.count == calls + 1 }
+            if isQuick { service.whilePlacing = nil }
+            // Hers asks in vain when it is first, or the other way round.
+            try await photos.addCover(TestPicture.small, at: soup, seen: photos.seenCover(at: soup, isQuick ? chosen : before))
+            let new = photos.waiting[0].id
+            if isQuick { await photos.waitForSending() }
+            gate.open()
+            let result = await choice.value
+            service.whilePlacing = nil
+            XCTAssertEqual(result, .done)
+            XCTAssertEqual(photos.cover(at: soup, chosen), new)
+            await photos.waitForSending()
+            XCTAssertEqual(service.shown, [soup: new])
+            XCTAssertTrue(photos.waiting.isEmpty)
+            photos.reset()
+        }
+    }
+
+    /// The new one was on its way when the other was chosen, so it still named the one before.
+    func testACoverOnItsWayWhileAnotherIsChosenIsTriedAgain() async throws {
+        let before = UUID(), chosen = UUID(), choosing = Gate(), placing = Gate()
+        service.shown = [soup: before]
+        photos.start(for: owner)
+        let seen = photos.seenCover(at: soup, before)
+        service.whilePlacing = { await choosing.wait() }
+        let choice = Task { await photos.setCover(chosen, at: soup, seen: seen) }
+        await until { service.calls.count == 1 }
+        service.whilePlacing = { await placing.wait() }
+        try await photos.addCover(TestPicture.small, at: soup, seen: photos.seenCover(at: soup, before))
+        let new = photos.waiting[0].id
+        await until { service.calls.last == .cover(new, soup, replaces: before) }
+        choosing.open()
+        let result = await choice.value
+        XCTAssertEqual(result, .done)
+        service.whilePlacing = nil
+        placing.open()
+        await photos.waitForSending()
+        XCTAssertEqual(service.shown, [soup: new])
+        XCTAssertEqual(service.calls.last, .cover(new, soup, replaces: chosen))
+        XCTAssertTrue(photos.waiting.isEmpty)
+    }
+
     func testRemovingACoverComesBackWhenItCantBeSaved() async {
         let photo = UUID()
         photos.start(for: owner)
@@ -554,6 +643,317 @@ final class PhotosModelTests: XCTestCase {
         XCTAssertEqual(result, .done)
         XCTAssertEqual(service.calls.last, .cover(nil, soup, replaces: photo))
         XCTAssertEqual(covers, [soup: nil])
+    }
+
+    // MARK: On the steps
+
+    private let pie = FakeRecipeService.recipe("Pie")
+    private var place: StepPlace { StepPlace(1, of: pie.variants[0], in: pie.id) }
+
+    /// What the app was told, in order.
+    private enum Told: Equatable {
+        case steps([StepPhoto])
+        case caption(String?)
+        case deleted(UUID)
+        case outdated
+    }
+    private var told: [Told] = []
+
+    private func listen() {
+        photos.onSteps = { [weak self] in self?.told.append(.steps($0.photos)); _ = $1 }
+        photos.onCaption = { [weak self] in self?.told.append(.caption($0)); _ = $1 }
+        photos.onDeleted = { [weak self] in self?.told.append(.deleted($0)) }
+        photos.onOutdated = { [weak self] in self?.told.append(.outdated) }
+        photos.start(for: owner)
+    }
+
+    func testAStepPhotoWaitsWithItsCaptionAndIsSentLater() async throws {
+        service.sending = [offline]
+        listen()
+        try await photos.add(TestPicture.small, to: place)
+        try await photos.add(TestPicture.small, to: place)
+        await photos.waitForSending()
+        let ids = photos.waiting(for: pie.variants[0]).map(\.id)
+        XCTAssertEqual(ids.count, 2, "A step takes more than one")
+        let result = await photos.change(ids[0], .caption("This brown"), in: pie.variants[0])
+        XCTAssertEqual(result, .done)
+        XCTAssertEqual(service.calls.count, 1, "Nothing is asked of the server yet")
+
+        await photos.send()
+        XCTAssertEqual(
+            service.calls.suffix(4),
+            [.send(ids[0]), .step(ids[0], place, caption: "This brown"), .send(ids[1]), .step(ids[1], place, caption: nil)])
+        XCTAssertTrue(photos.waiting.isEmpty)
+        XCTAssertEqual(told.first, .steps([StepPhoto(id: ids[0], step: 1, caption: "This brown")]))
+    }
+
+    func testACaptionWrittenWhileThePhotoIsOnItsWayIsntLost() async throws {
+        let gate = Gate()
+        service.whilePlacing = { await gate.wait() }
+        listen()
+        try await photos.add(TestPicture.small, to: place)
+        let id = photos.waiting[0].id
+        await until { service.calls.count == 2 }
+        _ = await photos.change(id, .caption("This brown"), in: pie.variants[0])
+        gate.open()
+        await photos.waitForSending()
+        XCTAssertEqual(service.calls.last, .caption("This brown", id))
+        XCTAssertEqual(told.last, .caption("This brown"))
+    }
+
+    func testAStepPhotoTakenBackWhileItIsPutThereIsDeleted() async throws {
+        let gate = Gate()
+        service.whilePlacing = { await gate.wait() }
+        listen()
+        try await photos.add(TestPicture.small, to: place)
+        let id = photos.waiting[0].id
+        await until { service.calls.count == 2 }
+        _ = await photos.change(id, .delete, in: pie.variants[0])
+        gate.open()
+        await photos.waitForSending()
+        XCTAssertEqual(service.calls.last, .delete(id))
+        XCTAssertEqual(told.last, .deleted(id))
+    }
+
+    /// The server has it, and the phone doesn't know.
+    func testAStepPhotoWhoseAnswerGotLostIsDeletedThereTooAlsoAfterARestart() async throws {
+        service.placing = [URLError(.networkConnectionLost)]
+        listen()
+        try await photos.add(TestPicture.small, to: place)
+        await photos.waitForSending()
+        let id = photos.waiting[0].id
+        service.changing = [offline]
+        photos.remove(id)
+        await photos.waitForSending()
+        XCTAssertTrue(photos.waiting.isEmpty)
+        // The recipe is read meanwhile.
+        var recipe = pie
+        recipe.variants[0].current.photos = [StepPhoto(id: id, step: 1)]
+        XCTAssertTrue(RecipePhotos(recipe, recipe.variants[0]).items(on: 1, photos).isEmpty)
+
+        photos = model()
+        service.changing = [APIError.refused(.gone)]
+        listen()
+        await photos.waitForSending()
+        XCTAssertEqual(service.calls.suffix(2), [.delete(id), .delete(id)])
+        XCTAssertTrue(photos.deleted.isEmpty, "Also when someone else was first")
+    }
+
+    /// On the server, and in the recipe that was read since. The phone still has it on its list.
+    private func answerLost(caption: String? = nil) async throws -> (id: UUID, recipe: Recipe) {
+        service.placing = [URLError(.networkConnectionLost)]
+        listen()
+        try await photos.add(TestPicture.small, to: place)
+        await photos.waitForSending()
+        let id = photos.waiting[0].id
+        var recipe = pie
+        recipe.variants[0].current.photos = [StepPhoto(id: id, step: 1, caption: caption)]
+        return (id, recipe)
+    }
+
+    func testOnlyFromThisVariantDeletesNothingAfterALostAnswer() async throws {
+        let (id, recipe) = try await answerLost(), variant = recipe.variants[0]
+        let result = await photos.change(id, .takeOff, in: variant)
+        XCTAssertEqual(result, .done)
+        XCTAssertEqual(service.calls.last, .takeOff(id, from: variant.id))
+        XCTAssertTrue(photos.waiting.isEmpty, "Or it would be put there again")
+        XCTAssertTrue(photos.deleted.isEmpty)
+        await photos.sendNow()
+        XCTAssertEqual(service.calls.last, .takeOff(id, from: variant.id))
+        XCTAssertEqual(files.count, 2, "Its picture needn't be loaded")
+    }
+
+    func testMovingWorksAfterALostAnswerAndTakesTheCaptionAlong() async throws {
+        let (id, recipe) = try await answerLost(), variant = recipe.variants[0]
+        // Written before the recipe was read.
+        _ = await photos.change(id, .caption("This brown"), in: pie.variants[0])
+        let result = await photos.change(id, .move(to: 2), in: variant)
+        XCTAssertEqual(result, .done)
+        XCTAssertEqual(service.calls.suffix(2), [.caption("This brown", id), .move(id, to: 2, version: variant.current.id)])
+        XCTAssertTrue(photos.waiting.isEmpty)
+    }
+
+    func testACaptionAfterALostAnswerGoesToTheServer() async throws {
+        let (id, recipe) = try await answerLost()
+        _ = await photos.change(id, .caption("This brown"), in: pie.variants[0])
+        let result = await photos.change(id, .caption("Darker"), in: recipe.variants[0])
+        XCTAssertEqual(result, .done)
+        XCTAssertEqual(service.calls.last, .caption("Darker", id))
+        XCTAssertFalse(service.calls.contains(.caption("This brown", id)))
+        await photos.sendNow()
+        XCTAssertEqual(service.calls.last, .caption("Darker", id))
+    }
+
+    /// Else it would be put back after it was taken off.
+    func testAChangeWaitsWhileThePhotoIsPutThereOnceMore() async throws {
+        let (id, recipe) = try await answerLost(), gate = Gate(), variant = recipe.variants[0]
+        service.whilePlacing = { await gate.wait() }
+        let before = service.calls.count
+        let again = Task { await photos.sendNow() }
+        await until { service.calls.count == before + 1 }
+        let change = Task { await photos.change(id, .takeOff, in: variant) }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(service.calls.count, before + 1)
+        gate.open()
+        let result = await change.value
+        await again.value
+        XCTAssertEqual(result, .done)
+        XCTAssertEqual(service.calls.last, .takeOff(id, from: variant.id))
+    }
+
+    func testACaptionWrittenAtTheLastMomentIsSent() async throws {
+        listen()
+        photos.onSteps = { [weak self] answer, _ in
+            guard let self, let photo = photos.waiting.first else { return }
+            _ = await photos.change(photo.id, .caption("This brown"), in: pie.variants[0])
+        }
+        try await photos.add(TestPicture.small, to: place)
+        let id = photos.waiting[0].id
+        await photos.waitForSending()
+        XCTAssertEqual(service.calls.last, .caption("This brown", id))
+        XCTAssertEqual(told.last, .caption("This brown"))
+        XCTAssertTrue(photos.waiting.isEmpty)
+    }
+
+    func testAPhotoSomeoneDeletedIsntSentAgainAfterALostAnswer() async throws {
+        let (id, _) = try await answerLost()
+        var dropped: [CoverPlace] = []
+        photos.onDropped = { dropped.append($0) }
+        service.placing = [APIError.refused(.gone)]
+        await photos.sendNow()
+        XCTAssertEqual(service.sent, [id], "Once")
+        XCTAssertTrue(photos.waiting.isEmpty)
+        XCTAssertTrue(dropped.isEmpty, "They meant to delete it")
+        XCTAssertEqual(told.last, .outdated)
+    }
+
+    func testARecipeThatIsGoneAfterALostAnswerIsSaid() async throws {
+        _ = try await answerLost()
+        var dropped: [CoverPlace] = []
+        photos.onDropped = { dropped.append($0) }
+        photos.isThere = { _ in false }
+        service.placing = [APIError.refused(.gone)]
+        await photos.sendNow()
+        XCTAssertEqual(dropped, [.variant(place.variant, of: place.recipe)])
+    }
+
+    /// Longer ago than the server keeps what nothing shows: it may never have been placed, and then it would be lost.
+    func testAPhotoGoneByItselfIsSentAgainUnlessItWasSeenInTheRecipe() async throws {
+        for wasSeen in [false, true] {
+            let (id, _) = try await answerLost(), before = service.sent.count
+            photos.pause()
+            let list = store.folder.appending(path: PhotosModel.file)
+            var saved = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: list)) as? [String: Any])
+            var photo = try XCTUnwrap((saved["photos"] as? [[String: Any]])?.first)
+            XCTAssertNotNil(photo["sentAt"])
+            photo["sentAt"] = Date(timeIntervalSinceNow: -2 * 86_400).timeIntervalSinceReferenceDate
+            saved["photos"] = [photo]
+            try JSONSerialization.data(withJSONObject: saved).write(to: list)
+            let gate = Gate()
+            service.whilePlacing = { await gate.wait() }
+            service.placing = [offline]
+            photos = model()
+            listen()
+            if wasSeen { await photos.keepOnly([id]) }
+            gate.open()
+            await photos.waitForSending()
+            service.placing = [APIError.refused(.gone)]
+            await photos.sendNow()
+            XCTAssertEqual(service.sent.count, before + (wasSeen ? 0 : 1))
+            XCTAssertTrue(photos.waiting.isEmpty)
+            service.whilePlacing = nil
+            photos.reset()
+            await until { files.isEmpty }
+        }
+    }
+
+    func testAStepPhotoThatWasNeverThereIsOnlyForgotten() async throws {
+        service.sending = [offline]
+        listen()
+        try await photos.add(TestPicture.small, to: place)
+        await photos.waitForSending()
+        photos.remove(photos.waiting[0].id)
+        await photos.waitForSending()
+        XCTAssertEqual(service.calls.count, 1)
+        XCTAssertTrue(photos.deleted.isEmpty)
+    }
+
+    func testAStepPhotoOutlivesARestartWithItsPlaceAndCaption() async throws {
+        service.sending = [offline, offline]
+        listen()
+        try await photos.add(TestPicture.small, to: place)
+        await photos.waitForSending()
+        _ = await photos.change(photos.waiting[0].id, .caption("This brown"), in: pie.variants[0])
+        let before = photos.waiting
+        photos = model()
+        photos.start(for: owner)
+        XCTAssertEqual(photos.waiting, before)
+        XCTAssertEqual(photos.waiting.map(\.place), [.step(place)])
+        await photos.waitForSending()
+        XCTAssertFalse(store.has(PhotosModel.unreadFile))
+    }
+
+    func testStepPhotosCountWithTheirRecipeAndVariant() async throws {
+        service.sending = [offline]
+        listen()
+        try await photos.add(TestPicture.small, to: place)
+        await photos.waitForSending()
+        let home = CoverPlace.variant(pie.variants[0].id, of: pie.id)
+        XCTAssertEqual(photos.waiting(at: home), 1)
+        XCTAssertEqual(photos.waiting(in: pie.id), 1)
+        photos.isThere = { $0 != home }
+        XCTAssertEqual(photos.unsent(of: owner.user), 0)
+    }
+
+    /// Their own cover may be there already, and the phone doesn't know.
+    func testAPhotoFromAStepReplacesACoverWhoseAnswerGotLost() async throws {
+        let step = UUID(), before = UUID()
+        service.shown = [soup: before]
+        service.lostAnswers = 1
+        photos.start(for: owner)
+        try await photos.addCover(TestPicture.small, at: soup, replaces: before)
+        await photos.waitForSending()
+        let result = await photos.setCover(step, at: soup, seen: photos.seenCover(at: soup, before))
+        XCTAssertEqual(result, .done)
+        XCTAssertEqual(service.shown, [soup: step])
+        XCTAssertTrue(photos.waiting.isEmpty)
+    }
+
+    func testChangesShowOnceTheServerHasThem() async throws {
+        let id = UUID(), variant = pie.variants[0]
+        service.answer = VariantPhotos(version: variant.current.id, photos: [StepPhoto(id: id, step: nil)], cover: nil)
+        listen()
+        for change in [PhotosModel.StepChange.move(to: nil), .takeOff, .caption(nil), .delete] {
+            let result = await photos.change(id, change, in: variant)
+            XCTAssertEqual(result, .done)
+        }
+        XCTAssertEqual(service.calls, [.move(id, to: nil, version: variant.current.id), .takeOff(id, from: variant.id), .caption(nil, id), .delete(id)])
+        XCTAssertEqual(told, [.steps(service.answer.photos), .steps(service.answer.photos), .caption(nil), .deleted(id)])
+    }
+
+    func testAChangeThatDidntWorkShowsNothingNew() async throws {
+        let id = UUID()
+        service.changing = [offline, APIError.refused(.changed)]
+        listen()
+        var result = await photos.change(id, .delete, in: pie.variants[0])
+        XCTAssertEqual(result, .failed)
+        XCTAssertEqual(told, [])
+        result = await photos.change(id, .move(to: 1), in: pie.variants[0])
+        XCTAssertEqual(result, .changed)
+        XCTAssertEqual(told, [.outdated], "What someone else did is read")
+    }
+
+    func testAPhotoFromAStepReplacesACoverThatStillWaits() async throws {
+        let step = UUID(), before = UUID()
+        service.sending = [offline]
+        photos.start(for: owner)
+        try await photos.addCover(TestPicture.small, at: soup, replaces: before)
+        await photos.waitForSending()
+        let result = await photos.setCover(step, at: soup, seen: photos.seenCover(at: soup, before))
+        XCTAssertEqual(result, .done)
+        XCTAssertEqual(service.calls.last, .cover(step, soup, replaces: before))
+        XCTAssertEqual(covers, [soup: step])
+        XCTAssertTrue(photos.waiting.isEmpty, "This one was chosen later")
     }
 
     // MARK: What can't be sent
@@ -673,8 +1073,8 @@ final class PhotosModelTests: XCTestCase {
         try write("[\(first), \(#"{"id": "0A000000-0000-4000-8000-000000000004", "place": {"variant": {"_0": "0A000000-0000-4000-8000-000000000005", "of": "0A000000-0000-4000-8000-000000000002"}}, "isSent": false}"#)]")
         service.sending = [offline]
         photos.start(for: owner)
-        XCTAssertEqual(photos.waiting.map(\.place), [.recipe(recipe), .variant(UUID(uuidString: "0A000000-0000-4000-8000-000000000005")!, of: recipe)])
-        XCTAssertEqual(photos.waiting[0], WaitingPhoto(id: picture, place: .recipe(recipe), replaces: before, isSent: true, problem: .otherChosen))
+        XCTAssertEqual(photos.waiting.map(\.place), [.cover(.recipe(recipe)), .cover(.variant(UUID(uuidString: "0A000000-0000-4000-8000-000000000005")!, of: recipe))])
+        XCTAssertEqual(photos.waiting[0], WaitingPhoto(id: picture, place: .cover(.recipe(recipe)), replaces: before, isSent: true, problem: .otherChosen))
         await photos.waitForSending()
         XCTAssertFalse(store.has(PhotosModel.unreadFile))
     }
@@ -980,6 +1380,145 @@ final class CoverTests: XCTestCase {
     }
 }
 
+@MainActor
+final class StepPhotoTests: XCTestCase {
+    private let service = FakeRecipeService(), photoService = FakePhotoService()
+    private lazy var recipes = RecipesModel(service: service)
+    private lazy var photos = PhotosModel(service: photoService, store: PhoneStore(folder: .temporaryDirectory.appending(path: "steps-\(UUID().uuidString)")))
+    private let one = UUID(), two = UUID()
+
+    /// "Original" and "No eggs" show the same photo on their first step.
+    private func loaded(_ steps: [String] = ["Mix.", "Bake."]) async -> Recipe {
+        var recipe = FakeRecipeService.recipe("Pie")
+        recipe.variants = ["Original", "No eggs"].map { name in
+            var variant = FakeRecipeService.variant(name)
+            variant.current = version(steps, [StepPhoto(id: one, step: 1)])
+            return variant
+        }
+        service.saved = [recipe]
+        await recipes.load()
+        return recipe
+    }
+
+    private func version(_ steps: [String], _ photos: [StepPhoto], number: Int = 1) -> RecipeVersion {
+        let content = RecipeContent(servings: 2, totalMinutes: 50, ingredients: [], steps: steps)
+        var version = RecipeVersion(id: UUID(), number: number, content: content, createdBy: nil, createdAt: Date())
+        version.photos = photos
+        return version
+    }
+
+    func testAWaitingPhotoFollowsItsStep() async {
+        let recipe = await loaded(), place = StepPlace(2, of: recipe.variants[0], in: recipe.id)
+        XCTAssertEqual(place.step(in: recipe.variants[0].current), 2)
+        XCTAssertEqual(place.step(in: version(["Bake.", "Mix."], [])), 1)
+        XCTAssertNil(place.step(in: version(["Mix.", "Fry."], [])))
+        XCTAssertNil(place.step(in: version(["Bake.", "Bake."], [])), "Nobody can say which")
+    }
+
+    /// Ana's question is open, and Mihai deletes or moves that photo.
+    func testAQuestionStaysAboutItsPhoto() {
+        var viewing = PhotoViewing(shown: one)
+        viewing.ask(.delete)
+        XCTAssertTrue(viewing.changed(from: [one, two], to: [one]), "Another one")
+        XCTAssertEqual(viewing.question?.photo, one)
+        XCTAssertTrue(viewing.changed(from: [one, two], to: [two]))
+        XCTAssertEqual(viewing.shown, two)
+        XCTAssertNil(viewing.question, "Her tap would delete the next one")
+        viewing.ask(.caption)
+        viewing.shown = one
+        XCTAssertEqual(viewing.question?.photo, two)
+        XCTAssertFalse(viewing.changed(from: [two], to: []))
+        XCTAssertNil(viewing.question)
+    }
+
+    /// The recipe changes while the camera is open.
+    func testAPhotoGoesToTheStepTheCameraWasOpenedFor() async throws {
+        var recipe = await loaded()
+        photoService.sending = [URLError(.notConnectedToInternet)]
+        photos.start(for: PhotosModel.Owner(user: UUID(), household: UUID()))
+        let taking = StepTaking(source: .camera, place: StepPlace(2, of: recipe.variants[0], in: recipe.id)), before = recipe.variants[0].current.id
+        recipe.variants[0].current = version(["Heat.", "Mix.", "Bake."], [], number: 2)
+        let problem = await photos.addStepPhoto(TestPicture.small, to: taking.place)
+        XCTAssertNil(problem)
+        XCTAssertEqual(photos.waiting.first?.step?.version, before)
+        XCTAssertEqual(RecipePhotos(recipe, recipe.variants[0]).items(on: 3, photos).count, 1)
+        XCTAssertTrue(RecipePhotos(recipe, recipe.variants[0]).items(on: 2, photos).isEmpty)
+        await photos.waitForSending()
+    }
+
+    func testTheCoverQuestionSaysWithWhichAnswerAPhotoGoes() async {
+        let recipe = await loaded()
+        recipes.show(coverPhoto: two, at: .recipe(recipe.id))
+        let both = CoverText.replacing(CoverTarget(recipes.recipes[0], recipes.recipes[0].variants[0], photos), in: recipes)
+        XCTAssertNotNil(both)
+        // Its own goes whatever is answered.
+        recipes.show(coverPhoto: UUID(), at: .variant(recipe.variants[0].id, of: recipe.id))
+        let own = CoverText.replacing(CoverTarget(recipes.recipes[0], recipes.recipes[0].variants[0], photos), in: recipes)
+        XCTAssertNotNil(own)
+        XCTAssertNotEqual(own, both)
+    }
+
+    func testAStepTakesFivePhotosAndAVariantSixtyWithThoseThatWait() async throws {
+        var recipe = await loaded()
+        photoService.sending = [URLError(.notConnectedToInternet)]
+        photos.start(for: PhotosModel.Owner(user: UUID(), household: UUID()))
+        recipe.variants[0].current.photos = (0..<4).map { _ in StepPhoto(id: UUID(), step: 1) }
+        XCTAssertTrue(RecipePhotos(recipe, recipe.variants[0]).hasRoom(on: 1, photos))
+        try await photos.add(TestPicture.small, to: StepPlace(1, of: recipe.variants[0], in: recipe.id))
+        await photos.waitForSending()
+        let all = RecipePhotos(recipe, recipe.variants[0])
+        XCTAssertEqual(all.items(on: 1, photos).count, 5)
+        XCTAssertFalse(all.hasRoom(on: 1, photos))
+        XCTAssertTrue(all.hasRoom(on: 2, photos))
+        recipe.variants[0].current.photos = (0..<59).map { _ in StepPhoto(id: UUID(), step: nil) }
+        XCTAssertFalse(RecipePhotos(recipe, recipe.variants[0]).hasRoom(on: 2, photos))
+        XCTAssertTrue(RecipePhotos(recipe, recipe.variants[0], inHistory: recipe.variants[0].current).items(on: 1, photos).isEmpty, "The history has only what was there")
+    }
+
+    func testTheAnswerForAnOlderVersionIsntShownOnTheNewOne() async {
+        let recipe = await loaded(), variant = recipe.variants[0]
+        XCTAssertFalse(recipes.show(VariantPhotos(version: UUID(), photos: [], cover: nil), on: variant.id))
+        XCTAssertEqual(recipes.recipes[0].variants[0].current.photos.map(\.id), [one])
+        XCTAssertTrue(recipes.show(VariantPhotos(version: variant.current.id, photos: [StepPhoto(id: two, step: 2)], cover: two), on: variant.id))
+        XCTAssertEqual(recipes.recipes[0].variants[0].current.photos.map(\.id), [two])
+        XCTAssertEqual(recipes.recipes[0].variants[0].coverPhoto, two)
+        XCTAssertEqual(recipes.recipes[0].variants[1].current.photos.map(\.id), [one])
+    }
+
+    func testADeletedPhotoGoesEverywhereAndACaptionToo() async {
+        let recipe = await loaded()
+        recipes.show(coverPhoto: one, at: .recipe(recipe.id))
+        recipes.show(caption: "This brown", of: one)
+        XCTAssertEqual(recipes.recipes[0].variants.map(\.current.photos[0].caption), ["This brown", "This brown"])
+        recipes.forget(photo: one)
+        XCTAssertTrue(recipes.photos.isEmpty)
+    }
+
+    func testTheQuestionSaysWhereElseItIs() async {
+        let recipe = await loaded(), all = RecipePhotos(recipe, recipe.variants[1])
+        XCTAssertEqual(StepPhotoText.elsewhere(one, all, recipes), ["Original"])
+        XCTAssertTrue(StepPhotoText.deleting(one, all, recipes).contains("Original"))
+        recipes.show(coverPhoto: one, at: .recipe(recipe.id))
+        XCTAssertEqual(StepPhotoText.elsewhere(one, all, recipes).count, 2)
+        // Its own cover goes with it, so that isn't elsewhere, but it is said.
+        _ = recipes.show(VariantPhotos(version: recipe.variants[1].current.id, photos: [StepPhoto(id: two, step: 1)], cover: two), on: recipe.variants[1].id)
+        XCTAssertTrue(StepPhotoText.elsewhere(two, all, recipes).isEmpty)
+        XCTAssertNotEqual(StepPhotoText.deleting(two, all, recipes), StepPhotoText.deleting(UUID(), all, recipes))
+    }
+
+    func testItSaysHowManyPhotosLostTheirStep() async throws {
+        let recipe = await loaded(), variant = recipe.variants[0]
+        let after = version(["Fry."], [StepPhoto(id: one, step: nil), StepPhoto(id: two, step: nil)], number: 2)
+        service.edits = [.success(RecipeEditResult(version: after, highlights: RecipeHighlights(ingredients: [], steps: [0]), eaters: [], checks: []))]
+        recipes.change(recipe.id, variant, text: "in a pan")
+        await recipes.waitForJobs()
+        let now = recipes.recipes[0].variants[0]
+        XCTAssertEqual(now.current.id, after.id)
+        XCTAssertEqual(recipes.photosWithoutStep(in: now, of: recipe.id), 1, "The other one had none before")
+        XCTAssertEqual(recipes.photosWithoutStep(in: recipe.variants[1], of: recipe.id), 0)
+    }
+}
+
 final class PhotoServiceTests: XCTestCase {
     private let server = FakeServer()
     private var service: APIPhotoService { APIPhotoService(client: server.client) }
@@ -1027,7 +1566,36 @@ final class PhotoServiceTests: XCTestCase {
         let recipe = try await APIRecipeService(client: server.client).recipes()[0]
         XCTAssertEqual(recipe.coverPhoto, id)
         XCTAssertEqual(recipe.variants.map(\.coverPhoto), [nil, own])
-        XCTAssertEqual(recipe.variants.map(\.current.photos), [[], [StepPhoto(id: step, step: 1), StepPhoto(id: own, step: nil)]])
+        let photos = recipe.variants.map(\.current.photos)
+        XCTAssertEqual(photos.map { $0.map(\.id) }, [[], [step, own]])
+        XCTAssertEqual(photos[1].map(\.step), [1, nil])
+        XCTAssertEqual(photos[1].map(\.caption), ["This brown", nil])
+        XCTAssertNotNil(photos[1][0].createdAt)
+    }
+
+    /// Null is Other photos, and no caption: left out, the server refuses it.
+    func testStepPhotos() async throws {
+        let variant = FakeRecipeService.variant("No eggs"), place = StepPlace(1, of: variant, in: UUID())
+        let answer = FakeServer.Reply.json(200, """
+            {"version_id": "\(variant.current.id)", "cover_photo_id": null, "photos": [
+              {"id": "\(id)", "step": 1, "caption": null, "width": 40, "height": 30, "created_by": null, "created_at": "2026-12-31T10:00:00Z"}]}
+            """)
+        server.replies = [answer, answer, answer, .json(200, #"{"id": "\#(id)", "caption": null}"#), .json(204, "")]
+        let photos = try await service.add(id, to: place, caption: "This brown")
+        XCTAssertEqual(photos.version, variant.current.id)
+        XCTAssertEqual(photos.photos.map(\.step), [1])
+        _ = try await service.move(id, in: variant.id, version: place.version, to: nil)
+        _ = try await service.takeOff(id, from: variant.id)
+        try await service.setCaption(nil, of: id)
+        try await service.delete(id)
+        XCTAssertEqual(server.requests.map(\.line), [
+            "POST /v1/variants/\(variant.id)/photos", "POST /v1/variants/\(variant.id)/photos/move", "POST /v1/variants/\(variant.id)/photos/remove",
+            "PATCH /v1/photos/\(id)", "DELETE /v1/photos/\(id)",
+        ])
+        XCTAssertEqual(server.requests[0].json, ["photo_id": id.uuidString, "version_id": place.version.uuidString, "step": 1, "caption": "This brown"])
+        XCTAssertEqual(server.requests[1].json, ["photo_id": id.uuidString, "version_id": place.version.uuidString, "step": NSNull()])
+        XCTAssertEqual(server.requests[2].json, ["photo_id": id.uuidString])
+        XCTAssertEqual(server.requests[3].json, ["caption": NSNull()])
     }
 
     private static func version(_ photos: String) -> String {

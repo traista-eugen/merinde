@@ -12,19 +12,40 @@ struct WaitingPhoto: Codable, Equatable, Identifiable, Sendable {
         case otherChosen
     }
 
+    enum Place: Equatable, Sendable {
+        case cover(CoverPlace)
+        case step(StepPlace)
+    }
+
     /// The photo's on the server too, so sending it again makes no second one.
     let id: UUID
-    let place: CoverPlace
+    let place: Place
     /// The cover that the person saw when they chose this one.
     var replaces: UUID?
     /// Covers of theirs that may be there instead, the last one first: the answer about them never came.
     var ownBefore: [UUID] = []
+    /// Of one on a step.
+    var caption: String?
     var isSent = false
+    /// Nil in lists from before this was kept.
+    var sentAt: Date?
     /// The server was asked to show it. Until it answers, it may or may not.
     var mayBePlaced = false
+    /// A recipe had it: so it was placed, and only the answer got lost.
+    var wasSeen = false
     var problem: Problem?
 
-    enum CodingKeys: CodingKey { case id, place, replaces, ownBefore, isSent, mayBePlaced, problem }
+    var cover: CoverPlace? { if case .cover(let place) = place { place } else { nil } }
+    var step: StepPlace? { if case .step(let place) = place { place } else { nil } }
+    /// The recipe or variant without which it has no place.
+    var home: CoverPlace {
+        switch place {
+        case .cover(let place): place
+        case .step(let place): .variant(place.variant, of: place.recipe)
+        }
+    }
+
+    enum CodingKeys: CodingKey { case id, place, step, replaces, ownBefore, caption, isSent, sentAt, mayBePlaced, wasSeen, problem }
 }
 
 extension WaitingPhoto {
@@ -33,13 +54,32 @@ extension WaitingPhoto {
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         id = try values.decode(UUID.self, forKey: .id)
-        place = try values.decode(CoverPlace.self, forKey: .place)
+        // `place` was there first, for covers only.
+        place = if let step = try values.decodeIfPresent(StepPlace.self, forKey: .step) { .step(step) } else { .cover(try values.decode(CoverPlace.self, forKey: .place)) }
         replaces = try values.decodeIfPresent(UUID.self, forKey: .replaces)
         ownBefore = try values.decodeIfPresent([UUID].self, forKey: .ownBefore) ?? []
+        caption = try values.decodeIfPresent(String.self, forKey: .caption)
         isSent = try values.decodeIfPresent(Bool.self, forKey: .isSent) ?? false
+        sentAt = try values.decodeIfPresent(Date.self, forKey: .sentAt)
         mayBePlaced = try values.decodeIfPresent(Bool.self, forKey: .mayBePlaced) ?? false
+        wasSeen = try values.decodeIfPresent(Bool.self, forKey: .wasSeen) ?? false
         // One this version doesn't know: it is tried again.
         problem = try? values.decodeIfPresent(Problem.self, forKey: .problem)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(id, forKey: .id)
+        try values.encodeIfPresent(cover, forKey: .place)
+        try values.encodeIfPresent(step, forKey: .step)
+        try values.encodeIfPresent(replaces, forKey: .replaces)
+        try values.encode(ownBefore, forKey: .ownBefore)
+        try values.encodeIfPresent(caption, forKey: .caption)
+        try values.encode(isSent, forKey: .isSent)
+        try values.encodeIfPresent(sentAt, forKey: .sentAt)
+        try values.encode(mayBePlaced, forKey: .mayBePlaced)
+        try values.encode(wasSeen, forKey: .wasSeen)
+        try values.encodeIfPresent(problem, forKey: .problem)
     }
 }
 
@@ -72,16 +112,23 @@ final class PhotosModel {
         let owner: Owner
         let photos: [WaitingPhoto]
         let takenBack: [TakenBackCover]
+        let deleted: [UUID]
     }
 
     /// The one added last is at the end.
     private(set) var waiting: [WaitingPhoto] = [] { didSet { if waiting != oldValue { keep() } } }
     private(set) var takenBack: [TakenBackCover] = [] { didSet { if takenBack != oldValue { keep() } } }
+    /// Photos of steps that were given up when they may have been on the server already: they are deleted there too.
+    private(set) var deleted: [UUID] = [] { didSet { if deleted != oldValue { keep() } } }
     /// The one that is on its way.
     private(set) var sending: UUID?
 
     /// The server has this cover now, or none.
     @ObservationIgnored var onCover: (UUID?, CoverPlace) -> Void = { _, _ in }
+    /// The server has these photos on this variant now.
+    @ObservationIgnored var onSteps: (VariantPhotos, RecipeVariant.ID) async -> Void = { _, _ in }
+    @ObservationIgnored var onCaption: (String?, UUID) -> Void = { _, _ in }
+    @ObservationIgnored var onDeleted: (UUID) -> Void = { _ in }
     /// Someone changed something that isn't on screen yet.
     @ObservationIgnored var onOutdated: () async -> Void = {}
     /// A photo went, because its recipe or variant did.
@@ -150,11 +197,13 @@ final class PhotosModel {
         } else if case .someoneElses = unread {
             store.erase(Self.unreadFile)
         }
-        if case .mine(_, _, isWhole: false) = list { store.setAside(Self.file, as: Self.unreadFile) }
-        if case .mine(_, _, isWhole: true) = unread { store.erase(Self.unreadFile) }
+        if case .mine(_, isWhole: false) = list { store.setAside(Self.file, as: Self.unreadFile) }
+        if case .mine(_, isWhole: true) = unread { store.erase(Self.unreadFile) }
         self.owner = owner
-        (waiting, takenBack) = (list.photos, list.takenBack)
-        let known = Set(waiting.map(\.id)), more = unread.photos.filter { !known.contains($0.id) }
+        (waiting, takenBack, deleted) = (list.kept.photos, list.kept.takenBack, list.kept.deleted)
+        let known = Set(waiting.map(\.id)), more = unread.kept.photos.filter { !known.contains($0.id) }
+        takenBack += unread.kept.takenBack.filter { back in !takenBack.contains { $0.id == back.id } }
+        deleted += unread.kept.deleted.filter { !deleted.contains($0) }
         keep()
         let ids = known.union(more.map(\.id)), isAllRead = !store.has(Self.unreadFile)
         let (files, before, generation) = (files, erasing, resetCount)
@@ -174,10 +223,15 @@ final class PhotosModel {
     private enum List {
         case nothing, someoneElses
         /// Not whole when a newer version wrote it, or it is damaged: what could be read.
-        case mine([WaitingPhoto], [TakenBackCover], isWhole: Bool)
+        case mine(Kept, isWhole: Bool)
 
-        var photos: [WaitingPhoto] { if case .mine(let photos, _, _) = self { photos } else { [] } }
-        var takenBack: [TakenBackCover] { if case .mine(_, let covers, _) = self { covers } else { [] } }
+        var kept: Kept { if case .mine(let kept, _) = self { kept } else { Kept() } }
+    }
+
+    private struct Kept {
+        var photos: [WaitingPhoto] = []
+        var takenBack: [TakenBackCover] = []
+        var deleted: [UUID] = []
     }
 
     /// Nobody's name in it that can be read: then nothing is known, and nothing may be erased.
@@ -190,11 +244,12 @@ final class PhotosModel {
         struct Photos: Decodable {
             let photos: [Maybe<WaitingPhoto>]
             let takenBack: [Maybe<TakenBackCover>]?
+            let deleted: [UUID]?
         }
         guard store.has(file) else { return .nothing }
-        guard let named = store.read(Named.self, from: file) else { return .mine([], [], isWhole: false) }
+        guard let named = store.read(Named.self, from: file) else { return .mine(Kept(), isWhole: false) }
         guard named.owner == owner else { return .someoneElses }
-        guard let list = store.read(Photos.self, from: file) else { return .mine([], [], isWhole: false) }
+        guard let list = store.read(Photos.self, from: file) else { return .mine(Kept(), isWhole: false) }
         let photos = list.photos.compactMap(\.value).map { photo in
             // The server may have room again.
             var photo = photo
@@ -202,13 +257,13 @@ final class PhotosModel {
             return photo
         }
         let covers = (list.takenBack ?? []).compactMap(\.value)
-        return .mine(photos, covers, isWhole: photos.count == list.photos.count && covers.count == list.takenBack?.count ?? 0)
+        return .mine(Kept(photos: photos, takenBack: covers, deleted: list.deleted ?? []), isWhole: photos.count == list.photos.count && covers.count == list.takenBack?.count ?? 0)
     }
 
     /// How many photos signing out would lose, also when their household couldn't be read. Those of a deleted recipe are
     /// lost already.
     func unsent(of user: UUID?) -> Int {
-        guard owner == nil else { return waiting.count { isThere($0.place) } }
+        guard owner == nil else { return waiting.count { isThere($0.home) } }
         struct Kept: Decodable {
             struct Photo: Decodable {}
             let owner: Owner
@@ -226,7 +281,7 @@ final class PhotosModel {
         retry?.cancel()
         (running, retry, sending) = (nil, nil, nil)
         // Without an owner, these aren't written to the phone.
-        (waiting, takenBack) = ([], [])
+        (waiting, takenBack, deleted) = ([], [], [])
         (paused, offlineTries, fullUntil) = ([:], 0, nil)
         loading = [:]
         memory.removeAllObjects()
@@ -251,7 +306,7 @@ final class PhotosModel {
     /// At once, since iOS may end the app any time.
     private func keep() {
         guard let owner else { return }
-        store.write(Saved(owner: owner, photos: waiting, takenBack: takenBack), to: Self.file)
+        store.write(Saved(owner: owner, photos: waiting, takenBack: takenBack, deleted: deleted), to: Self.file)
     }
 
     // MARK: Covers
@@ -271,14 +326,14 @@ final class PhotosModel {
     }
 
     /// The one that will be there once it is sent.
-    func waitingCover(at place: CoverPlace) -> WaitingPhoto? { waiting.last { $0.place == place && $0.problem != .otherChosen } }
+    func waitingCover(at place: CoverPlace) -> WaitingPhoto? { waiting.last { $0.cover == place && $0.problem != .otherChosen } }
 
     /// How many photos wait for a place, also those with a problem: they go when it is deleted.
-    func waiting(at place: CoverPlace) -> Int { waiting.count { $0.place == place } }
-    func waiting(in recipe: Recipe.ID) -> Int { waiting.count { $0.place.recipe == recipe } }
+    func waiting(at place: CoverPlace) -> Int { waiting.count { $0.home == place } }
+    func waiting(in recipe: Recipe.ID) -> Int { waiting.count { $0.home.recipe == recipe } }
 
     /// One that someone else's kept out: the person has to say which one they want.
-    func unwanted(at places: [CoverPlace]) -> WaitingPhoto? { waiting.last { places.contains($0.place) && $0.problem == .otherChosen } }
+    func unwanted(at places: [CoverPlace]) -> WaitingPhoto? { waiting.last { $0.problem == .otherChosen && places.contains($0.home) } }
 
     /// To remember when the person begins to choose a photo. `server` is the cover of this very place as last read.
     func seenCover(at place: CoverPlace, _ server: UUID?) -> SeenCover {
@@ -290,22 +345,36 @@ final class PhotosModel {
     /// Shows it at once and sends it as soon as possible, in place of what the person saw there. Throws when the phone
     /// couldn't keep it.
     func addCover(_ jpeg: Data, at place: CoverPlace, seen: SeenCover) async throws {
+        try await add(jpeg) { id, kept in
+            // Those before aren't wanted any more.
+            let before = mayBeThere(seen)
+            kept.photos.removeAll { $0.cover == place }
+            kept.takenBack.removeAll { $0.place == place }
+            kept.photos.append(WaitingPhoto(id: id, place: .cover(place), replaces: seen.replaces, ownBefore: before))
+        }
+    }
+
+    /// Theirs that the server was asked to show: they may be there, or be there soon. The others never were.
+    private func mayBeThere(_ seen: SeenCover) -> [UUID] {
+        seen.own.filter { id in !waiting.contains { $0.id == id && !$0.mayBePlaced } }
+    }
+
+    private func add(_ jpeg: Data, _ change: (UUID, inout Kept) -> Void) async throws {
         let (generation, id) = (resetCount, UUID())
         await erasing?.value
         try await files.keepWaiting(jpeg, id)
         guard generation == resetCount, let owner else { return await files.eraseWaiting(id) }
-        // Those before aren't wanted any more. One that the server was asked to show may be there, or be there soon.
-        let old = waiting.filter { $0.place == place }, never = old.filter { !$0.mayBePlaced }.map(\.id)
-        let new = WaitingPhoto(id: id, place: place, replaces: seen.replaces, ownBefore: seen.own.filter { !never.contains($0) })
-        let photos = waiting.filter { $0.place != place } + [new], covers = takenBack.filter { $0.place != place }
+        var kept = Kept(photos: waiting, takenBack: takenBack, deleted: deleted)
+        change(id, &kept)
         do {
             // It is only kept when the list has it.
-            try store.save(JSONEncoder().encode(Saved(owner: owner, photos: photos, takenBack: covers)), as: Self.file)
+            try store.save(JSONEncoder().encode(Saved(owner: owner, photos: kept.photos, takenBack: kept.takenBack, deleted: kept.deleted)), as: Self.file)
         } catch {
             await files.eraseWaiting(id)
             throw error
         }
-        (waiting, takenBack) = (photos, covers)
+        let ids = Set(kept.photos.map(\.id)), old = waiting.filter { !ids.contains($0.id) }
+        (waiting, takenBack) = (kept.photos, kept.takenBack)
         for photo in old { erase(photo) }
         Task { await send() }
     }
@@ -319,7 +388,9 @@ final class PhotosModel {
     func remove(_ id: WaitingPhoto.ID) {
         guard let photo = waiting.first(where: { $0.id == id }) else { return }
         let own = (photo.mayBePlaced ? [id] : []) + photo.ownBefore
-        if !own.isEmpty { takenBack.append(TakenBackCover(id: id, place: photo.place, own: own, replaces: photo.replaces)) }
+        if !own.isEmpty {
+            if let place = photo.cover { takenBack.append(TakenBackCover(id: id, place: place, own: own, replaces: photo.replaces)) } else { deleted.append(id) }
+        }
         drop(id)
         if !own.isEmpty { Task { await send() } }
     }
@@ -341,21 +412,116 @@ final class PhotosModel {
 
     enum Removal { case done, failed, changed }
 
-    /// Takes a cover off, at once on screen.
-    func removeCover(_ photo: UUID, at place: CoverPlace) async -> Removal {
-        let generation = resetCount
-        onCover(nil, place)
+    /// Shows a photo that the server has already, such as one on a step, or none: at once, in place of what the person saw.
+    func setCover(_ photo: UUID?, at place: CoverPlace, seen: SeenCover) async -> Removal {
+        let generation = resetCount, before = Set(waiting.filter { $0.cover == place }.map(\.id) + takenBack.filter { $0.place == place }.map(\.id))
+        onCover(photo, place)
         do {
-            try await service.setCover(nil, at: place, replaces: photo)
+            try await setCover(photo, at: place, inPlaceOf: mayBeThere(seen).map(Optional.some) + [seen.replaces], generation)
+            guard generation == resetCount else { return .done }
+            // Those from before it was chosen. One that was added meanwhile comes in place of this one.
+            for old in waiting where old.cover == place && before.contains(old.id) { drop(old.id) }
+            takenBack.removeAll { before.contains($0.id) }
+            if let index = waiting.firstIndex(where: { $0.cover == place }) {
+                (waiting[index].replaces, waiting[index].ownBefore) = (photo, [])
+                if waiting[index].problem == .otherChosen { waiting[index].problem = nil }
+                Task { await send() }
+            }
             return .done
         } catch {
             guard generation == resetCount else { return .done }
-            onCover(photo, place)
+            onCover(seen.replaces, place)
             // Someone chose another one, or the recipe is gone.
             guard error.isRefusal else { return .failed }
             await onOutdated()
             return .changed
         }
+    }
+
+    // MARK: On the steps
+
+    /// Shows it at once and sends it as soon as possible. Throws when the phone couldn't keep it.
+    func add(_ jpeg: Data, to place: StepPlace) async throws {
+        try await add(jpeg) { id, kept in kept.photos.append(WaitingPhoto(id: id, place: .step(place))) }
+    }
+
+    /// Those that aren't in this version yet, on all of its steps.
+    func waiting(for variant: RecipeVariant) -> [WaitingPhoto] {
+        waiting.filter { photo in photo.step?.variant == variant.id && !variant.current.photos.contains { $0.id == photo.id } }
+    }
+
+    enum StepChange: Equatable {
+        /// Nil for Other photos.
+        case move(to: Int?)
+        case caption(String?)
+        /// Only from this variant.
+        case takeOff
+        case delete
+
+        fileprivate var isCaption: Bool { if case .caption = self { true } else { false } }
+    }
+
+    /// Changes a photo on a step, once the server has it. One that waits changes here: its caption, or it is given up.
+    func change(_ id: UUID, _ change: StepChange, in variant: RecipeVariant) async -> Removal {
+        let generation = resetCount
+        do {
+            if let index = waiting.firstIndex(where: { $0.id == id }) {
+                let there = variant.current.photos.first { $0.id == id }
+                switch change {
+                case .delete:
+                    remove(id)
+                    return .done
+                case .caption(let caption) where there == nil:
+                    waiting[index].caption = caption
+                    return .done
+                case .takeOff where there == nil:
+                    remove(id)
+                    return .done
+                case .move where there == nil: return .failed
+                default:
+                    // It is there, only the answer got lost.
+                    try await settle(waiting[index], there?.caption, isCaptionLost: change.isCaption, generation)
+                    guard generation == resetCount else { return .done }
+                }
+            }
+            switch change {
+            case .move(let step):
+                let answer = try await service.move(id, in: variant.id, version: variant.current.id, to: step)
+                if generation == resetCount { await onSteps(answer, variant.id) }
+            case .takeOff:
+                let answer = try await service.takeOff(id, from: variant.id)
+                if generation == resetCount { await onSteps(answer, variant.id) }
+            case .caption(let caption):
+                try await service.setCaption(caption, of: id)
+                if generation == resetCount { onCaption(caption, id) }
+            case .delete:
+                try await service.delete(id)
+                if generation == resetCount { await isDeleted(id) }
+            }
+            return .done
+        } catch {
+            guard generation == resetCount else { return .done }
+            guard error.isRefusal else { return .failed }
+            await onOutdated()
+            return .changed
+        }
+    }
+
+    /// Takes one off the list that is in its place already, with the caption it got here.
+    private func settle(_ photo: WaitingPhoto, _ caption: String?, isCaptionLost: Bool, _ generation: Int) async throws {
+        if !isCaptionLost, let written = photo.caption, written != caption {
+            try await service.setCaption(written, of: photo.id)
+            guard generation == resetCount else { return }
+            onCaption(written, photo.id)
+        }
+        await arrived(photo.id, generation)
+        // Being put there once more, it would come back after the change.
+        while sending == photo.id, generation == resetCount { try await Task.sleep(for: .milliseconds(20)) }
+    }
+
+    private func isDeleted(_ id: UUID) async {
+        onDeleted(id)
+        await files.eraseSeen(id)
     }
 
     // MARK: Sending
@@ -364,7 +530,7 @@ final class PhotosModel {
     func send() async {
         if let running { return await running.value }
         // Also with nothing due yet: it works out when that will be.
-        guard owner != nil, !takenBack.isEmpty || !waiting.isEmpty else { return }
+        guard owner != nil, !takenBack.isEmpty || !deleted.isEmpty || !waiting.isEmpty else { return }
         let generation = resetCount
         let task = Task {
             // iOS gives the app some seconds more when the person puts the phone away.
@@ -384,6 +550,7 @@ final class PhotosModel {
     }
 
     private var nextTakenBack: TakenBackCover? { takenBack.first { isDue($0.id) } }
+    private var nextDeleted: UUID? { deleted.first(where: isDue) }
     private var nextPhoto: WaitingPhoto? { waiting.first { $0.problem == nil && isDue($0.id) } }
     private func isDue(_ id: UUID) -> Bool { paused[id].map { $0.until <= .now } ?? true }
 
@@ -396,6 +563,8 @@ final class PhotosModel {
             // First, so that the next photo finds what the person saw.
             if let cover = nextTakenBack {
                 goesOn = await putBack(cover, generation)
+            } else if let id = nextDeleted {
+                goesOn = await delete(id, generation)
             } else if let photo = nextPhoto {
                 sending = photo.id
                 do {
@@ -413,31 +582,72 @@ final class PhotosModel {
             }
         }
         guard generation == resetCount else { return }
-        let ids = Set(takenBack.map(\.id) + waiting.filter { $0.problem == nil }.map(\.id))
+        let ids = Set(takenBack.map(\.id) + deleted + waiting.filter { $0.problem == nil }.map(\.id))
         paused = paused.filter { ids.contains($0.key) }
         // When nothing else would work either, no pause that is over makes it sooner.
         sendLater(at: goesOn ? (paused.values.map(\.until) + [fullUntil].compactMap(\.self)).min() : .now + wait(offlineTries))
     }
 
-    private enum Delivery: Error { case recipeIsGone }
+    private enum Delivery: Error { case recipeIsGone, photoIsDeleted }
+    /// The server deletes what nothing shows a day after it was sent. Somewhat less, for a clock that isn't right.
+    private static let staysUnplaced: TimeInterval = 20 * 3600
+
+    /// Whether `gone` says that someone deleted it, everywhere: it was there, or it can't be gone by itself yet. A cover is
+    /// only ever replaced, and then the person is asked.
+    private func isDeletedBySomeone(_ photo: WaitingPhoto) -> Bool {
+        photo.step != nil && (photo.wasSeen || photo.sentAt.map { Date().timeIntervalSince($0) < Self.staysUnplaced } ?? false)
+    }
 
     private func deliver(_ photo: WaitingPhoto, _ generation: Int) async throws {
         if !photo.isSent { try await upload(photo, generation) }
         // Before asking: the answer may never come.
         guard let index = waiting.firstIndex(where: { $0.id == photo.id }) else { throw CancellationError() }
         waiting[index].mayBePlaced = true
-        let before = photo.ownBefore.map(Optional.some) + [photo.replaces]
         do {
-            try await setCover(photo.id, at: photo.place, inPlaceOf: before, generation)
+            try await put(photo, generation)
         } catch where error.isRefusal(.gone) {
+            guard !isDeletedBySomeone(photo) else { throw Delivery.photoIsDeleted }
             // Nothing showed it for a day, or the recipe was deleted. Only trying it again can tell.
             try await upload(photo, generation)
             do {
-                try await setCover(photo.id, at: photo.place, inPlaceOf: before, generation)
+                try await put(photo, generation)
             } catch where error.isRefusal(.gone) {
                 throw Delivery.recipeIsGone
             }
         }
+    }
+
+    private func put(_ photo: WaitingPhoto, _ generation: Int) async throws {
+        switch photo.place {
+        case .cover(let place):
+            try await setCover(photo.id, at: place, inPlaceOf: photo.ownBefore.map(Optional.some) + [photo.replaces], generation)
+        case .step(let place):
+            let answer = try await service.add(photo.id, to: place, caption: photo.caption)
+            guard generation == resetCount else { throw CancellationError() }
+            var stored = answer.photos.first { $0.id == photo.id }?.caption
+            try await sendCaption(of: photo.id, &stored, generation)
+            // Given up meanwhile.
+            guard waiting.contains(where: { $0.id == photo.id }) else { return }
+            await onSteps(answer, place.variant)
+            guard generation == resetCount else { throw CancellationError() }
+            onCaption(stored, photo.id)
+            // Written in that moment. After this it leaves the list at once.
+            if try await sendCaption(of: photo.id, &stored, generation) { onCaption(stored, photo.id) }
+            guard waiting.contains(where: { $0.id == photo.id }) else { return }
+            await arrived(photo.id, generation)
+        }
+    }
+
+    /// Written while it was on its way, or before a try whose answer got lost. False when nothing was.
+    @discardableResult
+    private func sendCaption(of id: UUID, _ stored: inout String?, _ generation: Int) async throws -> Bool {
+        var isNew = false
+        while let written = waiting.first(where: { $0.id == id }), written.caption != stored {
+            do { try await service.setCaption(written.caption, of: id) } catch where error.isRefusal(.gone) { throw Delivery.photoIsDeleted }
+            guard generation == resetCount else { throw CancellationError() }
+            (stored, isNew) = (written.caption, true)
+        }
+        return isNew
     }
 
     /// Any of `all` may be there: the server only replaces the one it is told, so nobody else's goes by mistake.
@@ -457,16 +667,21 @@ final class PhotosModel {
         try await service.send(jpeg, id: photo.id)
         guard generation == resetCount else { throw CancellationError() }
         guard let index = waiting.firstIndex(where: { $0.id == photo.id }) else { throw CancellationError() }
-        waiting[index].isSent = true
+        (waiting[index].isSent, waiting[index].sentAt) = (true, Date())
     }
 
     private func isPlaced(_ photo: WaitingPhoto, _ generation: Int) async {
         // Given up or replaced while it was on its way: what came after it knows that it may be there.
         guard waiting.contains(where: { $0.id == photo.id }) else { return }
-        onCover(photo.id, photo.place)
-        await files.moveToSeen(photo.id)
-        guard generation == resetCount else { return await files.eraseSeen(photo.id) }
-        waiting.removeAll { $0.id == photo.id }
+        if let place = photo.cover { onCover(photo.id, place) }
+        await arrived(photo.id, generation)
+    }
+
+    /// It is in its place. Off the list first, or something could still be written there.
+    private func arrived(_ id: UUID, _ generation: Int) async {
+        waiting.removeAll { $0.id == id }
+        await files.moveToSeen(id)
+        if generation != resetCount { await files.eraseSeen(id) }
     }
 
     /// Puts back the cover that was there before one that was given up. False when the others would fail too.
@@ -494,14 +709,38 @@ final class PhotosModel {
         return true
     }
 
+    /// Deletes one that was given up. False when the others would fail too.
+    private func delete(_ id: UUID, _ generation: Int) async -> Bool {
+        do {
+            try await service.delete(id)
+        } catch {
+            guard generation == resetCount else { return false }
+            // Else it isn't there.
+            guard error.isRefusal else { return isLater(id, error) }
+        }
+        guard generation == resetCount else { return false }
+        (paused[id], offlineTries) = (nil, 0)
+        await isDeleted(id)
+        guard generation == resetCount else { return false }
+        deleted.removeAll { $0 == id }
+        return true
+    }
+
     /// False when the others would fail too.
     private func failed(_ photo: WaitingPhoto, _ error: Error, _ generation: Int) async -> Bool {
         // Taken back while it was on its way.
         guard let index = waiting.firstIndex(where: { $0.id == photo.id }) else { return true }
-        if error is Delivery {
+        if let end = error as? Delivery {
             drop(photo.id)
-            onDropped(photo.place)
-        } else if error.isRefusal(.changed) {
+            if end == .photoIsDeleted {
+                await onOutdated()
+                guard generation == resetCount else { return false }
+            }
+            // Someone who deletes a photo means it. Only a recipe that is gone has to be said.
+            if end == .recipeIsGone || !isThere(photo.home) { onDropped(photo.home) }
+        } else if error.isRefusal(.changed), photo.cover != nil, (waiting[index].replaces, waiting[index].ownBefore) != (photo.replaces, photo.ownBefore) {
+            // By now it is known what it comes in place of, so it is tried again.
+        } else if error.isRefusal(.changed), photo.cover != nil {
             // So neither this one nor one before it is there.
             (waiting[index].problem, waiting[index].mayBePlaced, waiting[index].ownBefore) = (.otherChosen, false, [])
             await onOutdated()
@@ -623,7 +862,10 @@ final class PhotosModel {
     }
 
     /// Erases the pictures that no recipe shows any more.
-    func keepOnly(_ ids: Set<UUID>) async { await files.eraseSeen(except: ids) }
+    func keepOnly(_ ids: Set<UUID>) async {
+        for index in waiting.indices where !waiting[index].wasSeen && ids.contains(waiting[index].id) { waiting[index].wasSeen = true }
+        await files.eraseSeen(except: ids)
+    }
 
     private static func key(_ id: UUID, _ size: PhotoSize) -> NSString { "\(id) \(size)" as NSString }
 

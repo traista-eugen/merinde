@@ -123,6 +123,12 @@ struct CoverSheet: View {
                 Section {
                     Button("Take a photo", systemImage: "camera") { taking = .camera }
                     Button("Choose from library", systemImage: "photo.on.rectangle") { taking = .library }
+                    if !target.variant.current.photos.isEmpty {
+                        NavigationLink { StepPhotoPicker(all: RecipePhotos(target.recipe, target.variant), isShown: target.shown, onChoose: use) } label: {
+                            Label("Use a photo from a step", systemImage: "square.grid.2x2").foregroundStyle(connectivity.isOnline ? Color.accentColor : Color.inkSecondary)
+                        }
+                        .disabled(!connectivity.isOnline)
+                    }
                     if target.shown != nil {
                         Button("Remove photo", systemImage: "trash", role: .destructive) { isRemoving = true }
                             .foregroundStyle(connectivity.isOnline || isWaiting ? Color.beet : Color.inkSecondary)
@@ -161,7 +167,47 @@ struct CoverSheet: View {
     private func remove() {
         guard let photo = target.shown else { return }
         dismiss()
-        if isWaiting { photos.remove(photo) } else { photos.removeCover(photo, at: target.shownPlace, toasts: toasts) }
+        if isWaiting { photos.remove(photo) } else { photos.setCover(nil, at: target.shownPlace, target.seen(at: target.shownPlace), toasts: toasts) }
+    }
+
+    private func use(_ photo: UUID) {
+        dismiss()
+        photos.setCover(photo, at: place, target.seen(at: place), toasts: toasts)
+    }
+}
+
+/// The photos on the steps, to make one the cover.
+private struct StepPhotoPicker: View {
+    let all: RecipePhotos
+    let isShown: UUID?
+    let onChoose: (UUID) -> Void
+
+    var body: some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 8)], spacing: 8) {
+                ForEach(all.version.photos) { photo in
+                    Button { onChoose(photo.id) } label: {
+                        Color.fill
+                            .aspectRatio(1, contentMode: .fit)
+                            .overlay { PhotoView(id: photo.id, size: .small) }
+                            .overlay(alignment: .bottomTrailing) {
+                                if photo.id == isShown { Image(systemName: "checkmark.circle.fill").foregroundStyle(.white, Color.accentColor).padding(6) }
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            // The picture is wider than its tile.
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(photo.id == isShown)
+                    .accessibilityLabel(Text(verbatim: [all.title(photo.step), photo.caption].compactMap(\.self).joined(separator: ", ")))
+                    .accessibilityAddTraits(photo.id == isShown ? .isSelected : [])
+                }
+            }
+            .padding(20)
+        }
+        .background(Color.paper)
+        .navigationTitle("Photos from the steps")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -176,15 +222,16 @@ extension PhotosModel {
         }
     }
 
-    /// Goes on when the sheet is gone.
-    func removeCover(_ photo: UUID, at place: CoverPlace, toasts: ToastCenter) {
+    /// Goes on when the sheet is gone. Without a photo it takes off the one that is there.
+    func setCover(_ photo: UUID?, at place: CoverPlace, _ seen: SeenCover, toasts: ToastCenter) {
         Task {
-            switch await removeCover(photo, at: place) {
+            switch await setCover(photo, at: place, seen: seen) {
             case .done: break
             case .changed: toasts.show(String(localized: "Someone changed the photo meanwhile"), actionTitle: String(localized: "OK")) {}
             case .failed:
-                toasts.show(String(localized: "Couldn't remove the photo"), actionTitle: String(localized: "Try again")) {
-                    self.removeCover(photo, at: place, toasts: toasts)
+                let message = photo == nil ? String(localized: "Couldn't remove the photo") : String(localized: "Couldn't change the photo")
+                toasts.show(message, actionTitle: String(localized: "Try again")) {
+                    self.setCover(photo, at: place, seen, toasts: toasts)
                 }
             }
         }
@@ -197,6 +244,14 @@ enum CoverText {
     static func replacing(at place: CoverPlace, in recipes: RecipesModel) -> String? {
         guard let photo = recipes.coverPhoto(at: place), recipes.uses(of: photo) == [.cover(place)] else { return nil }
         return String(localized: "The photo that is there now is deleted within a day after you change it, as nothing else shows it.")
+    }
+
+    /// Where it is a choice, only the recipe's photo can go: the variant has none of its own.
+    @MainActor
+    static func replacing(_ target: CoverTarget, in recipes: RecipesModel) -> String? {
+        guard target.isChoice else { return replacing(at: target.usual, in: recipes) }
+        return replacing(at: .recipe(target.recipe.id), in: recipes) == nil
+            ? nil : String(localized: "With “For all variants”, the photo that is there now is deleted within a day, as nothing else shows it.")
     }
 
     static func removing(_ target: CoverTarget, isWaiting: Bool, in recipes: RecipesModel) -> String {
@@ -264,14 +319,14 @@ struct UnwantedPhotoCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Someone changed the photo meanwhile").font(.headline).foregroundStyle(Color.ink)
                     Text("Yours was still waiting to be sent. Do you want to use it?").font(.subheadline).foregroundStyle(Color.ink)
-                    if let note = CoverText.replacing(at: photo.place, in: recipes) {
+                    if let place = photo.cover, let note = CoverText.replacing(at: place, in: recipes) {
                         Text(note).font(.footnote).foregroundStyle(Color.inkSecondary)
                     }
                 }
             }
             .accessibilityElement(children: .combine)
             FlowLayout {
-                Button("Use mine") { photos.tryAgain(photo.id, replaces: recipes.coverPhoto(at: photo.place)) }
+                Button("Use mine") { photos.tryAgain(photo.id, replaces: photo.cover.flatMap(recipes.coverPhoto)) }
                 Button("Leave it") { photos.remove(photo.id) }
             }
             .buttonStyle(.bordered)

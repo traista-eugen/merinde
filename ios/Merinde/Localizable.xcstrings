@@ -13141,6 +13141,464 @@
           }
         }
       }
+    },
+    "Couldn't change the photo": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poza nu a putut fi schimbată"
+          }
+        }
+      }
+    },
+    "Photos from the steps": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pozele de la pași"
+          }
+        }
+      }
+    },
+    "Use a photo from a step": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folosește o poză de la un pas"
+          }
+        }
+      }
+    },
+    "Couldn't add the photo": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poza nu a putut fi adăugată"
+          }
+        }
+      }
+    },
+    "%lld of %lld": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld din %2$lld"
+          }
+        }
+      }
+    },
+    "Caption": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descriere"
+          }
+        }
+      }
+    },
+    "Check your connection and try again.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifică conexiunea și încearcă din nou."
+          }
+        }
+      }
+    },
+    "Couldn't load the photo": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poza nu a putut fi încărcată"
+          }
+        }
+      }
+    },
+    "Cover": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copertă"
+          }
+        }
+      }
+    },
+    "Is the cover": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E coperta"
+          }
+        }
+      }
+    },
+    "Delete everywhere": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Șterge peste tot"
+          }
+        }
+      }
+    },
+    "Delete the photo?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ștergi poza?"
+          }
+        }
+      }
+    },
+    "For all variants": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pentru toate variantele"
+          }
+        }
+      }
+    },
+    "Only for “%@”": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doar pentru „%@”"
+          }
+        }
+      }
+    },
+    "Only from this variant": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doar din această variantă"
+          }
+        }
+      }
+    },
+    "Full: 5 photos": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plin: 5 poze"
+          }
+        }
+      }
+    },
+    "It's also in: %@.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mai apare la: %@."
+          }
+        }
+      }
+    },
+    "Leave it empty to remove it.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las‑o goală ca s‑o elimini."
+          }
+        }
+      }
+    },
+    "Move": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mută"
+          }
+        }
+      }
+    },
+    "Move to": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mută la"
+          }
+        }
+      }
+    },
+    "Once deleted, it's gone for the whole household and can't be brought back.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odată ștearsă, dispare pentru toată gospodăria și nu mai poate fi recuperată."
+          }
+        }
+      }
+    },
+    "That didn't work": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu a mers"
+          }
+        }
+      }
+    },
+    "This brown, not darker": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atât de rumenită, nu mai mult"
+          }
+        }
+      }
+    },
+    "Use as cover": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folosește‑o drept copertă"
+          }
+        }
+      }
+    },
+    "Use it as the cover?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O folosești drept copertă?"
+          }
+        }
+      }
+    },
+    "the recipe's cover": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "coperta rețetei"
+          }
+        }
+      }
+    },
+    "Add a photo to step %lld": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adaugă o poză la pasul %lld"
+          }
+        }
+      }
+    },
+    "Other photos": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alte poze"
+          }
+        }
+      }
+    },
+    "Photo %lld of %lld": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poza %1$lld din %2$lld"
+          }
+        }
+      }
+    },
+    "They stay here until you move them to a step or delete them.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rămân aici până le muți la un pas sau le ștergi."
+          }
+        }
+      }
+    },
+    "%lld characters too many": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld character too many"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld characters too many"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld caracter în plus"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld caractere în plus"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de caractere în plus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld photos are waiting for internet": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld photo is waiting for internet"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld photos are waiting for internet"
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld poză așteaptă internetul"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld poze așteaptă internetul"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de poze așteaptă internetul"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld photos lost their step. They're below the steps.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld photo lost its step. It's below the steps."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld photos lost their step. They're below the steps."
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld poză și‑a pierdut pasul. E sub pași."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld poze și‑au pierdut pasul. Sunt sub pași."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de poze și‑au pierdut pasul. Sunt sub pași."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "It's this variant's cover too.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E și coperta acestei variante."
+          }
+        }
+      }
+    },
+    "With “For all variants”, the photo that is there now is deleted within a day, as nothing else shows it.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cu „Pentru toate variantele”, poza de acum se șterge în cel mult o zi, fiindcă nu mai apare nicăieri."
+          }
+        }
+      }
     }
   }
 }
