@@ -9,6 +9,7 @@ struct RecipeScreen: View {
     @Environment(ShoppingListModel.self) private var shoppingList
     @Environment(ToastCenter.self) private var toasts
     @Environment(CookingModel.self) private var kitchen
+    @Environment(PhotosModel.self) private var photos
     let route: RecipeRoute
     /// The planned meal this was opened from, until it closes. Nil when it wasn't.
     @State private var meal: OpenMeal?
@@ -22,6 +23,7 @@ struct RecipeScreen: View {
     @State private var timing: VariantTarget?
     @State private var renaming: VariantTarget?
     @State private var deleting: VariantTarget?
+    @State private var picturing: VariantTarget?
     /// Goes up with each tap on "+ Variant", which puts the cursor in the change bar.
     @State private var variantRequests = 0
 
@@ -84,6 +86,9 @@ struct RecipeScreen: View {
                     recipe: recipe, variant: target.variant, meal: planned, place: meal?.place.flatMap(plan.open), onUndo: { meal?.count($0) },
                     onCook: { cook(recipe, target.variant, readyBy: $0) })
             }
+        }
+        .sheet(item: $picturing) { target in
+            if let recipe = recipes.recipe(target.recipe) { CoverSheet(target: CoverTarget(recipe, target.variant, photos)) }
         }
         .sheet(item: $editing) { job in
             NewRecipeSheet(asked: job.request) { recipes.retry(job.id, with: $0) }
@@ -184,7 +189,8 @@ struct RecipeScreen: View {
                 setFavourite(!variant.isFavourite, variant, of: recipe)
             },
             rename: { renaming = VariantTarget(recipe: recipe.id, variant: $0) },
-            delete: { deleting = VariantTarget(recipe: recipe.id, variant: $0) })
+            delete: { deleting = VariantTarget(recipe: recipe.id, variant: $0) },
+            photo: { picturing = VariantTarget(recipe: recipe.id, variant: $0) })
         return RecipePage(recipe: recipe, meal: $meal, leavesOut: leavesOut, actions: actions) { variant in
             guard case .updated(_, _, let highlights) = recipes.changes[recipe.id]?.status,
                 recipes.changes[recipe.id]?.variantID == variant.id
@@ -195,6 +201,7 @@ struct RecipeScreen: View {
                 recipe: recipe, variant: variant, mealLeavesOut: leavesOut, onNotEating: { meal?.leaveOut($0) },
                 focusRequests: variantRequests)
         } cards: { check, content, stock in
+            if let photo = photos.unwanted(at: [.recipe(recipe.id)] + (shown.map { [.variant($0, of: recipe.id)] } ?? [])) { UnwantedPhotoCard(photo: photo) }
             OutdatedAllergiesCard()
             if !check.conflicts.isEmpty {
                 AllergyCard(check: check, isSaved: true) { ingredients in
@@ -308,6 +315,7 @@ struct RecipePageActions {
     let favourite: (RecipeVariant) -> Void
     let rename: (RecipeVariant) -> Void
     let delete: (RecipeVariant) -> Void
+    let photo: (RecipeVariant) -> Void
 }
 
 /// The recipe as a page: cover, cards, ingredients and steps
@@ -316,6 +324,7 @@ struct RecipePage<Cards: View, Bar: View>: View {
     @Environment(HouseholdModel.self) private var household
     @Environment(RecipesModel.self) private var recipes
     @Environment(PantryModel.self) private var pantry
+    @Environment(PhotosModel.self) private var photos
 
     let title: String
     let cover: Int
@@ -464,6 +473,28 @@ struct RecipePage<Cards: View, Bar: View>: View {
         }
     }
 
+    private var photo: UUID? { recipe.flatMap { photos.cover(of: $0, variant) } }
+
+    /// "Add a photo" or "Change", and what became of one that isn't sent yet.
+    private func photoButton(_ recipe: Recipe, _ variant: RecipeVariant, _ actions: RecipePageActions) -> some View {
+        FlowLayout {
+            Button { actions.photo(variant) } label: {
+                Label(photo == nil ? "Add a photo" : "Change", systemImage: "camera")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 32)
+                    .background(.white.opacity(0.2), in: Capsule())
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(photo == nil ? Text("Add a photo") : Text("Change the photo"))
+            if let waiting = photos.waitingCover(at: .variant(variant.id, of: recipe.id)) ?? photos.waitingCover(at: .recipe(recipe.id)), waiting.id == photo {
+                CoverStatus(photo: waiting)
+            }
+        }
+    }
+
     private func header(_ stock: RecipeStock?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
@@ -475,24 +506,26 @@ struct RecipePage<Cards: View, Bar: View>: View {
                     .font(.subheadline)
                     .opacity(0.88)
             }
+            if let recipe, let variant, let actions { photoButton(recipe, variant, actions) }
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 20)
-        .padding(.top, 120)
-        .padding(.bottom, 18)
-        .frame(maxWidth: .infinity, minHeight: 268, alignment: .bottomLeading)
-        .background(alignment: .topTrailing) {
-            Text(CoverTile.initial(of: title))
-                .font(.system(size: 230, weight: .bold, design: .serif))
-                .foregroundStyle(.white.opacity(0.13))
-                .offset(x: 6, y: 10)
-                .accessibilityHidden(true)
+        .padding(.top, 40)
+        .padding(.bottom, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // White on any photo: the shade is there where the text starts, however long it is.
+        .background {
+            if photo != nil {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom).frame(height: 80)
+                    Color.black.opacity(0.6)
+                }
+                .padding(.top, -70)
+            }
         }
-        .clipped()
-        .background(alignment: .bottom) {
-            // Taller than the header, so pulling down shows more cover, not paper.
-            Color.cover(cover).padding(.top, -1000)
-        }
+        .padding(.top, 80)
+        .frame(maxWidth: .infinity, minHeight: photo == nil ? 268 : 320, alignment: .bottomLeading)
+        .background { CoverBackground(title: title, cover: cover, photo: photo) }
         .background {
             GeometryReader { proxy in
                 Color.clear.preference(key: HeaderBottomKey.self, value: proxy.frame(in: .named("page")).maxY)

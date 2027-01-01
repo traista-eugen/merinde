@@ -89,12 +89,14 @@ struct PreviewEnvironment: ViewModifier {
     @State private var prices = PricesModel(service: PreviewPriceService())
     @State private var reminders = RemindersModel(scheduler: SystemNotifications())
     @State private var kitchen = CookingModel(store: PhoneStore(name: "Preview"))
+    @State private var photos: PhotosModel
     @State private var connectivity = Connectivity(fixed: true)
     @State private var toasts = ToastCenter()
 
     init() {
         let samples = PreviewRecipeService()
         _recipes = State(initialValue: RecipesModel(service: samples))
+        _photos = State(initialValue: PhotosModel(service: PreviewPhotoService(recipes: samples), store: PhoneStore(name: "PreviewPhotos")))
         let home = PreviewHouseholdService(), goal = PreviewCalorieGoalService()
         _household = State(initialValue: HouseholdModel(service: home))
         _calories = State(initialValue: CalorieGoalModel(service: goal))
@@ -114,6 +116,7 @@ struct PreviewEnvironment: ViewModifier {
             .environment(prices)
             .environment(reminders)
             .environment(kitchen)
+            .environment(photos)
             .environment(connectivity)
             .environment(toasts)
             .task { await auth.listen() }

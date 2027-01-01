@@ -249,6 +249,7 @@ struct CookedSheet: View {
     @Environment(PlanModel.self) private var plan
     @Environment(Connectivity.self) private var connectivity
     @Environment(ToastCenter.self) private var toasts
+    @Environment(RecipesModel.self) private var recipes
 
     @State private var model: CookedModel
 
@@ -314,6 +315,9 @@ struct CookedSheet: View {
                 if endsCooking { Text("You're cooking this now. Saving ends cooking and its timers.") }
             }
             .listRowBackground(Color.card)
+            if let recipe = recipes.recipe(ofVariant: variant), let shown = recipe.variants.first(where: { $0.id == variant }) {
+                Section { DishPhotoRow(recipe: recipe, variant: shown) }.listRowBackground(Color.card)
+            }
             Section {
                 ForEach(Array(zip(model.ingredients, stock.ingredients).enumerated()), id: \.offset) { index, row in
                     CookedRow(ingredient: row.0, stock: row.1, isSkipped: model.skipped.contains(index)) {

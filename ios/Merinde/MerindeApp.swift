@@ -13,6 +13,7 @@ struct MerindeApp: App {
     @State private var calories: CalorieGoalModel?
     @State private var kitchen: CookingModel?
     @State private var receipts: ReceiptsModel?
+    @State private var photos: PhotosModel?
     @State private var prices: PricesModel?
     @State private var connectivity = Connectivity()
     @State private var toasts = ToastCenter()
@@ -37,6 +38,7 @@ struct MerindeApp: App {
             _list = State(initialValue: ShoppingListModel(service: samplesList, store: store))
             _kitchen = State(initialValue: CookingModel(store: store))
             _receipts = State(initialValue: ReceiptsModel(service: PreviewReceiptService(empty: sample == .noHousehold), store: store))
+            _photos = State(initialValue: PhotosModel(service: PreviewPhotoService(recipes: samples), store: PreviewPhotoService.store()))
             _prices = State(initialValue: PricesModel(service: PreviewPriceService(list: samplesList, isEmpty: sample == .noHousehold)))
             live = PreviewLiveUpdates(list: samplesList)
             return
@@ -56,6 +58,7 @@ struct MerindeApp: App {
             _calories = State(initialValue: CalorieGoalModel(service: APICalorieGoalService(client: api)))
             _kitchen = State(initialValue: CookingModel(store: PhoneStore()))
             _receipts = State(initialValue: ReceiptsModel(service: APIReceiptService(client: api), store: PhoneStore()))
+            _photos = State(initialValue: PhotosModel(service: APIPhotoService(client: api), store: PhoneStore(name: "Photos")))
             _prices = State(initialValue: PricesModel(service: APIPriceService(client: api)))
             live = EventStream(client: api)
         }
@@ -63,7 +66,7 @@ struct MerindeApp: App {
 
     var body: some Scene {
         WindowGroup {
-            if let auth, let household, let recipes, let pantry, let plan, let list, let calories, let kitchen, let receipts, let prices {
+            if let auth, let household, let recipes, let pantry, let plan, let list, let calories, let kitchen, let receipts, let photos, let prices {
                 RootView()
                     .environment(auth)
                     .environment(household)
@@ -74,6 +77,7 @@ struct MerindeApp: App {
                     .environment(calories)
                     .environment(kitchen)
                     .environment(receipts)
+                    .environment(photos)
                     .environment(prices)
                     .environment(appDelegate.reminders)
                     .environment(connectivity)
