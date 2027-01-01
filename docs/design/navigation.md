@@ -60,6 +60,8 @@ Solid arrows push; dotted arrows open a sheet; cameras and cooking mode open ful
 |-------|-------|-----|
 | Scanning | No Scan tab. Each scanner opens from the screen where its result lands | HIG: tabs navigate, they don't perform actions. The three scans feed different places |
 | Receipt scan | List → Done shopping; Spending → `+`; Pantry → Update pantry | After shopping is when you hold the receipt |
+| A receipt that isn't saved yet | Spending → Not saved yet; the toast when it is read | Closing the sheet loses nothing |
+| How prices are shared | Before the first scan; Household sheet | |
 | Barcode scan | Pantry → Update pantry → Scan barcode | Result is a product to add |
 | Expiry label | Pantry item → Read date from label; the Update pantry review row | Result is a date on one item |
 | Household and settings | Household button (member initials) at the top left of every tab root → Household sheet | One household per user in MVP, so no switcher. The faces remind you the data is shared |

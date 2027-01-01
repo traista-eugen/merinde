@@ -9,6 +9,7 @@ struct MainTabView: View {
     @Environment(RemindersModel.self) private var reminders
     @Environment(CalorieGoalModel.self) private var calories
     @Environment(CookingModel.self) private var kitchen
+    @Environment(ReceiptsModel.self) private var receipts
     @Environment(PhotosModel.self) private var photos
     @Environment(ToastCenter.self) private var toasts
     @Environment(Connectivity.self) private var connectivity
@@ -31,6 +32,7 @@ struct MainTabView: View {
             SpendingView().cookingBar().tabItem { label(.spending) }.tag(AppTab.spending)
         }
         .toastOverlay()
+        .receiptsOnTabs($selection)
         .environment(\.selectedTab, $selection)
         .task(id: household.household?.currentUserID) {
             guard let user = household.household?.currentUserID else { return }
@@ -78,6 +80,7 @@ struct MainTabView: View {
                 if tables.contains(.recipes) { await recipes.load() }
                 if tables.contains(.list) { await shoppingList.load() }
                 if tables.contains(.pantry) { await pantry.load() }
+                if tables.contains(.receipts) { await receipts.load() }
                 if !tables.isDisjoint(with: LiveTable.ofPlan) { await plan.load() }
                 // Changed on another phone of theirs, that only says the plan.
                 if tables.contains(.plan) { await calories.load() }

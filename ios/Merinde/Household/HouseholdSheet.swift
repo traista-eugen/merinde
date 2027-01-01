@@ -182,6 +182,8 @@ struct HouseholdSheet: View {
                 LabeledContent("Expiry reminders", value: reminders.summary)
             }
             .listRowBackground(Color.card)
+            NavigationLink { PriceSharingView() } label: { Text("How prices are shared") }
+                .listRowBackground(Color.card)
         }
     }
 

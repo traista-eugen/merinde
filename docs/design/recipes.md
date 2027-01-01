@@ -97,7 +97,7 @@ _Approved 2026-12-29 ([#117](https://github.com/traista-eugen/merinde/issues/117
 | Someone chose another cover meanwhile | Card with your photo: "Someone changed the photo meanwhile", Use mine, Leave it |
 | Cooked it | Row "Take a photo of the dish", then "Photo added" with its tile. Where it asks which variants, a dialog "Show it on" comes before the camera; the row or the dialog says when the photo that is there now goes |
 | No access to the camera | "No access to the camera": Open Settings, Choose from library |
-| Signing out | "1 photo isn't sent yet. Signing out deletes it." |
+| Signing out | "1 photo isn't sent yet. Signing out deletes it." With receipts that aren't saved: one question, "1 photo and 2 receipts aren't saved yet. Signing out deletes them." |
 | After a change | On top: "Changed: in a pan, no oven", "2 photos lost their step. They're below the steps." Then **Other photos** under the steps: "They stay here until you move them to a step or delete them." |
 | Deleting | "Delete the photo?" "It's also in Original. Once deleted, it's gone for the whole household and can't be brought back." Only from this variant, Delete everywhere, Cancel. Used in one place: Delete, Cancel. Also said: "It's this variant's cover too." |
 | Older versions | Their own photos, only to look at |
