@@ -10576,18 +10576,18 @@
         }
       }
     },
-    "You put %@ aside on %@.": {
+    "You were cooking %@ on %@.": {
       "localizations": {
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ai pus deoparte %1$@ %2$@."
+            "value": "Găteai %1$@ %2$@."
           }
         },
         "en": {
           "stringUnit": {
             "state": "new",
-            "value": "You put %1$@ aside on %2$@."
+            "value": "You were cooking %1$@ on %2$@."
           }
         }
       }

@@ -53,9 +53,9 @@ enum CookingText {
         return cooking.name(of: cooking.step).map { "\(place) · \($0)" } ?? place
     }
 
-    /// "You put Chicken ciorbă aside on Wednesday, December 30."
+    /// "You were cooking Chicken ciorbă on Wednesday, December 30."
     static func leftSince(_ title: String, _ since: Date) -> String {
-        String(localized: "You put \(title) aside on \(since.formatted(.dateTime.weekday(.wide).day().month(.wide))).")
+        String(localized: "You were cooking \(title) on \(since.formatted(.dateTime.weekday(.wide).day().month(.wide))).")
     }
 
     static func milestone(_ milestone: Cooking.Milestone, of cooking: Cooking) -> String {

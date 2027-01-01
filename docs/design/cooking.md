@@ -60,7 +60,7 @@ Opens from Start cooking on the recipe, the plan's meal menu or the reminder. Th
 | Another reminder is tapped | Cooking is put aside, so that what was tapped shows |
 | Cooked it on the recipe | For the dish on the stove, the sheet is the one from the end: "You're cooking this now. Saving ends cooking and its timers." It closes by itself when it was saved at the end meanwhile |
 | Start cooking for the dish on the stove | On the recipe and in the plan the button says "Back to cooking" and goes back to it |
-| Aside since an earlier day, no timer running | "You put Ciorbă de pui aside on Wednesday, December 30." Start cooking: Go on with it / Start again / Cancel. "Cooked it" on the recipe: I cooked that one / I cooked another one / Cancel. With another one, the old one stays aside |
+| Nothing done since an earlier day, no timer running | "You were cooking Ciorbă de pui on Wednesday, December 30." Start cooking: Go on with it / Start again / Cancel. "Cooked it" on the recipe: I cooked that one / I cooked another one / Cancel. With another one, the old one stays aside |
 | While "Cooked it" is being saved | Stop cooking is off |
 | Largest text | The bar and the card stop growing at the second accessibility size |
 | VoiceOver | The bar is one button: "Chicken ciorbă. Oven, 10 minutes left". The card can be left with the escape gesture |

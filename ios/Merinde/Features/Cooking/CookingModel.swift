@@ -93,12 +93,13 @@ final class CookingModel {
     /// Whether "Start cooking" there goes back to what is on the stove.
     func goesOn(_ variant: RecipeVariant.ID, for page: CookedTarget) -> Bool { isOnStove(variant, for: page) && leftSince == nil }
 
-    /// Set when what is wanted is on the stove already, but was put aside on an earlier day. It may be another pot by now.
+    /// Set when what is wanted is on the stove already, but was left on an earlier day. It may be another pot by now.
     var wantedAgain: Date? { wanted.flatMap { isOnStove($0.variant, for: $0.target) ? leftSince : nil } }
 
     /// It is the one from then.
     func goOn() {
         wanted = nil
+        edit { $0.goOn(at: now) }
         comeBack()
     }
 
@@ -161,10 +162,12 @@ final class CookingModel {
 
     func answerLater(_ timer: Cooking.Timer) { later.insert(timer) }
 
-    /// When it was put aside, if that was on an earlier day and no timer runs. Then only the cook knows whether it is still this pot.
+    /// When something last happened to it, if that was on an earlier day and no timer runs. Then only the cook knows whether it is
+    /// still this pot. Opening and closing it again changes nothing about that.
     var leftSince: Date? {
-        guard let cooking, let since = cooking.asideSince, Day(since) < Day(now), cooking.running(at: now).isEmpty else { return nil }
-        return since
+        guard let cooking, cooking.running(at: now).isEmpty else { return nil }
+        let since = cooking.lastTouched(at: now)
+        return Day(since) < Day(now) ? since : nil
     }
 
     /// Whether a recipe's page is about what is on the stove. Then "Cooked it" there is saved as at the end of cooking, once. Only two
@@ -234,8 +237,9 @@ final class CookingModel {
     }
 
     func stopTimer(_ step: Int) {
+        let now = now
         lastTap = now
-        edit { $0.stopTimer(step) }
+        edit { $0.stopTimer(step, at: now) }
     }
 
     /// Once for each cooking: that this phone won't ring with the app closed.

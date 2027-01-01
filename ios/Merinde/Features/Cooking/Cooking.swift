@@ -69,6 +69,8 @@ struct Cooking: Codable, Equatable, Identifiable, Sendable {
     /// When each step was opened first.
     private var begun: [Int: Date] = [:]
     private(set) var finishedAt: Date?
+    /// When something was last done, a step or a timer. Nil in files from before it was written down.
+    private var touchedAt: Date?
     var saidItIsSilent = false
     /// Since when it is closed, to use the rest of the app while it goes on. Nil in files from before it could be.
     var asideSince: Date?
@@ -88,7 +90,7 @@ struct Cooking: Codable, Equatable, Identifiable, Sendable {
         (self.title, self.content, self.servings, self.meal, self.safety) = (title, content, servings, meal, safety)
         (self.fromRecipes, self.readyBy) = (fromRecipes, readyBy)
         self.times = times?.steps.count == content.steps.count ? times : nil
-        begun[0] = now
+        (begun[0], touchedAt) = (now, now)
         if content.steps.isEmpty { finishedAt = now }
     }
 }
@@ -149,13 +151,23 @@ extension Cooking {
     mutating func open(_ step: Int, at now: Date) {
         guard isOpen(step) else { return }
         self.step = step
-        if begun[step] == nil { begun[step] = now }
+        // Going back to one that is open already is only looking.
+        if begun[step] == nil { (begun[step], touchedAt) = (now, now) }
     }
+
+    /// The last thing that happened to it: a step opened or finished, something done to a timer, or one that ended. Looking isn't one.
+    func lastTouched(at now: Date) -> Date {
+        ([touchedAt, finishedAt].compactMap { $0 } + begun.values + ended(at: now).map(\.endsAt)).max() ?? now
+    }
+
+    /// The cook says that it is the one on the stove.
+    mutating func goOn(at now: Date) { touchedAt = now }
 
     /// Ends its timer too. After a step done alongside comes the next one alongside, else the one whose timer runs. When
     /// another step is open, that one stays.
     mutating func finish(_ step: Int, at now: Date) {
         guard isOpen(step) else { return }
+        touchedAt = now
         done.insert(step)
         timers.removeAll { $0.step == step }
         guard done.count < count else { return finishedAt = now }
@@ -181,12 +193,14 @@ extension Cooking {
     mutating func startTimer(_ step: Int, at now: Date) {
         guard canStartTimer(step), let times else { return }
         let length = Double(times.steps[step].minutes) * 60
+        touchedAt = now
         timers.append(Timer(step: step, endsAt: Self.whole(now.addingTimeInterval(length)), length: length))
     }
 
     /// From now, when it has ended.
     mutating func addMinute(_ step: Int, at now: Date) {
         guard let index = timers.firstIndex(where: { $0.step == step }) else { return }
+        touchedAt = now
         timers[index].length = timers[index].hasEnded(at: now) ? 60 : timers[index].length + 60
         timers[index].endsAt = Self.whole(max(timers[index].endsAt, now).addingTimeInterval(60))
     }
@@ -196,8 +210,9 @@ extension Cooking {
     private static func whole(_ date: Date) -> Date { Date(timeIntervalSinceReferenceDate: date.timeIntervalSinceReferenceDate.rounded(.down)) }
 
     /// Back to not started. What is done alongside it has to wait again.
-    mutating func stopTimer(_ step: Int) {
+    mutating func stopTimer(_ step: Int, at now: Date) {
         guard timer(of: step) != nil else { return }
+        touchedAt = now
         timers.removeAll { $0.step == step }
         if !isOpen(self.step) { self.step = step }
     }

@@ -211,7 +211,7 @@ final class CookingTests: XCTestCase {
         cooking.startTimer(1, at: at(5))
         XCTAssertEqual(minutes(cooking.timers[0].endsAt), 80, "It runs already")
         cooking.open(2, at: at(5))
-        cooking.stopTimer(1)
+        cooking.stopTimer(1, at: at(6))
         XCTAssertTrue(cooking.timers.isEmpty)
         XCTAssertEqual(cooking.step, 1, "The salad waits for the oven again")
         XCTAssertTrue(cooking.canStartTimer(1))
@@ -509,7 +509,7 @@ final class CookingModelTests: XCTestCase {
         XCTAssertEqual(model.cooking?.id, soup.id)
     }
 
-    /// Put aside in the evening and forgotten.
+    /// Left in the evening and forgotten.
     func testLeftSinceYesterdayItAsksWhichPotItIs() {
         model.resume(for: me)
         now = TimeOfDay(minutes: 20 * 60).on(Day(start))
@@ -517,28 +517,32 @@ final class CookingModelTests: XCTestCase {
         model.begin(soup)
         wait()
         model.startTimer(0)
+        let rings = model.cooking!.timers[0].endsAt
         model.putAside()
-        let aside = now
         XCTAssertTrue(model.goesOn(soup.variant, for: page))
         now = evening + 2.5 * 3600
+        model.comeBack()
         model.putAside()
         now = TimeOfDay(minutes: 1).on(Day(start).adding(days: 1))
-        XCTAssertEqual(model.leftSince, aside, "Not when it was last tapped")
+        XCTAssertEqual(model.leftSince, rings, "The timer was the last thing that happened")
         model.addMinute(0)
         XCTAssertNil(model.leftSince, "A timer runs: it is the one on the stove")
         XCTAssertTrue(model.goesOn(soup.variant, for: page))
         now += 61
+        XCTAssertNil(model.leftSince, "It rang today")
+        now += 24 * 3600
         XCTAssertTrue(model.isOnStove(soup.variant, for: page))
         XCTAssertFalse(model.goesOn(soup.variant, for: page), "The button doesn't promise it")
         model.begin(again(soup, for: nil))
-        XCTAssertEqual(model.wantedAgain, aside)
+        XCTAssertNotNil(model.wantedAgain)
         XCTAssertTrue(model.isAside, "Nothing without an answer")
         model.goOn()
         XCTAssertNil(model.wanted)
         XCTAssertTrue(model.isShown)
         XCTAssertEqual(model.cooking?.id, soup.id)
+        XCTAssertNil(model.leftSince, "They said it is this one")
         model.putAside()
-        XCTAssertNil(model.leftSince, "Since today now")
+        XCTAssertNil(model.leftSince)
         now += 24 * 3600
         let new = again(soup, for: nil)
         model.begin(new)
@@ -546,6 +550,64 @@ final class CookingModelTests: XCTestCase {
         model.stopForWanted()
         XCTAssertEqual(model.cooking?.id, new.id)
         XCTAssertNil(model.leftSince)
+    }
+
+    /// A pot from Monday stays Monday's when someone only opens it on Wednesday.
+    func testLookingAtAnOldPotDoesntMakeItTodays() {
+        model.resume(for: me)
+        now = TimeOfDay(minutes: 12 * 60).on(Day(start))
+        let soup = again(cooking([step(5), step(60, free: true), step(5), step(5)]), for: nil), page = soup.target
+        model.begin(soup)
+        wait()
+        model.finish(0)
+        wait()
+        let monday = now
+        model.startTimer(1)
+        model.stopTimer(1)
+        now += 2 * 24 * 3600
+        // The app was closed with cooking on the screen.
+        let back = reopened()
+        XCTAssertTrue(back.isShown)
+        XCTAssertEqual(back.leftSince, monday, "Also before it is closed")
+        back.show(0)
+        back.backToOpen()
+        back.show(1)
+        back.putAside()
+        back.comeBack()
+        back.putAside()
+        XCTAssertEqual(back.leftSince, monday)
+        XCTAssertFalse(back.goesOn(soup.variant, for: page))
+        XCTAssertEqual(reopened().leftSince, monday)
+        wait()
+        back.finish(1)
+        XCTAssertNil(back.leftSince, "Something was done")
+        XCTAssertTrue(back.goesOn(soup.variant, for: page))
+    }
+
+    /// Each of them alone.
+    func testWhatCountsAsTheLastThingDone() {
+        let steps = [step(60, free: true), step(5, during: 1), step(5, during: 1), step(5)]
+        func last(_ change: (inout Cooking) -> Void, _ done: (inout Cooking, Date) -> Void) -> Bool {
+            var cooking = self.cooking(steps)
+            change(&cooking)
+            let later = now + 3600 * 30
+            done(&cooking, later)
+            return cooking.lastTouched(at: later) == later
+        }
+        let begun = now
+        XCTAssertTrue(last({ _ in }) { $0.startTimer(0, at: $1) })
+        XCTAssertTrue(last({ $0.startTimer(0, at: begun) }) { $0.addMinute(0, at: $1) })
+        XCTAssertTrue(last({ $0.startTimer(0, at: begun) }) { $0.stopTimer(0, at: $1) })
+        XCTAssertTrue(last({ $0.startTimer(0, at: begun) }) { $0.open(1, at: $1) })
+        XCTAssertTrue(last({ $0.startTimer(0, at: begun) }) { $0.finish(1, at: $1) }, "Another one is open")
+        XCTAssertTrue(last({ _ in }) { $0.goOn(at: $1) })
+        XCTAssertFalse(last({
+            $0.startTimer(0, at: begun)
+            $0.open(1, at: begun)
+        }) { $0.open(0, at: $1) }, "Back to one that is open")
+        XCTAssertFalse(last({ _ in }) { $0.addMinute(0, at: $1) }, "No timer")
+        XCTAssertFalse(last({ _ in }) { $0.asideSince = $1 })
+        XCTAssertEqual(cooking(steps).lastTouched(at: now + 60), now, "Its beginning")
     }
 
     /// With notifications off, only the open app rings.
