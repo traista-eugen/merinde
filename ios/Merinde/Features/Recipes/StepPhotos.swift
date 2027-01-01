@@ -179,36 +179,51 @@ struct WaitingLine: View {
     }
 }
 
-/// The camera for one step. Without a place it can't be seen, but a photo that is being taken isn't lost.
-struct AddStepPhoto<Icon: View>: View {
-    @Environment(PhotosModel.self) private var photos
+/// A photo that is being taken for a step: for the one that was on the screen then, whatever the recipe says by now.
+struct StepTaking: Identifiable {
+    let source: PhotoSource
+    let place: StepPlace
+    let id = UUID()
+}
 
-    let place: StepPlace?
+extension EnvironmentValues {
+    /// Opens the camera or the library. `takesStepPhotos` has to be around it.
+    @Entry var takeStepPhoto: (StepTaking) -> Void = { _ in }
+}
+
+extension View {
+    /// On the whole screen: the step's own button may go while the camera is open, and the photo with it.
+    func takesStepPhotos() -> some View { modifier(TakesStepPhotos()) }
+}
+
+private struct TakesStepPhotos: ViewModifier {
+    @Environment(PhotosModel.self) private var photos
+    @State private var taking: StepTaking?
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.takeStepPhoto) { taking = $0 }
+            .fullScreenCover(item: $taking) { taking in
+                PhotoTaking(source: taking.source, isPlaced: false) { await photos.addStepPhoto($0, to: taking.place) }.modifier(CoversCooking())
+            }
+    }
+}
+
+/// The camera for one step.
+struct AddStepPhoto<Icon: View>: View {
+    @Environment(\.takeStepPhoto) private var take
+
+    let place: StepPlace
     @ViewBuilder let icon: Icon
 
-    /// For the step it was opened on, whatever is on the screen by then.
-    private struct Taking: Identifiable {
-        let source: PhotoSource
-        let place: StepPlace
-        var id: PhotoSource { source }
-    }
-    @State private var taking: Taking?
-
     var body: some View {
-        ZStack {
-            if let place {
-                Menu {
-                    Button("Take a photo", systemImage: "camera") { taking = Taking(source: .camera, place: place) }
-                    Button("Choose from library", systemImage: "photo.on.rectangle") { taking = Taking(source: .library, place: place) }
-                } label: {
-                    icon
-                }
-                .accessibilityLabel("Add a photo to step \(place.step ?? 0)")
-            }
+        Menu {
+            Button("Take a photo", systemImage: "camera") { take(StepTaking(source: .camera, place: place)) }
+            Button("Choose from library", systemImage: "photo.on.rectangle") { take(StepTaking(source: .library, place: place)) }
+        } label: {
+            icon
         }
-        .fullScreenCover(item: $taking) { taking in
-            PhotoTaking(source: taking.source, isPlaced: false) { await photos.addStepPhoto($0, to: taking.place) }.modifier(CoversCooking())
-        }
+        .accessibilityLabel("Add a photo to step \(place.step ?? 0)")
     }
 }
 

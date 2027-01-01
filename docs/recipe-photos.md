@@ -116,6 +116,9 @@ Recipes do it in `20261231230000_recipe_photos.sql`. All in the migration that a
 |------|-----------|
 | Two people add a photo at the same time | Both stay |
 | The recipe is changed while a photo is waiting to be sent | The photo goes to that step if it's still there, else to Other photos |
+| The recipe is changed while the camera is open | The photo is for the step the camera was opened on |
+| Someone deletes or moves a photo while a question about it is open | The question closes. An answer never counts for the photo that shows next |
+| Someone deletes a step photo whose answer got lost on the phone that added it | It isn't sent again, if a recipe showed it or it was sent in the last 20 hours. Later nobody can tell, and it is sent again rather than lost |
 | A photo sent late finds its step full, or the variant at 60 | It goes to Other photos, also above the limit; it is never dropped |
 | A new cover sent late, and meanwhile someone chose another | Theirs stays (`changed`): it would be deleted a day later. The app asks |
 | "Only from this variant", and no other variant and no other cover shows it | Refused (`changed`), also when someone takes it off the other one at the same moment: it would be deleted a day later |

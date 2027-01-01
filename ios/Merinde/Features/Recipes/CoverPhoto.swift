@@ -246,6 +246,14 @@ enum CoverText {
         return String(localized: "The photo that is there now is deleted within a day after you change it, as nothing else shows it.")
     }
 
+    /// Where it is a choice, only the recipe's photo can go: the variant has none of its own.
+    @MainActor
+    static func replacing(_ target: CoverTarget, in recipes: RecipesModel) -> String? {
+        guard target.isChoice else { return replacing(at: target.usual, in: recipes) }
+        return replacing(at: .recipe(target.recipe.id), in: recipes) == nil
+            ? nil : String(localized: "With “For all variants”, the photo that is there now is deleted within a day, as nothing else shows it.")
+    }
+
     static func removing(_ target: CoverTarget, isWaiting: Bool, in recipes: RecipesModel) -> String {
         guard !isWaiting else { return String(localized: "It hasn't been sent yet, so it is gone for good.") }
         let isOnlyHere = target.shown.map { recipes.uses(of: $0) == [.cover(target.shownPlace)] } ?? false

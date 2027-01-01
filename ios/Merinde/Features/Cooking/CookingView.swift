@@ -65,6 +65,8 @@ struct CookingView: View {
                 Text("Allow notifications to hear the timers with the phone locked too. This one is running already.")
             }
         }
+        // Out here, where it stays when the last step is finished.
+        .takesStepPhotos()
     }
 
     /// The time counts from the tap, whatever is answered.
@@ -143,7 +145,7 @@ private struct CookingSteps: View {
                 CloseCooking()
                 if !typeSize.isAccessibilitySize { place(alignment: .center).frame(maxWidth: .infinity) }
                 if typeSize.isAccessibilitySize { Spacer(minLength: 0) }
-                AddStepPhoto(place: ofStep?.free(photos)) { RoundIcon(name: "camera") }.buttonStyle(.plain)
+                if let place = ofStep?.free(photos) { AddStepPhoto(place: place) { RoundIcon(name: "camera") }.buttonStyle(.plain) }
                 MoreCooking(onStop: onStop).disabled(kitchen.isSaving)
             }
             StepBars(count: cooking.count) { $0 <= cooking.step || cooking.done.contains($0) }
