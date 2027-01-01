@@ -17,8 +17,9 @@ One sheet from the photos to Save.
 - **Before the first scan,** once per person: "Your prices help everyone, without your name" says what is shared ([0014](../decisions/0014-what-receipts-share.md)). Also in the Household sheet, as "How prices are shared".
 - **Camera** opens at once. Up to 4 photos are read as soon as it is done; more have to be removed first. **Choose photos** is for the photo library, and the only way where there is no camera. Several chosen photos show first with their order: "From top to bottom?"
 - **Hint:** a long receipt in 2 to 4 photos that overlap a little. The camera refused: say so, with Open Settings.
-- **The photos** are only in memory, and go once the receipt is read.
-- **Closing loses nothing:** a reading goes on, and a toast says when it is ready. What was read waits on the phone, under "Not saved yet" in Spending, until it is saved or thrown away.
+- **The photos** are only in memory, and go once the receipt is read or somebody throws them away. "Take new photos" keeps the old ones until there are new ones.
+- **Closing loses nothing:** a reading goes on, and a toast says when it is ready. Photos that weren't read wait at the top of Spending while the app is open. What was read waits on the phone, under "Not saved yet", until it is saved or thrown away. When the phone has no room to keep it, the app says to leave it open.
+- **The sheet closes by itself** when the receipt on it is saved or thrown away. It never turns into the camera.
 
 ## Review receipt (same sheet)
 
@@ -27,19 +28,19 @@ One sheet from the photos to Save.
 | Working | Receipt thumbnail, skeleton header and lines, "Reading the receipt…". The lines come all at once, already matched, so there is no "Matching 23 lines…". Stop keeps the photos |
 | Header | Shop chain and branch ("Lidl · Calea Moșilor"), date and time, total (Figures). Tap to correct any of them |
 | Check these | Saffron section with lines the AI wasn't sure of: raw text in monospace ("GARL 250G"), the guess ("Garlic?"), then That's right, Something else (→ Fix match) and Amounts (→ Line). It can be saved with some left |
-| Already added from the list | Herb section, collapsed: lines matched to items ticked on the list around that day. A line that wasn't has "This is that one" with what was ticked and isn't matched. Prices are recorded; the pantry isn't added to twice ([#14](https://github.com/traista-eugen/merinde/issues/14), [how](../architecture.md#ticked-food-in-the-pantry)) |
-| Matched | Raw text small, product name, quantity, line price. Toggle per line "Add to pantry"; non-food (bags, detergent) defaults off and says "Spending only" |
+| Already added from the list | Herb section, collapsed: lines matched to items ticked on the list around that day. A line that wasn't has "This is that one" with what was ticked around that day; two lines can be the same one (2 l ticked, bought as 2 × 1 l). "It isn't that one" holds: nothing links it again. Prices are recorded; the pantry isn't added to twice ([#14](https://github.com/traista-eugen/merinde/issues/14), [how](../architecture.md#ticked-food-in-the-pantry)) |
+| Matched | Raw text small, product name, quantity, line price. Toggle per line "Add to pantry"; non-food (bags, detergent) defaults off and says "Spending only". What was ticked has no toggle and always goes along, so the food gets its amount and the allergens on the receipt |
 | Discounts ([#41](https://github.com/traista-eugen/merinde/issues/41)) | Discount lines ("REDUCERE", Lidl Plus, Kaufland Card) attach to their item: regular price struck through, price paid in semibold, a Herb tag "Lidl Plus −3,00". The header adds "saved 12,30". Spending uses the price paid; price observations keep both prices and whether a loyalty card was needed |
-| Line (pushed) | Tap a line: product, quantity, pack, paid, discount, loyalty card, pantry, "This is that one", and Leave this line out |
+| Line (pushed) | Tap a line: product, quantity, pack, paid, discount, loyalty card, pantry, "This is that one", and Leave this line out. An amount that can't be read is never replaced by the last one that could: the line says "An amount is missing", and the receipt can't be saved until it is there |
 | Doesn't add up | "4,29 RON more than the lines": a line is missing, or a discount for the whole receipt. It can be saved all the same. Add a line is there too |
-| Old date | "27 Oct 2024. Is the year right?" when it's more than a year ago, or still to come |
+| Old date | "27 Oct 2024. Is the year right?" when it's more than a year ago, or still to come. After the date is corrected, what was ticked around the new one is asked again |
 | Saved already | "This looks like the receipt Ioana saved on 27 Oct." See it / It's another one / Throw this away |
-| Allergen | "The receipt says peanuts" on a line whose product doesn't, under Check these, and again after Fix match. The food keeps them. Save asks once more while one of them hasn't been looked at |
+| Allergen | "The receipt says peanuts" on a line whose product doesn't, under Check these, and again after Fix match. The food keeps them, and the [pantry item](pantry-plan-list.md#item-pushed) shows them. A new product is made with them, so it asks nothing. Save asks once more while one of them hasn't been looked at |
 | Pack size ([#40](https://github.com/traista-eugen/merinde/issues/40)) | When the line and product data don't give a pack size, the line asks inline ("Pack size? 200 g · 400 g · other") so a unit price can be stored |
-| Footer | "Card numbers, loyalty numbers and names are never saved." |
+| Footer | "Merinde never saves card numbers, loyalty numbers or names." |
 | Action | "Save receipt" → toast "Saved · 187,40 RON at Lidl" |
 | Failed | "Couldn't read this receipt." Take new photos / Try again. If it's not a receipt: "This doesn't look like a receipt." Take new photos |
-| No internet | Reading needs it. Saving doesn't: the receipt waits on the phone and is sent by itself, once. After it was sent without an answer it can't be changed, as it may be saved |
+| No internet | Reading needs it. Saving doesn't: the receipt waits on the phone and is sent by itself, once. Looking at it changes nothing; "Change it" takes it back to check. After it was sent without an answer it can't be changed, as it may be saved, and throwing it away says what goes and what stays. Signing out asks first, and says how many aren't saved |
 | Can't be saved | It stays, and says why: a product that isn't there any more has to be chosen again; anything else asks to check the date, the shop and the amounts. Only one that somebody has deleted meanwhile goes, with a toast |
 
 ## Receipt (pushed from Spending)
@@ -50,7 +51,7 @@ The saved receipt, read only: total, who saved it, the lines with their unit pri
 
 - Raw line on top ("GARL 250G · 4,99 RON"), search field prefilled with the guess.
 - Results from the shared catalogue, each with "The receipt says peanuts" when it would hide an allergen; last row "New product “…”". Without internet only that one.
-- Footnote: "You'll see this name from now on. Others at Lidl do once most say so." One vote for everyone's, and none when the product lacks an allergen the receipt names ([0014](../decisions/0014-what-receipts-share.md)).
+- Footnote: "You'll see this name from now on. If Merinde knows the shop and you pick a product it found, others there see it too once most say so." One vote for everyone's, and none when the product lacks an allergen the receipt names ([0014](../decisions/0014-what-receipts-share.md)).
 
 ## Barcode result (sheet, medium)
 

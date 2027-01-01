@@ -1,30 +1,56 @@
 import SwiftUI
 
-/// A typed amount of money. What isn't one is said, and never used.
-private struct MoneyField: View {
+/// What a typed amount means. One that can't be read is nil, never the last one that could: that would be saved unseen.
+enum TypedAmount {
+    static func money(_ text: String, isOptional: Bool) -> Int? { isEmpty(text) && isOptional ? 0 : Money.parse(text) }
+    static func quantity(_ text: String) -> Double? { Amount.parse(text).flatMap { (0.001...100_000).contains($0) ? $0 : nil } }
+    static func isEmpty(_ text: String) -> Bool { text.allSatisfy(\.isWhitespace) }
+    /// To start with when it couldn't be read before. An empty field would look like no amount.
+    static let unread = "?"
+}
+
+/// A number to type. What isn't one is said.
+private struct AmountField<Value>: View {
     let title: LocalizedStringKey
-    @Binding var amount: Int?
-    @State private var text: String
-
-    init(_ title: LocalizedStringKey, amount: Binding<Int?>) {
-        self.title = title
-        _amount = amount
-        _text = State(initialValue: amount.wrappedValue.map { Money.editable($0) } ?? "")
-    }
-
-    private var isWrong: Bool { Money.parse(text) == nil && !text.isEmpty }
+    let prompt: String
+    let parse: (String) -> Value?
+    let onChange: (Value?) -> Void
+    @State var text: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             LabeledContent(title) {
-                TextField(title, text: $text, prompt: Text(verbatim: Money.plain(0)))
+                TextField(title, text: $text, prompt: Text(verbatim: prompt))
                     .keyboardType(.decimalPad)
                     .multilineTextAlignment(.trailing)
                     .monospacedDigit()
             }
-            if isWrong { Text("This amount doesn't look right.").font(.footnote).foregroundStyle(Color.beet) }
+            if !TypedAmount.isEmpty(text), parse(text) == nil {
+                Text("This amount doesn't look right.").font(.footnote).foregroundStyle(Color.beet)
+            }
         }
-        .onChange(of: text) { amount = Money.parse(text) }
+        .onChange(of: text) { onChange(parse(text)) }
+    }
+}
+
+/// An amount of money. An `isOptional` one is 0 when it is empty.
+private struct MoneyField: View {
+    let title: LocalizedStringKey
+    @Binding var amount: Int?
+    let isOptional: Bool
+
+    init(_ title: LocalizedStringKey, amount: Binding<Int?>, isOptional: Bool = false) {
+        (self.title, _amount, self.isOptional) = (title, amount, isOptional)
+    }
+
+    private var start: String {
+        guard let amount else { return isOptional ? TypedAmount.unread : "" }
+        return isOptional && amount == 0 ? "" : Money.editable(amount)
+    }
+
+    var body: some View {
+        AmountField(
+            title: title, prompt: Money.plain(0), parse: { TypedAmount.money($0, isOptional: isOptional) }, onChange: { amount = $0 }, text: start)
     }
 }
 
@@ -162,7 +188,9 @@ struct ReceiptLinePage: View {
 
     private func amount(_ line: ReceiptLine) -> some View {
         Section {
-            NumberField("Quantity", value: line.quantity) { value in change { $0.quantity = value } }
+            AmountField(
+                title: "Quantity", prompt: "0", parse: TypedAmount.quantity, onChange: { value in change { $0.quantity = value } },
+                text: line.quantity.map(Amount.editable) ?? "")
             Picker("Unit", selection: binding(line, \.unit)) { ForEach(PantryUnit.allCases, id: \.self) { Text($0.title).tag($0) } }
             if line.unit == .pc { PackEditor(line: line) { pack in change { $0.pack = pack } } }
         } header: {
@@ -175,10 +203,9 @@ struct ReceiptLinePage: View {
 
     private func price(_ line: ReceiptLine) -> some View {
         Section {
-            // Nothing readable stays what it was.
-            MoneyField("Paid", amount: Binding(get: { line.paid }, set: { paid in if let paid { change { $0.paid = paid } } }))
+            MoneyField("Paid", amount: binding(line, \.paid))
             if line.kind == .item {
-                MoneyField("Discount", amount: Binding(get: { line.discount == 0 ? nil : line.discount }, set: { discount in change { $0.discount = discount ?? 0 } }))
+                MoneyField("Discount", amount: binding(line, \.discount), isOptional: true)
                 Toggle("With a loyalty card", isOn: binding(line, \.usesLoyaltyCard)).tint(Color.accentColor)
             }
         } header: {
@@ -207,10 +234,21 @@ struct ReceiptLinePage: View {
                 Toggle("Add to pantry", isOn: binding(line, \.goesToPantry)).tint(Color.accentColor)
             }
             .listRowBackground(Color.card)
-            if line.isFood, !draft.unmatchedTicks.isEmpty {
+            if line.isFood, !draft.ticked.isEmpty {
+                let free = Set(draft.unmatchedTicks.map(\.id))
                 Section {
-                    ForEach(draft.unmatchedTicks) { food in
-                        Button { change { $0.link(to: food.id) } } label: { Label(food.text, systemImage: "checkmark.circle") }
+                    // One that another line has is there too: 2 l were ticked, and bought as 2 × 1 l.
+                    ForEach(draft.ticked.filter { free.contains($0.id) } + draft.ticked.filter { !free.contains($0.id) }) { food in
+                        Button { change { $0.link(to: food.id) } } label: {
+                            Label {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(food.text)
+                                    if !free.contains(food.id) { Text("Another line has it too").font(.footnote).foregroundStyle(Color.inkSecondary) }
+                                }
+                            } icon: {
+                                Image(systemName: "checkmark.circle")
+                            }
+                        }
                     }
                 } header: {
                     Text("This is that one")
@@ -220,31 +258,6 @@ struct ReceiptLinePage: View {
                 .listRowBackground(Color.card)
             }
         }
-    }
-}
-
-private struct NumberField: View {
-    let title: LocalizedStringKey
-    let onChange: (Double) -> Void
-    @State private var text: String
-
-    init(_ title: LocalizedStringKey, value: Double?, onChange: @escaping (Double) -> Void) {
-        (self.title, self.onChange) = (title, onChange)
-        _text = State(initialValue: value.map(Amount.editable) ?? "")
-    }
-
-    private var value: Double? { Amount.parse(text).flatMap { (0.001...100_000).contains($0) ? $0 : nil } }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            LabeledContent(title) {
-                TextField(title, text: $text, prompt: Text(verbatim: "1"))
-                    .keyboardType(.decimalPad)
-                    .multilineTextAlignment(.trailing)
-            }
-            if value == nil, !text.isEmpty { Text("This amount doesn't look right.").font(.footnote).foregroundStyle(Color.beet) }
-        }
-        .onChange(of: text) { if let value { onChange(value) } }
     }
 }
 
@@ -262,7 +275,7 @@ private struct PackEditor: View {
         _unit = State(initialValue: own?.unit ?? .g)
     }
 
-    private var typed: Pack? { Amount.parse(text).map { Pack(amount: $0, unit: unit) }.flatMap { $0.isValid ? $0 : nil } }
+    private var typed: Pack? { TypedAmount.quantity(text).map { Pack(amount: $0, unit: unit) } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -272,15 +285,20 @@ private struct PackEditor: View {
                 choice(String(localized: "By the piece"), .piece)
             }
         }
-        LabeledContent("Other size") {
-            TextField("Other size", text: $text, prompt: Text(verbatim: "400"))
-                .keyboardType(.decimalPad)
-                .multilineTextAlignment(.trailing)
+        VStack(alignment: .leading, spacing: 4) {
+            LabeledContent("Other size") {
+                TextField("Other size", text: $text, prompt: Text(verbatim: "400"))
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+            }
+            if typed == nil, !TypedAmount.isEmpty(text) {
+                Text("This amount doesn't look right.").font(.footnote).foregroundStyle(Color.beet)
+            }
         }
         Picker("Unit of the pack", selection: $unit) { ForEach(PantryUnit.allCases, id: \.self) { Text($0.title).tag($0) } }
             .onChange(of: [text, unit.rawValue]) {
-                // An emptied field takes the size away. One that isn't a number changes nothing.
-                if let typed { onPick(typed) } else if text.isEmpty, line.pack != .piece { onPick(nil) }
+                // Without one that can be read, nobody knows the size.
+                if let typed { onPick(typed) } else if line.pack != .piece || !TypedAmount.isEmpty(text) { onPick(nil) }
             }
     }
 
@@ -330,7 +348,7 @@ struct FixMatchPage: View {
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
                         if !line.rawText.isEmpty { Text(line.rawText).font(.subheadline.weight(.semibold).monospaced()) }
-                        Text([Money.plain(line.paid), draft.chain].compactMap(\.self).joined(separator: " · "))
+                        Text([line.paid.map { Money.plain($0) }, draft.chain].compactMap(\.self).joined(separator: " · "))
                             .font(.footnote)
                             .foregroundStyle(Color.inkSecondary)
                         // All that it names: the choice below depends on it.
@@ -359,8 +377,8 @@ struct FixMatchPage: View {
                     }
                 }
             } footer: {
-                if let chain = draft.chain, line?.rawText.isEmpty == false {
-                    Text("You'll see this name from now on. Others at \(chain) do once most say so.")
+                if draft.chain != nil, line?.rawText.isEmpty == false {
+                    Text("You'll see this name from now on. If Merinde knows the shop and you pick a product it found, others there see it too once most say so.")
                 }
             }
             .listRowBackground(Color.card)

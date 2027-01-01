@@ -10441,7 +10441,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cum se împart prețurile"
+            "value": "Ce prețuri văd și ceilalți"
           }
         }
       }
@@ -10806,16 +10806,6 @@
         }
       }
     },
-    "You'll see this name from now on. Others at %@ do once most say so.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "De acum vei vedea numele acesta. Ceilalți de la %@ îl văd când cei mai mulți spun la fel."
-          }
-        }
-      }
-    },
     "A receipt isn't saved yet": {
       "localizations": {
         "ro": {
@@ -10916,16 +10906,6 @@
         }
       }
     },
-    "The product, the shop chain, the price, the pack size and the week. That's how Merinde finds the cheapest shop. Also what a line on a receipt means, and new foods that Merinde read.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Produsul, lanțul de magazine, prețul, mărimea ambalajului și săptămâna. Așa găsește Merinde cel mai ieftin magazin. Și ce înseamnă un rând de pe bon, și alimentele noi pe care le‑a citit Merinde."
-          }
-        }
-      }
-    },
     "The receipt is ready to check": {
       "localizations": {
         "ro": {
@@ -10941,17 +10921,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bonul în sine, cu ziua, adresa magazinului și totalul. La voi rămân și magazinele pe care Merinde nu le știe, numele scrise de voi și ce nu e mâncare."
-          }
-        }
-      }
-    },
-    "They are sent to be read by AI, and aren't kept. Card numbers, loyalty numbers and names are never saved.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sunt trimise ca să fie citite de AI și nu se păstrează. Numerele de card, cele de fidelitate și numele nu se salvează niciodată."
+            "value": "Bonul în sine, cu ziua, adresa magazinului și totalul. La voi rămân și magazinele pe care Merinde nu le cunoaște, numele scrise de voi și ce nu e mâncare."
           }
         }
       }
@@ -11162,16 +11132,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "La bucată"
-          }
-        }
-      }
-    },
-    "Card numbers, loyalty numbers and names are never saved.": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Numerele de card, cele de fidelitate și numele nu se salvează niciodată."
           }
         }
       }
@@ -12648,6 +12608,212 @@
           "stringUnit": {
             "state": "translated",
             "value": "Perioadă"
+          }
+        }
+      }
+    },
+    "The product, the shop chain, the week, the pack size, what you paid, the price before a discount and whether it took a loyalty card. That's how Merinde finds the cheapest shop. Also what a line on a receipt means, and new foods that Merinde read.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Produsul, lanțul de magazine, săptămâna, mărimea ambalajului, cât ai plătit, prețul dinaintea reducerii și dacă a fost nevoie de card de fidelitate. Așa găsește Merinde cel mai ieftin magazin. Și ce înseamnă un rând de pe bon, și alimentele noi pe care le‑a citit Merinde."
+          }
+        }
+      }
+    },
+    "They are sent to be read by AI. Merinde doesn't keep them, but the AI company may for a limited time. Merinde never saves card numbers, loyalty numbers or names.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sunt trimise ca să fie citite de AI. Merinde nu le păstrează, dar compania de AI poate să le țină o perioadă limitată. Merinde nu salvează niciodată numere de card, de fidelitate sau nume."
+          }
+        }
+      }
+    },
+    "Merinde never saves card numbers, loyalty numbers or names.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde nu salvează niciodată numere de card, de fidelitate sau nume."
+          }
+        }
+      }
+    },
+    "Merinde sends it by itself when there is internet.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde îl trimite singură când e internet."
+          }
+        }
+      }
+    },
+    "Which currency?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce monedă?"
+          }
+        }
+      }
+    },
+    "Which country?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce țară?"
+          }
+        }
+      }
+    },
+    "This phone has no room to keep the receipt. Leave Merinde open until it's sent.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telefonul nu are loc să păstreze bonul. Lasă Merinde deschisă până e trimis."
+          }
+        }
+      }
+    },
+    "An amount is missing": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lipsește o cantitate sau un preț"
+          }
+        }
+      }
+    },
+    "%@: that's right": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: așa e"
+          }
+        }
+      }
+    },
+    "%@: something else": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: altceva"
+          }
+        }
+      }
+    },
+    "%@: amounts": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: cantitate și preț"
+          }
+        }
+      }
+    },
+    "It may be saved already. Then it goes for everyone in your household, with what is left of the food it put in the pantry. The prices it shared stay, without your name.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poate e deja salvat. Atunci dispare pentru toată gospodăria, cu ce a rămas din mâncarea pe care a pus‑o în cămară. Prețurile trimise rămân, fără numele tău."
+          }
+        }
+      }
+    },
+    "Photos of a receipt, not read yet": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotografiile unui bon, încă necitite"
+          }
+        }
+      }
+    },
+    "Another line has it too": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Îl are și alt rând"
+          }
+        }
+      }
+    },
+    "You'll see this name from now on. If Merinde knows the shop and you pick a product it found, others there see it too once most say so.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De acum vei vedea numele acesta. Dacă Merinde cunoaște magazinul și alegi un produs găsit de ea, îl văd și ceilalți când cei mai mulți spun la fel."
+          }
+        }
+      }
+    },
+    "Sign out?": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te deconectezi?"
+          }
+        }
+      }
+    },
+    "%lld receipts aren't saved yet. Signing out deletes them.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld receipt isn't saved yet. Signing out deletes it."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld receipts aren't saved yet. Signing out deletes them."
+                }
+              }
+            }
+          }
+        },
+        "ro": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bon nu e salvat încă. Dacă te deconectezi, se șterge."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bonuri nu sunt salvate încă. Dacă te deconectezi, se șterg."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld de bonuri nu sunt salvate încă. Dacă te deconectezi, se șterg."
+                }
+              }
+            }
           }
         }
       }

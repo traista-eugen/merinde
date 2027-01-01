@@ -6,8 +6,8 @@ struct Pack: Codable, Hashable, Sendable {
     let unit: PantryUnit
 
     /// Nil when it is sold by the piece.
-    var text: String? { self == .piece ? nil : Amount.text(amount, unit.rawValue) }
-    var spoken: String? { self == .piece ? nil : Amount.spoken(amount, unit.rawValue) }
+    var text: String? { self == .piece ? nil : Amount.exact(amount, unit.rawValue) }
+    var spoken: String? { self == .piece ? nil : Amount.spokenExact(amount, unit.rawValue) }
 
     static let piece = Pack(amount: 1, unit: .pc)
 
@@ -55,7 +55,7 @@ struct TickedFood: Codable, Equatable, Identifiable, Sendable {
 
     /// "Lapte · 2 l"
     var text: String {
-        [name, Amount.text(quantity, unit?.rawValue)].compactMap(\.self).joined(separator: " · ")
+        [name, Amount.exact(quantity, unit?.rawValue)].compactMap(\.self).joined(separator: " · ")
     }
 }
 
@@ -77,15 +77,17 @@ struct ReceiptLine: Identifiable, Codable, Equatable, Sendable {
     /// Nil: saving makes a new one called `name`.
     private(set) var product: ReceiptProduct?
     private(set) var name: String
-    var quantity: Double
+    /// Nil while what was typed can't be read. So are `paid` and `discount`: nobody guesses, and it can't be saved.
+    var quantity: Double?
     var unit: PantryUnit
     /// Nil with pieces: nobody knows how much one holds.
     var pack: Pack?
     /// Sizes to choose from.
     private(set) var packs: [Pack]
     /// For the whole line, after `discount`.
-    var paid: Int
-    var discount: Int
+    var paid: Int?
+    /// 0 without one.
+    var discount: Int?
     var discountLabel: String?
     var usesLoyaltyCard: Bool
     /// Bags and the like aren't.
@@ -97,18 +99,21 @@ struct ReceiptLine: Identifiable, Codable, Equatable, Sendable {
     /// What was ticked on the list and is this, so it is in the pantry already.
     private(set) var tickedID: UUID?
     private(set) var isLinkedByHand = false
+    /// "It isn't that one"
+    private(set) var rejectedTicks: Set<UUID> = []
     private(set) var isUncertain: Bool
     /// The person has looked at it.
     private(set) var isChecked = false
     /// The product isn't there any more: another one has to be chosen.
     private(set) var isProductGone = false
-    var goesToPantry: Bool
+    /// The switch. What is linked goes along whatever it says.
+    private var isForPantry: Bool
 
     static let maxNameLength = 80
 
     init(
-        id: UUID = UUID(), kind: ReceiptLineKind = .item, rawText: String = "", product: ReceiptProduct? = nil, name: String, quantity: Double = 1,
-        unit: PantryUnit = .pc, pack: Pack? = nil, packs: [Pack] = [], paid: Int, discount: Int = 0, discountLabel: String? = nil,
+        id: UUID = UUID(), kind: ReceiptLineKind = .item, rawText: String = "", product: ReceiptProduct? = nil, name: String, quantity: Double? = 1,
+        unit: PantryUnit = .pc, pack: Pack? = nil, packs: [Pack] = [], paid: Int?, discount: Int? = 0, discountLabel: String? = nil,
         usesLoyaltyCard: Bool = false, isFood: Bool = true, allergens: [String] = [], hiddenAllergens: [String] = [], tickedID: UUID? = nil,
         isUncertain: Bool = false
     ) {
@@ -117,12 +122,23 @@ struct ReceiptLine: Identifiable, Codable, Equatable, Sendable {
         (self.paid, self.discount, self.discountLabel, self.usesLoyaltyCard) = (paid, discount, discountLabel, usesLoyaltyCard)
         (isReadAsFood, self.allergens, self.hiddenAllergens) = (isFood, allergens, hiddenAllergens)
         (self.tickedID, self.isUncertain) = (tickedID, isUncertain)
-        goesToPantry = isFood && kind == .item
+        isForPantry = isFood
     }
 
+    /// The backend adds nothing twice. It needs what is linked too, for the amount and for the allergens on the receipt.
+    var goesToPantry: Bool {
+        get { kind == .item && (isForPantry || tickedID != nil) }
+        set { isForPantry = newValue }
+    }
     /// What goes to the pantry is food, also when it was taken for something else.
     var isFood: Bool { kind == .item && (isReadAsFood || goesToPantry) }
-    var regularPrice: Int { paid + discount }
+    /// The person said that it isn't what was ticked, and nothing else that was ticked is it.
+    var isNotTicked: Bool { tickedID == nil && !rejectedTicks.isEmpty }
+    var regularPrice: Int? { paid.flatMap { paid in discount.map { paid + $0 } } }
+    var hasAmounts: Bool {
+        guard let quantity, let paid, let discount else { return false }
+        return (0.001...100_000).contains(quantity) && (0...Money.most).contains(paid) && (0...Money.most).contains(discount)
+    }
 
     /// Whether somebody has to look at it.
     var needsCheck: Bool { isProductGone || !isChecked && (isUncertain || !hiddenAllergens.isEmpty) }
@@ -130,8 +146,8 @@ struct ReceiptLine: Identifiable, Codable, Equatable, Sendable {
     var asksForPack: Bool { isFood && unit == .pc && pack == nil }
 
     /// "400 g", "2 × 400 g", "1,2 kg", "3"; nil for one piece.
-    var amountText: String? { Self.amount(quantity, unit, pack?.text, Amount.text) }
-    var spokenAmount: String? { Self.amount(quantity, unit, pack?.spoken, Amount.spoken) }
+    var amountText: String? { quantity.flatMap { Self.amount($0, unit, pack?.text, Amount.exact) } }
+    var spokenAmount: String? { quantity.flatMap { Self.amount($0, unit, pack?.spoken, Amount.spokenExact) } }
 
     static func amount(_ quantity: Double, _ unit: PantryUnit, _ pack: String?, _ text: (Double?, String?) -> String?) -> String? {
         guard unit == .pc else { return text(quantity, unit.rawValue) }
@@ -143,8 +159,7 @@ struct ReceiptLine: Identifiable, Codable, Equatable, Sendable {
         product != nil || (1...Self.maxNameLength).contains(name.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.count)
     }
     var isValid: Bool {
-        !isProductGone && (kind != .item || hasValidName) && (0.001...100_000).contains(quantity) && (0...Money.most).contains(paid)
-            && (0...Money.most).contains(discount) && (pack?.isValid ?? true)
+        !isProductGone && (kind != .item || hasValidName) && hasAmounts && (pack?.isValid ?? true)
     }
 
     // MARK: Correcting it
@@ -156,7 +171,7 @@ struct ReceiptLine: Identifiable, Codable, Equatable, Sendable {
         // One that the receipt doesn't say itself was the other product's.
         if let pack, !pack.isPrinted(in: rawText), !found.packs.contains(pack) { self.pack = nil }
         packs = found.packs
-        if !isLinkedByHand { tickedID = found.tickedID }
+        if !isLinkedByHand { tickedID = unlessRejected(found.tickedID) }
         chosen(has: found.allergens)
     }
 
@@ -167,7 +182,8 @@ struct ReceiptLine: Identifiable, Codable, Equatable, Sendable {
         if let pack, !pack.isPrinted(in: rawText) { self.pack = nil }
         packs = []
         if !isLinkedByHand { tickedID = nil }
-        chosen(has: [])
+        // The backend makes the new product with them.
+        chosen(has: allergens)
     }
 
     private mutating func chosen(has allergens: [String]) {
@@ -179,10 +195,25 @@ struct ReceiptLine: Identifiable, Codable, Equatable, Sendable {
 
     /// "This is that one", or nil: it isn't what was ticked.
     mutating func link(to ticked: UUID?) {
+        if let ticked { rejectedTicks.remove(ticked) } else if let tickedID { rejectedTicks.insert(tickedID) }
         tickedID = ticked
-        isLinkedByHand = true
-        // The backend adds nothing twice, and needs it to fill in the amount.
-        if ticked != nil { goesToPantry = true }
+        // Another product can still be something else that was ticked.
+        isLinkedByHand = ticked != nil
+    }
+
+    private func unlessRejected(_ ticked: UUID?) -> UUID? { ticked.flatMap { rejectedTicks.contains($0) ? nil : $0 } }
+
+    /// The receipt is of another day. What the person linked stays; the rest is what the products found for that day say.
+    fileprivate mutating func findTick(in found: [FoundProduct]) {
+        guard isFood, !isLinkedByHand else { return }
+        let same = found.first { other in
+            if other.tickedID == nil { return false }
+            guard let product else { return other.name.localizedCaseInsensitiveCompare(name) == .orderedSame }
+            return other.id == product.id
+        }
+        // The backend may have linked it by another name. That one counts while it is still from around the day.
+        let before = found.contains { $0.tickedID == tickedID } ? tickedID : nil
+        tickedID = unlessRejected(same?.tickedID ?? before)
     }
 
     /// The person has looked, and it is right.
@@ -215,12 +246,14 @@ struct ReceiptDraft: Identifiable, Codable, Equatable, Sendable {
     var branch: String?
     /// "RO"
     var country: String?
-    var date: Day? { didSet { if date != oldValue { isDateConfirmed = false } } }
+    var date: Day? { didSet { if date != oldValue { (isDateConfirmed, needsTicks) = (false, true) } } }
     var time: TimeOfDay?
     var currency: String?
     var total: Int?
     var lines: [ReceiptLine]
     var ticked: [TickedFood] = []
+    /// The date was corrected, so what was ticked around it has to be asked again.
+    private(set) var needsTicks = false
 
     var status = Status.checking
     /// Sent without an answer. The backend may have it, so it can't be changed or thrown away without asking there.
@@ -235,10 +268,14 @@ struct ReceiptDraft: Identifiable, Codable, Equatable, Sendable {
 
     static let maxLines = 200
 
-    /// What the total has more than the lines. Nil without a total.
-    var difference: Int? { total.map { $0 - lines.reduce(0) { $0 + $1.kind.signed($1.paid) } } }
+    /// What the total has more than the lines. Nil while one of the amounts isn't known.
+    var difference: Int? {
+        let paid = lines.compactMap { line in line.paid.map(line.kind.signed) }
+        guard let total, paid.count == lines.count else { return nil }
+        return total - paid.reduce(0, +)
+    }
     /// All discounts together.
-    var saved: Int { lines.reduce(0) { $0 + $1.discount } }
+    var saved: Int { lines.reduce(0) { $0 + ($1.discount ?? 0) } }
 
     // MARK: Where a line shows
 
@@ -249,6 +286,25 @@ struct ReceiptDraft: Identifiable, Codable, Equatable, Sendable {
     var unmatchedTicks: [TickedFood] {
         let found = Set(lines.compactMap(\.tickedID))
         return ticked.filter { !found.contains($0.id) }
+    }
+
+    /// What to search for after the date was corrected: the food on the receipt, and what was offered for the old date.
+    var namesToFind: [String] {
+        let names = lines.filter { $0.isFood && !$0.isProductGone }.map(\.name) + ticked.map(\.name)
+        var seen: Set<String> = []
+        return names.filter { (2...ReceiptLine.maxNameLength).contains($0.count) && seen.insert($0.lowercased()).inserted }
+    }
+
+    /// Takes what was ticked around the corrected date from the products found for it.
+    mutating func setTicks(from found: [FoundProduct]) {
+        for index in lines.indices { lines[index].findTick(in: found) }
+        let linked = Set(lines.compactMap(\.tickedID)), known = Set(found.compactMap(\.tickedID))
+        var all = ticked.filter { known.contains($0.id) || linked.contains($0.id) }
+        for product in found {
+            guard let id = product.tickedID, !all.contains(where: { $0.id == id }) else { continue }
+            all.append(TickedFood(id: id, name: product.name, quantity: nil, unit: nil, level: nil))
+        }
+        (ticked, needsTicks) = (all, false)
     }
 
     // MARK: Before saving
@@ -265,6 +321,9 @@ struct ReceiptDraft: Identifiable, Codable, Equatable, Sendable {
     var needsCountry: Bool { country == nil && currency != "RON" }
     var hasHeader: Bool { date != nil && total != nil && currency != nil && !needsCountry }
     var canSave: Bool { hasHeader && lines.allSatisfy(\.isValid) && lines.count <= Self.maxLines && status == .checking }
+
+    /// It waits, and never went out.
+    var canBeTakenBack: Bool { status == .waiting && !mayBeSaved }
 
     /// Lines whose allergens the product doesn't have, and that nobody has looked at.
     var unseenAllergens: [ReceiptLine] { lines.filter { $0.needsCheck && !$0.hiddenAllergens.isEmpty } }
@@ -305,7 +364,8 @@ struct SavedReceiptLine: Equatable, Sendable {
     let name: String
     let productID: UUID?
     let quantity: Double
-    let unit: PantryUnit
+    /// Nil when this version of the app doesn't know it.
+    let unit: PantryUnit?
     let pack: Pack?
     let paid: Int
     let discount: Int

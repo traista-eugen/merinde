@@ -61,7 +61,7 @@ struct RootView: View {
                     .multilineTextAlignment(.center)
                 Button("Try again") { Task { await household.retry() } }
                     .buttonStyle(.borderedProminent)
-                Button("Sign out", role: .destructive) { auth.signOut() }
+                SignOutButton()
             }
             .padding(24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

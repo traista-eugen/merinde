@@ -1,7 +1,8 @@
 import XCTest
 @testable import Merinde
 
-/// Scripted stand-in for the backend's receipts. It saves each id once and remembers what was deleted, as the backend does.
+/// Scripted stand-in for the backend's receipts. As the backend, it saves each id once, and remembers as deleted only what
+/// it had: one that it never got can still be saved later.
 final class FakeReceiptService: ReceiptService, @unchecked Sendable {
     /// What a photo is read as. Nil: it isn't a receipt.
     var reading: ReceiptDraft? = FakeReceiptService.draft()
@@ -13,6 +14,9 @@ final class FakeReceiptService: ReceiptService, @unchecked Sendable {
     var listError: Error?
     var deleteError: Error?
     var hasMore = false
+    /// What a search finds, by what was typed.
+    var products: [String: [FoundProduct]] = [:]
+    var productsError: Error?
     /// Runs once, while an answer is on its way.
     var meanwhile: (() async -> Void)?
 
@@ -21,6 +25,8 @@ final class FakeReceiptService: ReceiptService, @unchecked Sendable {
     private(set) var sent: [ReceiptDraft] = []
     private(set) var deleted: [(id: UUID, undoPantry: Bool)] = []
     private(set) var pages: [UUID?] = []
+    private(set) var searches: [(query: String, day: Day?)] = []
+    private var gone: Set<UUID> = []
     var saved: [Receipt] = []
 
     private func wait() async {
@@ -44,7 +50,7 @@ final class FakeReceiptService: ReceiptService, @unchecked Sendable {
     func save(_ draft: ReceiptDraft) async throws -> Receipt {
         sent.append(draft)
         await wait()
-        if deleted.contains(where: { $0.id == draft.id }) { throw APIError.refused(.gone) }
+        if gone.contains(draft.id) { throw APIError.refused(.gone) }
         if !saveErrors.isEmpty, let error = saveErrors.removeFirst() { throw error }
         let receipt = saved.first { $0.info.id == draft.id } ?? Self.receipt(draft.id, day: draft.date!)
         if !saved.contains(receipt) { saved.append(receipt) }
@@ -71,16 +77,27 @@ final class FakeReceiptService: ReceiptService, @unchecked Sendable {
     func delete(_ id: ReceiptInfo.ID, undoPantry: Bool) async throws {
         await wait()
         if let deleteError { throw deleteError }
+        if saved.contains(where: { $0.info.id == id }) { gone.insert(id) }
         saved.removeAll { $0.info.id == id }
         deleted.append((id, undoPantry))
     }
 
-    func products(matching query: String, on date: Day?) async throws -> [FoundProduct] { [] }
+    func products(matching query: String, on date: Day?) async throws -> [FoundProduct] {
+        await note(query, date)
+        if let productsError { throw productsError }
+        return products[query] ?? []
+    }
+
+    /// Several searches go out at once.
+    @MainActor private func note(_ query: String, _ day: Day?) async {
+        searches.append((query, day))
+        await wait()
+    }
 
     static func draft(_ lines: [ReceiptLine] = [line()]) -> ReceiptDraft {
         ReceiptDraft(
             id: UUID(), requestID: UUID(), chain: "Lidl", branch: nil, country: "RO", date: Day(), time: nil, currency: "RON",
-            total: lines.reduce(0) { $0 + $1.kind.signed($1.paid) }, lines: lines)
+            total: lines.reduce(0) { $0 + $1.kind.signed($1.paid ?? 0) }, lines: lines)
     }
 
     static func line(_ name: String = "Unt", paid: Int = 500, allergens: [String] = [], hidden: [String] = [], ticked: UUID? = nil) -> ReceiptLine {

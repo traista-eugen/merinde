@@ -194,10 +194,7 @@ struct HouseholdSheet: View {
                     .foregroundStyle(Color.inkSecondary)
                     .listRowBackground(Color.card)
             }
-            Button("Sign out", role: .destructive) {
-                auth.signOut()
-                dismiss()
-            }
+            SignOutButton { dismiss() }
             .listRowBackground(Color.card)
         }
     }

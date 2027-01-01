@@ -41,7 +41,7 @@ struct APIReceiptService: ReceiptService {
                 let id: UUID
                 let name: String
                 let allergens: [String]
-                let packs: [Pack]
+                let packs: [Known<Pack>]
                 let ticked_id: UUID?
             }
             let products: [Row]
@@ -49,8 +49,16 @@ struct APIReceiptService: ReceiptService {
         let reply: Reply = try await client.call(
             .get, "v1/products",
             query: [URLQueryItem(name: "q", value: query)] + (date.map { [URLQueryItem(name: "date", value: $0.iso)] } ?? []))
-        return reply.products.map { FoundProduct(id: $0.id, name: $0.name, allergens: $0.allergens, packs: $0.packs, tickedID: $0.ticked_id) }
+        return reply.products.map { FoundProduct(id: $0.id, name: $0.name, allergens: $0.allergens, packs: $0.packs.compactMap(\.value), tickedID: $0.ticked_id) }
     }
+}
+
+/// What this version of the app doesn't know, such as a new unit, is nil. It must not hide the rest of a receipt, or make
+/// one that is saved look as if it weren't.
+private struct Known<Value: Decodable>: Decodable {
+    let value: Value?
+
+    init(from decoder: Decoder) { value = try? Value(from: decoder) }
 }
 
 // MARK: Reading
@@ -68,9 +76,9 @@ private struct ReadingRow: Decodable {
         let product: ReceiptProduct?
         let name: String
         let quantity: Double
-        let unit: PantryUnit
-        let pack: Pack?
-        let packs: [Pack]
+        let unit: Known<PantryUnit>
+        let pack: Known<Pack>?
+        let packs: [Known<Pack>]
         let paid: Int
         let discount: Int
         let discount_label: String?
@@ -84,9 +92,10 @@ private struct ReadingRow: Decodable {
         var line: ReceiptLine {
             let known = ReceiptLineKind(rawValue: kind)
             return ReceiptLine(
-                kind: known ?? .item, rawText: raw_text, product: product, name: name, quantity: quantity, unit: unit, pack: pack,
-                packs: packs, paid: paid, discount: discount, discountLabel: discount_label, usesLoyaltyCard: loyalty_card, isFood: is_food,
-                allergens: allergens, hiddenAllergens: hidden_allergens, tickedID: ticked_id, isUncertain: uncertain || known == nil)
+                // In another unit the number says nothing, so the person gives the amount.
+                kind: known ?? .item, rawText: raw_text, product: product, name: name, quantity: unit.value == nil ? nil : quantity,
+                unit: unit.value ?? .pc, pack: pack?.value, packs: packs.compactMap(\.value), paid: paid, discount: discount, discountLabel: discount_label, usesLoyaltyCard: loyalty_card, isFood: is_food,
+                allergens: allergens, hiddenAllergens: hidden_allergens, tickedID: ticked_id, isUncertain: uncertain || known == nil || unit.value == nil)
         }
     }
 
@@ -97,13 +106,13 @@ private struct ReadingRow: Decodable {
     let currency: String?
     let total: Int?
     let already_saved: ReceiptInfoRow?
-    let ticked: [TickedFood]
+    let ticked: [Known<TickedFood>]
     let lines: [Line]
 
     func draft(from call: AICall) -> ReceiptDraft {
         ReceiptDraft(
             id: UUID(), requestID: call.id, chain: shop.chain, branch: shop.branch, country: shop.country, date: date, time: time,
-            currency: currency, total: total, lines: lines.map(\.line), ticked: ticked,
+            currency: currency, total: total, lines: lines.map(\.line), ticked: ticked.compactMap(\.value),
             twin: already_saved.map { ReceiptDraft.Twin(id: $0.id, info: $0.info) })
     }
 }
@@ -122,24 +131,30 @@ private struct ReceiptBody: Encodable {
         let raw_text: String
         let product_id: UUID?
         let name: String
-        let quantity: Double
+        let quantity: Double?
         let unit: PantryUnit
         let pack: Pack?
-        let paid: Int
-        let discount: Int
+        let paid: Int?
+        let discount: Int?
         let discount_label: String?
         let loyalty_card: Bool
         let is_food: Bool
         let pantry: Bool
         let ticked_id: UUID?
+        /// Else the backend links food of the same product or name by itself.
+        let not_ticked: Bool?
         let allergens: [String]
 
-        init(_ line: ReceiptLine) {
+        /// `knowsTicks` is false when the date was corrected and nobody could ask again: what was linked for another day
+        /// stays out, and the backend looks around the right one.
+        init(_ line: ReceiptLine, knowsTicks: Bool) {
             (kind, raw_text, product_id, name) = (line.kind, line.rawText, line.product?.id, line.name)
             // What is weighed has no pack.
             (quantity, unit, pack) = (line.quantity, line.unit, line.unit == .pc ? line.pack : nil)
             (paid, discount, discount_label, loyalty_card) = (line.paid, line.discount, line.discountLabel, line.usesLoyaltyCard)
-            (is_food, pantry, ticked_id) = (line.isFood, line.goesToPantry, line.tickedID)
+            (is_food, pantry) = (line.isFood, line.goesToPantry)
+            ticked_id = knowsTicks || line.isLinkedByHand ? line.tickedID : nil
+            not_ticked = line.isNotTicked ? true : nil
             allergens = line.allergens
         }
     }
@@ -157,7 +172,7 @@ private struct ReceiptBody: Encodable {
         (request_id, save_anyway) = (draft.requestID, draft.savesAnyway)
         shop = Shop(chain: draft.chain, branch: draft.branch, country: draft.country)
         (date, time, currency, total) = (draft.date, draft.time, draft.currency, draft.total)
-        lines = draft.lines.map(Line.init)
+        lines = draft.lines.map { Line($0, knowsTicks: !draft.needsTicks) }
     }
 }
 
@@ -190,22 +205,22 @@ private struct ReceiptRow: Decodable {
         let name: String
         let product_id: UUID?
         let quantity: Double
-        let unit: PantryUnit
-        let pack: Pack?
+        let unit: Known<PantryUnit>
+        let pack: Known<Pack>?
         let paid: Int
         let discount: Int
         let discount_label: String?
         let loyalty_card: Bool
         let is_food: Bool
         let unit_price: Int?
-        let price_unit: PantryUnit?
+        let price_unit: Known<PantryUnit>?
         let pantry: String?
 
         var line: SavedReceiptLine {
             SavedReceiptLine(
                 kind: ReceiptLineKind(rawValue: kind) ?? .item, rawText: raw_text, name: name, productID: product_id, quantity: quantity,
-                unit: unit, pack: pack, paid: paid, discount: discount, discountLabel: discount_label, usesLoyaltyCard: loyalty_card,
-                isFood: is_food, unitPrice: unit_price, priceUnit: price_unit, stock: pantry.flatMap(SavedReceiptLine.Stock.init))
+                unit: unit.value, pack: pack?.value, paid: paid, discount: discount, discountLabel: discount_label, usesLoyaltyCard: loyalty_card,
+                isFood: is_food, unitPrice: unit_price, priceUnit: price_unit?.value, stock: pantry.flatMap(SavedReceiptLine.Stock.init))
         }
     }
 

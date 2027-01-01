@@ -18,7 +18,8 @@ final class ReceiptLineTests: XCTestCase {
         XCTAssertTrue(line.needsCheck, "It has to be seen")
         line.choose(new: "Unt nou")
         XCTAssertEqual(line.allergens, ["peanuts", "milk"])
-        XCTAssertEqual(line.hiddenAllergens, ["peanuts", "milk"])
+        XCTAssertEqual(line.hiddenAllergens, [], "The new product is made with them")
+        XCTAssertFalse(line.needsCheck)
         line.choose(found("Unt de arahide", allergens: ["milk", "peanuts"]))
         XCTAssertEqual(line.hiddenAllergens, [])
         XCTAssertFalse(line.needsCheck)
@@ -111,9 +112,21 @@ final class ReceiptLineTests: XCTestCase {
         line.link(to: tick)
         line.choose(found("Smântână"))
         XCTAssertEqual(line.tickedID, tick)
+        XCTAssertFalse(line.isNotTicked)
         line.link(to: nil)
+        XCTAssertTrue(line.isNotTicked)
         line.choose(found("Smântână", ticked: tick))
         XCTAssertNil(line.tickedID)
+        XCTAssertTrue(line.isNotTicked, "Else the backend links it again")
+        line.choose(found("Unt", ticked: UUID()))
+        XCTAssertNotNil(line.tickedID, "Another food that was ticked is another question")
+        XCTAssertFalse(line.isNotTicked)
+        line.link(to: tick)
+        XCTAssertEqual(line.tickedID, tick)
+    }
+
+    func testWithoutAnAnswerTheBackendMayLinkIt() {
+        XCTAssertFalse(FakeReceiptService.line().isNotTicked)
     }
 
     func testWhatIsLinkedGoesAlongToThePantry() {
@@ -121,6 +134,79 @@ final class ReceiptLineTests: XCTestCase {
         line.goesToPantry = false
         line.link(to: UUID())
         XCTAssertTrue(line.goesToPantry, "Else the server doesn't fill in the amount")
+    }
+
+    func testAProductThatWasTickedGoesAlongThoughItWasReadAsNoFood() {
+        var wafers = ReceiptLine(rawText: "NAPOLITANE", name: "Napolitane", paid: 300, isFood: false, allergens: ["nuts"])
+        wafers.choose(found("Napolitane", ticked: UUID()))
+        XCTAssertTrue(wafers.goesToPantry, "There is no switch, and the food in the pantry has to get the allergens")
+        XCTAssertTrue(wafers.isFood)
+        wafers.choose(found("Detergent"))
+        XCTAssertFalse(wafers.goesToPantry, "It is what it was read as")
+        XCTAssertFalse(wafers.isFood)
+    }
+
+    func testAProductThatWasTickedGoesAlongThoughTheSwitchWasOff() {
+        var line = FakeReceiptService.line()
+        line.goesToPantry = false
+        line.choose(found("Smântână", ticked: UUID()))
+        XCTAssertTrue(line.goesToPantry)
+        line.link(to: nil)
+        XCTAssertFalse(line.goesToPantry, "The switch shows again, as it was left")
+    }
+
+    func testTwoLinesCanBeTheSameTick() {
+        let tick = TickedFood(id: UUID(), name: "Lapte", quantity: 2, unit: .l, level: nil)
+        var draft = FakeReceiptService.draft([FakeReceiptService.line(ticked: tick.id), FakeReceiptService.line()])
+        draft.ticked = [tick]
+        draft.change(draft.lines[1].id) { $0.link(to: tick.id) }
+        XCTAssertEqual(draft.fromList.count, 2)
+    }
+
+    // MARK: Another date
+
+    func testACorrectedDateAsksAgainWhatWasTicked() {
+        var draft = FakeReceiptService.draft([
+            FakeReceiptService.line("Lapte"), FakeReceiptService.line("lapte"), FakeReceiptService.line("X"),
+            ReceiptLine(name: "Pungă", paid: 50, isFood: false),
+        ])
+        draft.ticked = [TickedFood(id: UUID(), name: "Ouă", quantity: nil, unit: nil, level: nil)]
+        XCTAssertFalse(draft.needsTicks)
+        let same = draft.date
+        draft.date = same
+        XCTAssertFalse(draft.needsTicks)
+        draft.date = Day("2026-10-20")
+        XCTAssertTrue(draft.needsTicks)
+        XCTAssertEqual(draft.namesToFind, ["Lapte", "Ouă"], "Each once, only food, and what the server can search for")
+        draft.setTicks(from: [])
+        XCTAssertFalse(draft.needsTicks)
+    }
+
+    func testTheTicksOfAnotherDate() {
+        func tick(_ name: String) -> TickedFood { TickedFood(id: UUID(), name: name, quantity: 1, unit: .l, level: nil) }
+        let old = tick("Lapte"), stays = tick("Smântână"), byHand = tick("Ouă"), new = UUID(), other = UUID()
+        let milk = FakeReceiptService.line("Lapte", ticked: old.id), cream = FakeReceiptService.line("Smântână Zuzu", ticked: stays.id)
+        var eggs = FakeReceiptService.line("Ouă M"), butter = FakeReceiptService.line("Unt"), rejected = FakeReceiptService.line("Iaurt", ticked: other)
+        eggs.link(to: byHand.id)
+        rejected.link(to: nil)
+        butter.choose(new: "Unt de țară")
+        var draft = FakeReceiptService.draft([milk, cream, eggs, butter, rejected])
+        draft.ticked = [old, stays, byHand]
+        draft.date = Day("2026-10-20")
+        func product(_ line: ReceiptLine, _ tick: UUID?) -> FoundProduct {
+            FoundProduct(id: line.product?.id ?? UUID(), name: line.name, allergens: [], packs: [], tickedID: tick)
+        }
+        draft.setTicks(from: [
+            product(milk, nil), product(butter, new), product(rejected, other),
+            FoundProduct(id: UUID(), name: "Smântână", allergens: [], packs: [], tickedID: stays.id),
+        ])
+        XCTAssertNil(draft.lines[0].tickedID, "Of the wrong days")
+        XCTAssertEqual(draft.lines[1].tickedID, stays.id, "Still around that day, under another name")
+        XCTAssertEqual(draft.lines[2].tickedID, byHand.id, "The person said so")
+        XCTAssertEqual(draft.lines[3].tickedID, new, "A new product by its name")
+        XCTAssertNil(draft.lines[4].tickedID, "The person said no")
+        XCTAssertEqual(draft.ticked.map(\.id), [stays.id, byHand.id, new, other])
+        XCTAssertEqual(draft.ticked[0], stays, "With its amount")
     }
 
     func testWhereEachLineShows() {
@@ -161,6 +247,9 @@ final class ReceiptLineTests: XCTestCase {
         XCTAssertNil(text(1, .pc, nil))
         XCTAssertNil(text(1, .pc, .piece))
         XCTAssertEqual(text(3, .kg, nil), "3 kg")
+        XCTAssertEqual(text(0.345, .kg, nil), "\(0.345.formatted()) kg", "As the scale says")
+        XCTAssertEqual(text(0.004, .kg, nil), "\(0.004.formatted()) kg")
+        XCTAssertNil(ReceiptLine(name: "A", quantity: nil, paid: 1).amountText)
     }
 
     // MARK: Before saving
@@ -190,6 +279,11 @@ final class ReceiptLineTests: XCTestCase {
         XCTAssertFalse(without { $0.total = nil })
         XCTAssertFalse(without { $0.currency = nil })
         XCTAssertFalse(without { $0.lines.append(ReceiptLine(name: "", paid: 1)) })
+        XCTAssertFalse(without { $0.lines[0].paid = nil })
+        XCTAssertFalse(without { $0.lines[0].discount = nil })
+        for quantity in [nil, 0, 0.0001, 100_001] { XCTAssertFalse(without { $0.lines[0].quantity = quantity }) }
+        for pack in [0, 0.0001, 100_001] { XCTAssertFalse(without { $0.lines[0].pack = Pack(amount: pack, unit: .g) }) }
+        XCTAssertTrue(without { ($0.lines[0].quantity, $0.lines[0].pack) = (0.001, Pack(amount: 100_000, unit: .g)) })
         XCTAssertFalse(without { $0.lines = Array(repeating: $0.lines[0], count: 201) })
         XCTAssertFalse(without { $0.status = .waiting })
         XCTAssertFalse(without { ($0.country, $0.currency) = (nil, "EUR") }, "Euros don't say which country")
@@ -210,7 +304,28 @@ final class ReceiptLineTests: XCTestCase {
         XCTAssertTrue(draft.hasOddDate(today: today), "Another date is another question")
     }
 
+    func testAnAmountNobodyKnowsHasNoDifference() {
+        var draft = FakeReceiptService.draft([FakeReceiptService.line(), FakeReceiptService.line()])
+        draft.lines[1].paid = nil
+        XCTAssertNil(draft.difference)
+        draft.lines[0].discount = 100
+        draft.lines[1].discount = nil
+        XCTAssertEqual(draft.saved, 100)
+        XCTAssertNil(draft.lines[1].regularPrice)
+    }
+
     // MARK: Money
+
+    func testWhatCantBeReadIsNothingAndNotTheLastNumber() {
+        XCTAssertEqual(TypedAmount.money("1,23", isOptional: false), 123)
+        XCTAssertNil(TypedAmount.money("1.234", isOptional: false))
+        XCTAssertNil(TypedAmount.money("", isOptional: false))
+        XCTAssertEqual(TypedAmount.money(" ", isOptional: true), 0, "No discount")
+        XCTAssertNil(TypedAmount.money("1.234", isOptional: true))
+        XCTAssertNil(TypedAmount.money(TypedAmount.unread, isOptional: true), "Opened again, it still can't be read")
+        XCTAssertEqual(TypedAmount.quantity("0,345"), 0.345)
+        for text in ["", "0", "1,2,3", "100001", "0,0001"] { XCTAssertNil(TypedAmount.quantity(text), text) }
+    }
 
     func testMoneyIsWrittenAsThePhoneDoes() {
         let ro = Locale(identifier: "ro_RO"), us = Locale(identifier: "en_US")

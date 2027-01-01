@@ -37,6 +37,12 @@ struct PantryItemView: View {
                     .foregroundStyle(Color.beet)
                     .listRowBackground(Color.card)
             }
+            if let allergens = Allergen.contained(item.allergens) {
+                Label(allergens, systemImage: "exclamationmark.triangle")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.ink)
+                    .listRowBackground(Color.card)
+            }
             Section {
                 amount(item)
                 Toggle("Track roughly", isOn: Binding(

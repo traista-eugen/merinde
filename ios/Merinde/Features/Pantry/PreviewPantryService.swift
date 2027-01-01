@@ -115,23 +115,24 @@ actor PreviewPantryService: PantryService {
 
     static let samples: [PantryItem] = {
         let ro = AppLocale.language == "ro", today = Day()
-        func item(_ en: String, _ name: String, _ amount: PantryAmount, _ days: Int?, estimated: Bool = false, category: String? = nil) -> PantryItem {
+        func item(_ en: String, _ name: String, _ amount: PantryAmount, _ days: Int?, estimated: Bool = false, category: String? = nil, _ allergens: [String] = []) -> PantryItem {
             PantryItem(
-                id: UUID(), productID: PreviewPriceService.product(ro ? name : en), name: ro ? name : en, category: category, amount: amount,
+                id: UUID(), productID: PreviewPriceService.product(ro ? name : en), name: ro ? name : en, category: category,
+                allergens: allergens, amount: amount,
                 expiresOn: days.map { today.adding(days: $0) }, isEstimated: estimated)
         }
         return [
-            item("Yogurt", "Iaurt", .quantity(1, .pc), -1),
+            item("Yogurt", "Iaurt", .quantity(1, .pc), -1, ["milk"]),
             item("Spinach", "Spanac", .quantity(500, .g), 1, estimated: true, category: "vegetables_fresh"),
             item("Chicken breast", "Piept de pui", .quantity(600, .g), 2, estimated: true),
-            item("Telemea cheese", "Telemea", .quantity(100, .g), 6, estimated: true),
-            item("Milk", "Lapte", .level(.have), 5, estimated: true),
-            item("Eggs", "Ouă", .quantity(6, .pc), 21, estimated: true),
+            item("Telemea cheese", "Telemea", .quantity(100, .g), 6, estimated: true, ["milk", "peanuts"]),
+            item("Milk", "Lapte", .level(.have), 5, estimated: true, ["milk"]),
+            item("Eggs", "Ouă", .quantity(6, .pc), 21, estimated: true, ["eggs"]),
             item("Rice", "Orez", .quantity(0.5, .kg), 400, estimated: true),
             item("Salt", "Sare", .level(.have), nil),
             item("Sunflower oil", "Ulei de floarea-soarelui", .level(.low), nil),
             item("Paprika", "Boia", .level(.out), nil),
-            item("Butter", "Unt", .quantity(0, .g), 10),
+            item("Butter", "Unt", .quantity(0, .g), 10, ["milk"]),
         ]
     }()
 }

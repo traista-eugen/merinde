@@ -149,7 +149,7 @@ struct SavedReceiptView: View {
 }
 
 extension SavedReceiptLine {
-    var amountText: String? { ReceiptLine.amount(quantity, unit, pack?.text, Amount.text) }
+    var amountText: String? { unit.flatMap { ReceiptLine.amount(quantity, $0, pack?.text, Amount.exact) } }
 
     /// "34,75 RON/kg"
     func unitPriceText(_ currency: String) -> String? {
