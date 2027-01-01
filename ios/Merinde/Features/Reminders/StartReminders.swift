@@ -13,9 +13,10 @@ struct MealToStart: Equatable, Sendable {
 
 extension PlanModel {
     /// The dishes this person cooks, or nobody in particular does, that have a time. Without those that are cooked, and
-    /// without the one on the stove and those of its meal that start later: whoever cooks is in the kitchen by then.
+    /// without the one on the stove and those of its meal that start later: whoever cooks is in the kitchen by then. Unless they
+    /// put cooking aside.
     func toStart(_ recipes: RecipesModel, in household: HouseholdInfo, cooking: Cooking? = nil) -> [MealToStart] {
-        let stove = cooking.flatMap { $0.target.find($0.variant, in: meals) }
+        let stove = cooking.flatMap { dish(for: $0.target, $0.variant) }
         let since = stove.flatMap { dish in
             dish.variantID.flatMap(recipes.variant).flatMap { start(of: dish, $0.current, in: household)?.start }
         }
@@ -24,8 +25,8 @@ extension PlanModel {
                 let variantID = meal.variantID, let recipe = recipes.recipe(ofVariant: variantID),
                 let version = recipe.variants.first(where: { $0.id == variantID })?.current, let start = start(of: meal, version, in: household)
             else { return nil }
-            // Its own start too.
-            if let since, meal.place == stove?.place, start.start >= since { return nil }
+            if meal.id == stove?.id { return nil }
+            if let since, cooking?.asideSince == nil, meal.place == stove?.place, start.start >= since { return nil }
             let first = version.times?.steps.first?.name?.trimmingCharacters(in: .whitespaces)
             return MealToStart(meal: meal.id, place: meal.place, title: recipe.title, first: first?.isEmpty == false ? first : nil, start: start)
         }

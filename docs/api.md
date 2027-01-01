@@ -243,7 +243,7 @@ Scan, check, save. **All money is whole bani or cents:** `1029` is 10,29. Never 
 | `PUT /v1/receipts/{id}` | The checked receipt, below | `Receipt` | `receipt_exists`, `unknown_product`, `gone` (deleted before: forget it) |
 | `GET /v1/receipts?limit=30&before={id}` | | `receipts`: [`ReceiptInList`], newest purchase first; `more` | `gone` (that `before`: start over) |
 | `GET /v1/receipts/{id}` | | `Receipt` | `gone` |
-| `DELETE /v1/receipts/{id}?pantry=undo` | | 204 | |
+| `DELETE /v1/receipts/{id}?pantry=undo` | | 204, also when it was never saved | |
 | `GET /v1/products?q=lap&date=2026-10-27` | `date`: the receipt's | `products`: up to 20 of `id`, `name`, `allergens`, `packs`, `ticked_id` | |
 
 ### Reading
@@ -295,15 +295,17 @@ A text this household or others matched before is matched the same way again. Wh
 - **`allergens`** as the reading gave them, also for another product. `hidden_allergens` may come along.
 - **To correct a line,** send another `product_id` (from `GET /v1/products`), or no `product_id` and a new `name`. A name somebody typed is only this household's. Take `packs` and `ticked_id` from the product found. **The line's own `allergens` never change:** the product's are only for working out which of them are now `hidden_allergens`.
 - **`pantry: false`** keeps a line out of the pantry. Leave it true for what has a `ticked_id`: the server only adds the amount, never the food twice. Food of the same product or name is found without it; to link another, send its `id` from `ticked`. Returned food isn't taken out.
+- **`not_ticked: true`**: "It isn't that one." Nothing links the line to ticked food, whatever its product or name, also not when it is ticked after the receipt. It is more food. Without `ticked_id`: both are `invalid_request`. Left out, it is false.
 - **`receipt_exists`:** ask "It looks like this one is saved already", with `error.id`. "Save anyway" sends the same body with `save_anyway: true`.
 - **No connection:** keep it and send it later with the same `id`.
 
 `Receipt` = `id`, `chain`, `branch`, `country`, `date`, `time`, `currency`, `total`, `saved`, `difference`, `items` (how many lines are items), `created_by`, `created_at`, `lines`. `ReceiptInList` is that without `country`, `difference` and `lines`.
 
-- **A saved line** has `kind`, `raw_text`, `name`, `product_id`, `quantity`, `unit`, `pack`, `paid`, `discount`, `discount_label`, `loyalty_card`, `is_food`, and
+- **A saved line** has `kind`, `raw_text`, `name`, `product_id`, `quantity`, `unit`, `pack`, `paid`, `discount`, `discount_label`, `loyalty_card`, `is_food`, `not_ticked`, and
 - **`unit_price`** per `price_unit` (`kg`, `l`, `pc`), both null when the pack isn't known;
 - **`pantry`**: `added`, `from_list` (it was there already) or null.
 - **Deleting** leaves the pantry as it is. With `?pantry=undo` what is left of what the receipt added goes too, but not what was ticked on the list, before or after, nor what was bought since. Ask. The prices it gave everyone stay.
+- **Throwing away a receipt that may be on its way:** `DELETE` its `id` too. A `PUT` that comes later, also from another phone of the household, answers `gone` and saves nothing. The server remembers the last 100 of these, for 30 days.
 
 ## Spending and prices
 

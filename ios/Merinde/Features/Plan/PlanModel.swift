@@ -265,6 +265,8 @@ final class PlanModel {
     @ObservationIgnored var household: () -> (id: UUID, members: Set<UUID>)? = { nil }
     /// Those who have left it since the app was opened. An older answer may still name them.
     @ObservationIgnored var gone: () -> Set<UUID> = { [] }
+    /// When the household usually eats.
+    @ObservationIgnored var usualTimes: () -> [Meal: TimeOfDay] = { [:] }
     /// Reads the household again. Throws when that isn't possible.
     @ObservationIgnored var reloadMembers: () async throws -> Void = {}
     /// The same, and the recipes' checks when they don't fit everyone's allergies any more.
