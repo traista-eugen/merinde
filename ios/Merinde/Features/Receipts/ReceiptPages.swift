@@ -26,7 +26,7 @@ private struct AmountField<Value>: View {
                     .monospacedDigit()
             }
             if !TypedAmount.isEmpty(text), parse(text) == nil {
-                Text("This amount doesn't look right.").font(.footnote).foregroundStyle(Color.beet)
+                Text("This number doesn't look right.").font(.footnote).foregroundStyle(Color.beet)
             }
         }
         .onChange(of: text) { onChange(parse(text)) }

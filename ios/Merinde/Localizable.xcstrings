@@ -12387,6 +12387,16 @@
           }
         }
       }
+    },
+    "This number doesn't look right.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Numărul nu pare corect."
+          }
+        }
+      }
     }
   }
 }

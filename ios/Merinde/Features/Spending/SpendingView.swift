@@ -77,9 +77,11 @@ struct SpendingView: View {
     private func waiting(_ draft: ReceiptDraft) -> some View {
         Button { receipts.open(draft.id) } label: {
             ReceiptRow(shop: draft.shop, details: draft.date.map(ReceiptText.day), total: draft.totalText) {
-                Label(
-                    draft.status == .checking ? String(localized: "To check") : String(localized: "Waiting to be sent"),
-                    systemImage: draft.status == .checking ? "exclamationmark.circle" : "icloud.and.arrow.up")
+                // Not a `Label`: in a list its text starts where the text of other rows does.
+                HStack(spacing: 6) {
+                    Image(systemName: draft.status == .checking ? "exclamationmark.circle" : "icloud.and.arrow.up").accessibilityHidden(true)
+                    Text(draft.status == .checking ? String(localized: "To check") : String(localized: "Waiting to be sent"))
+                }
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Color.saffron)
             }
