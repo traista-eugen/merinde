@@ -9,6 +9,8 @@ struct UpdatePantrySheet: View {
     }
 
     let onSaved: (_ batch: UUID, _ changes: [PantryChange]) -> Void
+    /// The person scans a receipt instead. The sheet closes by itself.
+    var onScanReceipt: () -> Void = {}
 
     @Environment(PantryModel.self) private var pantry
     @Environment(Connectivity.self) private var connectivity
@@ -30,6 +32,11 @@ struct UpdatePantrySheet: View {
                         MicButton(dictation: dictation, text: $model.text) { isFieldFocused = false }
                         DictationStatus(dictation: dictation, idle: "Tap to speak")
                     }
+                    Button {
+                        onScanReceipt()
+                        dismiss()
+                    } label: { Label("Or scan a receipt", systemImage: "doc.text.viewfinder").frame(minHeight: 32) }
+                        .buttonStyle(.bordered)
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)

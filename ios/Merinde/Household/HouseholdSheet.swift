@@ -182,6 +182,8 @@ struct HouseholdSheet: View {
                 LabeledContent("Expiry reminders", value: reminders.summary)
             }
             .listRowBackground(Color.card)
+            NavigationLink { PriceSharingView() } label: { Text("How prices are shared") }
+                .listRowBackground(Color.card)
         }
     }
 
@@ -192,10 +194,7 @@ struct HouseholdSheet: View {
                     .foregroundStyle(Color.inkSecondary)
                     .listRowBackground(Color.card)
             }
-            Button("Sign out", role: .destructive) {
-                auth.signOut()
-                dismiss()
-            }
+            SignOutButton { dismiss() }
             .listRowBackground(Color.card)
         }
     }

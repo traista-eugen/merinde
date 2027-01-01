@@ -17,6 +17,22 @@
         }
       }
     },
+    "NSCameraUsageDescription": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde uses the camera when you take a photo of a dish or a receipt. It sees nothing until you open it."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merinde folosește camera când fotografiezi un fel de mâncare sau un bon. Nu vede nimic până nu o deschizi."
+          }
+        }
+      }
+    },
     "NSMicrophoneUsageDescription": {
       "localizations": {
         "en": {

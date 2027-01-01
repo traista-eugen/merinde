@@ -11,6 +11,7 @@ enum LiveTable: String, CaseIterable, Sendable {
     case household = "member"
     /// The usual meal times.
     case mealTimes = "household"
+    case receipts = "receipt"
 
     /// The plan is read again after these: who takes how much of a dish hangs on the people and on its calories.
     static let ofPlan: Set<LiveTable> = [.plan, .household, .recipes]

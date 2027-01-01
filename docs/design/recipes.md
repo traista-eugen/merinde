@@ -78,19 +78,26 @@ _Rules: [portions.md](../portions.md#set-by-hand) ([#60](https://github.com/trai
 
 ### Photos
 
-_Approved 2026-12-29 ([#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://github.com/traista-eugen/merinde/issues/118)). Rules: [recipe-photos.md](../recipe-photos.md). In the app not built yet._
+_Approved 2026-12-29 ([#117](https://github.com/traista-eugen/merinde/issues/117), [#118](https://github.com/traista-eugen/merinde/issues/118)). Rules: [recipe-photos.md](../recipe-photos.md). Covers are in the app; photos on the steps, and "Use a photo from a step", not yet._
 
 | | |
 |-|-|
-| Cover | The photo fills the header under a dark gradient; title and meta stay white. A button on the photo: "Add a photo" or "Change". In lists and the plan it replaces the colour tile; without a photo the colour and initial stay |
+| Cover | The photo fills the header under a dark gradient; title and meta stay white. A button on the photo: "Add a photo" or "Change", also in the More menu as "Photo of the dish". In lists and the plan it replaces the colour tile; without a photo the colour and initial stay |
 | Adding a cover | Sheet: Take a photo, Choose from library, Use a photo from a step. Changing adds "Remove photo". Footnote: "Only your household sees it. Where you took it is removed from the photo, and the AI never gets it." |
-| Placing | Black full screen: drag, pinch to zoom, thirds grid; "Use photo", "Another photo". Cancel closes |
+| Which variants | With more than one: "Show it on": All variants, or Only "No eggs". Not asked when the variant has its own photo |
+| Nothing else shows it | In the sheet: "The photo that is there now is deleted within a day after you change it, as nothing else shows it." Delete questions say when photos go too |
+| Placing | Black full screen, frame 4:3: drag, pinch to zoom, thirds grid; VoiceOver zooms with a swipe up or down and moves with actions; "Use photo", "Another photo". Cancel closes |
 | On a step | 64 pt tiles under the time, then a camera tile until there are 5, or 60 in the variant |
 | Full screen | "Step 2 · Roast", "1 of 2 · Ana, 30 Oct"; swipe, zoom, the caption under it; Caption, Move, Cover, Delete |
 | Caption | One line in a sheet, up to 120 characters; empty removes it |
 | Move | The recipe's steps as a list, full ones greyed out, and Other photos |
 | Waiting | `icloud.and.arrow.up` on the tile, "1 photo is waiting for internet" under the step |
 | Couldn't be sent | `exclamationmark.icloud` in Beet on the tile; a tap says why (the server is full), with Try again and Remove. Above a limit it is sent and goes to Other photos |
+| Cover on its way | Next to the button: "Sending the photo…", "Waiting to be sent" or "Couldn't be sent": a tap says why, with Remove photo, and Try again when the server is full |
+| Someone chose another cover meanwhile | Card with your photo: "Someone changed the photo meanwhile", Use mine, Leave it |
+| Cooked it | Row "Take a photo of the dish", then "Photo added" with its tile. Where it asks which variants, a dialog "Show it on" comes before the camera; the row or the dialog says when the photo that is there now goes |
+| No access to the camera | "No access to the camera": Open Settings, Choose from library |
+| Signing out | "1 photo isn't sent yet. Signing out deletes it." With receipts that aren't saved: one question, "1 photo and 2 receipts aren't saved yet. Signing out deletes them." |
 | After a change | On top: "Changed: in a pan, no oven", "2 photos lost their step. They're below." Then **Other photos** under the steps: "They stay here until you move them to a step or delete them." |
 | Deleting | "Delete the photo?" "It's also in Original. Once deleted, it's gone for the whole household and can't be brought back." Only from this variant, Delete everywhere, Cancel. Used in one place: Delete, Cancel |
 | VoiceOver | "Photo 1 of 2, step 2, Roast" and the caption |

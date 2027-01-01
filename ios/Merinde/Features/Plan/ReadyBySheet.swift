@@ -125,7 +125,7 @@ struct ReadyBySheet: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            CoverTile(title: recipe.title, cover: recipe.cover)
+            RecipeTile(recipe: recipe, variant: variant)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Ready by…").font(.title2.bold()).fontDesign(.serif).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
                 Text(verbatim: meal == nil ? recipe.title : "\(recipe.title) · \(place.day.shortWeekday)")

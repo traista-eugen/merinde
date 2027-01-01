@@ -224,7 +224,7 @@ Addresses: [api.md](api.md#photos). Why, and how recipes plug in: [recipe-photos
 
 ## The rest
 
-- **Photos of receipts:** 6 arrive at once and one per person, each within a minute, refused ones too; only members. They aren't kept ([0014](decisions/0014-what-receipts-share.md)).
+- **Photos of receipts:** 6 arrive at once and one per person, each within a minute, refused ones too; only members. We don't keep them ([0014](decisions/0014-what-receipts-share.md)).
 - **Allergies:** one list of rules, in the backend (`internal/allergy`). The app gets the result with every recipe, instead of keeping a second copy.
 
 ## On a real server

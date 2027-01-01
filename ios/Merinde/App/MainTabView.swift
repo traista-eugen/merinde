@@ -9,6 +9,8 @@ struct MainTabView: View {
     @Environment(RemindersModel.self) private var reminders
     @Environment(CalorieGoalModel.self) private var calories
     @Environment(CookingModel.self) private var kitchen
+    @Environment(ReceiptsModel.self) private var receipts
+    @Environment(PhotosModel.self) private var photos
     @Environment(ToastCenter.self) private var toasts
     @Environment(Connectivity.self) private var connectivity
     @Environment(\.scenePhase) private var scenePhase
@@ -30,6 +32,7 @@ struct MainTabView: View {
             SpendingView().cookingBar().tabItem { label(.spending) }.tag(AppTab.spending)
         }
         .toastOverlay()
+        .receiptsOnTabs($selection)
         .environment(\.selectedTab, $selection)
         .task(id: household.household?.currentUserID) {
             guard let user = household.household?.currentUserID else { return }
@@ -44,14 +47,21 @@ struct MainTabView: View {
         }
         .onChange(of: household.household == nil ? nil : kitchen.asked, initial: true) { Task { await cookFromReminder() } }
         .onChange(of: household.household?.id, initial: true) {
-            if let home = household.household { shoppingList.start(for: home) }
+            if let home = household.household {
+                shoppingList.start(for: home)
+                photos.start(for: PhotosModel.Owner(user: home.currentUserID, household: home.id))
+            }
         }
         .onChange(of: connectivity.isOnline) { _, isOnline in
-            if isOnline { Task { await shoppingList.load() } }
+            if isOnline {
+                Task { await shoppingList.load() }
+                Task { await photos.sendNow() }
+            }
         }
         // On opening the app and coming back to it, so the reminders fit what others changed.
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
+            Task { await photos.sendNow() }
             async let meals: Void = plan.load()
             async let list: Void = shoppingList.load()
             // Someone may have added an allergy meanwhile.
@@ -70,6 +80,7 @@ struct MainTabView: View {
                 if tables.contains(.recipes) { await recipes.load() }
                 if tables.contains(.list) { await shoppingList.load() }
                 if tables.contains(.pantry) { await pantry.load() }
+                if tables.contains(.receipts) { await receipts.load() }
                 if !tables.isDisjoint(with: LiveTable.ofPlan) { await plan.load() }
                 // Changed on another phone of theirs, that only says the plan.
                 if tables.contains(.plan) { await calories.load() }
@@ -89,6 +100,10 @@ struct MainTabView: View {
         }
         .task(id: PlannedDays(isLoaded: plan.state == .loaded, days: Set(plan.meals.map(\.place.day)))) {
             if plan.state == .loaded { await reminders.planChanged(Set(plan.meals.map(\.place.day))) }
+        }
+        // Photos that someone deleted go from this phone too.
+        .task(id: recipes.state == .loaded ? recipes.photos : nil) {
+            if recipes.state == .loaded { await photos.keepOnly(recipes.photos) }
         }
         .task(id: toStart) {
             if let toStart { await reminders.startsChanged(toStart) }
@@ -119,6 +134,15 @@ struct MainTabView: View {
         .onAppear {
             household.connect(recipes, plan)
             calories.onChanged = { await plan.load() }
+            photos.onCover = { recipes.show(coverPhoto: $0, at: $1) }
+            photos.onOutdated = { await recipes.load() }
+            photos.onDropped = { place in
+                let isVariant = if case .variant(_, let recipe) = place { recipes.recipe(recipe) != nil } else { false }
+                let message = isVariant
+                    ? String(localized: "That variant was deleted, so your photo wasn't added") : String(localized: "That recipe was deleted, so your photo wasn't added")
+                toasts.show(message, actionTitle: String(localized: "OK")) {}
+            }
+            photos.isThere = { recipes.state != .loaded || recipes.has($0) }
             shoppingList.onTicksSaved = { await pantry.load() }
             plan.reloadRecipes = { await recipes.load() }
             plan.knowsRecipe = { recipes.recipe(ofVariant: $0) != nil }

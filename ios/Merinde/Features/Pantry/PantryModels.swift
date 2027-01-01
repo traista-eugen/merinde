@@ -63,27 +63,39 @@ struct PantryItem: Codable, Identifiable, Equatable, Sendable {
     let name: String
     /// The catalogue's slug, such as "dairy_fresh"; nil for foods the household named itself.
     let category: String?
+    /// The product's, and those that a receipt named.
+    let allergens: [String]
     var stock: PantryStock
 
     var amount: PantryAmount { stock.amount }
     var expiresOn: Day? { stock.expiresOn }
     var isEstimated: Bool { stock.isEstimated }
 
-    init(id: UUID, productID: UUID? = nil, name: String, category: String? = nil, stock: PantryStock) {
+    init(id: UUID, productID: UUID? = nil, name: String, category: String? = nil, allergens: [String] = [], stock: PantryStock) {
         self.id = id
         self.productID = productID
         self.name = name
         self.category = category
+        self.allergens = allergens
         self.stock = stock
     }
 
     init(
-        id: UUID, productID: UUID? = nil, name: String, category: String? = nil, amount: PantryAmount, expiresOn: Day?,
-        isEstimated: Bool
+        id: UUID, productID: UUID? = nil, name: String, category: String? = nil, allergens: [String] = [], amount: PantryAmount,
+        expiresOn: Day?, isEstimated: Bool
     ) {
         self.init(
-            id: id, productID: productID, name: name, category: category,
+            id: id, productID: productID, name: name, category: category, allergens: allergens,
             stock: PantryStock(amount: amount, expiresOn: expiresOn, isEstimated: isEstimated))
+    }
+
+    /// The phone keeps items with what is being cooked. One that an older version wrote has no allergens.
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try values.decode(UUID.self, forKey: .id), productID: try values.decodeIfPresent(UUID.self, forKey: .productID),
+            name: try values.decode(String.self, forKey: .name), category: try values.decodeIfPresent(String.self, forKey: .category),
+            allergens: try values.decodeIfPresent([String].self, forKey: .allergens) ?? [], stock: try values.decode(PantryStock.self, forKey: .stock))
     }
 }
 

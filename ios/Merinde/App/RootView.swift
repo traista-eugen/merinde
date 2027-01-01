@@ -11,6 +11,8 @@ struct RootView: View {
     @Environment(CalorieGoalModel.self) private var calories
     @Environment(CookingModel.self) private var kitchen
     @Environment(LiveCooking.self) private var live
+    @Environment(ReceiptsModel.self) private var receipts
+    @Environment(PhotosModel.self) private var photos
     @Environment(ToastCenter.self) private var toasts
 
     var body: some View {
@@ -40,7 +42,7 @@ struct RootView: View {
 
     private var phone: PhoneReset {
         PhoneReset(auth: auth, household: household, recipes: recipes, pantry: pantry, plan: plan, shoppingList: shoppingList,
-            calories: calories, kitchen: kitchen, toasts: toasts)
+            calories: calories, kitchen: kitchen, receipts: receipts, photos: photos, toasts: toasts)
     }
 
     @ViewBuilder
@@ -66,7 +68,7 @@ struct RootView: View {
                     .multilineTextAlignment(.center)
                 Button("Try again") { Task { await household.retry() } }
                     .buttonStyle(.borderedProminent)
-                Button("Sign out", role: .destructive) { auth.signOut() }
+                SignOutButton()
             }
             .padding(24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

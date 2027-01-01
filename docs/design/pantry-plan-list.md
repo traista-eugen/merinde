@@ -25,10 +25,10 @@ One field for adding and correcting ([#8](https://github.com/traista-eugen/merin
 |-|-|
 | Field | Multi-line, focused, placeholder "6 eggs, out of milk, threw away the yogurt…" |
 | Mic | Tap to dictate (on the phone, [how](../architecture.md#ios-app)); while listening: `mic.fill` in accent, rings that follow the voice, live text in the field, "Listening… tap to stop". When it can't listen, one Beet line says why and what to do |
-| Scan row | Three buttons above the action: Barcode, Receipt, Expiry date (each opens its system scanner) |
+| Scan row | "Or scan a receipt" above the action. Barcode ([#17](https://github.com/traista-eugen/merinde/issues/17)) and Expiry date ([#18](https://github.com/traista-eugen/merinde/issues/18)) join it when they are built |
 | Action | "Read items" (`.borderedProminent`) → Review changes |
 
-Built so far: the field, mic and "Read items"; the sheet opens at full height. The scan row comes with [#16](https://github.com/traista-eugen/merinde/issues/16)–[#18](https://github.com/traista-eugen/merinde/issues/18).
+Built so far: the field, mic, "Read items" and "Or scan a receipt" ([#16](https://github.com/traista-eugen/merinde/issues/16)); the sheet opens at full height.
 
 ## Review changes (pushed inside the sheet)
 
@@ -48,6 +48,7 @@ Built so far ([#8](https://github.com/traista-eugen/merinde/issues/8), [#32](htt
 | | |
 |-|-|
 | Header | Name (Title serif), product category |
+| Allergens | "Contains milk and peanuts": the product's, and those a receipt named |
 | Quantity | Value + unit with a stepper; or Have / Low / Out for staples |
 | Track roughly | Toggle: switches the item to have / low / out ([#33](https://github.com/traista-eugen/merinde/issues/33)). Off asks for the exact amount, starting with the last one, else empty in the unit it had |
 | Expiry | Date; "Estimated from the product type" when estimated; "Read date from label" button ([#18](https://github.com/traista-eugen/merinde/issues/18)) |
@@ -55,7 +56,7 @@ Built so far ([#8](https://github.com/traista-eugen/merinde/issues/8), [#32](htt
 | Product | Nutrition per 100 g (if known), Price history → Product page |
 | Actions | Used up, Thrown away, Delete (confirm) |
 
-Built so far ([#9](https://github.com/traista-eugen/merinde/issues/9), [#32](https://github.com/traista-eugen/merinde/issues/32)): amount, expiry, history, Used up, Thrown away and Delete ("For food that was never there."). The stepper moves by 1 piece, 10 / 50 / 100 g or ml, or 0.1 kg or l; tapping the amount opens a sheet with the number, unit and "No exact amount". "Remove the date" brings the estimate back.
+Built so far ([#9](https://github.com/traista-eugen/merinde/issues/9), [#32](https://github.com/traista-eugen/merinde/issues/32)): amount, allergens, expiry, history, Used up, Thrown away and Delete ("For food that was never there."). The stepper moves by 1 piece, 10 / 50 / 100 g or ml, or 0.1 kg or l; tapping the amount opens a sheet with the number, unit and "No exact amount". "Remove the date" brings the estimate back.
 
 ## Cooked it (sheet, medium)
 
@@ -178,6 +179,5 @@ _Approved 2026-12-29 ([#133](https://github.com/traista-eugen/merinde/issues/133
 ## Done shopping (sheet, medium)
 
 - Herb check, "6 items went to the pantry", their names as chips, "Their expiry dates are estimates. You can change them in the pantry." Things that aren't food aren't counted.
-- Until the receipt scan is there ([#16](https://github.com/traista-eugen/merinde/issues/16)): Done and Open the pantry.
-- With it: "Scan the receipt to record what you paid."
+- "Scan the receipt to record what you paid." ([#16](https://github.com/traista-eugen/merinde/issues/16))
 - Scan receipt (`.borderedProminent`) → receipt scanner; Not now. Ticked items are cleared from the list either way.
