@@ -611,7 +611,7 @@ final class CookingModelTests: XCTestCase {
         XCTAssertTrue(last({ _ in }) { $0.startTimer(0, at: $1) })
         XCTAssertTrue(last({ $0.startTimer(0, at: begun) }) { $0.addMinute(0, at: $1) })
         XCTAssertTrue(last({ $0.startTimer(0, at: begun) }) { $0.stopTimer(0, at: $1) })
-        XCTAssertTrue(last({ $0.startTimer(0, at: begun) }) { $0.open(1, at: $1) })
+        XCTAssertFalse(last({ $0.startTimer(0, at: begun) }) { $0.open(1, at: $1) }, "A swipe opens it")
         XCTAssertTrue(last({ $0.startTimer(0, at: begun) }) { $0.finish(1, at: $1) }, "Another one is open")
         XCTAssertTrue(last({ _ in }) { $0.goOn(at: $1) })
         XCTAssertFalse(last({
@@ -621,6 +621,46 @@ final class CookingModelTests: XCTestCase {
         XCTAssertFalse(last({ _ in }) { $0.addMinute(0, at: $1) }, "No timer")
         XCTAssertFalse(last({ _ in }) { $0.asideSince = $1 })
         XCTAssertEqual(cooking(steps).lastTouched(at: now + 60), now, "Its beginning")
+    }
+
+    /// Written by a version that didn't keep when something was last done.
+    func testOpeningAStepOfAnOlderFileIsOnlyLooking() throws {
+        var cooking = cooking([step(60, free: true), step(5, during: 1), step(5)])
+        cooking.startTimer(0, at: now)
+        var file = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(cooking)) as? [String: Any])
+        XCTAssertNotNil(file.removeValue(forKey: "touchedAt"))
+        var old = try JSONDecoder().decode(Cooking.self, from: JSONSerialization.data(withJSONObject: file))
+        old.open(1, at: now + 3600 * 30)
+        XCTAssertEqual(old.step, 1)
+        XCTAssertEqual(old.lastDone.timeIntervalSince(now), 0, accuracy: 0.001)
+    }
+
+    /// The oven was stopped, and the eggs beside it boil on: their pill opens them.
+    func testATimerNextToAStoppedOneOpens() {
+        model.resume(for: me)
+        model.begin(cooking([step(60, free: true), step(10, free: true, during: 1), step(5, during: 1), step(5)]))
+        wait()
+        model.startTimer(0)
+        wait()
+        model.show(1)
+        wait()
+        model.startTimer(1)
+        wait()
+        model.stopTimer(0)
+        XCTAssertEqual(model.shown, 0)
+        model.show(1)
+        XCTAssertEqual(model.shown, 1)
+        XCTAssertEqual(model.neighbour(-1), 0)
+        model.show(0)
+        XCTAssertEqual(model.neighbour(1), 1, "A swipe gets there too")
+        model.show(1)
+        wait()
+        let boiling = model.cooking
+        model.stopTimer(1)
+        XCTAssertEqual(model.shown, 0, "It has to wait for the oven again")
+        var done = boiling
+        done?.finish(1, at: now)
+        XCTAssertEqual(done?.step, 0, "Not the next one beside the oven, which is off")
     }
 
     /// With notifications off, only the open app rings.

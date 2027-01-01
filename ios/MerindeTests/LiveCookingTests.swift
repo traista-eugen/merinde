@@ -567,11 +567,34 @@ final class LiveCookingTests: XCTestCase {
         await reminders.refresh(now: now)
         XCTAssertFalse(reminders.ringsTimers)
         await reminders.reset()
-        XCTAssertFalse(reminders.refusesAlarm)
+        XCTAssertEqual(reminders.refusedAlarms, [])
         kitchen.stop()
         alarms.fails = []
         await roast()
         XCTAssertTrue(reminders.ringsTimers, "This one has its alarm")
+    }
+
+    /// The app's own sound is only for the one that has no alarm.
+    func testOnlyTheRefusedOneNeedsTheAppsSound() async throws {
+        alarms = FakeAlarms(.allowed)
+        alarms.fails = [2]
+        scheduler.current = .denied
+        await roast()
+        kitchen.show(2)
+        wait(minutes: 1)
+        kitchen.startTimer(2)
+        let timers = try XCTUnwrap(kitchen.cooking).reminders
+        await reminders.timersChanged(timers, now: now)
+        XCTAssertEqual(alarms.set.map(\.step), [1])
+        XCTAssertEqual(timers.filter { !reminders.rings($0.id) }.map(\.step), [2])
+        XCTAssertFalse(reminders.ringsTimers, "The screen stays on, and the warning comes")
+        scheduler.current = .allowed
+        await reminders.refresh(now: now)
+        XCTAssertTrue(timers.allSatisfy { reminders.rings($0.id) })
+        alarms.current = .denied
+        scheduler.current = .denied
+        await reminders.refresh(now: now)
+        XCTAssertFalse(timers.contains { reminders.rings($0.id) })
     }
 
     func testItAsksOnceAndMovesWhatRuns() async {

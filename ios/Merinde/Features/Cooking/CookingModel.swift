@@ -196,7 +196,7 @@ final class CookingModel {
     func show(_ step: Int) {
         guard let cooking, !cooking.isFinished else { return }
         if cooking.done.contains(step) { return looking = step }
-        guard cooking.isOpen(step) else { return }
+        guard cooking.canOpen(step) else { return }
         looking = nil
         lastTap = now
         edit { $0.open(step, at: now) }

@@ -88,10 +88,11 @@ struct CookingOverTabs: ViewModifier {
             looked = max(at, kitchen.now)
             // The phone was asleep meanwhile, and the notification has rung.
             guard kitchen.now.timeIntervalSince(at) < 5 else { continue }
-            if next.contains(where: { $0.minutesLeft == 0 }) {
+            let ended = Set(next.filter { $0.minutesLeft == 0 }.map(\.step))
+            if !ended.isEmpty {
                 UINotificationFeedbackGenerator().notificationOccurred(.warning)
-                // Without notifications the app rings itself, as long as it is open.
-                if !reminders.ringsTimers { AudioServicesPlayAlertSound(1005) }
+                // Nothing else rings for it.
+                if cooking.reminders.contains(where: { ended.contains($0.step) && !reminders.rings($0.id) }) { AudioServicesPlayAlertSound(1005) }
             }
             AccessibilityNotification.Announcement(next.map { CookingText.milestone($0, of: cooking) }.joined(separator: ". ")).post()
         }

@@ -132,8 +132,11 @@ extension Cooking {
             && (parent..<step).allSatisfy { parents[$0] != parent || done.contains($0) }
     }
 
+    /// Also one whose timer runs or has ended, even if the step it is alongside has been stopped since.
+    func canOpen(_ step: Int) -> Bool { isOpen(step) || timer(of: step) != nil }
+
     /// Those that can be looked at, in order: done, or possible now.
-    var visible: [Int] { (0..<count).filter { done.contains($0) || $0 == step || isOpen($0) } }
+    var visible: [Int] { (0..<count).filter { done.contains($0) || $0 == step || canOpen($0) } }
 
     /// Those alongside a step that are still to do, in order.
     func alongside(_ step: Int) -> [Int] {
@@ -149,14 +152,14 @@ extension Cooking {
     }
 
     mutating func open(_ step: Int, at now: Date) {
-        guard isOpen(step) else { return }
+        guard canOpen(step) else { return }
         self.step = step
-        // Going back to one that is open already is only looking.
-        if begun[step] == nil { (begun[step], touchedAt) = (now, now) }
+        // Only looking, also the first time: a swipe does it.
+        if begun[step] == nil { (touchedAt, begun[step]) = (lastDone, now) }
     }
 
-    /// The last thing the cook did: a step opened or finished, or something with a timer. Looking isn't one.
-    var lastDone: Date { ([touchedAt, finishedAt].compactMap { $0 } + begun.values).max() ?? .distantPast }
+    /// The last thing the cook did: began, finished a step, or something with a timer. Opening a step isn't one.
+    var lastDone: Date { [touchedAt, finishedAt].compactMap { $0 }.max() ?? begun.values.max() ?? .distantPast }
 
     /// The last thing that happened to it. A timer that ended is one too.
     func lastTouched(at now: Date) -> Date { ended(at: now).map(\.endsAt).reduce(lastDone, max) }
@@ -167,17 +170,19 @@ extension Cooking {
     /// Ends its timer too. After a step done alongside comes the next one alongside, else the one whose timer runs. When
     /// another step is open, that one stays.
     mutating func finish(_ step: Int, at now: Date) {
-        // One whose timer runs was open, even if the step it is alongside has been stopped since.
-        guard isOpen(step) || timer(of: step) != nil else { return }
+        guard canOpen(step) else { return }
         touchedAt = now
         done.insert(step)
         timers.removeAll { $0.step == step }
         guard done.count < count else { return finishedAt = now }
         guard step == self.step else { return }
         // The one whose timer runs comes before the others that are left.
-        self.step = parents[step].flatMap { alongside($0).first } ?? (0..<count).first { !done.contains($0) }!
+        self.step = parents[step].flatMap { alongside($0).first(where: isOpen) } ?? firstLeft
         if begun[self.step] == nil { begun[self.step] = now }
     }
+
+    /// The first that isn't done can always be begun.
+    private var firstLeft: Int { (0..<count).first { !done.contains($0) } ?? step }
 
     /// Added to this very version meanwhile. What is done stays done.
     mutating func add(_ times: RecipeTimes) {
@@ -216,7 +221,7 @@ extension Cooking {
         guard timer(of: step) != nil else { return }
         touchedAt = now
         timers.removeAll { $0.step == step }
-        if !isOpen(self.step) { self.step = step }
+        if !isOpen(self.step) { self.step = isOpen(step) ? step : firstLeft }
     }
 
     func ended(at now: Date) -> [Timer] { byEnd.filter { $0.hasEnded(at: now) } }
