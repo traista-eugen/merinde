@@ -686,6 +686,9 @@ final class CookingModelTests: XCTestCase {
         XCTAssertEqual(model.unanswered(at: now)?.step, 0, "It rang again")
         model.covered(false)
         XCTAssertNil(model.unanswered(at: now), "The cooking screen shows it")
+        model.addMinute(0)
+        now += 61
+        XCTAssertNil(model.unanswered(at: now), "Also one that ends after that")
     }
 
     func testWhatTheBarSays() {

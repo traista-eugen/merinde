@@ -1415,10 +1415,10 @@ final class StepPhotoTests: XCTestCase {
         XCTAssertNil(place.step(in: version(["Bake.", "Bake."], [])), "Nobody can say which")
     }
 
-    private func cook(_ recipe: Recipe) -> Cooking {
-        let version = recipe.variants[0].current
+    private func cook(_ recipe: Recipe, variant: Int = 0) -> Cooking {
+        let version = recipe.variants[variant].current
         return Cooking(
-            user: UUID(), household: UUID(), recipe: recipe.id, variant: recipe.variants[0].id, version: version.id, title: recipe.title,
+            user: UUID(), household: UUID(), recipe: recipe.id, variant: recipe.variants[variant].id, version: version.id, title: recipe.title,
             content: version.content, times: nil, servings: 2, now: Date())
     }
 
@@ -1429,6 +1429,14 @@ final class StepPhotoTests: XCTestCase {
         XCTAssertTrue(second.items(photos).isEmpty)
         XCTAssertEqual(second.free(photos), StepPlace(2, of: recipe.variants[0], in: recipe.id))
         XCTAssertNil(CookingPhotos(cooking, step: 2, recipes))
+    }
+
+    func testCookingShowsThePhotosOfItsVariant() async {
+        var recipe = await loaded()
+        recipe.variants[1].current = version(["Mix.", "Bake."], [StepPhoto(id: two, step: 1)])
+        service.saved = [recipe]
+        await recipes.load()
+        XCTAssertEqual(CookingPhotos(cook(recipe, variant: 1), step: 0, recipes)?.items(photos).map(\.id), [two])
     }
 
     /// Someone changes the recipe while it is being cooked.
