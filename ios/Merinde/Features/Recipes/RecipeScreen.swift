@@ -94,6 +94,7 @@ struct RecipeScreen: View {
             NewRecipeSheet(asked: job.request) { recipes.retry(job.id, with: $0) }
         }
         .modifier(VariantDialogs(renaming: $renaming, deleting: $deleting))
+        .takesStepPhotos()
     }
 
     @ViewBuilder

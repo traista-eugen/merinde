@@ -35,6 +35,8 @@ struct PhotoTaking: View {
     @State private var picked: PhotosPickerItem?
     @State private var frame = PhotoFrame()
     @State private var isSaving = false
+    /// Gets the picture, which may have to come from iCloud first.
+    @State private var work: Task<Void, Never>?
     @State private var problem: String?
 
     var body: some View {
@@ -65,6 +67,7 @@ struct PhotoTaking: View {
         .statusBarHidden()
         .photosPicker(isPresented: $isPicking, selection: $picked, matching: .images)
         .task { if stage == .starting { await start(source) } }
+        .onDisappear { work?.cancel() }
         .onChange(of: picked) { _, item in if let item { load(item) } }
         .onChange(of: isPicking) { _, isPicking in
             guard !isPicking, stage == .library else { return }
@@ -135,7 +138,13 @@ struct PhotoTaking: View {
     private var closeBar: some View {
         VStack {
             HStack {
-                Button("Cancel") { dismiss() }.frame(minHeight: 44).tint(.white)
+                Button("Cancel") {
+                    // Or it would be added all the same, once it has come.
+                    work?.cancel()
+                    dismiss()
+                }
+                .frame(minHeight: 44)
+                .tint(.white)
                 Spacer()
             }
             Spacer()
@@ -162,26 +171,29 @@ struct PhotoTaking: View {
 
     private func taken(_ photo: UIImage?) {
         guard let photo else { return dismiss() }
-        stage = .loading
-        Task {
-            let picture = await Task.detached { PhotoJPEG.picture(from: photo, maxSide: Self.workingSide) }.value
-            show(picture)
-        }
+        get { await Task.detached { PhotoJPEG.picture(from: photo, maxSide: Self.workingSide) }.value }
     }
 
     private func load(_ item: PhotosPickerItem) {
-        stage = .loading
-        Task {
-            let data = try? await item.loadTransferable(type: Data.self)
-            guard picked == item else { return }
-            show(await Task.detached { data.flatMap { PhotoJPEG.picture(from: $0, maxSide: Self.workingSide) } }.value)
+        get {
+            guard let data = try? await item.loadTransferable(type: Data.self), !Task.isCancelled else { return nil }
+            return await Task.detached { PhotoJPEG.picture(from: data, maxSide: Self.workingSide) }.value
         }
     }
 
-    private func show(_ picture: CGImage?) {
-        guard let picture else { return stage = .unreadable }
-        guard !isPlaced else { return stage = .placing(picture) }
-        Task { if let problem = await keep(picture, CGRect(x: 0, y: 0, width: 1, height: 1)) { stage = .unused(problem) } else { dismiss() } }
+    /// One at a time: what was asked for before isn't wanted any more.
+    private func get(_ load: @escaping () async -> CGImage?) {
+        work?.cancel()
+        stage = .loading
+        work = Task {
+            let picture = await load()
+            guard !Task.isCancelled else { return }
+            guard let picture else { return stage = .unreadable }
+            guard !isPlaced else { return stage = .placing(picture) }
+            let problem = await keep(picture, CGRect(x: 0, y: 0, width: 1, height: 1))
+            guard !Task.isCancelled else { return }
+            if let problem { stage = .unused(problem) } else { dismiss() }
+        }
     }
 
     private func use(_ picture: CGImage) {
@@ -199,6 +211,7 @@ struct PhotoTaking: View {
         guard let jpeg = await Task.detached(operation: { PhotoJPEG.data(picture, crop: crop) }).value else {
             return String(localized: "Couldn't use this photo. Try another one.")
         }
+        guard !Task.isCancelled else { return nil }
         return await onUse(jpeg)
     }
 }

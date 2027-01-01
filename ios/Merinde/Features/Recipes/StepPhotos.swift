@@ -69,7 +69,9 @@ struct StepPhotoTiles: View {
             VStack(alignment: .leading, spacing: 6) {
                 FlowLayout {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in tile(item, index + 1, of: items.count) }
-                    if let camera { AddStepPhoto(all: all, step: camera, isLarge: !items.isEmpty) }
+                    if let camera {
+                        AddStepPhoto(place: StepPlace(camera, of: all.variant, in: all.recipe.id)) { CameraTile(isLarge: !items.isEmpty) }
+                    }
                 }
                 let waiting = items.count { $0.waiting != nil && $0.waiting?.problem == nil && $0.id != photos.sending }
                 if waiting > 0 {
@@ -124,40 +126,74 @@ struct StepPhotoTiles: View {
     }
 }
 
-/// The camera at the end of a step's tiles: a small one while the step has no photos.
-struct AddStepPhoto: View {
-    @Environment(PhotosModel.self) private var photos
+/// A photo that is being taken for a step: for the one that was on the screen then, whatever the recipe says by now.
+struct StepTaking: Identifiable {
+    let source: PhotoSource
+    let place: StepPlace
+    let id = UUID()
+}
 
-    let all: RecipePhotos
-    let step: Int
-    var isLarge = true
-    @State private var taking: PhotoSource?
+extension EnvironmentValues {
+    /// Opens the camera or the library. `takesStepPhotos` has to be around it.
+    @Entry var takeStepPhoto: (StepTaking) -> Void = { _ in }
+}
+
+extension View {
+    /// On the whole screen: the step's own button may go while the camera is open, and the photo with it.
+    func takesStepPhotos() -> some View { modifier(TakesStepPhotos()) }
+}
+
+private struct TakesStepPhotos: ViewModifier {
+    @Environment(PhotosModel.self) private var photos
+    @State private var taking: StepTaking?
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.takeStepPhoto) { taking = $0 }
+            .fullScreenCover(item: $taking) { taking in
+                PhotoTaking(source: taking.source, isPlaced: false) { await photos.addStepPhoto($0, to: taking.place) }
+            }
+    }
+}
+
+/// The camera for one step.
+struct AddStepPhoto<Icon: View>: View {
+    @Environment(\.takeStepPhoto) private var take
+
+    let place: StepPlace
+    @ViewBuilder let icon: Icon
 
     var body: some View {
         Menu {
-            Button("Take a photo", systemImage: "camera") { taking = .camera }
-            Button("Choose from library", systemImage: "photo.on.rectangle") { taking = .library }
+            Button("Take a photo", systemImage: "camera") { take(StepTaking(source: .camera, place: place)) }
+            Button("Choose from library", systemImage: "photo.on.rectangle") { take(StepTaking(source: .library, place: place)) }
         } label: {
-            Image(systemName: "camera")
-                .font(isLarge ? .title3 : .subheadline)
-                .foregroundStyle(Color.accentColor)
-                .frame(width: isLarge ? 64 : 44, height: isLarge ? 64 : 32)
-                .background(Color.fill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+            icon
         }
-        .accessibilityLabel("Add a photo to step \(step)")
-        .fullScreenCover(item: $taking) { source in
-            PhotoTaking(source: source, isPlaced: false) { await photos.addStepPhoto($0, to: step, in: all) }
-        }
+        .accessibilityLabel("Add a photo to step \(place.step ?? 0)")
+    }
+}
+
+/// At the end of a step's tiles: a small one while the step has no photos.
+private struct CameraTile: View {
+    let isLarge: Bool
+
+    var body: some View {
+        Image(systemName: "camera")
+            .font(isLarge ? .title3 : .subheadline)
+            .foregroundStyle(Color.accentColor)
+            .frame(width: isLarge ? 64 : 44, height: isLarge ? 64 : 32)
+            .background(Color.fill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
     }
 }
 
 extension PhotosModel {
     /// Nil when that worked, else what to say.
-    func addStepPhoto(_ jpeg: Data, to step: Int, in all: RecipePhotos) async -> String? {
+    func addStepPhoto(_ jpeg: Data, to place: StepPlace) async -> String? {
         do {
-            try await add(jpeg, to: StepPlace(step, of: all.variant, in: all.recipe.id))
+            try await add(jpeg, to: place)
             return nil
         } catch {
             return String(localized: "Couldn't keep the photo. Your iPhone may be full.")

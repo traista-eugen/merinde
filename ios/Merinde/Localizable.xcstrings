@@ -11701,6 +11701,16 @@
           }
         }
       }
+    },
+    "With “For all variants”, the photo that is there now is deleted within a day, as nothing else shows it.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cu „Pentru toate variantele”, poza de acum se șterge în cel mult o zi, fiindcă nu mai apare nicăieri."
+          }
+        }
+      }
     }
   }
 }

@@ -1,5 +1,36 @@
 import SwiftUI
 
+/// Which photo shows, and what is being asked. A question stays about the photo it was asked for: someone else may delete
+/// or move that one meanwhile, and then another one shows.
+struct PhotoViewing {
+    struct Question {
+        enum Kind {
+            case caption, delete
+            /// The recipe as it was then: its steps don't move under the finger, and the server refuses when it is another.
+            case move(RecipePhotos)
+            case cover(CoverTarget)
+        }
+        let kind: Kind
+        let photo: UUID
+    }
+
+    var shown: UUID
+    private(set) var question: Question?
+
+    mutating func ask(_ kind: Question.Kind) { question = Question(kind: kind, photo: shown) }
+    mutating func close() { question = nil }
+
+    /// False when there is nothing to show any more.
+    mutating func changed(from before: [UUID], to now: [UUID]) -> Bool {
+        if let photo = question?.photo, !now.contains(photo) { question = nil }
+        guard !now.contains(shown) else { return true }
+        guard !now.isEmpty else { return false }
+        // The one that took its place.
+        shown = now[min(before.firstIndex(of: shown) ?? 0, now.count - 1)]
+        return true
+    }
+}
+
 /// The photos of one step on the whole screen: swipe, zoom, and what can be done with them.
 struct StepPhotoViewer: View {
     @Environment(\.dismiss) private var dismiss
@@ -10,21 +41,13 @@ struct StepPhotoViewer: View {
 
     private let opened: RecipePhotos
     private let step: Int?
-    @State private var shown: UUID
-
-    private enum Sheet: Identifiable {
-        case caption, move
-        var id: Self { self }
-    }
-    @State private var sheet: Sheet?
-    @State private var isDeleting = false
-    @State private var isChoosingCover = false
+    @State private var viewing: PhotoViewing
     @State private var isWorking = false
     @State private var problem: String?
 
     init(all: RecipePhotos, step: Int?, start: UUID) {
         (opened, self.step) = (all, step)
-        _shown = State(initialValue: start)
+        _viewing = State(initialValue: PhotoViewing(shown: start))
     }
 
     /// As it is now, unless it is an older version.
@@ -35,12 +58,12 @@ struct StepPhotoViewer: View {
     }
 
     var body: some View {
-        let all = all, items = all.items(on: step, photos), index = items.firstIndex { $0.id == shown }
+        let all = all, items = all.items(on: step, photos), index = items.firstIndex { $0.id == viewing.shown }
         VStack(spacing: 0) {
             bar(all, items, index)
-            TabView(selection: $shown) {
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                    ZoomedPhoto(id: item.id, label: [String(localized: "Photo \(index + 1) of \(items.count)"), item.caption].compactMap(\.self).joined(separator: ", "))
+            TabView(selection: $viewing.shown) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { place, item in
+                    ZoomedPhoto(id: item.id, isNear: abs(place - (index ?? place)) <= 1, label: [String(localized: "Photo \(place + 1) of \(items.count)"), item.caption].compactMap(\.self).joined(separator: ", "))
                         .tag(item.id)
                 }
             }
@@ -54,22 +77,39 @@ struct StepPhotoViewer: View {
         // The photo needs the room.
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .onChange(of: items.map(\.id)) { before, now in
-            guard !now.contains(shown) else { return }
-            guard !now.isEmpty else { return dismiss() }
-            // The one that took its place.
-            shown = now[min(before.firstIndex(of: shown) ?? 0, now.count - 1)]
+            if !viewing.changed(from: before, to: now) { dismiss() }
         }
         .alert("That didn't work", isPresented: Binding { problem != nil } set: { if !$0 { problem = nil } }, presenting: problem) { _ in
             Button("OK") {}
         } message: { Text($0) }
-        .sheet(item: $sheet) { sheet in
-            if let index {
-                switch sheet {
-                case .caption: CaptionSheet(caption: items[index].caption) { caption in change(items[index].id, .caption(caption)) }
-                case .move: MovePhotoSheet(all: all, from: step) { step in change(items[index].id, .move(to: step)) }
-                }
+        .sheet(item: sheet) { sheet in
+            switch sheet.question.kind {
+            case .caption:
+                CaptionSheet(caption: items.first { $0.id == sheet.id }?.caption) { change(sheet.id, .caption($0), in: all.variant) }
+            case .move(let all):
+                MovePhotoSheet(all: all, from: step) { change(sheet.id, .move(to: $0), in: all.variant) }
+            case .delete, .cover: EmptyView()
             }
         }
+    }
+
+    private struct Sheet: Identifiable {
+        let question: PhotoViewing.Question
+        var id: UUID { question.photo }
+    }
+
+    private var sheet: Binding<Sheet?> {
+        Binding {
+            switch viewing.question?.kind {
+            case .caption, .move: viewing.question.map(Sheet.init)
+            case .delete, .cover, nil: nil
+            }
+        } set: { if $0 == nil { viewing.close() } }
+    }
+
+    private var deleting: UUID? { if case .delete = viewing.question?.kind { viewing.question?.photo } else { nil } }
+    private var covering: CoverChoice.Question? {
+        if let question = viewing.question, case .cover(let target) = question.kind { CoverChoice.Question(photo: question.photo, target: target) } else { nil }
     }
 
     private func bar(_ all: RecipePhotos, _ items: [RecipePhotos.Item], _ index: Int?) -> some View {
@@ -119,24 +159,27 @@ struct StepPhotoViewer: View {
     private func actions(_ all: RecipePhotos, _ item: RecipePhotos.Item) -> some View {
         let isCover = photos.cover(of: all.recipe, all.variant) == item.id
         return HStack(alignment: .top, spacing: 0) {
-            action("Caption", "text.bubble") { sheet = .caption }
+            action("Caption", "text.bubble") { viewing.ask(.caption) }
             // Both need it on the server.
             if item.waiting == nil {
-                action("Move", "arrow.up.arrow.down") { sheet = .move }
-                action(isCover ? "Is the cover" : "Cover", isCover ? "checkmark.circle" : "photo") { isChoosingCover = true }
+                action("Move", "arrow.up.arrow.down") { viewing.ask(.move(all)) }
+                action(isCover ? "Is the cover" : "Cover", isCover ? "checkmark.circle" : "photo") { viewing.ask(.cover(CoverTarget(all.recipe, all.variant, photos))) }
                     .disabled(isCover)
-                    .modifier(CoverChoice(all: all, isPresented: $isChoosingCover) { makeCover(item.id, at: $0, $1) })
+                    .modifier(CoverChoice(question: covering, onClose: { viewing.close() }, onChoose: makeCover))
             }
-            action("Delete", "trash") { isDeleting = true }
-                .confirmationDialog("Delete the photo?", isPresented: $isDeleting, titleVisibility: .visible) {
-                    if item.waiting == nil, !StepPhotoText.elsewhere(item.id, all, recipes).isEmpty {
-                        Button("Only from this variant") { change(item.id, .takeOff) }
-                        Button("Delete everywhere", role: .destructive) { change(item.id, .delete) }
+            action("Delete", "trash") { viewing.ask(.delete) }
+                .confirmationDialog(
+                    "Delete the photo?", isPresented: Binding { deleting != nil } set: { if !$0 { viewing.close() } }, titleVisibility: .visible, presenting: deleting
+                ) { photo in
+                    if !StepPhotoText.elsewhere(photo, all, recipes).isEmpty {
+                        Button("Only from this variant") { change(photo, .takeOff, in: all.variant) }
+                        Button("Delete everywhere", role: .destructive) { change(photo, .delete, in: all.variant) }
                     } else {
-                        Button("Delete", role: .destructive) { change(item.id, .delete) }
+                        Button("Delete", role: .destructive) { change(photo, .delete, in: all.variant) }
                     }
-                } message: {
-                    Text(item.waiting == nil ? StepPhotoText.deleting(item.id, all, recipes) : String(localized: "It hasn't been sent yet, so it is gone for good."))
+                } message: { photo in
+                    let isWaiting = all.items(on: step, photos).first { $0.id == photo }?.waiting != nil
+                    Text(isWaiting ? String(localized: "It hasn't been sent yet, so it is gone for good.") : StepPhotoText.deleting(photo, all, recipes))
                 }
         }
         .padding(.horizontal, 12)
@@ -153,11 +196,11 @@ struct StepPhotoViewer: View {
         }
     }
 
-    private func change(_ id: UUID, _ change: PhotosModel.StepChange) {
-        run { [variant = all.variant] in await photos.change(id, change, in: variant) }
+    private func change(_ id: UUID, _ change: PhotosModel.StepChange, in variant: RecipeVariant) {
+        run { await photos.change(id, change, in: variant) }
     }
 
-    private func makeCover(_ id: UUID, at place: CoverPlace, _ seen: SeenCover) {
+    private func makeCover(_ id: UUID, _ place: CoverPlace, _ seen: SeenCover) {
         run { await photos.setCover(id, at: place, seen: seen) }
     }
 
@@ -197,31 +240,34 @@ enum StepPhotoText {
 
 /// Asks which cover it becomes, and says what happens to the one that is there.
 struct CoverChoice: ViewModifier {
-    @Environment(PhotosModel.self) private var photos
     @Environment(RecipesModel.self) private var recipes
 
-    let all: RecipePhotos
-    @Binding var isPresented: Bool
-    let onChoose: (CoverPlace, SeenCover) -> Void
-    /// As it was when the question came up.
-    @State private var opened: CoverTarget?
+    struct Question {
+        let photo: UUID
+        /// As it was when the question came up.
+        let target: CoverTarget
+    }
+    let question: Question?
+    let onClose: () -> Void
+    let onChoose: (UUID, CoverPlace, SeenCover) -> Void
 
     func body(content: Content) -> some View {
-        let target = opened ?? CoverTarget(all.recipe, all.variant, photos)
-        content.confirmationDialog("Use it as the cover?", isPresented: $isPresented, titleVisibility: .visible) {
+        content.confirmationDialog(
+            "Use it as the cover?", isPresented: Binding { question != nil } set: { if !$0 { onClose() } }, titleVisibility: .visible, presenting: question
+        ) { question in
+            let target = question.target
             if target.isChoice {
-                Button("For all variants") { choose(.recipe(all.recipe.id), target) }
-                Button("Only for “\(all.variant.name)”") { choose(target.variantPlace, target) }
+                Button("For all variants") { choose(.recipe(target.recipe.id), question) }
+                Button("Only for “\(target.variant.name)”") { choose(target.variantPlace, question) }
             } else {
-                Button("Use as cover") { choose(target.usual, target) }
+                Button("Use as cover") { choose(target.usual, question) }
             }
-        } message: {
-            if let note = CoverText.replacing(at: target.isChoice ? .recipe(all.recipe.id) : target.usual, in: recipes) { Text(note) }
+        } message: { question in
+            if let note = CoverText.replacing(question.target, in: recipes) { Text(note) }
         }
-        .onChange(of: isPresented) { opened = isPresented ? CoverTarget(all.recipe, all.variant, photos) : nil }
     }
 
-    private func choose(_ place: CoverPlace, _ target: CoverTarget) { onChoose(place, target.seen(at: place)) }
+    private func choose(_ place: CoverPlace, _ question: Question) { onChoose(question.photo, place, question.target.seen(at: place)) }
 }
 
 /// One line about a photo.
@@ -326,9 +372,16 @@ private struct ZoomedPhoto: View {
     @Environment(PhotosModel.self) private var photos
     @Environment(Connectivity.self) private var connectivity
     let id: UUID
+    /// Shown, or next to the one that is. The others let go of their picture, which takes some 16 MB.
+    let isNear: Bool
     let label: String
     @State private var image: UIImage?
     @State private var isMissing = false
+
+    private struct Wanted: Equatable {
+        let isNear: Bool
+        let isOnline: Bool
+    }
 
     var body: some View {
         ZStack {
@@ -341,11 +394,16 @@ private struct ZoomedPhoto: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task(id: connectivity.isOnline) {
+        .task(id: Wanted(isNear: isNear, isOnline: connectivity.isOnline)) {
+            guard isNear else { return image = nil }
             if image == nil { image = await photos.seen(id, .small) }
-            let full = await photos.picture(id, .full)
-            if let full { image = full }
+            let first = await photos.picture(id, .full)
+            guard !Task.isCancelled else { return }
+            if let first { image = first }
             isMissing = image == nil
+            guard first == nil, connectivity.isOnline else { return }
+            try? await Task.sleep(for: .seconds(3))
+            if let full = await photos.picture(id, .full, waits: [.seconds(15), .seconds(60)]), !Task.isCancelled { (image, isMissing) = (full, false) }
         }
     }
 }
