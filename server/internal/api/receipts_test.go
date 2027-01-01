@@ -462,6 +462,90 @@ func TestReceiptAndList(t *testing.T) {
 	c.is("what was ticked stays", c.anasPantry(), `"Cafea 200g, Lapte 2l, Sare low, Unt 200g, Unt have, Zahar have"`)
 }
 
+// "It isn't that one": more food than what was ticked, before the receipt or after it.
+func TestNotTicked(t *testing.T) {
+	t.Parallel()
+	for name, x := range map[string]struct {
+		amount     float64 // on the list, in g; 0: only the food
+		after      bool    // ticked after the receipt
+		byProduct  bool    // the line has the product that was ticked, not its name
+		notTicked  any
+		pantry     string
+		from, said string
+	}{
+		"as before":                  {200, false, false, nil, "Cafea 250g", "from_list", "false"},
+		"as before, by its product":  {200, false, true, nil, "Cafea 250g", "from_list", "false"},
+		"as before, ticked after":    {200, true, false, nil, "Cafea 250g", "added", "false"},
+		"said so, but it is":         {200, false, false, false, "Cafea 250g", "from_list", "false"},
+		"isn't, by its name":         {200, false, false, true, "Cafea 200g, Cafea 250g", "added", "true"},
+		"isn't, by its product":      {200, false, true, true, "Cafea 200g, Cafea 250g", "added", "true"},
+		"isn't, ticked after":        {200, true, false, true, "Cafea 200g, Cafea 250g", "added", "true"},
+		"isn't, with no amount":      {0, false, false, true, "Cafea 250g, Cafea have", "added", "true"},
+		"isn't, no amount and after": {0, true, false, true, "Cafea 250g, Cafea have", "added", "true"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := newCooks(t)
+			c.exec(`delete from public.pantry_item`)
+			unit := "g"
+			if x.amount == 0 {
+				unit = ""
+			}
+			coffee := c.listed("Cafea", x.amount, unit)
+			if !x.after {
+				c.tickSoon(coffee)
+			}
+			line := map[string]any{"raw_text": "CAFEA 250G", "name": "Cafea", "pack": packed(250), "paid": 1500}
+			if x.byProduct {
+				delete(line, "name")
+				line["product_id"] = strings.Trim(c.sql(`select product_id from public.pantry_item`), `"`)
+			}
+			if x.notTicked != nil {
+				line["not_ticked"] = x.notTicked
+			}
+			receipt := "/v1/receipts/" + c.id()
+			body := c.today(map[string]any{"currency": "RON", "total": 1500, "shop": map[string]any{"chain": "Lidl"}, "lines": []any{line}})
+			saved := c.want("PUT", receipt, c.ana, c.json(body), 200)
+			c.is("where it is from, and what was said", []any{at(saved, "lines", 0, "pantry"), at(saved, "lines", 0, "not_ticked")}, `["`+x.from+`", `+x.said+`]`)
+			if x.after {
+				c.tickSoon(coffee)
+			}
+			c.is("pantry", c.anasPantry(), `"`+x.pantry+`"`)
+			if x.notTicked == true {
+				c.is("when it is opened again", at(c.want("GET", receipt, c.ana, "", 200), "lines", 0, "not_ticked"), `true`)
+				c.want("DELETE", receipt+"?pantry=undo", c.ana, "", 204)
+				c.is("only the receipt's goes", c.anasPantry(), `"`+strings.Trim(strings.Replace(x.pantry, "Cafea 250g", "", 1), ", ")+`"`)
+			}
+		})
+	}
+	c := newCooks(t)
+	c.refused("PUT", "/v1/receipts/"+c.id(), c.ana, `{"date": "2026-10-27", "currency": "RON", "total": 1, "lines": [{"name": "Cafea", "paid": 1,
+		"not_ticked": true, "ticked_id": "`+nowhere+`"}]}`, 400, "invalid_request")
+}
+
+// A receipt that was thrown away while it was on its way isn't saved any more, and nobody else notices.
+func TestThrownAwayBeforeItWasSaved(t *testing.T) {
+	t.Parallel()
+	c := newCooks(t)
+	body := `{"date": "2026-10-27", "currency": "RON", "total": 499, "save_anyway": true, "lines": [{"name": "Miere", "paid": 499}]}`
+	receipt := "/v1/receipts/" + c.id()
+	c.want("DELETE", receipt, c.ana, "", 204)
+	c.refused("PUT", receipt, c.ana, body, 404, "gone")
+	c.refused("PUT", receipt, c.ioana, body, 404, "gone") // the same household
+	c.is("nothing is saved", c.sql(`select count(*) from public.receipt where total = 4.99`), `"0"`)
+	c.want("DELETE", receipt+"?pantry=undo", c.ana, "", 204)
+	c.want("PUT", receipt, c.bogdan, body, 200) // his own, which has nothing to do with it
+
+	// Bogdan can't tell that Ana has this one, nor take it from her.
+	receipt = "/v1/receipts/" + c.id()
+	c.want("PUT", receipt, c.ana, body, 200)
+	c.want("DELETE", receipt+"?pantry=undo", c.bogdan, "", 204)
+	c.refused("PUT", receipt, c.bogdan, body, 404, "gone")
+	c.want("GET", receipt, c.ana, "", 200)
+	c.want("PUT", receipt, c.ana, body, 200)
+	c.refused("DELETE", receipt, c.dan, "", 403, "no_household")
+}
+
 // How much of what was ticked: the receipt knows, if it says so.
 func TestAmountsOfTickedFood(t *testing.T) {
 	t.Parallel()

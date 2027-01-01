@@ -389,7 +389,10 @@ final class CookedModelTests: XCTestCase {
         XCTAssertEqual(saved, CookedModel.Outcome(planned: planned.saved[0].id))
         XCTAssertTrue(planned.saved[0].isCooked)
         XCTAssertTrue(fake.batches.isEmpty)
+        planned.saved[0].isCooked = false
+        await plan.load()
         let again = await save()
-        XCTAssertEqual(again, CookedModel.Outcome())
+        XCTAssertNil(again)
+        XCTAssertFalse(planned.saved[0].isCooked, "Saved once, for good")
     }
 }
