@@ -91,7 +91,7 @@ Opens from a price change or receipt line in Spending, from a pantry item ("Pric
 
 | | |
 |-|-|
-| Header | Product name (Display serif), "Compared per kg, any pack size" ([#40](https://github.com/traista-eugen/merinde/issues/40)) |
+| Header | Title "Prices"; product name (Display serif), "Compared per kilo, any pack size" ([#40](https://github.com/traista-eugen/merinde/issues/40)) |
 | Cheapest card | Herb-tinted: "Cheapest now", "Kaufland", "34,75 RON/kg" (its pack is under Latest prices) |
 | Since last purchase | "Since you last bought it", "Lidl", "↑ 4,00 RON (+11%)": Beet when the price rose, Herb when it fell, no card when it is the same |
 | Chart | Swift Charts `LineMark` per shop over 3 months, unit price per kg / litre / piece, from pooled observations; legend under the chart. At most 4 shops, the cheapest first, each with its own colour, dashes and symbol; the others are only in the list. The axis doesn't start at zero, as prices differ by little. A finger on the chart shows that week's prices. Hidden while every shop has one week only |

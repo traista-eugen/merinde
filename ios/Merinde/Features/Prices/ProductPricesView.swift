@@ -29,7 +29,7 @@ struct ProductPricesView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.paper)
-        .navigationTitle(product.name)
+        .navigationTitle("Prices")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
     }
@@ -82,7 +82,7 @@ struct ProductPricesView: View {
 
     private func cards(_ prices: ProductPrices, _ unit: PantryUnit) -> some View {
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 10) { cardList(prices, unit) }
+            HStack(alignment: .top, spacing: 10) { cardList(prices, unit) }.fixedSize(horizontal: false, vertical: true)
             VStack(spacing: 10) { cardList(prices, unit) }
         }
     }
@@ -113,8 +113,8 @@ struct ProductPricesView: View {
             Text(shop).font(.headline).foregroundStyle(Color.ink)
             price().font(.subheadline.weight(.semibold)).monospacedDigit()
         }
-        .frame(minWidth: 130, maxWidth: .infinity, alignment: .leading)
         .padding(14)
+        .frame(minWidth: 160, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .background(Color.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .combine)
@@ -159,16 +159,21 @@ private struct PriceChart: View {
 
     private var lines: [ProductPrices.Shop] { prices.lines }
 
+    private var weeks: [Day] { Set(lines.flatMap(\.points).map(\.week)).sorted() }
+
     /// The week nearest to the finger.
     private var week: Day? {
         guard let touched else { return nil }
-        return lines.flatMap(\.points).map(\.week).min { abs($0.date.timeIntervalSince(touched)) < abs($1.date.timeIntervalSince(touched)) }
+        return weeks.min { abs($0.date.timeIntervalSince(touched)) < abs($1.date.timeIntervalSince(touched)) }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(caption).font(.footnote).monospacedDigit().foregroundStyle(Color.inkSecondary).accessibilityHidden(true)
-            chart.frame(height: 170)
+            // Left to itself, VoiceOver reads the shops of a week as one range.
+            chart.frame(height: 170).accessibilityChildren {
+                ForEach(weeks, id: \.self) { week in Rectangle().accessibilityLabel(seen(in: week)) }
+            }
             FlowLayout(spacing: 14) {
                 ForEach(Array(lines.enumerated()), id: \.element.id) { index, shop in
                     HStack(spacing: 6) {
@@ -183,11 +188,12 @@ private struct PriceChart: View {
     }
 
     /// What the prices were in the week under the finger.
-    private var caption: String {
-        guard let week else { return String(localized: "Price per \(unit.perName), last 3 months") }
+    private var caption: String { week.map(seen) ?? String(localized: "Price per \(unit.perName), last 3 months") }
+
+    private func seen(in week: Day) -> String {
         let day = week.date.formatted(.dateTime.day().month(.abbreviated))
-        let seen = lines.compactMap { shop in shop.points.first { $0.week == week }.map { "\(shop.chain) \(Money.plain($0.price))" } }
-        return ([String(localized: "week of \(day)")] + seen).joined(separator: " · ")
+        let prices = lines.compactMap { shop in shop.points.first { $0.week == week }.map { "\(shop.chain) \(Money.plain($0.price))" } }
+        return ([String(localized: "week of \(day)")] + prices).joined(separator: " · ")
     }
 
     private var chart: some View {
@@ -197,14 +203,10 @@ private struct PriceChart: View {
                     LineMark(x: .value("Week", point.week.date), y: .value("Price", Double(point.price) / 100), series: .value("Shop", shop.chain))
                         .foregroundStyle(Self.colors[index])
                         .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round, dash: Self.dashes[index]))
-                        // The dots say the prices.
-                        .accessibilityHidden(true)
                     PointMark(x: .value("Week", point.week.date), y: .value("Price", Double(point.price) / 100))
                         .foregroundStyle(Self.colors[index])
                         .symbol(Self.symbols[index])
                         .symbolSize(48)
-                        .accessibilityLabel("\(shop.chain), \(point.week.date.formatted(.dateTime.day().month(.wide)))")
-                        .accessibilityValue(PriceText.perUnit(point.price, prices.currency, unit))
                 }
             }
             if let week { RuleMark(x: .value("Week", week.date)).foregroundStyle(Color.inkSecondary.opacity(0.5)).lineStyle(StrokeStyle(lineWidth: 1)) }

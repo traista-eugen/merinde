@@ -129,7 +129,7 @@ actor PreviewReceiptService: ReceiptService {
 
     private static func saved(_ line: ReceiptLine) -> SavedReceiptLine {
         SavedReceiptLine(
-            kind: line.kind, rawText: line.rawText, name: line.name, productID: line.product?.id ?? UUID(), quantity: line.quantity, unit: line.unit,
+            kind: line.kind, rawText: line.rawText, name: line.name, productID: PreviewPriceService.product(line.name) ?? line.product?.id ?? UUID(), quantity: line.quantity, unit: line.unit,
             pack: line.pack, paid: line.paid, discount: line.discount, discountLabel: line.discountLabel, usesLoyaltyCard: line.usesLoyaltyCard,
             isFood: line.isFood, unitPrice: nil, priceUnit: nil, stock: line.tickedID != nil ? .fromList : line.goesToPantry ? .added : nil)
     }

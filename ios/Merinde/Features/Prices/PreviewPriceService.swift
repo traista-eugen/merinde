@@ -60,7 +60,7 @@ struct PreviewPriceService: PriceService {
 
     func prices(of product: UUID, today: Day) async throws -> ProductPrices {
         try await answer()
-        guard mode != "none" else {
+        guard mode != "none", [Self.cream.id, Self.eggs.id].contains(product) else {
             return ProductPrices(product: Self.cream, currency: "RON", unit: nil, cheapest: nil, sinceLast: nil, shops: [])
         }
         let isEggs = product == Self.eggs.id

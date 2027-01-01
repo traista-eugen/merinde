@@ -12432,16 +12432,6 @@
         }
       }
     },
-    "%@, %@": {
-      "localizations": {
-        "ro": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@, %2$@"
-          }
-        }
-      }
-    },
     "Cheapest now": {
       "localizations": {
         "ro": {
