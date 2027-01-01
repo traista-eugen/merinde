@@ -3,7 +3,8 @@ import XCTest
 
 /// Scripted stand-in for the backend's receipts. As the backend, it saves each id once, and one that was deleted or thrown
 /// away is never saved again. (Not for ever: nobody should count on it, so the phone doesn't send one it throws away.)
-final class FakeReceiptService: ReceiptService, @unchecked Sendable {
+@MainActor
+final class FakeReceiptService: ReceiptService {
     /// What a photo is read as. Nil: it isn't a receipt.
     var reading: ReceiptDraft? = FakeReceiptService.draft()
     var readError: Error?
@@ -97,19 +98,19 @@ final class FakeReceiptService: ReceiptService, @unchecked Sendable {
         await wait()
     }
 
-    static func draft(_ lines: [ReceiptLine] = [line()]) -> ReceiptDraft {
+    nonisolated static func draft(_ lines: [ReceiptLine] = [line()]) -> ReceiptDraft {
         ReceiptDraft(
             id: UUID(), requestID: UUID(), chain: "Lidl", branch: nil, country: "RO", date: Day(), time: nil, currency: "RON",
             total: lines.reduce(0) { $0 + $1.kind.signed($1.paid ?? 0) }, lines: lines)
     }
 
-    static func line(_ name: String = "Unt", paid: Int = 500, allergens: [String] = [], hidden: [String] = [], ticked: UUID? = nil) -> ReceiptLine {
+    nonisolated static func line(_ name: String = "Unt", paid: Int = 500, allergens: [String] = [], hidden: [String] = [], ticked: UUID? = nil) -> ReceiptLine {
         ReceiptLine(
             rawText: "UNT 200G", product: ReceiptProduct(id: UUID(), name: name), name: name, pack: Pack(amount: 200, unit: .g), paid: paid,
             allergens: allergens, hiddenAllergens: hidden, tickedID: ticked)
     }
 
-    static func receipt(_ id: UUID = UUID(), day: Day = Day()) -> Receipt {
+    nonisolated static func receipt(_ id: UUID = UUID(), day: Day = Day()) -> Receipt {
         Receipt(
             info: ReceiptInfo(
                 id: id, chain: "Lidl", branch: nil, date: day, time: nil, currency: "RON", total: 500, saved: 0, items: 1, createdBy: nil,
