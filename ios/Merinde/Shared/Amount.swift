@@ -12,6 +12,31 @@ enum Amount {
         return "\(number)\(unitName(unit, for: quantity))"
     }
 
+    /// As `text`, with all three decimals of a scale: "0,345 kg".
+    static func exact(_ quantity: Double?, _ unit: String?) -> String? {
+        guard let quantity, let unit, ["g", "kg", "ml", "l"].contains(unit) else { return text(quantity, unit) }
+        return "\(quantity.formatted(.number.precision(.fractionLength(0...3)))) \(unit)"
+    }
+
+    /// For VoiceOver, as `exact`.
+    static func spokenExact(_ quantity: Double?, _ unit: String?) -> String? {
+        guard let quantity else { return nil }
+        let measure: Dimension
+        switch unit {
+        case "g": measure = UnitMass.grams
+        case "kg": measure = UnitMass.kilograms
+        case "ml": measure = UnitVolume.milliliters
+        case "l": measure = UnitVolume.liters
+        default: return text(quantity, unit)
+        }
+        let style = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...3))
+        if let mass = measure as? UnitMass {
+            return Measurement(value: quantity, unit: mass).formatted(.measurement(width: .wide, usage: .asProvided, numberFormatStyle: style))
+        }
+        guard let volume = measure as? UnitVolume else { return nil }
+        return Measurement(value: quantity, unit: volume).formatted(.measurement(width: .wide, usage: .asProvided, numberFormatStyle: style))
+    }
+
     /// For VoiceOver: "500 grams" rather than "500 g".
     static func spoken(_ quantity: Double?, _ unit: String?) -> String? {
         guard let quantity else { return nil }
