@@ -40,6 +40,8 @@ final class RemindersModel {
         case meal(PlannedMeal.ID)
         /// "Start cooking" on it.
         case cook(PlannedMeal.ID)
+        /// What is on the stove.
+        case cooking
     }
 
     private(set) var settings = ReminderSettings()
@@ -155,8 +157,7 @@ final class RemindersModel {
     func respond(_ action: ReminderAction, to reminder: Reminder, for user: UUID?, now: Date = Date()) async {
         guard let user, store.string(forKey: Self.userKey) == user.uuidString else { return }
         if reminder.kind == .start { return await respondToStart(action, reminder, for: user, now: now) }
-        // Cooking mode is there already, with what has ended on top.
-        if reminder.kind == .timer { return }
+        if reminder.kind == .timer { return opened = .cooking }
         let today = Day(now)
         switch action {
         case .open: opened = reminder.kind == .expiry ? .useSoon : .plan([])

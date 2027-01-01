@@ -1,6 +1,6 @@
 # Cooking screens
 
-_Approved by the user 2026-12-29. Stories: [#110](https://github.com/traista-eugen/merinde/issues/110), [#111](https://github.com/traista-eugen/merinde/issues/111), [#112](https://github.com/traista-eugen/merinde/issues/112), [#115](https://github.com/traista-eugen/merinde/issues/115), [#118](https://github.com/traista-eugen/merinde/issues/118). Rules and data: [cooking-times.md](../cooking-times.md). Built: cooking mode and the reminder, without photos, Lock Screen and Dynamic Island._
+_Approved by the user 2026-12-29. Stories: [#110](https://github.com/traista-eugen/merinde/issues/110), [#111](https://github.com/traista-eugen/merinde/issues/111), [#112](https://github.com/traista-eugen/merinde/issues/112), [#115](https://github.com/traista-eugen/merinde/issues/115), [#118](https://github.com/traista-eugen/merinde/issues/118). Rules and data: [cooking-times.md](../cooking-times.md). Built: cooking mode, also put aside, and the reminder, without photos, Lock Screen and Dynamic Island._
 
 Read from across the kitchen, with wet hands: large text, one main button, nothing small to hit.
 
@@ -12,7 +12,7 @@ Opens from Start cooking on the recipe, the plan's meal menu or the reminder. Th
 
 | Part | |
 |------|-|
-| Top | × (Stop cooking, asks first: it also stops the timers), "Step 2 of 4" with "Ready at 19:00" under it, camera button (photos of this step, [#118](https://github.com/traista-eugen/merinde/issues/118)) |
+| Top | × ([puts it aside](#put-aside)), "Step 2 of 4" with "Ready at 19:00" under it, camera button (photos of this step, [#118](https://github.com/traista-eugen/merinde/issues/118)), … with Stop cooking, which asks first: it also stops the timers |
 | Progress | One bar per step, filled up to the current one. From 9 steps on: one bar for all |
 | Step | Name (Display serif), then the text (Title 2 size; Title 3 with a running timer) |
 | Amounts | Card with what this step uses, for the servings picked. Food that several steps use says "of 3 tbsp". Under it "Amounts for 4 servings. The screen stays on." When scaled: "These amounts are for 8 servings. Amounts and times in the text are for 4." |
@@ -39,14 +39,31 @@ Opens from Start cooking on the recipe, the plan's meal menu or the reminder. Th
 | Late | "Ready at 19:10 · 10 min late" in `Saffron` under the step number |
 | No ready-by time | "Ready at about 18:40", counted from now |
 | Recipe without step times | Steps and amounts as in the recipe, no timers; a line offers "Add step times" |
-| Coming back | Opens at the same step, with the timers as they are |
+| Coming back | Opens at the same step, with the timers as they are; put aside, it opens on the tabs with the bar |
 | Someone changes or deletes the recipe | Nothing: cooking goes on with the version and servings it started with |
-| Another recipe is being cooked | "You're cooking Ciorbă de pui. Stop that?" Keep cooking / Stop it |
+| Another recipe is being cooked | "You're cooking Ciorbă de pui. Stop that?" Keep cooking / Stop it. Asked over whatever tab is open |
 | Nothing may ring | Before the first timer: "This phone won't ring with Merinde closed", Allow (opens Settings if it was refused before) / Go on. It asks right after the tap that starts the timer, which already runs |
 | Start cooking from the reminder, but the plan can't be loaded | A message says why. After 2 minutes nothing opens any more |
 | A timer rings with Merinde closed | Notification: "Time's up: Roast", with the recipe under it. A tap opens cooking mode |
 | Largest text | Ring becomes a line of text; the amounts wrap; the main button stays pinned |
 | VoiceOver | Reads the step, then the amounts; a timer reads "Roast, 58 minutes left", and says so at 5 minutes, 1 minute and the end |
+
+### Put aside
+
+× closes the screen and cooking goes on ([#168](https://github.com/traista-eugen/merinde/issues/168)).
+
+| Part | |
+|------|-|
+| Bar | Above the tab bar, also on what a tab opens; not over sheets, and not while typing. Recipe name, then the timer that ends next ("Roast 58:20"), else "Step 3 of 5 · Salad", or "All steps are done", or "Couldn't save it" when "Cooked it" failed meanwhile. A tap goes back to the step |
+| A timer ends | The bar turns `AccentColor`: "Time's up: Roast". A card with +1 min and It's done comes at the top, over sheets too, and stays until answered; × or a swipe up leaves it to the bar. A tap on its text opens cooking and closes any sheet that is open |
+| Sound | The notification's, also with Merinde open. Without notifications the app rings itself, and the screen stays on until the last timer has rung |
+| Another reminder is tapped | Cooking is put aside, so that what was tapped shows |
+| Cooked it on the recipe | For the dish on the stove, the sheet is the one from the end: "You're cooking this now. Saving ends cooking and its timers." It closes by itself when it was saved at the end meanwhile |
+| Start cooking for the dish on the stove | On the recipe and in the plan the button says "Back to cooking" and goes back to it |
+| Aside since an earlier day, no timer running | "You put Ciorbă de pui aside on Wednesday, December 30." Start cooking: Go on with it / Start again / Cancel. "Cooked it" on the recipe: I cooked that one / I cooked another one / Cancel. With another one, the old one stays aside |
+| While "Cooked it" is being saved | Stop cooking is off |
+| Largest text | The bar and the card stop growing at the second accessibility size |
+| VoiceOver | The bar is one button: "Chicken ciorbă. Oven, 10 minutes left". The card can be left with the escape gesture |
 
 ### The end
 
