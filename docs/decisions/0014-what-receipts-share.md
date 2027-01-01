@@ -23,13 +23,13 @@ Option 2.
 | Price | Product, chain, price, pack, loyalty card, the **Monday of its week** | Day, time, total, which receipt |
 | Name | What a text means at such a chain, as **most households** say; the newest when they are even. Its pack size as read | What each household said; a pack size somebody typed, also when their next reading brings it back |
 | Product | A new food, if the name is as the AI read it and is short and plain, and it has no allergen that wasn't read: nobody can correct it for everyone yet | One somebody typed, and what isn't food: a pregnancy test is nobody's business |
-| Photo | | **Nobody keeps it.** It goes to the AI, without its metadata, and isn't stored |
+| Photo | | **We don't keep it.** It goes to the AI without its metadata. The AI company may keep it for a limited time ([how long](../ai-models.md)), so the app says so, and declares photos in its privacy manifest |
 
 - **Only what was read:** a price needs the chain, day, quantity, pack and amounts of the reading. Each line of it counts once, and a reading for one receipt.
 - **One price a week** per household, product and chain. So a receipt saved twice, or deleted and saved again, counts once.
 - **Absurd prices** under 0.05 or over 5,000 per kg, litre or piece aren't shared. Those over 5 times what others paid in the middle, or under a fifth of it, are left out when prices are read, once there are three.
 - **Allergies are strict.** When the receipt names an allergen the product doesn't have, in its text or as the AI wrote it out, the match is no vote for everyone, and an earlier vote for it goes. In the household the line is marked to check, and the food keeps the allergen.
-- **The photo:** the docs only said it stays private. It can show card digits and names, and nothing needs it after the reading.
+- **The photo:** the docs only said it stays private. It can show card digits and names, and nothing of ours needs it after the reading.
 - **Demo households** share nothing.
 
 ## Consequences

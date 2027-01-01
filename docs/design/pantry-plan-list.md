@@ -28,7 +28,7 @@ One field for adding and correcting ([#8](https://github.com/traista-eugen/merin
 | Scan row | "Or scan a receipt" above the action. Barcode ([#17](https://github.com/traista-eugen/merinde/issues/17)) and Expiry date ([#18](https://github.com/traista-eugen/merinde/issues/18)) join it when they are built |
 | Action | "Read items" (`.borderedProminent`) → Review changes |
 
-Built so far: the field, mic and "Read items"; the sheet opens at full height. The scan row comes with [#16](https://github.com/traista-eugen/merinde/issues/16)–[#18](https://github.com/traista-eugen/merinde/issues/18).
+Built so far: the field, mic, "Read items" and "Or scan a receipt" ([#16](https://github.com/traista-eugen/merinde/issues/16)); the sheet opens at full height.
 
 ## Review changes (pushed inside the sheet)
 
@@ -48,6 +48,7 @@ Built so far ([#8](https://github.com/traista-eugen/merinde/issues/8), [#32](htt
 | | |
 |-|-|
 | Header | Name (Title serif), product category |
+| Allergens | "Contains milk and peanuts": the product's, and those a receipt named |
 | Quantity | Value + unit with a stepper; or Have / Low / Out for staples |
 | Track roughly | Toggle: switches the item to have / low / out ([#33](https://github.com/traista-eugen/merinde/issues/33)). Off asks for the exact amount, starting with the last one, else empty in the unit it had |
 | Expiry | Date; "Estimated from the product type" when estimated; "Read date from label" button ([#18](https://github.com/traista-eugen/merinde/issues/18)) |
@@ -55,7 +56,7 @@ Built so far ([#8](https://github.com/traista-eugen/merinde/issues/8), [#32](htt
 | Product | Nutrition per 100 g (if known), Price history → Product page |
 | Actions | Used up, Thrown away, Delete (confirm) |
 
-Built so far ([#9](https://github.com/traista-eugen/merinde/issues/9), [#32](https://github.com/traista-eugen/merinde/issues/32)): amount, expiry, history, Used up, Thrown away and Delete ("For food that was never there."). The stepper moves by 1 piece, 10 / 50 / 100 g or ml, or 0.1 kg or l; tapping the amount opens a sheet with the number, unit and "No exact amount". "Remove the date" brings the estimate back.
+Built so far ([#9](https://github.com/traista-eugen/merinde/issues/9), [#32](https://github.com/traista-eugen/merinde/issues/32)): amount, allergens, expiry, history, Used up, Thrown away and Delete ("For food that was never there."). The stepper moves by 1 piece, 10 / 50 / 100 g or ml, or 0.1 kg or l; tapping the amount opens a sheet with the number, unit and "No exact amount". "Remove the date" brings the estimate back.
 
 ## Cooked it (sheet, medium)
 
