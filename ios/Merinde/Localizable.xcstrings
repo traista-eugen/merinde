@@ -11545,6 +11545,36 @@
           }
         }
       }
+    },
+    "That variant was deleted, so your photo wasn't added": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Varianta a fost ștearsă, așa că poza ta nu a fost adăugată"
+          }
+        }
+      }
+    },
+    "With “All variants”, the photo that is there now is deleted within a day, as nothing else shows it.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cu „Toate variantele”, poza de acum se șterge în cel mult o zi, fiindcă nu mai apare nicăieri."
+          }
+        }
+      }
+    },
+    "For all variants, or only for “%@”.": {
+      "localizations": {
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pentru toate variantele sau doar pentru „%@”."
+          }
+        }
+      }
     }
   }
 }

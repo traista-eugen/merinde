@@ -25,10 +25,14 @@ struct RecipePhotos {
         var waiting: WaitingPhoto?
     }
 
+    /// Without those that were given up here, when the server had them already.
+    @MainActor
+    private func shown(_ photos: PhotosModel) -> [StepPhoto] { version.photos.filter { !photos.deleted.contains($0.id) } }
+
     /// Nil for Other photos.
     @MainActor
     func items(on step: Int?, _ photos: PhotosModel) -> [Item] {
-        let placed = version.photos.filter { $0.step == step }.map { Item(id: $0.id, caption: $0.caption, createdBy: $0.createdBy, createdAt: $0.createdAt) }
+        let placed = shown(photos).filter { $0.step == step }.map { Item(id: $0.id, caption: $0.caption, createdBy: $0.createdBy, createdAt: $0.createdAt) }
         guard isCurrent else { return placed }
         return placed + photos.waiting(for: variant).filter { $0.step?.step(in: version) == step }.map { Item(id: $0.id, caption: $0.caption, waiting: $0) }
     }
@@ -36,7 +40,7 @@ struct RecipePhotos {
     @MainActor
     func hasRoom(on step: Int, _ photos: PhotosModel) -> Bool {
         items(on: step, photos).count < StepPhoto.maxPerStep
-            && version.photos.count + photos.waiting(for: variant).count < StepPhoto.maxPerVariant
+            && shown(photos).count + photos.waiting(for: variant).count < StepPhoto.maxPerVariant
     }
 
     /// "Step 2 · Roast"

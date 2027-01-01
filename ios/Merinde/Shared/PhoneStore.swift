@@ -37,5 +37,12 @@ struct PhoneStore: Sendable {
         try data.write(to: folder.appending(path: file), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
+    func has(_ file: String) -> Bool { FileManager.default.fileExists(atPath: folder.appending(path: file).path) }
+
+    /// Keeps a file under another name, unless there is one already.
+    func setAside(_ file: String, as other: String) {
+        try? FileManager.default.moveItem(at: folder.appending(path: file), to: folder.appending(path: other))
+    }
+
     func erase(_ file: String) { try? FileManager.default.removeItem(at: folder.appending(path: file)) }
 }

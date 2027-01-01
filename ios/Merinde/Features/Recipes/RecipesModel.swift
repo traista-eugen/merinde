@@ -838,6 +838,14 @@ final class RecipesModel {
         return Set([variant.coverPhoto].compactMap(\.self) + variant.current.photos.map(\.id)).filter { uses(of: $0).isSubset(of: own) }.count
     }
 
+    /// Whether the recipe or variant is still there.
+    func has(_ place: CoverPlace) -> Bool {
+        switch place {
+        case .recipe(let id): recipe(id) != nil
+        case .variant(let id, let recipe): self.recipe(recipe)?.variants.contains { $0.id == id } ?? false
+        }
+    }
+
     func coverPhoto(at place: CoverPlace) -> UUID? {
         switch place {
         case .recipe(let id): recipe(id)?.coverPhoto

@@ -125,7 +125,7 @@ struct StepPhotoViewer: View {
                 action("Move", "arrow.up.arrow.down") { sheet = .move }
                 action(isCover ? "Is the cover" : "Cover", isCover ? "checkmark.circle" : "photo") { isChoosingCover = true }
                     .disabled(isCover)
-                    .modifier(CoverChoice(all: all, isPresented: $isChoosingCover) { makeCover(item.id, at: $0) })
+                    .modifier(CoverChoice(all: all, isPresented: $isChoosingCover) { makeCover(item.id, at: $0, $1) })
             }
             action("Delete", "trash") { isDeleting = true }
                 .confirmationDialog("Delete the photo?", isPresented: $isDeleting, titleVisibility: .visible) {
@@ -157,8 +157,8 @@ struct StepPhotoViewer: View {
         run { [variant = all.variant] in await photos.change(id, change, in: variant) }
     }
 
-    private func makeCover(_ id: UUID, at place: CoverPlace) {
-        run { await photos.setCover(id, at: place, replaces: recipes.coverPhoto(at: place)) }
+    private func makeCover(_ id: UUID, at place: CoverPlace, _ seen: SeenCover) {
+        run { await photos.setCover(id, at: place, seen: seen) }
     }
 
     private func run(_ work: @escaping () async -> PhotosModel.Removal) {
@@ -202,21 +202,26 @@ struct CoverChoice: ViewModifier {
 
     let all: RecipePhotos
     @Binding var isPresented: Bool
-    let onChoose: (CoverPlace) -> Void
+    let onChoose: (CoverPlace, SeenCover) -> Void
+    /// As it was when the question came up.
+    @State private var opened: CoverTarget?
 
     func body(content: Content) -> some View {
-        let target = CoverTarget(all.recipe, all.variant, photos)
+        let target = opened ?? CoverTarget(all.recipe, all.variant, photos)
         content.confirmationDialog("Use it as the cover?", isPresented: $isPresented, titleVisibility: .visible) {
             if target.isChoice {
-                Button("For all variants") { onChoose(.recipe(all.recipe.id)) }
-                Button("Only for “\(all.variant.name)”") { onChoose(target.variantPlace) }
+                Button("For all variants") { choose(.recipe(all.recipe.id), target) }
+                Button("Only for “\(all.variant.name)”") { choose(target.variantPlace, target) }
             } else {
-                Button("Use as cover") { onChoose(target.usual) }
+                Button("Use as cover") { choose(target.usual, target) }
             }
         } message: {
             if let note = CoverText.replacing(at: target.isChoice ? .recipe(all.recipe.id) : target.usual, in: recipes) { Text(note) }
         }
+        .onChange(of: isPresented) { opened = isPresented ? CoverTarget(all.recipe, all.variant, photos) : nil }
     }
+
+    private func choose(_ place: CoverPlace, _ target: CoverTarget) { onChoose(place, target.seen(at: place)) }
 }
 
 /// One line about a photo.

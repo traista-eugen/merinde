@@ -53,13 +53,13 @@ struct MainTabView: View {
         .onChange(of: connectivity.isOnline) { _, isOnline in
             if isOnline {
                 Task { await shoppingList.load() }
-                Task { await photos.send() }
+                Task { await photos.sendNow() }
             }
         }
         // On opening the app and coming back to it, so the reminders fit what others changed.
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
-            Task { await photos.send() }
+            Task { await photos.sendNow() }
             async let meals: Void = plan.load()
             async let list: Void = shoppingList.load()
             // Someone may have added an allergy meanwhile.
@@ -133,9 +133,13 @@ struct MainTabView: View {
             photos.onCaption = { recipes.show(caption: $0, of: $1) }
             photos.onDeleted = { recipes.forget(photo: $0) }
             photos.onOutdated = { await recipes.load() }
-            photos.onDropped = {
-                toasts.show(String(localized: "That recipe was deleted, so your photo wasn't added"), actionTitle: String(localized: "OK")) {}
+            photos.onDropped = { place in
+                let isVariant = if case .variant(_, let recipe) = place { recipes.recipe(recipe) != nil } else { false }
+                let message = isVariant
+                    ? String(localized: "That variant was deleted, so your photo wasn't added") : String(localized: "That recipe was deleted, so your photo wasn't added")
+                toasts.show(message, actionTitle: String(localized: "OK")) {}
             }
+            photos.isThere = { recipes.state != .loaded || recipes.has($0) }
             shoppingList.onTicksSaved = { await pantry.load() }
             plan.reloadRecipes = { await recipes.load() }
             plan.knowsRecipe = { recipes.recipe(ofVariant: $0) != nil }

@@ -4,6 +4,7 @@ import SwiftUI
 /// ([recipe list](../../../../docs/design/recipes.md#recipe-list-recipes-tab-root)).
 struct RecipesView: View {
     @Environment(RecipesModel.self) private var recipes
+    @Environment(PhotosModel.self) private var photos
     @Environment(HouseholdModel.self) private var household
     @Environment(PantryModel.self) private var pantry
     @Environment(ToastCenter.self) private var toasts
@@ -34,7 +35,7 @@ struct RecipesView: View {
         ) { recipe in
             Button("Delete recipe", role: .destructive) { Task { await recipes.delete(recipe) } }
         } message: { recipe in
-            if recipe.hasPhotos {
+            if recipe.hasPhotos || photos.waiting(in: recipe.id) > 0 {
                 Text("“\(recipe.title)” is deleted for everyone in your household, with all its variants and photos.")
             } else {
                 Text("“\(recipe.title)” is deleted for everyone in your household, with all its variants.")

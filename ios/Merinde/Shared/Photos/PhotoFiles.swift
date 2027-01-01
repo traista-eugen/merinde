@@ -20,6 +20,13 @@ actor PhotoFiles {
     func waiting(_ id: UUID) -> Data? { waiting.data(in: Self.name(id, .full)) }
     func eraseWaiting(_ id: UUID) { waiting.erase(Self.name(id, .full)) }
 
+    /// Erases what no list names.
+    func eraseWaiting(except ids: Set<UUID>) {
+        let names = Set(ids.map { Self.name($0, .full) })
+        let files = (try? FileManager.default.contentsOfDirectory(at: waiting.folder, includingPropertiesForKeys: nil)) ?? []
+        for file in files where !names.contains(file.lastPathComponent) { try? FileManager.default.removeItem(at: file) }
+    }
+
     /// It is in its place now, and needn't be loaded to be seen.
     func moveToSeen(_ id: UUID) {
         guard let jpeg = waiting(id) else { return }

@@ -32,7 +32,7 @@ struct PhotoView: View {
             .task(id: Wanted(id: id, isOnline: connectivity.isOnline)) {
                 // Blurred is better than nothing while the large one comes, or when there is no internet.
                 if size == .full, image == nil, let small = await photos.seen(id, .small) { loaded = Loaded(id: id, image: small) }
-                if let picture = await photos.picture(id, size), !Task.isCancelled { loaded = Loaded(id: id, image: picture) }
+                if let picture = await photos.picture(id, size, waits: connectivity.isOnline ? [.seconds(3), .seconds(15), .seconds(60)] : []), !Task.isCancelled { loaded = Loaded(id: id, image: picture) }
             }
     }
 }
