@@ -4,6 +4,7 @@ import Observation
 /// A screen pushed in the Pantry tab.
 enum PantryRoute: Hashable {
     case item(PantryItem.ID)
+    case prices(ReceiptProduct)
     /// From a reminder.
     case useSoon
 }

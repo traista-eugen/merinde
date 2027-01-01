@@ -1,12 +1,21 @@
 import SwiftUI
 
-/// Root of the Spending tab ([Spending](../../../../docs/design/scanning-spending.md#spending-tab-root)): so far the receipts.
+/// Root of the Spending tab: what was spent and where, what got dearer or cheaper, and the receipts
+/// ([Spending](../../../../docs/design/scanning-spending.md#spending-tab-root)).
 struct SpendingView: View {
     @Environment(ReceiptsModel.self) private var receipts
+    @Environment(PricesModel.self) private var prices
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(HouseholdModel.self) private var household
     @Environment(ToastCenter.self) private var toasts
 
     @State private var throwingAway: ReceiptDraft?
+    @SceneStorage("spending.period") private var period = SpendingPeriod.month
+
+    private struct LoadKey: Equatable {
+        let revision: Int
+        let isActive: Bool
+    }
 
     var body: some View {
         @Bindable var receipts = receipts
@@ -19,9 +28,14 @@ struct SpendingView: View {
                 }
                 .navigationDestination(for: SpendingRoute.self) { route in
                     switch route {
-                    case .receipt(let id): SavedReceiptView(id: id)
+                    case .receipt(let id): SavedReceiptView(id: id, opensProducts: true)
+                    case .product(let product): ProductPricesView(product: product)
                     }
                 }
+        }
+        // Also when a receipt came or went, and on coming back to the app: it may be another week.
+        .task(id: LoadKey(revision: receipts.revision, isActive: scenePhase == .active)) {
+            if scenePhase == .active { await prices.load() }
         }
         .confirmationDialog(
             "Throw this receipt away?", isPresented: Binding(get: { throwingAway != nil }, set: { if !$0 { throwingAway = nil } }),
@@ -42,7 +56,9 @@ struct SpendingView: View {
             if !receipts.drafts.isEmpty {
                 Section("Not saved yet") { ForEach(receipts.drafts) { waiting($0) } }.listRowBackground(Color.card)
             }
+            // Without receipts the page says how to start. Before the first answer the receipts are enough.
             if !receipts.receipts.isEmpty {
+                spent
                 Section("Receipts") {
                     ForEach(receipts.receipts) { saved($0) }
                     if receipts.hasMore {
@@ -53,8 +69,49 @@ struct SpendingView: View {
             }
             placeholder
         }
+        .listSectionSpacing(16)
         .scrollContentBackground(.hidden)
-        .refreshable { await receipts.load() }
+        .refreshable {
+            async let all: Void = receipts.load()
+            await prices.load()
+            await all
+        }
+    }
+
+    @ViewBuilder
+    private var spent: some View {
+        switch prices.state {
+        case .loading: ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40).listRowBackground(Color.clear)
+        case .failed:
+            HStack {
+                Text("Couldn't load the spending").foregroundStyle(Color.inkSecondary)
+                Spacer(minLength: 8)
+                Button("Try again") { Task { await prices.load() } }.buttonStyle(.bordered)
+            }
+            .listRowBackground(Color.card)
+        case .loaded:
+            let spending = prices.spending[period] ?? []
+            if prices.isOld {
+                Label("Couldn't refresh the spending. These are the last known sums.", systemImage: "exclamationmark.circle")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.saffron)
+                    .listRowBackground(Color.card)
+            }
+            if !spending.isEmpty {
+                Section {
+                    Picker("Period", selection: $period) {
+                        Text("Week").tag(SpendingPeriod.week)
+                        Text("Month").tag(SpendingPeriod.month)
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowInsets(EdgeInsets())
+                }
+                .listRowBackground(Color.clear)
+                // One after the other: lei and euros are never added up.
+                ForEach(spending) { SpendingSummary(spending: $0, period: period, isOneOfSeveral: spending.count > 1) }
+            }
+            if let changes = prices.changes, !changes.changes.isEmpty { PriceChangesSection(changes: changes) }
+        }
     }
 
     private func reading(_ scan: ReceiptScan) -> some View {

@@ -117,7 +117,8 @@ actor PreviewPantryService: PantryService {
         let ro = AppLocale.language == "ro", today = Day()
         func item(_ en: String, _ name: String, _ amount: PantryAmount, _ days: Int?, estimated: Bool = false, category: String? = nil, _ allergens: [String] = []) -> PantryItem {
             PantryItem(
-                id: UUID(), name: ro ? name : en, category: category, allergens: allergens, amount: amount,
+                id: UUID(), productID: PreviewPriceService.product(ro ? name : en), name: ro ? name : en, category: category,
+                allergens: allergens, amount: amount,
                 expiresOn: days.map { today.adding(days: $0) }, isEstimated: estimated)
         }
         return [

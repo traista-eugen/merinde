@@ -19,6 +19,7 @@ struct ReceiptScan: Equatable {
 
 enum SpendingRoute: Hashable {
     case receipt(ReceiptInfo.ID)
+    case product(ReceiptProduct)
 }
 
 /// The household's saved receipts, and those that wait on this phone to be checked or sent.
@@ -36,6 +37,8 @@ final class ReceiptsModel {
     /// The newest purchase first.
     private(set) var receipts: [ReceiptInfo] = []
     private(set) var hasMore = false
+    /// Goes up when a receipt came or went, here or on another phone. What was spent has to be asked for again.
+    private(set) var revision = 0
     private(set) var isLoadingMore = false
 
     /// Read or reviewed, and not saved yet. On the phone until the backend has them.
@@ -188,6 +191,7 @@ final class ReceiptsModel {
             guard generation == resetCount, !order.isOld(number) else { return }
             guard changes == changeCount else { return await load() }
             order.show(number)
+            if state == .loaded, latest != Array(receipts.prefix(latest.count)) || (receipts.count > latest.count && !more) { revision += 1 }
             // The older ones that are on screen are read again when somebody scrolls there.
             (receipts, hasMore, state, errorMessage) = (latest, more, .loaded, nil)
         } catch {
@@ -227,6 +231,7 @@ final class ReceiptsModel {
             try await service.delete(id, undoPantry: undoPantry)
             guard generation == resetCount else { return true }
             changeCount += 1
+            revision += 1
             receipts.removeAll { $0.id == id }
             return true
         } catch {
@@ -420,6 +425,7 @@ final class ReceiptsModel {
             // Thrown away meanwhile: it has to be deleted there too.
             guard !discarding.contains(draft.id) else { return true }
             changeCount += 1
+            revision += 1
             remove(draft.id)
             show(saved.info)
             Task { await onSaved(saved) }

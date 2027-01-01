@@ -17,10 +17,11 @@ final class PhoneResetTests: XCTestCase {
     private lazy var list = ShoppingListModel(service: fakeList, store: store, retryTime: .seconds(60))
     private let fakeReceipts = FakeReceiptService()
     private lazy var receipts = ReceiptsModel(service: fakeReceipts, store: store, settings: UserDefaults(suiteName: "reset-tests")!)
+    private let prices = PricesModel(service: FakePriceService(), waitTime: .zero)
     private lazy var phone = PhoneReset(
         auth: auth, household: HouseholdModel(service: FakeHouseholdService()), recipes: RecipesModel(service: FakeRecipeService()),
         pantry: PantryModel(service: FakePantryService()), plan: PlanModel(service: FakePlanService()), shoppingList: list,
-        calories: calories, kitchen: kitchen, receipts: receipts, photos: photos, toasts: toasts)
+        calories: calories, kitchen: kitchen, receipts: receipts, photos: photos, prices: prices, toasts: toasts)
 
     private var kept: SavedList? { store.read(SavedList.self, from: "shopping-list.json") }
 
@@ -151,5 +152,18 @@ final class PhoneResetTests: XCTestCase {
         phone.signedOut()
         XCTAssertTrue(receipts.drafts.isEmpty)
         XCTAssertFalse(keepsReceipt)
+    }
+
+    func testWhatWasSpentGoesWithThePersonAndWithTheHousehold() async {
+        for leave in [phone.signedOut, phone.leftHousehold] {
+            await prices.load()
+            await prices.loadList(for: [ListItem(id: UUID(), productID: nil, name: "Lapte", quantity: nil, unit: nil)])
+            XCTAssertFalse(prices.spending.isEmpty)
+            XCTAssertNotNil(prices.list)
+            leave()
+            XCTAssertEqual(prices.state, .loading)
+            XCTAssertTrue(prices.spending.isEmpty)
+            XCTAssertNil(prices.list)
+        }
     }
 }

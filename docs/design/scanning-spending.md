@@ -75,24 +75,30 @@ The saved receipt, read only: total, who saved it, the lines with their unit pri
 | Title | "Spending", large serif |
 | Toolbar | Household button, `+` → receipt camera |
 | Period | Segmented `Picker`: Week, Month |
-| Total | Big figure (Display serif, Figures) "1.284 RON", "this month", change vs the previous period until the same day ("8% more than September by now") |
-| Chart | Swift Charts `BarMark`, last 6 weeks or months, current one in accent, others in `Fill` |
-| By shop | Rows: shop, total, share bar ([#19](https://github.com/traista-eugen/merinde/issues/19)) |
+| Total | Big figure (Display serif, Figures) "1.284,00 RON", "This month", change vs the previous period until the same day ("8% more than last month by now"). Nothing was spent by then: no comparison. RON and EUR are never added up: each has its own total, chart and shops, one after the other |
+| Chart | Swift Charts `BarMark`, last 6 weeks or months, the one that shows in accent, others in `BarFill`. Tapping a bar shows its total and shops |
+| By shop | Rows: shop, total, share bar; "Unknown shop" when the receipt named none ([#19](https://github.com/traista-eugen/merinde/issues/19)) |
 | Food waste card | Beet-tinted: "46 RON thrown away", "7 items this month · most often yogurt" → Food waste ([#34](https://github.com/traista-eugen/merinde/issues/34)) |
-| Price changes | Products whose price changed since you last bought them: "Sour cream 20% · Lidl · 7,49 → 8,29 RON" with a Beet up-arrow, or Herb down-arrow ([#20](https://github.com/traista-eugen/merinde/issues/20)). Tap → Product |
+| Price changes | Products whose price changed since you last bought them: "Sour cream 20%", "↑ +11%, 37,45 → 41,45 RON/kg, Lidl" in Beet, or a Herb down-arrow ([#20](https://github.com/traista-eugen/merinde/issues/20)). Per kg, litre or piece and before discounts, as packs differ. Tap → Product |
 | Receipts | Latest receipts; tap → Receipt (read-only review screen) |
+| Couldn't load | The receipts stay; "Couldn't load the spending", Try again. After a refresh that failed the last sums stay, and a line says so |
 | Empty | `ContentUnavailableView`: "No receipts yet", "Scan one after shopping to see where the money goes.", Scan receipt |
+
+Not built yet: the food waste card.
 
 ## Product (pushed)
 
+Opens from a price change or receipt line in Spending, from a pantry item ("Prices"), and from a list item's long press, there as a sheet.
+
 | | |
 |-|-|
-| Header | Product name (Display serif), "Compared per kg, any pack size" ([#40](https://github.com/traista-eugen/merinde/issues/40)) |
-| Cheapest card | Herb-tinted: "Cheapest now: Kaufland", "34,75 RON/kg", "400 g pot · 13,90" |
-| Since last purchase | Beet card when the price rose: "Lidl +0,80 RON (+11%)" |
-| Chart | Swift Charts `LineMark` per shop over 3 months, unit price per kg / litre / piece, from pooled observations; legend under the chart |
-| Latest prices | Row per shop: unit price, with pack, shelf price and date seen ("200 g · 8,29 · 2 Nov") |
-| Footnote | "Prices from receipts scanned by Merinde households." |
+| Header | Title "Prices"; product name (Display serif), "Compared per kilo, any pack size" ([#40](https://github.com/traista-eugen/merinde/issues/40)) |
+| Cheapest card | Herb-tinted: "Cheapest now", "Kaufland", "34,75 RON/kg" (its pack is under Latest prices) |
+| Since last purchase | "Since you last bought it", "Lidl", "↑ 4,00 RON (+11%)": Beet when the price rose, Herb when it fell, no card when it is the same |
+| Chart | Swift Charts `LineMark` per shop over 3 months, unit price per kg / litre / piece, from pooled observations; legend under the chart. At most 4 shops, the cheapest first, each with its own colour, dashes and symbol; the others are only in the list. The axis doesn't start at zero, as prices differ by little. A finger on the chart shows that week's prices. Hidden while every shop has one week only |
+| Latest prices | Row per shop: unit price, with pack, shelf price and week seen ("200 g · 8,29 · week of 2 Nov"), "With a loyalty card", and "Seen long ago, may have changed" for one that doesn't count any more |
+| No prices | "No prices yet", "They come from receipts. Scan one after shopping, and Merinde compares the shops here." |
+| Footnote | "From receipts scanned by Merinde households. A price with a loyalty card says so." |
 
 ## Food waste (pushed)
 

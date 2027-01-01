@@ -93,8 +93,8 @@ actor PreviewShoppingListService: ShoppingListService {
         let ro = AppLocale.language == "ro", me = PreviewHouseholdService.me
         func item(_ en: String, _ name: String, _ category: String?, _ quantity: Double? = nil, _ unit: PantryUnit? = nil, tickedBy: UUID? = nil) -> ListItem {
             ListItem(
-                id: UUID(), productID: nil, name: ro ? name : en, quantity: quantity, unit: unit, category: category, isTicked: tickedBy != nil,
-                tickedBy: tickedBy, tickedAt: tickedBy.map { _ in Date().addingTimeInterval(-300) }, addedBy: me)
+                id: UUID(), productID: PreviewPriceService.product(ro ? name : en), name: ro ? name : en, quantity: quantity, unit: unit,
+                category: category, isTicked: tickedBy != nil, tickedBy: tickedBy, tickedAt: tickedBy.map { _ in Date().addingTimeInterval(-300) }, addedBy: me)
         }
         return [
             item("Tomatoes", "Roșii", "vegetables_fresh", 500, .g),

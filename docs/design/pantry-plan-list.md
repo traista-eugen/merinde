@@ -56,7 +56,7 @@ Built so far ([#8](https://github.com/traista-eugen/merinde/issues/8), [#32](htt
 | Product | Nutrition per 100 g (if known), Price history → Product page |
 | Actions | Used up, Thrown away, Delete (confirm) |
 
-Built so far ([#9](https://github.com/traista-eugen/merinde/issues/9), [#32](https://github.com/traista-eugen/merinde/issues/32)): amount, allergens, expiry, history, Used up, Thrown away and Delete ("For food that was never there."). The stepper moves by 1 piece, 10 / 50 / 100 g or ml, or 0.1 kg or l; tapping the amount opens a sheet with the number, unit and "No exact amount". "Remove the date" brings the estimate back.
+Built so far ([#9](https://github.com/traista-eugen/merinde/issues/9), [#32](https://github.com/traista-eugen/merinde/issues/32)): amount, allergens, expiry, history, Used up, Thrown away and Delete ("For food that was never there."), and "Prices" → Product page for a product we know ([#20](https://github.com/traista-eugen/merinde/issues/20)). The stepper moves by 1 piece, 10 / 50 / 100 g or ml, or 0.1 kg or l; tapping the amount opens a sheet with the number, unit and "No exact amount". "Remove the date" brings the estimate back.
 
 ## Cooked it (sheet, medium)
 
@@ -159,9 +159,9 @@ _Approved 2026-12-29 ([#133](https://github.com/traista-eugen/merinde/issues/133
 | Toolbar | Household button; More: Share as text, Clear ticked (asks first) |
 | Add field | Top of the list: "Add items…" with mic; same parser as the pantry ([#13](https://github.com/traista-eugen/merinde/issues/13)). Return adds and the field is ready for the next; "Adding “…”…" shows under it meanwhile. When it can't be read: a card with the reason, Add as written, Try again, Dismiss |
 | Offline ([#36](https://github.com/traista-eugen/merinde/issues/36)) | Saffron banner under the field: "Offline. Ticks are saved on this phone and sync when you're back online." The list opens from the local cache; ticks made offline show a sync icon until sent; the add field says "Needs internet"; conflicts resolve per item, last change wins |
-| Cheapest shop card | "Lidl ≈ 84 RON", "Cheapest · split Kaufland + Lidl saves 6 RON" when a split passes the threshold → Compare shops ([#15](https://github.com/traista-eugen/merinde/issues/15), [#35](https://github.com/traista-eugen/merinde/issues/35)). Hidden when fewer than 2 shops have prices for at least half of the items anyone has a price for |
+| Cheapest shop card | "Lidl ≈ 87,90 RON", "Cheapest · 7 of 8 priced", and "Kaufland and Lidl together save 6,10 RON" when a split passes the threshold → Compare shops ([#15](https://github.com/traista-eugen/merinde/issues/15), [#35](https://github.com/traista-eugen/merinde/issues/35)). Hidden when fewer than 2 shops have prices for at least half of the items anyone has a price for, when the prices can't be read, and offline once the list has changed. Asked for again after the ticks are sent. With the largest text only the first two |
 | Sections | By aisle: Produce, Dairy, Bakery, Meat & fish, Pantry staples, Other |
-| Row | ≥ 60 pt; tick circle (28 pt) on the leading edge; name (Headline), quantity (Meta); the whole row ticks. Swipe or long press: Amount, Remove (Undo) |
+| Row | ≥ 60 pt; tick circle (28 pt) on the leading edge; name (Headline), quantity (Meta); the whole row ticks. Swipe or long press: Amount, Remove (Undo); long press: Prices, for a product we know |
 | Tick | Haptic, strike-through, moves to **In the cart**; adds to the pantry with an estimated expiry ([#14](https://github.com/traista-eugen/merinde/issues/14)); first time only, toast "Ticked items go to the pantry · Undo" |
 | Who ticked ([#29](https://github.com/traista-eugen/merinde/issues/29)) | Ticked rows show the member's initials and name ("Ioana", "You"); others' ticks appear live. The latest tick is first. Someone who left the household shows no name |
 | Untick | Back to its aisle; removed from the pantry, except what was used already ([rules](../architecture.md#ticked-food-in-the-pantry)) |
@@ -172,9 +172,10 @@ _Approved 2026-12-29 ([#133](https://github.com/traista-eugen/merinde/issues/133
 ## Compare shops (sheet, medium)
 
 - All totals use unit prices (per kg, litre or piece), so pack sizes compare fairly ([#40](https://github.com/traista-eugen/merinde/issues/40)).
-- **Split card** (Herb-tinted, only when it saves ≥ 5 RON, or 1 EUR, and ≥ 5%): "Split and save 6,10 RON", total "78,10 RON instead of 84,20 at Lidl alone", then one line per shop with its items and subtotal, and "Without soap: no price at Lidl" for what is left out ([#35](https://github.com/traista-eugen/merinde/issues/35)).
+- **Split card** (Herb-tinted, only when it saves ≥ 5 RON, or 1 EUR, and ≥ 5%): "Split and save 6,10 RON", total "About 78,10 RON instead of 84,20 RON at Lidl alone" (the split and what it saves, both from the backend, so it can be less than Lidl's own total, which counts the soap too), then one line per shop with its items and subtotal, and "Without soap: no price at Lidl" for what is left out ([#35](https://github.com/traista-eugen/merinde/issues/35)).
 - **One shop:** a row per shop with estimated total and "5 of 6 priced"; the cheapest gets a Herb "Cheapest" pill.
-- Footnote: "From receipts scanned by Merinde households in the last 60 days, some with a loyalty card."
+- Footnote: "From receipts scanned by Merinde households in the last 60 days. The sums use prices with a loyalty card where people had one. What a shop has no price for counts as at the other shops."
+- When the list changes under the sheet and there aren't enough prices any more, it says so.
 
 ## Done shopping (sheet, medium)
 

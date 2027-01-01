@@ -70,6 +70,14 @@ struct PantryItemView: View {
                 if item.isEstimated { Text("Estimated from the kind of food. The date on the pack is more accurate.") }
             }
             .listRowBackground(Color.card)
+            if let product = item.productID {
+                Section {
+                    NavigationLink(value: PantryRoute.prices(ReceiptProduct(id: product, name: item.name))) {
+                        Label("Prices", systemImage: "tag").foregroundStyle(Color.ink)
+                    }
+                }
+                .listRowBackground(Color.card)
+            }
             if !history.isEmpty {
                 Section("History") { ForEach(history) { historyRow($0) } }
                     .listRowBackground(Color.card)

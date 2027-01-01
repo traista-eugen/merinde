@@ -65,7 +65,7 @@ Solid arrows push; dotted arrows open a sheet; cameras and cooking mode open ful
 | Barcode scan | Pantry → Update pantry → Scan barcode | Result is a product to add |
 | Expiry label | Pantry item → Read date from label; the Update pantry review row | Result is a date on one item |
 | Household and settings | Household button (member initials) at the top left of every tab root → Household sheet | One household per user in MVP, so no switcher. The faces remind you the data is shared |
-| Price history | Product page, pushed from a pantry item, list item, receipt line or Spending's price changes | Prices belong to products |
+| Price history | Product page: pushed from a pantry item, a receipt line in Spending or Spending's price changes; a sheet from a list item's long press | Prices belong to products |
 | Cooked it | Recipe: button under the steps, and the More menu | You're on the recipe when you finish cooking |
 | Add to plan | Recipe → More → Add to plan | |
 | Start cooking | Recipe, above the steps; a planned meal's menu; the reminder ([cooking.md](cooking.md), [#112](https://github.com/traista-eugen/merinde/issues/112)) | |
