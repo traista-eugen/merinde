@@ -12,11 +12,13 @@ final class PhoneResetTests: XCTestCase {
     private let fakeGoal = FakeCalorieGoalService()
     private lazy var calories = CalorieGoalModel(service: fakeGoal)
     private lazy var kitchen = CookingModel(store: store)
+    private let fakePhotos = FakePhotoService()
+    private lazy var photos = PhotosModel(service: fakePhotos, store: store, retryTime: .seconds(60))
     private lazy var list = ShoppingListModel(service: fakeList, store: store, retryTime: .seconds(60))
     private lazy var phone = PhoneReset(
         auth: auth, household: HouseholdModel(service: FakeHouseholdService()), recipes: RecipesModel(service: FakeRecipeService()),
         pantry: PantryModel(service: FakePantryService()), plan: PlanModel(service: FakePlanService()), shoppingList: list,
-        calories: calories, kitchen: kitchen, toasts: toasts)
+        calories: calories, kitchen: kitchen, photos: photos, toasts: toasts)
 
     private var kept: SavedList? { store.read(SavedList.self, from: "shopping-list.json") }
 
@@ -70,6 +72,29 @@ final class PhoneResetTests: XCTestCase {
         phone.leftHousehold()
         XCTAssertNil(kept)
         XCTAssertNil(toasts.toast, "Its Undo is for the old household")
+    }
+
+    /// Like the ticks: kept when the session ends by itself, gone when the person goes or leaves the household.
+    func testPhotosThatWaitGoLikeTheTicks() async throws {
+        let owner = PhotosModel.Owner(user: ana.id, household: UUID())
+        func add() async throws {
+            fakePhotos.sending = [URLError(.notConnectedToInternet)]
+            photos.start(for: owner)
+            try await photos.addCover(TestPicture.small, at: .recipe(UUID()), replaces: nil)
+            await photos.waitForSending()
+        }
+        await signedIn()
+        try await add()
+        fakeAuth.states = [nil]
+        await auth.listen()
+        phone.signedOut()
+        XCTAssertEqual(photos.unsent(of: ana.id), 1)
+        phone.leftHousehold()
+        XCTAssertEqual(photos.unsent(of: ana.id), 0)
+        try await add()
+        auth.signOut()
+        phone.signedOut()
+        XCTAssertEqual(photos.unsent(of: ana.id), 0)
     }
 
     private func cook() {
