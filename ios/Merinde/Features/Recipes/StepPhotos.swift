@@ -49,6 +49,15 @@ struct RecipePhotos {
         let name = version.times.flatMap { $0.steps.indices.contains(step - 1) ? $0.steps[step - 1].name : nil }
         return [String(localized: "Step \(step)"), name].compactMap(\.self).joined(separator: " · ")
     }
+
+    /// "Photo 1 of 2, step 2, Roast, this brown"
+    func spoken(_ item: Item, _ number: Int, of count: Int, on step: Int?) -> String {
+        let state: String? = switch item.waiting?.problem {
+        case nil: item.waiting == nil ? nil : String(localized: "Waiting to be sent")
+        case .some: String(localized: "Couldn't be sent")
+        }
+        return [String(localized: "Photo \(number) of \(count)"), title(step), item.caption, state].compactMap(\.self).joined(separator: ", ")
+    }
 }
 
 /// Small tiles under a step, then one with a camera.
@@ -59,105 +68,170 @@ struct StepPhotoTiles: View {
     /// Nil for Other photos, which takes no new ones.
     let step: Int?
 
-    private struct Opened: Identifiable { let id: UUID }
-    @State private var opened: Opened?
-    @State private var asked: WaitingPhoto?
+    @State private var chosen = ChosenPhoto()
 
     var body: some View {
         let items = all.items(on: step, photos), camera = step.flatMap { all.isCurrent && all.hasRoom(on: $0, photos) ? $0 : nil }
         if !items.isEmpty || camera != nil {
             VStack(alignment: .leading, spacing: 6) {
                 FlowLayout {
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in tile(item, index + 1, of: items.count) }
-                    if let camera { AddStepPhoto(all: all, step: camera, isLarge: !items.isEmpty) }
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        StepPhotoTile(all: all, step: step, item: item, number: index + 1, count: items.count, chosen: $chosen)
+                    }
+                    if let camera {
+                        AddStepPhoto(place: StepPlace(camera, of: all.variant, in: all.recipe.id)) { CameraTile(isLarge: !items.isEmpty) }
+                    }
                 }
-                let waiting = items.count { $0.waiting != nil && $0.waiting?.problem == nil && $0.id != photos.sending }
-                if waiting > 0 {
-                    Label("\(waiting) photos are waiting for internet", systemImage: "icloud.and.arrow.up")
-                        .font(.footnote)
-                        .foregroundStyle(Color.inkSecondary)
-                }
+                WaitingLine(items: items)
             }
-            .fullScreenCover(item: $opened) { StepPhotoViewer(all: all, step: step, start: $0.id) }
-            .confirmationDialog("The photo couldn't be sent", isPresented: Binding { asked != nil } set: { if !$0 { asked = nil } }, titleVisibility: .visible, presenting: asked) { photo in
+            .modifier(ShowsChosenPhoto(all: all, step: step, chosen: $chosen))
+        }
+    }
+}
+
+/// The photo that was tapped: to see it, or to decide about one that couldn't be sent.
+struct ChosenPhoto {
+    fileprivate struct Opened: Identifiable { let id: UUID }
+    fileprivate var opened: Opened?
+    fileprivate var asked: WaitingPhoto?
+
+    mutating func choose(_ item: RecipePhotos.Item) {
+        if item.waiting?.problem == nil { opened = Opened(id: item.id) } else { asked = item.waiting }
+    }
+}
+
+/// On what holds a step's photos, which stays when one of them goes.
+struct ShowsChosenPhoto: ViewModifier {
+    @Environment(PhotosModel.self) private var photos
+
+    let all: RecipePhotos
+    let step: Int?
+    @Binding var chosen: ChosenPhoto
+
+    func body(content: Content) -> some View {
+        content
+            .fullScreenCover(item: $chosen.opened) { StepPhotoViewer(all: all, step: step, start: $0.id).modifier(CoversCooking()) }
+            .confirmationDialog(
+                "The photo couldn't be sent", isPresented: Binding { chosen.asked != nil } set: { if !$0 { chosen.asked = nil } },
+                titleVisibility: .visible, presenting: chosen.asked
+            ) { photo in
                 if photo.problem == .full { Button("Try again") { photos.tryAgain(photo.id) } }
                 Button("Remove photo", role: .destructive) { photos.remove(photo.id) }
             } message: { photo in
                 if let problem = photo.problem { Text(CoverText.problem(problem)) }
             }
-        }
     }
+}
 
-    private func tile(_ item: RecipePhotos.Item, _ number: Int, of count: Int) -> some View {
-        let problem = item.waiting?.problem
-        return Button {
-            if problem == nil { opened = Opened(id: item.id) } else { asked = item.waiting }
-        } label: {
+struct StepPhotoTile: View {
+    let all: RecipePhotos
+    let step: Int?
+    let item: RecipePhotos.Item
+    let number: Int
+    let count: Int
+    /// Nil takes the room there is.
+    var size: CGSize? = CGSize(width: 64, height: 64)
+    var corner: CGFloat = 10
+    @Binding var chosen: ChosenPhoto
+
+    var body: some View {
+        Button { chosen.choose(item) } label: {
             PhotoView(id: item.id, size: .small)
-                .frame(width: 64, height: 64)
+                .frame(width: size?.width, height: size?.height)
                 .background(Color.fill)
-                .overlay(alignment: .bottomTrailing) {
-                    if item.waiting != nil {
-                        Image(systemName: problem == nil ? "icloud.and.arrow.up" : "exclamationmark.icloud")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(problem == nil ? Color.white : .paper)
-                            .padding(4)
-                            .background(problem == nil ? Color.black.opacity(0.55) : Color.beet, in: Circle())
-                            .padding(3)
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(alignment: .bottomTrailing) { WaitingBadge(item: item) }
+                .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
                 // The picture is wider than its tile.
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(verbatim: spoken(item, number, of: count)))
-    }
-
-    /// "Photo 1 of 2, step 2, Roast, this brown"
-    private func spoken(_ item: RecipePhotos.Item, _ number: Int, of count: Int) -> String {
-        let state: String? = switch item.waiting?.problem {
-        case nil: item.waiting == nil ? nil : String(localized: "Waiting to be sent")
-        case .some: String(localized: "Couldn't be sent")
-        }
-        return [String(localized: "Photo \(number) of \(count)"), all.title(step), item.caption, state].compactMap(\.self).joined(separator: ", ")
+        .accessibilityLabel(Text(verbatim: all.spoken(item, number, of: count, on: step)))
     }
 }
 
-/// The camera at the end of a step's tiles: a small one while the step has no photos.
-struct AddStepPhoto: View {
-    @Environment(PhotosModel.self) private var photos
-
-    let all: RecipePhotos
-    let step: Int
-    var isLarge = true
-    @State private var taking: PhotoSource?
+/// On a photo that isn't on the server yet.
+struct WaitingBadge: View {
+    let item: RecipePhotos.Item
 
     var body: some View {
-        Menu {
-            Button("Take a photo", systemImage: "camera") { taking = .camera }
-            Button("Choose from library", systemImage: "photo.on.rectangle") { taking = .library }
-        } label: {
-            Image(systemName: "camera")
-                .font(isLarge ? .title3 : .subheadline)
-                .foregroundStyle(Color.accentColor)
-                .frame(width: isLarge ? 64 : 44, height: isLarge ? 64 : 32)
-                .background(Color.fill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+        if let waiting = item.waiting {
+            Image(systemName: waiting.problem == nil ? "icloud.and.arrow.up" : "exclamationmark.icloud")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(waiting.problem == nil ? Color.white : .paper)
+                .padding(4)
+                .background(waiting.problem == nil ? Color.black.opacity(0.55) : Color.beet, in: Circle())
+                .padding(3)
         }
-        .accessibilityLabel("Add a photo to step \(step)")
-        .fullScreenCover(item: $taking) { source in
-            PhotoTaking(source: source, isPlaced: false) { await photos.addStepPhoto($0, to: step, in: all) }
+    }
+}
+
+struct WaitingLine: View {
+    @Environment(PhotosModel.self) private var photos
+    let items: [RecipePhotos.Item]
+
+    var body: some View {
+        let waiting = items.count { $0.waiting != nil && $0.waiting?.problem == nil && $0.id != photos.sending }
+        if waiting > 0 {
+            Label("\(waiting) photos are waiting for internet", systemImage: "icloud.and.arrow.up")
+                .font(.footnote)
+                .foregroundStyle(Color.inkSecondary)
         }
+    }
+}
+
+/// The camera for one step. Without a place it can't be seen, but a photo that is being taken isn't lost.
+struct AddStepPhoto<Icon: View>: View {
+    @Environment(PhotosModel.self) private var photos
+
+    let place: StepPlace?
+    @ViewBuilder let icon: Icon
+
+    /// For the step it was opened on, whatever is on the screen by then.
+    private struct Taking: Identifiable {
+        let source: PhotoSource
+        let place: StepPlace
+        var id: PhotoSource { source }
+    }
+    @State private var taking: Taking?
+
+    var body: some View {
+        ZStack {
+            if let place {
+                Menu {
+                    Button("Take a photo", systemImage: "camera") { taking = Taking(source: .camera, place: place) }
+                    Button("Choose from library", systemImage: "photo.on.rectangle") { taking = Taking(source: .library, place: place) }
+                } label: {
+                    icon
+                }
+                .accessibilityLabel("Add a photo to step \(place.step ?? 0)")
+            }
+        }
+        .fullScreenCover(item: $taking) { taking in
+            PhotoTaking(source: taking.source, isPlaced: false) { await photos.addStepPhoto($0, to: taking.place) }.modifier(CoversCooking())
+        }
+    }
+}
+
+/// At the end of a step's tiles: a small one while the step has no photos.
+private struct CameraTile: View {
+    let isLarge: Bool
+
+    var body: some View {
+        Image(systemName: "camera")
+            .font(isLarge ? .title3 : .subheadline)
+            .foregroundStyle(Color.accentColor)
+            .frame(width: isLarge ? 64 : 44, height: isLarge ? 64 : 32)
+            .background(Color.fill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
     }
 }
 
 extension PhotosModel {
     /// Nil when that worked, else what to say.
-    func addStepPhoto(_ jpeg: Data, to step: Int, in all: RecipePhotos) async -> String? {
+    func addStepPhoto(_ jpeg: Data, to place: StepPlace) async -> String? {
         do {
-            try await add(jpeg, to: StepPlace(step, of: all.variant, in: all.recipe.id))
+            try await add(jpeg, to: place)
             return nil
         } catch {
             return String(localized: "Couldn't keep the photo. Your iPhone may be full.")

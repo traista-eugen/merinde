@@ -37,6 +37,8 @@ final class CookingModel {
     @ObservationIgnored private var lastTap: Date?
     /// Ended timers that someone has seen and left for later. The bar still says so.
     private var later: Set<Cooking.Timer> = []
+    /// Since when the camera or a photo is over the cooking screen.
+    private var coveredSince: Date?
     /// For "Cooked it" at the end. It lives as long as this cooking.
     @ObservationIgnored private var cooked: (id: Cooking.ID, model: CookedModel)?
 
@@ -147,11 +149,16 @@ final class CookingModel {
         edit { $0.asideSince = nil }
     }
 
-    /// The timer that ended first and that nobody has answered, while cooking is put aside. On its own screen it shows there.
+    /// The timer that ended first and that nobody has answered, while cooking is put aside. On its own screen it shows there,
+    /// so with the camera or a photo over that, only what ended since.
     func unanswered(at now: Date) -> Cooking.Timer? {
-        guard isAside, let cooking, !cooking.isFinished else { return nil }
-        return cooking.ended(at: now).first { !later.contains($0) }
+        guard let cooking, !cooking.isFinished else { return nil }
+        return cooking.ended(at: now).first { timer in
+            !later.contains(timer) && (isAside || coveredSince.map { timer.endsAt > $0 } == true)
+        }
     }
+
+    func covered(_ isCovered: Bool) { coveredSince = isCovered ? now : nil }
 
     func answerLater(_ timer: Cooking.Timer) { later.insert(timer) }
 
