@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Scanning a receipt and checking what was read ([Review receipt](../../../../docs/design/scanning-spending.md#review-receipt-sheet-large)).
-/// Closing it loses nothing: a reading goes on, and what isn't saved waits in Spending.
+/// Closing it loses nothing: a reading goes on, and photos and receipts that aren't saved wait in Spending.
 struct ReceiptSheet: View {
     enum Page: Hashable {
         case header
@@ -12,6 +12,7 @@ struct ReceiptSheet: View {
     }
 
     @Environment(ReceiptsModel.self) private var receipts
+    @Environment(Connectivity.self) private var connectivity
     @Environment(\.dismiss) private var dismiss
     @State private var path: [Page] = []
 
@@ -25,7 +26,7 @@ struct ReceiptSheet: View {
                 .navigationDestination(for: Page.self) { page in
                     if case .saved(let id) = page {
                         SavedReceiptView(id: id, canDelete: false)
-                    } else if let draft = receipts.shown.flatMap(receipts.draft) {
+                    } else if case .receipt(let draft) = receipts.sheetContent {
                         switch page {
                         case .header: ReceiptHeaderPage(draft: draft)
                         case .line(let id): ReceiptLinePage(draft: draft, id: id, path: $path)
@@ -37,16 +38,29 @@ struct ReceiptSheet: View {
         }
         .presentationDetents([.large])
         .onChange(of: receipts.shown) { path = [] }
+        .announces(receipts.shown == nil ? nil : String(localized: "The receipt is ready to check"))
+        // Here, because the date is corrected on a page over the receipt.
+        .task(id: ticksToFind) {
+            guard ticksToFind != nil, let id = receipts.shown else { return }
+            // While somebody turns the date.
+            try? await Task.sleep(for: .milliseconds(600))
+            if !Task.isCancelled { await receipts.findTicks(for: id) }
+        }
+    }
+
+    /// The corrected date, until what was ticked around it is known.
+    private var ticksToFind: Day? {
+        guard connectivity.isOnline, case .receipt(let draft) = receipts.sheetContent, draft.needsTicks else { return nil }
+        return draft.date
     }
 
     @ViewBuilder
     private var root: some View {
-        if let draft = receipts.shown.flatMap(receipts.draft) {
-            ReviewReceiptView(draft: draft, path: $path) { dismiss() }
-        } else if !receipts.knowsSharing {
-            PriceSharingView { receipts.acceptSharing() }
-        } else {
-            ScanReceiptView()
+        switch receipts.sheetContent {
+        case .receipt(let draft): ReviewReceiptView(draft: draft, path: $path) { dismiss() }
+        case .nothing: Color.paper.ignoresSafeArea()
+        case .scan where !receipts.knowsSharing: PriceSharingView { receipts.acceptSharing() }
+        case .scan: ScanReceiptView()
         }
     }
 }
@@ -64,9 +78,9 @@ struct PriceSharingView: View {
                     .font(.title2.bold())
                     .fontDesign(.serif)
                     .accessibilityAddTraits(.isHeader)
-                part("cart", "Everyone gets", "The product, the shop chain, the price, the pack size and the week. That's how Merinde finds the cheapest shop. Also what a line on a receipt means, and new foods that Merinde read.")
+                part("cart", "Everyone gets", "The product, the shop chain, the week, the pack size, what you paid, the price before a discount and whether it took a loyalty card. That's how Merinde finds the cheapest shop. Also what a line on a receipt means, and new foods that Merinde read.")
                 part("lock", "Only your household sees", "The receipt itself, with the day, the address of the shop and the total. Shops Merinde doesn't know, names you type and what isn't food stay with you too.")
-                part("photo", "The photos", "They are sent to be read by AI, and aren't kept. Card numbers, loyalty numbers and names are never saved.")
+                part("photo", "The photos", "They are sent to be read by AI. Merinde doesn't keep them, but the AI company may for a limited time. Merinde never saves card numbers, loyalty numbers or names.")
                 part("exclamationmark.circle", "Good to know", "While few people use Merinde, someone could still guess whose a price is. And prices stay when you delete a receipt, as they are kept without it.")
             }
             .padding(24)

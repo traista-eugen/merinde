@@ -46,7 +46,7 @@ struct ReviewReceiptView: View {
         .confirmationDialog("Throw this receipt away?", isPresented: $asksToDiscard, titleVisibility: .visible) {
             Button("Throw away", role: .destructive, action: discard)
         } message: {
-            Text("Nothing of it is saved.")
+            Text(draft.discardText)
         }
         .alert("Check this before saving", isPresented: $asksToSave) {
             Button("Save anyway", action: save)
@@ -72,8 +72,13 @@ struct ReviewReceiptView: View {
         if isLocked, !isSending {
             ReceiptNotice(
                 title: String(localized: "Waiting to be sent"),
-                text: String(localized: "It may be saved already, so it can't be changed now. Merinde sends it again by itself."),
-                systemImage: "icloud.and.arrow.up", color: .saffron) {}
+                text: draft.canBeTakenBack
+                    ? String(localized: "Merinde sends it by itself when there is internet.")
+                    : String(localized: "It may be saved already, so it can't be changed now. Merinde sends it again by itself."),
+                systemImage: "icloud.and.arrow.up", color: .saffron
+            ) {
+                if draft.canBeTakenBack { Button("Change it") { receipts.takeBack(draft.id) } }
+            }
         }
         if draft.isRefused {
             ReceiptNotice(
@@ -154,7 +159,12 @@ struct ReviewReceiptView: View {
             Text(draft.shop).font(.title3.weight(.semibold)).fontDesign(.serif).foregroundStyle(Color.ink)
             Text(ReceiptText.place(draft.branch, draft.date, draft.time)).font(.footnote).foregroundStyle(Color.inkSecondary)
             if draft.date == nil { missing("When was it?") }
-            if draft.needsCountry { missing("Which currency and country?") }
+            switch (draft.currency == nil, draft.needsCountry) {
+            case (true, true): missing("Which currency and country?")
+            case (true, false): missing("Which currency?")
+            case (false, true): missing("Which country?")
+            case (false, false): EmptyView()
+            }
         }
     }
 
@@ -233,7 +243,7 @@ struct ReviewReceiptView: View {
                 if !draft.unmatchedTicks.isEmpty, !isLocked {
                     Text("Ticked on the list, but not found here: \(draft.unmatchedTicks.map(\.name).formatted(.list(type: .and))). If one is on the receipt, open its line and say so, or it's in the pantry twice.")
                 }
-                Label("Card numbers, loyalty numbers and names are never saved.", systemImage: "lock.shield")
+                Label("Merinde never saves card numbers, loyalty numbers or names.", systemImage: "lock.shield")
             }
         }
     }
@@ -243,7 +253,7 @@ struct ReviewReceiptView: View {
     private var action: some View {
         VStack(spacing: 6) {
             if isLocked, !isSending {
-                Button { send { await receipts.send() } } label: { Text("Send now").frame(maxWidth: .infinity) }
+                Button { send { _ = await receipts.send(draft.id) } } label: { Text("Send now").frame(maxWidth: .infinity) }
                     .buttonStyle(.borderedProminent)
                     .disabled(!connectivity.isOnline)
             } else {
@@ -276,11 +286,14 @@ struct ReviewReceiptView: View {
             // Closed, or another receipt meanwhile.
             guard receipts.shown == draft.id else { return }
             switch receipts.draft(draft.id)?.status {
-            case nil: onClose()
             case .waiting:
                 onClose()
-                toasts.show(String(localized: "The receipt waits on this phone and is sent later"), actionTitle: String(localized: "OK")) {}
-            case .checking: break
+                let message = receipts.isKept
+                    ? String(localized: "The receipt waits on this phone and is sent later")
+                    : String(localized: "This phone has no room to keep the receipt. Leave Merinde open until it's sent.")
+                toasts.show(message, actionTitle: String(localized: "OK")) {}
+            // Saved, and the sheet is closing; or somebody has to look.
+            case nil, .checking: break
             }
         }
     }
@@ -291,7 +304,7 @@ struct ReviewReceiptView: View {
             let isGone = await receipts.discard(draft.id)
             isSending = false
             guard receipts.shown == draft.id else { return }
-            if isGone { onClose() } else { couldNotDiscard = true }
+            if !isGone { couldNotDiscard = true }
         }
     }
 
@@ -368,14 +381,18 @@ private struct ReceiptLineRow: View {
         }
     }
 
-    private var price: some View { ReceiptPrice(kind: line.kind, paid: line.paid, discount: line.discount) }
+    @ViewBuilder
+    private var price: some View {
+        if let paid = line.paid { ReceiptPrice(kind: line.kind, paid: paid, discount: line.discount ?? 0) }
+    }
 
     @ViewBuilder
     private var texts: some View {
         if !line.rawText.isEmpty { Text(line.rawText).font(.caption.monospaced()).foregroundStyle(Color.inkSecondary) }
         Text([title, line.amountText].compactMap(\.self).joined(separator: " · ")).font(.headline).foregroundStyle(Color.ink)
         if line.kind == .item, !line.goesToPantry { Text("Spending only").font(.footnote).foregroundStyle(Color.inkSecondary) }
-        if line.discount > 0 { DiscountTag(label: line.discountLabel, discount: line.discount) }
+        if let discount = line.discount, discount > 0 { DiscountTag(label: line.discountLabel, discount: discount) }
+        if !line.hasAmounts { Text(Self.noAmount).font(.footnote.weight(.semibold)).foregroundStyle(Color.beet) }
         if line.isProductGone { Text("This product isn't there any more. Choose another.").font(.footnote.weight(.semibold)).foregroundStyle(Color.beet) }
         if !line.hiddenAllergens.isEmpty { ReceiptAllergenNote(allergens: line.hiddenAllergens) }
     }
@@ -386,10 +403,14 @@ private struct ReceiptLineRow: View {
         return line.needsCheck && line.isUncertain ? String(localized: "\(line.name)?") : line.name
     }
 
+    private static var noAmount: String { String(localized: "An amount is missing") }
+
     private var spoken: String {
-        [
-            title, line.spokenAmount, ReceiptPrice.spoken(line.kind, paid: line.paid, discount: line.discount, currency: currency),
-            line.discount > 0 ? DiscountTag.text(line.discountLabel, line.discount) : nil,
+        let discount = line.discount ?? 0
+        return [
+            title, line.spokenAmount, line.paid.map { ReceiptPrice.spoken(line.kind, paid: $0, discount: discount, currency: currency) },
+            discount > 0 ? DiscountTag.text(line.discountLabel, discount) : nil,
+            line.hasAmounts ? nil : Self.noAmount,
             line.hiddenAllergens.isEmpty ? nil : ReceiptText.says(line.hiddenAllergens),
             line.isProductGone ? String(localized: "This product isn't there any more. Choose another.") : nil,
             line.kind == .item && !line.goesToPantry ? String(localized: "Spending only") : nil,
@@ -399,9 +420,12 @@ private struct ReceiptLineRow: View {
 
     private var answers: some View {
         FlowLayout {
-            if !line.isProductGone { Button("That's right") { change { $0.confirm() } } }
-            Button("Something else", action: onOpen)
-            Button("Amounts", action: onDetails)
+            // VoiceOver says of which line.
+            if !line.isProductGone {
+                Button("That's right") { change { $0.confirm() } }.accessibilityLabel("\(line.name): that's right")
+            }
+            Button("Something else", action: onOpen).accessibilityLabel("\(line.name): something else")
+            Button("Amounts", action: onDetails).accessibilityLabel("\(line.name): amounts")
         }
         .font(.subheadline.weight(.semibold))
         .buttonStyle(.bordered)

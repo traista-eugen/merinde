@@ -81,7 +81,7 @@ struct ScanReceiptView: View {
             } actions: {
                 Button("Try again") { receipts.read() }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!connectivity.isOnline)
+                    .disabled(!connectivity.isOnline || isPreparing)
                 if !connectivity.isOnline { needsInternet }
                 again
             }
@@ -96,12 +96,21 @@ struct ScanReceiptView: View {
         }
     }
 
+    /// The photos stay until there are new ones, so that closing the camera loses nothing.
     private var again: some View {
-        Button("Take new photos") {
-            receipts.retake()
-            if hasCamera { Task { await openCamera() } }
+        VStack(spacing: 8) {
+            if hasCamera { Button { Task { await openCamera() } } label: { Text("Take new photos").frame(maxWidth: .infinity) } }
+            library
+            preparing
         }
         .buttonStyle(.bordered)
+        .disabled(isPreparing)
+    }
+
+    @ViewBuilder
+    private var preparing: some View {
+        problem
+        if isPreparing { ProgressView("Preparing the photos…").padding(.top, 8) }
     }
 
     private var needsInternet: some View {
@@ -122,8 +131,7 @@ struct ScanReceiptView: View {
                     .font(.subheadline)
                     .foregroundStyle(Color.inkSecondary)
                     .multilineTextAlignment(.center)
-                problem
-                if isPreparing { ProgressView("Preparing the photos…").padding(.top, 8) }
+                preparing
             }
             .padding(24)
             .padding(.top, 24)
@@ -186,9 +194,9 @@ struct ScanReceiptView: View {
             VStack(spacing: 8) {
                 Button { receipts.read() } label: { Text("Read receipt").frame(maxWidth: .infinity) }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!receipts.canRead || !connectivity.isOnline)
+                    .disabled(!receipts.canRead || !connectivity.isOnline || isPreparing)
                 if !connectivity.isOnline { needsInternet }
-                Button { receipts.retake() } label: { Text("Take new photos").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
+                again
             }
             .modifier(PinnedActions())
         }

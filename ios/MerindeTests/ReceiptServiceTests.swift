@@ -72,6 +72,58 @@ final class ReceiptServiceTests: XCTestCase {
         XCTAssertEqual(read?.toCheck.count, 1)
     }
 
+    func testAUnitThatIsNewerThanTheAppHidesOnlyItself() async throws {
+        let odd = line.replacing(#""unit":"pc""#, with: #""unit":"oz""#).replacing(#""unit":"g""#, with: #""unit":"oz""#)
+        server.replies = [.json(200, reading("\(odd),\(line)").replacing(#""unit":null,"level":"have""#, with: #""unit":"oz","level":null"#))]
+        let answer = try await service.read([Data([1])], AICall())
+        let draft = try XCTUnwrap(answer)
+        XCTAssertEqual(draft.lines.count, 2)
+        XCTAssertNil(draft.lines[0].quantity, "Nobody knows how much 1 oz is here")
+        XCTAssertNil(draft.lines[0].pack)
+        XCTAssertEqual(draft.lines[0].packs, [])
+        XCTAssertTrue(draft.lines[0].isUncertain)
+        XCTAssertFalse(draft.canSave)
+        XCTAssertEqual(draft.lines[1].pack, Pack(amount: 400, unit: .g))
+        XCTAssertEqual(draft.ticked, [])
+    }
+
+    func testASavedReceiptWithAUnitThatIsNewerThanTheAppIsStillSaved() async throws {
+        server.replies = [.json(200, """
+            {\(info),"country":"RO","difference":0,"lines":[{"kind":"item","raw_text":"SMANT","name":"Smântână","product_id":"\(id)","quantity":1,"unit":"oz",
+            "pack":{"amount":4,"unit":"oz"},"paid":829,"discount":0,"discount_label":null,"loyalty_card":false,"is_food":true,"unit_price":2073,
+            "price_unit":"oz","pantry":"added"}]}
+            """)]
+        let saved = try await service.save(FakeReceiptService.draft())
+        XCTAssertNil(saved.lines[0].amountText)
+        XCTAssertNil(saved.lines[0].unitPriceText("RON"))
+        XCTAssertEqual(saved.lines[0].paid, 829)
+    }
+
+    func testWhatWasTickedGoesAlongOnlyForTheRightDayAndNeverAgainstThePerson() async throws {
+        func sent(_ change: (inout ReceiptDraft) -> Void) async throws -> [String: Any] {
+            server.replies = [.json(200, #"{\#(info),"country":"RO","difference":4,"lines":[]}"#)]
+            var draft = FakeReceiptService.draft([FakeReceiptService.line(ticked: tick)])
+            change(&draft)
+            _ = try await service.save(draft)
+            return try XCTUnwrap((last.json["lines"] as? [[String: Any]])?.first)
+        }
+        func ticked(_ line: [String: Any]) -> UUID? { (line["ticked_id"] as? String).flatMap(UUID.init) }
+        let plain = try await sent { _ in }
+        XCTAssertEqual(ticked(plain), tick)
+        XCTAssertNil(plain["not_ticked"])
+        let otherDay = try await sent { $0.date = Day("2026-10-20") }
+        XCTAssertNil(ticked(otherDay), "The backend looks around that day by itself")
+        XCTAssertNil(otherDay["not_ticked"])
+        let byHand = try await sent { draft in
+            draft.change(draft.lines[0].id) { $0.link(to: tick) }
+            draft.date = Day("2026-10-20")
+        }
+        XCTAssertEqual(ticked(byHand), tick)
+        let no = try await sent { draft in draft.change(draft.lines[0].id) { $0.link(to: nil) } }
+        XCTAssertNil(ticked(no))
+        XCTAssertEqual(no["not_ticked"] as? Bool, true)
+    }
+
     func testSavingSendsWhatWasCheckedAndTheReceiptsOwnAllergens() async throws {
         server.replies = [.json(200, reading(line)), .json(200, #"{\#(info),"country":"RO","difference":4,"lines":[]}"#)]
         let read = try await service.read([Data([1])], AICall())

@@ -96,6 +96,14 @@ final class ServiceTests: XCTestCase {
             id: id, name: "Spanac", category: "vegetables_fresh", amount: .quantity(500, .g), expiresOn: Day("2026-11-02"), isEstimated: true)])
     }
 
+    func testThePantryKeepsWhatAReceiptWarnedAbout() async throws {
+        answer(#"{"items":[\#(spinach.replacing(#""category""#, with: #""allergens":["milk","peanuts"],"category""#))]}"#)
+        let items = try await pantry.items()
+        XCTAssertEqual(items[0].allergens, ["milk", "peanuts"])
+        XCTAssertNotNil(Allergen.contained(items[0].allergens))
+        XCTAssertNil(Allergen.contained([]))
+    }
+
     func testABatchOfChangesAndTakingItBack() async throws {
         answer(#"{"items":[\#(spinach)]}"#)
         let count = try await pantry.change([.take(id, .used, .quantity(200, .g))], batch: id)

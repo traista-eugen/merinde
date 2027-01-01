@@ -63,26 +63,29 @@ struct PantryItem: Codable, Identifiable, Equatable, Sendable {
     let name: String
     /// The catalogue's slug, such as "dairy_fresh"; nil for foods the household named itself.
     let category: String?
+    /// The product's, and those that a receipt named.
+    let allergens: [String]
     var stock: PantryStock
 
     var amount: PantryAmount { stock.amount }
     var expiresOn: Day? { stock.expiresOn }
     var isEstimated: Bool { stock.isEstimated }
 
-    init(id: UUID, productID: UUID? = nil, name: String, category: String? = nil, stock: PantryStock) {
+    init(id: UUID, productID: UUID? = nil, name: String, category: String? = nil, allergens: [String] = [], stock: PantryStock) {
         self.id = id
         self.productID = productID
         self.name = name
         self.category = category
+        self.allergens = allergens
         self.stock = stock
     }
 
     init(
-        id: UUID, productID: UUID? = nil, name: String, category: String? = nil, amount: PantryAmount, expiresOn: Day?,
-        isEstimated: Bool
+        id: UUID, productID: UUID? = nil, name: String, category: String? = nil, allergens: [String] = [], amount: PantryAmount,
+        expiresOn: Day?, isEstimated: Bool
     ) {
         self.init(
-            id: id, productID: productID, name: name, category: category,
+            id: id, productID: productID, name: name, category: category, allergens: allergens,
             stock: PantryStock(amount: amount, expiresOn: expiresOn, isEstimated: isEstimated))
     }
 }

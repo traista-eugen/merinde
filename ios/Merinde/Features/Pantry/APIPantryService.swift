@@ -54,6 +54,7 @@ struct PantryItemRow: Decodable {
     let product_id: UUID?
     let name: String
     let category: String?
+    let allergens: [String]?
     let quantity: Double?
     let unit: PantryUnit?
     let level: StockLevel?
@@ -65,7 +66,7 @@ struct PantryItemRow: Decodable {
             amount: PantryAmount(quantity: quantity, unit: unit, level: level), expiresOn: expires_on, isEstimated: expiry_estimated)
     }
 
-    var item: PantryItem { PantryItem(id: id, productID: product_id, name: name, category: category, stock: stock) }
+    var item: PantryItem { PantryItem(id: id, productID: product_id, name: name, category: category, allergens: allergens ?? [], stock: stock) }
 }
 
 /// Only the keys that change; `expires_on: null` asks for the estimate back.

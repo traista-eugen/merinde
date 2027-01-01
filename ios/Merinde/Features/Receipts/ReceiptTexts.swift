@@ -7,10 +7,13 @@ extension ReceiptInfo {
 
 extension ReceiptDraft {
     var shop: String { chain ?? String(localized: "Unknown shop") }
-    /// Nil until both are known.
-    var totalText: String? {
-        guard let total, let currency else { return nil }
-        return Money.text(total, currency)
+    var totalText: String? { total.map { total in currency.map { Money.text(total, $0) } ?? Money.plain(total) } }
+
+    /// What throwing it away does.
+    var discardText: String {
+        mayBeSaved
+            ? String(localized: "It may be saved already. Then it goes for everyone in your household, with what is left of the food it put in the pantry. The prices it shared stay, without your name.")
+            : String(localized: "Nothing of it is saved.")
     }
 }
 
@@ -35,7 +38,8 @@ enum ReceiptText {
     /// "Ioana saved a receipt like this on 27 Oct."
     static func twin(_ twin: ReceiptDraft.Twin, in home: HouseholdInfo?) -> String {
         guard let info = twin.info else { return String(localized: "It looks like this receipt is saved already.") }
-        let day = info.createdAt.formatted(.dateTime.day().month(.wide))
+        let style = Date.FormatStyle.dateTime.day().month(.wide)
+        let day = info.createdAt.formatted(Day(info.createdAt).year == Day().year ? style : style.year())
         if info.createdBy != nil, info.createdBy == home?.currentUserID { return String(localized: "It looks like the receipt you saved on \(day).") }
         if let home, let member = home.members.first(where: { $0.userID == info.createdBy }) {
             return String(localized: "It looks like the receipt \(home.shownName(of: member)) saved on \(day).")

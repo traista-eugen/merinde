@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// A receipt being photographed and read. The photos stay in memory only, and go once it is read.
+/// A receipt being photographed and read. The photos stay in memory only, until it is read or they are thrown away.
 struct ReceiptScan: Equatable {
     enum Phase: Equatable {
         /// Taking or choosing photos.
@@ -40,11 +40,25 @@ final class ReceiptsModel {
 
     /// Read or reviewed, and not saved yet. On the phone until the backend has them.
     private(set) var drafts: [ReceiptDraft] = [] { didSet { if drafts != oldValue { keep() } } }
+    /// False when the phone has no room for them: then they last only while the app is open.
+    private(set) var isKept = true
     private(set) var scan: ReceiptScan?
     /// The sheet for scanning and checking.
     var isSheetShown = false
-    /// What is on it. Nil: the scan.
+    /// The receipt on it. Nil: the scan.
     private(set) var shown: ReceiptDraft.ID?
+
+    enum SheetContent: Equatable {
+        case scan
+        case receipt(ReceiptDraft)
+        /// What it showed is saved or thrown away, and it is closing. Not the scan: that opens the camera.
+        case nothing
+    }
+
+    var sheetContent: SheetContent {
+        guard let shown else { return .scan }
+        return draft(shown).map(SheetContent.receipt) ?? .nothing
+    }
     /// The Spending tab's navigation, so that a toast can open a receipt.
     var path: [SpendingRoute] = []
     /// The person has read how prices are shared.
@@ -75,7 +89,10 @@ final class ReceiptsModel {
     /// Counts what was saved or deleted here, so a load that began before doesn't undo it on screen.
     @ObservationIgnored private var changeCount = 0
     @ObservationIgnored private var order = LoadOrder()
-    @ObservationIgnored private var sending: Task<Void, Never>?
+    /// What is on its way, each once. The value says whether the next one can go.
+    @ObservationIgnored private var sending: [ReceiptDraft.ID: Task<Bool, Never>] = [:]
+    /// Being thrown away: they aren't sent meanwhile.
+    @ObservationIgnored private var discarding: Set<ReceiptDraft.ID> = []
     @ObservationIgnored private var retry: Task<Void, Never>?
     @ObservationIgnored private var reading: Task<Void, Never>?
 
@@ -114,11 +131,21 @@ final class ReceiptsModel {
     /// At once, since iOS may end the app any time.
     private func keep() {
         guard let owner else { return }
-        if drafts.isEmpty {
-            store?.erase(Self.file)
-        } else {
-            store?.write(Kept(household: owner.household, user: owner.user, drafts: drafts), to: Self.file)
+        isKept = true
+        guard let store else { return }
+        if drafts.isEmpty { return store.erase(Self.file) }
+        do {
+            try store.save(JSONEncoder().encode(Kept(household: owner.household, user: owner.user, drafts: drafts)), as: Self.file)
+        } catch {
+            isKept = false
         }
+    }
+
+    /// How many receipts of this person signing out would lose, also those that don't show because the household isn't read yet.
+    func unsent(of user: UUID?) -> Int {
+        guard let user else { return 0 }
+        if let owner { return owner.user == user ? drafts.count : 0 }
+        return store?.read(Kept.self, from: Self.file).map { $0.user == user ? $0.drafts.count : 0 } ?? 0
     }
 
     private static func sharingKey(_ user: UUID) -> String { "receipts.knowsSharing.\(user.uuidString)" }
@@ -141,9 +168,9 @@ final class ReceiptsModel {
         retry?.cancel()
         reading?.cancel()
         // The next person doesn't wait for this one's request.
-        (sending, retry, reading) = (nil, nil, nil)
+        (sending, discarding, retry, reading) = ([:], [], nil, nil)
         (state, receipts, hasMore, isLoadingMore, errorMessage) = (.loading, [], false, false, nil)
-        (drafts, scan, shown, isSheetShown, knowsSharing, path) = ([], nil, nil, false, false, [])
+        (drafts, isKept, scan, shown, isSheetShown, knowsSharing, path) = ([], true, nil, nil, false, false, [])
     }
 
     // MARK: The saved ones
@@ -172,12 +199,16 @@ final class ReceiptsModel {
 
     func loadMore() async {
         guard hasMore, !isLoadingMore, let last = receipts.last else { return }
-        let generation = resetCount
+        let (generation, changes) = (resetCount, changeCount)
         isLoadingMore = true
         defer { if generation == resetCount { isLoadingMore = false } }
         do {
             let (older, more) = try await service.receipts(before: last.id)
             guard generation == resetCount, receipts.last?.id == last.id else { return }
+            guard changes == changeCount else {
+                isLoadingMore = false
+                return await loadMore()
+            }
             (receipts, hasMore) = (receipts + older.filter { old in !receipts.contains { $0.id == old.id } }, more)
         } catch {
             guard generation == resetCount, !Self.isCancellation(error) else { return }
@@ -212,12 +243,13 @@ final class ReceiptsModel {
     }
 
     func setPhotos(_ photos: [Data]) {
-        guard scan != nil, scan?.phase != .reading else { return }
+        // Without a scan the sheet was closed while they were prepared. They aren't lost.
+        guard owner != nil, scan?.phase != .reading else { return }
         scan = ReceiptScan(photos: photos)
     }
 
-    /// Retake: the photos go.
-    func retake() { setPhotos([]) }
+    /// They go without being read.
+    func throwPhotosAway() { if scan?.phase != .reading { scan = nil } }
 
     var canRead: Bool { scan.map { $0.phase != .reading && (1...ReceiptPhoto.most).contains($0.photos.count) } ?? false }
 
@@ -259,23 +291,28 @@ final class ReceiptsModel {
         Task { [service] in _ = await service.giveUp(call) }
     }
 
-    /// The sheet is closed. A reading goes on, and what couldn't be read is still there next time.
+    /// The sheet is closed. A reading goes on, and photos that weren't read are still there next time.
     func sheetClosed() {
         isSheetShown = false
         shown = nil
-        if scan?.phase == .choosing || scan?.phase == .notReceipt { scan = nil }
+        if scan?.photos.isEmpty == true || scan?.phase == .notReceipt { scan = nil }
     }
 
     // MARK: Checking
 
     func draft(_ id: ReceiptDraft.ID) -> ReceiptDraft? { drafts.first { $0.id == id } }
 
-    /// Opens a receipt that waits. One that may be with the backend already can only be looked at.
+    /// Only to look: one that waits goes on waiting, and is sent by itself.
     func open(_ id: ReceiptDraft.ID) {
-        guard let index = drafts.firstIndex(where: { $0.id == id }) else { return }
-        if drafts[index].status == .waiting, !drafts[index].mayBeSaved { drafts[index].status = .checking }
+        guard draft(id) != nil else { return }
         shown = id
         isSheetShown = true
+    }
+
+    /// Takes back one that waits, to change it. Not one that may be with the backend already.
+    func takeBack(_ id: ReceiptDraft.ID) {
+        guard draft(id)?.canBeTakenBack == true else { return }
+        set(id) { $0.status = .checking }
     }
 
     func change(_ id: ReceiptDraft.ID, _ change: (inout ReceiptDraft) -> Void) {
@@ -292,23 +329,43 @@ final class ReceiptsModel {
         guard let index = drafts.firstIndex(where: { $0.id == id }), drafts[index].canSave else { return }
         drafts[index].isRefused = false
         drafts[index].status = .waiting
-        await send()
+        // Not the others: one that gets no answer takes half a minute.
+        _ = await send(id)
     }
 
     /// Throws away what isn't saved. False when the backend may have it and can't be asked.
     func discard(_ id: ReceiptDraft.ID) async -> Bool {
+        guard discarding.insert(id).inserted else { return true }
         let generation = resetCount
-        // It may be on its way.
-        while let sending { await sending.value }
+        // It may be on its way. Saved by now: thrown away all the same.
+        _ = await sending[id]?.value
         guard generation == resetCount else { return true }
-        // Saved while it was on its way: thrown away all the same.
-        let mayBeSaved = draft(id)?.mayBeSaved ?? true
-        if mayBeSaved {
-            guard await delete(id, undoPantry: true) else { return false }
+        let isGone = if draft(id)?.mayBeSaved ?? true { await delete(id, undoPantry: true) } else { true }
+        guard generation == resetCount else { return true }
+        discarding.remove(id)
+        // Its turn may have passed meanwhile.
+        if isGone { remove(id) } else { sendLater() }
+        return isGone
+    }
+
+    /// Asks again what was ticked on the list, after the date was corrected. Without an answer the backend finds food of the
+    /// same name by itself when it is saved.
+    func findTicks(for id: ReceiptDraft.ID) async {
+        guard let draft = draft(id), draft.needsTicks, let date = draft.date else { return }
+        let names = draft.namesToFind
+        var found: [FoundProduct] = []
+        // A few at a time: a long receipt has 40 names.
+        for start in stride(from: 0, to: names.count, by: 5) {
+            let some = names[start..<min(start + 5, names.count)]
+            let answers = await withTaskGroup(of: [FoundProduct]?.self) { [service] group in
+                for name in some { group.addTask { try? await service.products(matching: name, on: date) } }
+                return await group.reduce(into: [[FoundProduct]?]()) { $0.append($1) }
+            }
+            let products = answers.compactMap(\.self)
+            guard products.count == some.count, self.draft(id)?.date == date else { return }
+            found += products.joined()
         }
-        guard generation == resetCount else { return true }
-        drafts.removeAll { $0.id == id }
-        return true
+        change(id) { $0.setTicks(from: found) }
     }
 
     /// Fills in who saved the receipt that this one looks like, and when.
@@ -321,43 +378,63 @@ final class ReceiptsModel {
 
     // MARK: Sending
 
-    /// Sends the receipts that wait. Those it can't send stay for the next time.
+    /// Sends the receipts that wait, one after the other. Those it can't send stay for the next time.
     func send() async {
-        while let running = sending { await running.value }
-        guard owner != nil, drafts.contains(where: { $0.status == .waiting }) else { return }
         let generation = resetCount
-        let task = Task { await sendAll(generation) }
-        sending = task
-        await task.value
+        var tried: Set<ReceiptDraft.ID> = []
+        while generation == resetCount, let next = drafts.first(where: { isSendable($0) && !tried.contains($0.id) }) {
+            tried.insert(next.id)
+            guard await send(next.id) else { return }
+        }
     }
 
-    private func sendAll(_ generation: Int) async {
-        defer { if generation == resetCount { sending = nil } }
-        var tried: Set<ReceiptDraft.ID> = []
-        while generation == resetCount, let draft = drafts.first(where: { $0.status == .waiting && !tried.contains($0.id) }) {
-            tried.insert(draft.id)
-            // Before it goes: iOS may end the app before there is an answer.
-            set(draft.id) { $0.mayBeSaved = true }
-            do {
-                let saved = try await service.save(draft)
-                guard generation == resetCount else { return }
-                changeCount += 1
-                drafts.removeAll { $0.id == draft.id }
-                show(saved.info)
-                Task { await onSaved(saved) }
-            } catch {
-                guard generation == resetCount else { return }
-                guard keepSending(after: error, draft) else { return }
-            }
+    private func isSendable(_ draft: ReceiptDraft) -> Bool { draft.status == .waiting && !discarding.contains(draft.id) }
+
+    /// Sends this one, or waits for its answer when it is on its way. Whether the next one can go.
+    func send(_ id: ReceiptDraft.ID) async -> Bool {
+        if let running = sending[id] { return await running.value }
+        guard owner != nil, let draft = draft(id), isSendable(draft) else { return true }
+        let generation = resetCount
+        let task = Task {
+            defer { if generation == resetCount { sending[id] = nil } }
+            return await deliver(draft, generation)
         }
+        sending[id] = task
+        return await task.value
+    }
+
+    private func deliver(_ draft: ReceiptDraft, _ generation: Int) async -> Bool {
+        guard generation == resetCount else { return false }
+        // Before it goes: iOS may end the app before there is an answer.
+        set(draft.id) { $0.mayBeSaved = true }
+        do {
+            let saved = try await service.save(draft)
+            guard generation == resetCount else { return false }
+            // Thrown away meanwhile: it has to be deleted there too.
+            guard !discarding.contains(draft.id) else { return true }
+            changeCount += 1
+            remove(draft.id)
+            show(saved.info)
+            Task { await onSaved(saved) }
+            return true
+        } catch {
+            guard generation == resetCount else { return false }
+            return keepSending(after: error, draft)
+        }
+    }
+
+    /// It is saved or thrown away. When somebody is looking at it, there is nothing to look at any more.
+    private func remove(_ id: ReceiptDraft.ID) {
+        drafts.removeAll { $0.id == id }
+        if shown == id { isSheetShown = false }
     }
 
     /// Whether the next one can go. Never drops a receipt, unless somebody has deleted it.
     private func keepSending(after error: Error, _ draft: ReceiptDraft) -> Bool {
         switch error as? APIError {
         case .refused(.gone):
-            drafts.removeAll { $0.id == draft.id }
-            onNews(.deleted)
+            remove(draft.id)
+            if !discarding.contains(draft.id) { onNews(.deleted) }
             return true
         case .refused(let code):
             needsLook(draft.id) { draft in
@@ -379,8 +456,11 @@ final class ReceiptsModel {
             // An answer, so it isn't saved. It waits for this person to be back.
             set(draft.id) { $0.mayBeSaved = draft.mayBeSaved }
             return false
-        case .later, .unreadable:
+        case .later:
             sendLater()
+            return true
+        case .unreadable:
+            // Asking again soon would bring the same. It waits for the next time the app opens.
             return true
         case nil:
             // It never went out, so it can still be changed.
@@ -396,7 +476,7 @@ final class ReceiptsModel {
             (draft.status, draft.mayBeSaved) = (.checking, false)
             problem(&draft)
         }
-        if !(isSheetShown && shown == id) { onNews(.needsLook(id)) }
+        if !(isSheetShown && shown == id), !discarding.contains(id) { onNews(.needsLook(id)) }
     }
 
     private func set(_ id: ReceiptDraft.ID, _ change: (inout ReceiptDraft) -> Void) {
@@ -408,8 +488,10 @@ final class ReceiptsModel {
 
     private func show(_ info: ReceiptInfo) {
         receipts.removeAll { $0.id == info.id }
-        let index = receipts.firstIndex { ($0.date, $0.createdAt) < (info.date, info.createdAt) } ?? receipts.count
-        receipts.insert(info, at: index)
+        let next = receipts.firstIndex { ($0.date, $0.createdAt) < (info.date, info.createdAt) }
+        // Older than all that are on screen: as the last one it would hide those between. It comes when somebody scrolls there.
+        if next == nil, hasMore { return }
+        receipts.insert(info, at: next ?? receipts.count)
     }
 
     /// The phone may think it has internet when the shop's signal is too weak, so a new connection isn't enough.
@@ -428,6 +510,6 @@ final class ReceiptsModel {
     /// For tests: waits until reading and sending have ended.
     func wait() async {
         await reading?.value
-        while let sending { await sending.value }
+        while let running = sending.values.first { _ = await running.value }
     }
 }

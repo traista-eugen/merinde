@@ -28,8 +28,8 @@ struct SpendingView: View {
             titleVisibility: .visible, presenting: throwingAway
         ) { draft in
             Button("Throw away", role: .destructive) { throwAway(draft.id) }
-        } message: { _ in
-            Text("Nothing of it is saved.")
+        } message: { draft in
+            Text(draft.discardText)
         }
     }
 
@@ -38,7 +38,7 @@ struct SpendingView: View {
             if let message = receipts.errorMessage {
                 Label(message, systemImage: "exclamationmark.circle").font(.callout).foregroundStyle(Color.beet).listRowBackground(Color.card)
             }
-            if let scan = receipts.scan, scan.phase != .choosing { reading(scan) }
+            if let scan = receipts.scan, scan.phase != .choosing || !scan.photos.isEmpty { reading(scan) }
             if !receipts.drafts.isEmpty {
                 Section("Not saved yet") { ForEach(receipts.drafts) { waiting($0) } }.listRowBackground(Color.card)
             }
@@ -61,9 +61,15 @@ struct SpendingView: View {
         Button { receipts.startScan() } label: {
             HStack(spacing: 10) {
                 if scan.phase == .reading { ProgressView().accessibilityHidden(true) }
-                Text(scan.phase == .reading ? String(localized: "Reading the receipt…") : String(localized: "Couldn't read the receipt"))
-                    .foregroundStyle(scan.phase == .reading ? Color.ink : Color.beet)
+                switch scan.phase {
+                case .reading: Text("Reading the receipt…").foregroundStyle(Color.ink)
+                case .choosing: Text("Photos of a receipt, not read yet").foregroundStyle(Color.ink)
+                case .failed, .notReceipt: Text("Couldn't read the receipt").foregroundStyle(Color.beet)
+                }
             }
+        }
+        .swipeActions {
+            if scan.phase != .reading { Button("Throw away", systemImage: "trash") { receipts.throwPhotosAway() }.tint(Color.beet) }
         }
         .listRowBackground(Color.card)
     }
